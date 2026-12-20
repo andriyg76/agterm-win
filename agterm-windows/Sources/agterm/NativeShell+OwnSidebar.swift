@@ -58,7 +58,7 @@ extension NativeShell {
         let points = Double(sidebarWidth) * 96 / Double(max(dpi, 1)) - Double(GetSystemMetricsForDpi(SM_CXVSCROLL, 96))
         let metrics = SidebarLayout.Metrics(fontSize: ownFontSize, density: settings.interface.density, width: max(points, 40),
                                             icons: !(hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons)),
-                                            chevrons: !hidden.contains(.workspaceChevrons))
+                                            chevrons: !hidden.contains(.workspaceChevrons), addSession: !hidden.contains(.workspaceAddSession))
         let anchor = ownLayout?.anchor(at: nt_sidebar_offset(ownSidebar))
         let layout = SidebarLayout(roots.map { node($0.item) }, metrics: metrics, measure: NativeSidebarMeasure.shared)
         ownLayout = layout
@@ -117,6 +117,7 @@ extension NativeShell {
             value.info = rect(entry.info)
             value.glyph = rect(entry.glyph)
             value.progress = rect(entry.progress)
+            value.add = rect(entry.add)
             value.run_count = Int32((content?.info?.runs.count ?? 0) / 4)
             value.icon_code = content?.icon ?? 0
             value.icon_style = content?.iconStyle ?? 0
@@ -160,13 +161,14 @@ extension NativeShell {
         if revealed { nt_sidebar_scroll_to(ownSidebar, offset, 0) }
     }
 
-    /// ownSidebarClick does what a click on the drawn sidebar asks (`SidebarLayout.click`): a chevron, a workspace's icon
-    /// and a double click fold, a click on a workspace row folds it too under Settings ▸ General ▸ Click a workspace row to
-    /// expand or collapse, as on a Mac, and a session is selected.
+    /// ownSidebarClick does what a click on the drawn sidebar asks (`SidebarLayout.click`): a workspace's "+" adds a session
+    /// there; a chevron, a workspace's icon and a double click fold, a click on a workspace row folds it too under Settings ▸
+    /// General ▸ Click a workspace row to expand or collapse, as on a Mac, and a session is selected.
     func ownSidebarClick(_ point: NtSidebarPoint) {
         guard let layout = ownLayout, let hit = layout.hit(x: point.x, y: point.y) else { return }
         let entry = layout.entries[hit.index]
         guard let tag = ownTag(entry.id) else { return }
+        if hit.part == .add, point.kind == 1, launchInWorkspace(tag) { return }
         // another click on the same row, a double click's second press above all, drops the fold its first press left waiting;
         // a click on another row leaves it
         ownRowFold[entry.id, default: 0] += 1

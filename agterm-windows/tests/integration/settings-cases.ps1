@@ -37,7 +37,7 @@ $settingsIds = @{
     hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
     phonesSshd = 158; openSshSettings = 159; phonesList = 160; addPhone = 161; removePhone = 162; phonesNote = 163; phonesTheme = 172
     cursorStyle = 175; cursorBlink = 176; paneMute = 177; paneMuteArrows = 178; badgeReset = 179
-    workspaceRowClick = 180; activeWindowOnly = 181; workspaceWeight = 182; sidebarTint = 183
+    workspaceRowClick = 180; activeWindowOnly = 181; workspaceWeight = 182; sidebarTint = 183; snoozeWakeMode = 184
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }

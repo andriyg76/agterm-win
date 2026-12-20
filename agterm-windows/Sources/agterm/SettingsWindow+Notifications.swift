@@ -29,6 +29,10 @@ extension SettingsWindow {
               notifications.unseenCount)
         check(add("BUTTON", "Show attention indicator", Self.toggle, 28, 190, 464, 22, id: Control.attentionIndicator.rawValue),
               notifications.attentionIndicator)
+        add("STATIC", "Snoozed sessions", 0, 28, 230, 220, 18)
+        let wake = add("COMBOBOX", "", Self.dropList, 28, 250, 220, 200, id: Control.snoozeWakeMode.rawValue)
+        fill(wake, Self.wakeModes.map(\.title), selected: Self.wakeModes.firstIndex { $0.mode == notifications.effectiveSnoozeWakeMode })
+        add("STATIC", "What a snoozed session does when it is blocked or asks a question. Applies to new snoozes.", 0, 28, 280, 464, 36)
     }
 
     /// soundRow is the sound picker's row for `notifications`: None while the sound is off, else the stored name's choice.
@@ -47,13 +51,26 @@ extension SettingsWindow {
         return picked == 1 ? nil : NotificationSound.choices[picked - 1].name
     }
 
+    /// wakeModes are the Snoozed sessions choices, titled as a Mac's Settings titles them.
+    private static let wakeModes: [(mode: SnoozeWakeMode, title: String)] = [
+        (.quiet, "Stay quiet"), (.whileBlocked, "Show while blocked"), (.onBlocked, "Wake when blocked"),
+    ]
+
+    /// snoozeWakeMode is the picked mode as settings store it: nil for quiet, as a Mac's `setSnoozeWakeMode` keeps it.
+    private var snoozeWakeMode: String? {
+        let picked = row(.snoozeWakeMode)
+        guard Self.wakeModes.indices.contains(picked) else { return original.notifications.snoozeWakeMode }
+        let mode = Self.wakeModes[picked].mode
+        return mode == .quiet ? nil : mode.rawValue
+    }
+
     var notifications: NotificationSettings {
         let flashRow = row(.flash), resetRow = row(.badgeReset)
         let reset = Self.badgeResets.indices.contains(resetRow) ? Self.badgeResets[resetRow].reset : .firstKey
         return NotificationSettings(banners: checked(.banners), sound: row(.sound) != 0,
                                     flash: TaskbarFlash.allCases.indices.contains(flashRow) ? TaskbarFlash.allCases[flashRow] : .untilFocused,
                                     unseenCount: checked(.unseenCount), attentionIndicator: checked(.attentionIndicator),
-                                    snoozeWakeMode: original.notifications.snoozeWakeMode, notificationSoundName: soundName,
+                                    snoozeWakeMode: snoozeWakeMode, notificationSoundName: soundName,
                                     badgeReset: reset == .firstKey ? nil : reset.rawValue)
     }
 

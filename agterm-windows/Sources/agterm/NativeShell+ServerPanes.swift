@@ -75,6 +75,7 @@ extension NativeShell {
             setNeedsRebuild()
         }
         terminal.onLink = { [unowned self] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id) }
+        terminal.sessionName = { [unowned self] in sessionName($0) }
         terminal.onHeldKey = { [unowned self] in pane.map { handBackServerHeld(id, pane: $0) } ?? false }
         if pane == .left || pane == .right {
             // the pane's zmx client reports its role, and taking the lead attaches the same daemon again

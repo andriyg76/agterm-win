@@ -55,7 +55,7 @@ extension NativeControl {
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)
-                    if args?.follow == true { host.selectSession(id) }
+                    if args?.follow == true { host.followSession(id) }
                     return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: page.id.uuidString))
                 } else {
                     let open = NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
@@ -65,7 +65,7 @@ extension NativeControl {
                     if let handed = host.openRemoteOverlay(id, open) { return handed }
                     host.openOverlay(id, open)
                 }
-                if args?.follow == true { host.selectSession(id) }
+                if args?.follow == true { host.followSession(id) }
                 return done
             }
         case .sessionOverlaySubmit:

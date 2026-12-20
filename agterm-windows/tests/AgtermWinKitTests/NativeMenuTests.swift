@@ -76,9 +76,10 @@ struct NativeMenuTests {
         let edit = NativeMenu.edit(hasSelection: true, canPaste: true)
         #expect(edit.compactMap(\.pick) == [.command(.copy), .command(.paste), .command(.selectAll), .command(.clearScrollback)])
         #expect(edit.last?.title == "Preferences" && edit.last?.children.first?.shortcut == "Ctrl+,")
-        #expect(NativeMenu.help().map(\.title) == ["Check for Updates…", "Open Log", "About"])
-        #expect(NativeMenu.help().compactMap(\.pick) == [.command(.checkForUpdates), .command(.openLog), .command(.about)])
-        #expect(NativeMenu.help().map(\.enabled) == [false, true, true] && NativeMenu.help(canCheckForUpdates: true)[0].enabled)
+        let help = NativeMenu.help().filter { $0.pick != nil }
+        #expect(help.compactMap(\.pick) == [.command(.developerDocumentation), .command(.checkForUpdates), .command(.openLog), .command(.about)])
+        #expect(help.map(\.enabled) == [true, false, true, true])
+        #expect(NativeMenu.help(canCheckForUpdates: true).first { $0.pick == .command(.checkForUpdates) }?.enabled == true)
     }
 
     @Test func picksRoundTripThroughMenuIDs() {
@@ -142,7 +143,9 @@ struct NativeMenuTests {
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions, .customCommandPalette,
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
-                                                                                      .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow])
+                                                                                      .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow,
+                                                                                      .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
+                                                                                      .firstSession, .lastSession, .developerDocumentation])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {

@@ -2,6 +2,11 @@ import Foundation
 import Testing
 import agtermCore
 @testable import AgtermWinKit
+#if os(Windows)
+import func WinSDK.GetShortPathNameW
+import typealias WinSDK.DWORD
+import typealias WinSDK.WCHAR
+#endif
 
 struct HtmlPageAddressTests {
     let id = UUID()
@@ -45,6 +50,21 @@ struct HtmlPageAddressTests {
         #expect(HtmlPageAddress.localFile(folder.appendingPathComponent("../outside.txt").path, source: source) == nil)
         #expect(HtmlPageAddress.localFile(folder.path + "-sibling/x.png", source: source) == nil)
     }
+
+    #if os(Windows)
+    @Test func aGrantAdmitsItsFilesInEitherNameForm() throws {
+        let folder = try makeFolder()
+        var short = [WCHAR](repeating: 0, count: 32_768)
+        let long = folder.withUnsafeFileSystemRepresentation { String(cString: $0!) }
+        let count = GetShortPathNameW(Array(long.utf16) + [0], &short, DWORD(short.count))
+        let shortPath = String(decoding: short.prefix(Int(count)), as: UTF16.self)
+        guard count > 0, shortPath.lowercased() != long.lowercased() else { return } // 8.3 names off on this volume
+        for (grant, request) in [(long, shortPath), (shortPath, long)] {
+            let source = HtmlSource.file(path: grant + "\\index.html", grantRoot: grant)
+            #expect(HtmlPageAddress.localFile(request + "\\a.png", source: source) != nil, "\(request) under \(grant)")
+        }
+    }
+    #endif
 
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("page-\(UUID().uuidString)")

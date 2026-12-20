@@ -114,6 +114,8 @@ int32_t nt_take_lead_report(nt_terminal *terminal, uint16_t *out, int32_t capaci
 // nt_set_cover covers the pane with `title` and `hint` (both may be null) while another client leads its daemon; a null
 // title uncovers it.
 void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const uint16_t *hint);
+// nt_set_link_label shows `text`, the target of the link under a Ctrl-held pointer, at the pane's bottom left; null hides it.
+void nt_set_link_label(nt_terminal *terminal, const uint16_t *text);
 int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 void nt_select_all(nt_terminal *terminal);
 // Search reads lines by buffer index, 0 the oldest scrollback line, and selects a match, scrolling it into view.
@@ -194,6 +196,8 @@ typedef struct NtSidebarEntry {
     const uint16_t *tip_text;
     // name_weight is the DirectWrite weight the name is drawn in (300 light ... 700 bold), 0 for the regular one
     int32_t name_weight;
+    // add is a workspace's add-session "+", drawn only while the pointer is over the entry; empty for none
+    double add[4];
 } NtSidebarEntry;
 // NT_SIDEBAR_CLICK goes to the parent with lParam an NtSidebarPoint: content coordinates, `kind` 1 a click, 2 a double
 // click, `keys` 1 Ctrl and 2 Shift; a click is sent on release, when the press did not become a drag. A right click

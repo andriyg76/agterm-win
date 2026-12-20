@@ -165,3 +165,77 @@ $shellCases["click-file-opener"] = {
     if ((Get-Node $state $id).htmlOverlays) { $failures += "the built-in page opened beside the open rule" }
     $failures
 }
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermLinkHover {
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
+    public static void Ctrl(bool down) { keybd_event(0x11, 0, down ? 0u : 2u, UIntPtr.Zero); }
+}
+'@
+
+# Get-LabelInk counts every other screen pixel of the pane's bottom-left 360x40 strip that differs from the strip's
+# top-right one, the background: the label draws there and the terminal's first rows do not reach it.
+function Get-LabelInk([IntPtr]$Terminal) {
+    $client = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetClientRect($Terminal, [ref]$client) | Out-Null
+    $origin = Get-ScreenPoint $Terminal 0 ($client.Bottom - 40)
+    $bitmap = New-Object System.Drawing.Bitmap 360, 40
+    try {
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $graphics.CopyFromScreen($origin.X, $origin.Y, 0, 0, $bitmap.Size)
+        $graphics.Dispose()
+        $background = $bitmap.GetPixel(359, 0).ToArgb()
+        $ink = 0
+        for ($y = 0; $y -lt 40; $y += 2) { for ($x = 0; $x -lt 360; $x += 2) { if ($bitmap.GetPixel($x, $y).ToArgb() -ne $background) { $ink++ } } }
+        $ink
+    } finally { $bitmap.Dispose() }
+}
+
+# Set-Pointer puts the mouse pointer at a client point of the window.
+function Set-Pointer([IntPtr]$Window, [int]$X, [int]$Y) {
+    $point = Get-ScreenPoint $Window $X $Y
+    [AgtermWin32]::SetCursorPos($point.X, $point.Y) | Out-Null
+}
+
+# a Ctrl-held pointer over a printed link shows its target at the pane's bottom left, and releasing Ctrl hides it (#811)
+$shellCases["link-hover-label"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $link = "https://agterm-win.gushuley.com/commands"
+    Invoke-Ctl $state @("session", "type", "--target", $id, "Clear-Host; '$link'`r") | Out-Null
+    if (-not (Wait-Until { $text = (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text; $text -and $text.StartsWith($link) } 15)) {
+        return @("the link never printed on the first row")
+    }
+    # a short window wide enough for the link to stay on one row, so the snapshot shows it with its label
+    $frame = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($window, [ref]$frame) | Out-Null
+    [AgtermLinkHover]::MoveWindow($window, $frame.Left, $frame.Top, 1000, 240, $true) | Out-Null
+    $failures = @()
+    try {
+        Start-Sleep -Milliseconds 500
+        $terminal = Get-LargestTerminal $window
+        if (-not $terminal) { return @("no terminal pane") }
+        [AgtermInput]::Front($window, 40, 40) | Out-Null
+        $before = Get-LabelInk $terminal
+        Set-Pointer $terminal 14 10
+        [AgtermLinkHover]::Ctrl($true)
+        try {
+            Set-Pointer $terminal 16 10
+            $shown = Wait-Until { (Get-LabelInk $terminal) -gt $before + 50 } 5
+            if ($shown) { Save-Snapshot $Shell "link-hover-label" $window } else { $failures += "Ctrl over the link drew no label at the bottom left" }
+        } finally {
+            [AgtermLinkHover]::Ctrl($false)
+        }
+        if (-not (Wait-Until { (Get-LabelInk $terminal) -le $before + 5 } 5)) { $failures += "the label stayed after Ctrl was released" }
+    } finally {
+        [AgtermLinkHover]::MoveWindow($window, $frame.Left, $frame.Top, $frame.Right - $frame.Left, $frame.Bottom - $frame.Top, $true) | Out-Null
+    }
+    $failures
+}

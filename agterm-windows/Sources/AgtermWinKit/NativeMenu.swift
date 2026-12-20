@@ -15,7 +15,8 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow
+             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow,
+             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation
 
         public var title: String {
             switch self {
@@ -83,6 +84,8 @@ public enum NativeMenu {
             case .newWindow: "New Window"
             case .renameWindow: "Rename Window…"
             case .exposeWindow: "Show to Other Hosts"
+            case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w: "Snooze for \(SessionSnooze.presetTitle(snoozePreset ?? ""))"
+            case .goToSnoozed: "Go to Snoozed…"
             case .deleteWindow: "Delete Window"
             case .closeWindow: "Close Window"
             case .customCommandPalette: "Custom Commands"
@@ -97,6 +100,9 @@ public enum NativeMenu {
             case .nextWindow: "Next Window"
             case .sessionBack: "Back"
             case .sessionForward: "Forward"
+            case .firstSession: "First Session"
+            case .lastSession: "Last Session"
+            case .developerDocumentation: "Developer Documentation…"
             case .recreateContainer: "Recreate Container…"
             case .openLog: "Open Log"
             case .newRootSession: "New Top-Level Session"
@@ -122,7 +128,20 @@ public enum NativeMenu {
             }
         }
 
-        /// isStructure is a workspace, flag or companion command, which acts on a sidebar row.
+        /// snoozePreset is a Snooze for item's `SessionSnooze.presets` name.
+        public var snoozePreset: String? {
+            switch self {
+            case .snooze1h: "1h"
+            case .snooze4h: "4h"
+            case .snooze8h: "8h"
+            case .snooze1d: "1d"
+            case .snooze2d: "2d"
+            case .snooze1w: "1w"
+            default: nil
+            }
+        }
+
+        /// isStructure is a workspace, flag, companion or snooze command, which acts on a sidebar row.
         public var isStructure: Bool {
             switch self {
             case .newWorkspace, .renameWorkspace, .deleteWorkspace, .focusWorkspace, .toggleWorkspaceFilter, .toggleFlaggedView,
@@ -130,7 +149,7 @@ public enum NativeMenu {
                  .expandWorkspaces,
                  .collapseWorkspaces, .toggleWorkspaceCollapse, .clearFlagged, .flagAllSessions, .addToFocus, .clearFocus, .openDirectory,
                  .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder: true
-            default: false
+            default: snoozePreset != nil
             }
         }
 
@@ -180,6 +199,8 @@ public enum NativeMenu {
         case recentRemote(Int)
         /// localProfile is New Session Elsewhere's Local Profiles item, by its index among this PC's profiles.
         case localProfile(Int)
+        /// snoozed is an action on a row of the Snoozed list, by the row's index among those the menu was given.
+        case snoozed(Int, SnoozedAction)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -197,6 +218,7 @@ public enum NativeMenu {
         static let windowTintBase = 13000
         static let recentRemoteBase = 14000
         static let localProfileBase = 15000
+        static let snoozedBase = 16000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -218,12 +240,17 @@ public enum NativeMenu {
             case .recentSession(let index): Self.recentSessionBase + index
             case .recentRemote(let index): Self.recentRemoteBase + index
             case .localProfile(let index): Self.localProfileBase + index
+            case .snoozed(let row, let action): Self.snoozedBase + row * SnoozedAction.stride + action.offset
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.snoozedBase {
+                let offset = id - Self.snoozedBase
+                guard let action = SnoozedAction(offset: offset % SnoozedAction.stride) else { return nil }
+                self = .snoozed(offset / SnoozedAction.stride, action)
             } else if id >= Self.localProfileBase {
                 self = .localProfile(id - Self.localProfileBase)
             } else if id >= Self.recentRemoteBase {
@@ -514,8 +541,18 @@ public enum NativeMenu {
                          .command(.duplicateSession, enabled: structure.flagged != nil, shortcuts),
                          .command(.duplicateCompanion, enabled: structure.flagged != nil, shortcuts),
                          .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
-                         .command(.revealSession, enabled: canRevealSession, shortcuts), .command(.clearStatus, enabled: canClearStatus, shortcuts),
-                         .command(.closeSession, enabled: canCloseSession, shortcuts)]
+                         .command(.revealSession, enabled: canRevealSession, shortcuts), snooze(enabled: structure.flagged != nil, shortcuts),
+                         .command(.clearStatus, enabled: canClearStatus, shortcuts), .command(.closeSession, enabled: canCloseSession, shortcuts)]
+    }
+
+    /// snooze is the Snooze submenu: one item per `SessionSnooze.presets` duration, named "Snooze for …" in the palette.
+    public static func snooze(enabled: Bool, _ shortcuts: Shortcuts = [:]) -> Entry {
+        let presets = Command.allCases.filter { $0.snoozePreset != nil }.map { command in
+            var entry = Entry.command(command, enabled: enabled, shortcuts).titled(SessionSnooze.presetTitle(command.snoozePreset ?? ""), enabled: enabled)
+            entry.paletteTitle = command.title
+            return entry
+        }
+        return Entry(title: "Snooze", shortcut: "", pick: nil, enabled: enabled, children: presets)
     }
 
     /// newSession starts a session on the window's own host: one of its profiles, the default on New Session's shortcut,
@@ -582,6 +619,8 @@ public enum NativeMenu {
         /// canGoBack and canGoForward are whether the window's history has a session to step to.
         public var canGoBack = false
         public var canGoForward = false
+        /// hasSnoozed is whether an open window has a snoozed session, for Go to Snoozed….
+        public var hasSnoozed = false
 
         public init(canSplit: Bool = false, hasSplit: Bool = false, scratchShown: Bool = false, quickShown: Bool = false,
                     canDashboard: Bool = false, dashboardOpen: Bool = false, canToggleOverlay: Bool = false, overlayShown: Bool = false,
@@ -693,12 +732,13 @@ public enum NativeMenu {
     public static func navigate(_ view: View, sessionCount: Int, shortcuts: Shortcuts = [:]) -> [Entry] {
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
         return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.customCommandPalette, shortcuts),
-                .command(.attentionPalette, shortcuts), dashboard,
+                .command(.attentionPalette, shortcuts), .command(.goToSnoozed, enabled: view.hasSnoozed, shortcuts), dashboard,
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
                 .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
-                .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
+                .command(.nextAttention, enabled: sessionCount > 0, shortcuts),
+                .command(.firstSession, enabled: sessionCount > 1, shortcuts), .command(.lastSession, enabled: sessionCount > 1, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }
@@ -795,7 +835,9 @@ public enum NativeMenu {
                 let (focus, membership) = rootFocus(member: member, shortcuts)
                 menu += [focus, membership]
             }
-            menu += [flag] + tint(structure) + [defaultFolder(structure, shortcuts)] + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
+            var snoozed = snooze(enabled: true, shortcuts)
+            snoozed.inPalette = false
+            menu += [flag] + tint(structure) + [snoozed, defaultFolder(structure, shortcuts)] + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
                                                 .command(.duplicateCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
                      Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)]
             if let parents = structure.parents {
@@ -858,11 +900,17 @@ public enum NativeMenu {
         toggle(.toggleWorkspaceFilter, checked: structure.filtered, enabled: structure.canFilter, shortcuts)
     }
 
-    /// help is Check for Updates… and Open Log beside About; a build with no install channel has no updater, so that item is
-    /// disabled. Open Log is Windows-only: agterm-win logs to a file where macOS uses the unified log.
+    /// help is Developer Documentation…, then Check for Updates… and Open Log beside About; a build with no install channel
+    /// has no updater, so that item is disabled. Open Log is Windows-only: agterm-win logs to a file where macOS uses the
+    /// unified log.
     public static func help(canCheckForUpdates: Bool = false) -> [Entry] {
-        [.command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog), .command(.about)]
+        [.command(.developerDocumentation), .separator, .command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog),
+         .command(.about)]
     }
+
+    /// developerDocumentation is what Help ▸ Developer Documentation… opens: agterm-win's command reference.
+    public static let developerDocumentation = "https://agterm-win.gushuley.com/commands"
+
 
     /// window is every menu-bar menu in one list, which the command palette reads.
     public static func window(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool, sessionCount: Int,

@@ -83,6 +83,9 @@ final class NativeTerminal {
     var onNaming: (() -> Void)?
     fileprivate let autoscrollTimer: UINT_PTR = 1
     fileprivate let blinkTimer: UINT_PTR = 2
+    fileprivate let linkLabelTimer: UINT_PTR = 3
+    /// linkLabel is the hovered link's target the pane shows, nil when none; see `updateLinkLabel`.
+    private var linkLabel: String?
     // dropped files are typed as Linux paths into a program wsl.exe started
     private(set) var runsInWSL = false
     /// onWindowCommand takes the commands a terminal inside a window passes up (New and Close Session, Quit); without
@@ -92,6 +95,8 @@ final class NativeTerminal {
     var onFontSize: ((Float) -> Void)?
     /// onLink takes a Ctrl+clicked web link or path and whether Shift was held; without it only a web link opens, in the browser.
     var onLink: ((String, Bool) -> Void)?
+    /// sessionName names the session an `agterm://session/` link selects, for the hover label.
+    var sessionName: ((Foundation.UUID) -> String?)?
     /// onFocus runs when the terminal takes the keyboard, so a split session knows which pane has it.
     var onFocus: (() -> Void)?
     /// onKeystroke runs for each key typed and each `session.type`, which clear an agent's status as a Mac's do.
@@ -648,6 +653,7 @@ final class NativeTerminal {
 
     fileprivate func mouseMove(x: Int32, y: Int32, leftHeld: Bool) {
         guard let terminal else { return }
+        updateLinkLabel()
         let modes = mouseModes
         if reportingButton != nil ? modes & 6 != 0 : modes & 4 != 0 && GetKeyState(VK_SHIFT) >= 0 {
             var column: Int32 = 0, row: Int32 = 0
@@ -689,8 +695,26 @@ final class NativeTerminal {
         return link(x: point.x, y: point.y) == nil ? nil : LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32649)) // IDC_HAND
     }
 
+    /// updateLinkLabel shows the target of the link under the pointer while Ctrl is held, as the hand cursor does, and
+    /// hides it once Ctrl, the pointer or the link is gone. While shown a timer checks again, since a Ctrl released over
+    /// another window or a pointer that left sends this one nothing.
+    fileprivate func updateLinkLabel() {
+        var label: String?
+        var point = POINT()
+        GetCursorPos(&point)
+        if GetAsyncKeyState(VK_CONTROL) < 0, WindowFromPoint(point) == window {
+            ScreenToClient(window, &point)
+            label = link(x: point.x, y: point.y).map { LinkHover.label(for: $0.text) { [sessionName] in sessionName?($0) } }
+        }
+        guard label != linkLabel else { return }
+        linkLabel = label
+        if let terminal { label.map { Array($0.utf16) + [0] }.withUnsafeOptionalBuffer { nt_set_link_label(terminal, $0) } }
+        if label == nil { KillTimer(window, linkLabelTimer) } else { SetTimer(window, linkLabelTimer, 200, nil) }
+    }
+
     /// refreshCursor reapplies the cursor when Ctrl goes down or up over a still mouse.
     fileprivate func refreshCursor() {
+        updateLinkLabel()
         var point = POINT()
         GetCursorPos(&point)
         guard WindowFromPoint(point) == window else { return }
@@ -1125,6 +1149,9 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
             return 0
         case UINT(WM_TIMER) where wParam == native.blinkTimer:
             native.blink()
+            return 0
+        case UINT(WM_TIMER) where wParam == native.linkLabelTimer:
+            native.updateLinkLabel()
             return 0
         case UINT(WM_KEYUP), UINT(WM_SYSKEYUP):
             if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }

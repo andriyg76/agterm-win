@@ -39,6 +39,7 @@ extension NativeShell {
         // a pending picker holds the selection, as on a Mac
         view.canGoBack = pickPalette == nil && historyTarget(forward: false) != nil
         view.canGoForward = pickPalette == nil && historyTarget(forward: true) != nil
+        view.hasSnoozed = !NativeShell.snoozedRows.isEmpty
         return view
     }
 
@@ -59,6 +60,7 @@ extension NativeShell {
         // the runner ignores a command picked with no session, so every row would do nothing
         case .customCommands: !Keys.keymap.keymap.commands.isEmpty && selected != nil
         case .recent: !recentMenuSessions.isEmpty && pickPalette == nil
+        case .snoozed: !NativeShell.snoozedRows.isEmpty
         // the dashboard takes no session step
         case .back: dashboard == nil && viewState.canGoBack
         case .forward: dashboard == nil && viewState.canGoForward
@@ -198,6 +200,7 @@ extension NativeShell {
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
         terminal.onUserInput = { [unowned self] in paneKeyed(id, $0) }
         terminal.onLink = { [unowned self, weak terminal] in openLink($0, session: id, browser: $1, from: terminal) }
+        terminal.sessionName = { [unowned self] in sessionName($0) }
         terminal.onLeadReport = { [unowned self, weak terminal] in if let terminal { reportPaneLead($0, from: terminal) } }
         terminal.onTakeLead = { [unowned self, weak terminal] in if let terminal { takePaneLead(terminal) } }
         terminal.onHeldKey = { [weak self, weak terminal] in

@@ -303,6 +303,8 @@ struct nt_terminal {
     bool leadReported = false;
     // coverTitle is non-empty while the pane is covered because another client leads its zmx daemon
     Text coverTitle, coverHint;
+    // linkLabel is the target of the link under a Ctrl-held pointer, drawn at the pane's bottom left; empty when none
+    Text linkLabel;
     Buffer<UINT16> glyphs;
     Buffer<FLOAT> advances;
 
@@ -750,6 +752,69 @@ struct nt_terminal {
                          D2D1::RectF(0, middle + 4, size.width, middle + 24), brush.Get());
     }
 
+    // paintLinkLabel draws linkLabel in a small panel at the bottom left, as a Mac's LinkHoverLabel: 11 pt, one line cut
+    // in the middle to the pane's width
+    void paintLinkLabel() {
+        D2D1_SIZE_F size = target->GetSize();
+        float margin = 6, padX = 6, padY = 3, room = size.width - 2 * margin - 2 * padX;
+        if (room <= 0) return;
+        Com<IDWriteTextFormat> format;
+        dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                 11.f, L"", format.put());
+        if (!format) return;
+        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        // a target's both ends say where it goes, so a label wider than the pane loses its middle, never its end
+        Text shown;
+        auto lay = [&](size_t keep) {
+            shown.clear();
+            if (keep >= linkLabel.size()) {
+                shown.append(linkLabel.data(), linkLabel.size());
+            } else {
+                size_t head = keep / 2, tail = keep - head;
+                if (head > 0 && IS_HIGH_SURROGATE(linkLabel.data()[head - 1])) head--;
+                if (tail > 0 && IS_LOW_SURROGATE(linkLabel.data()[linkLabel.size() - tail])) tail--;
+                shown.append(linkLabel.data(), head);
+                shown.append(L"\u2026", 1);
+                shown.append(linkLabel.data() + linkLabel.size() - tail, tail);
+            }
+            Com<IDWriteTextLayout> made;
+            dwrite->CreateTextLayout(shown.data(), static_cast<UINT32>(shown.size()), format.Get(), room, size.height, made.put());
+            return made;
+        };
+        auto fits = [&](IDWriteTextLayout *candidate) {
+            DWRITE_TEXT_METRICS metrics{};
+            return candidate && SUCCEEDED(candidate->GetMetrics(&metrics)) && metrics.widthIncludingTrailingWhitespace <= room;
+        };
+        Com<IDWriteTextLayout> layout = lay(linkLabel.size());
+        if (!layout) return;
+        if (!fits(layout.Get())) {
+            size_t low = 0, high = linkLabel.size() - 1;
+            while (low < high) {
+                size_t middle = (low + high + 1) / 2;
+                Com<IDWriteTextLayout> candidate = lay(middle);
+                if (fits(candidate.Get())) low = middle; else high = middle - 1;
+            }
+            layout = lay(low);
+            if (!layout) return;
+        }
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+        float width = lesser(metrics.widthIncludingTrailingWhitespace, room), height = metrics.height;
+        D2D1_RECT_F box = D2D1::RectF(margin, size.height - margin - height - 2 * padY, margin + width + 2 * padX, size.height - margin);
+        D2D1_COLOR_F panel = color(background);
+        panel.a = 0.92f;
+        brush->SetColor(panel);
+        target->FillRoundedRectangle(D2D1::RoundedRect(box, 5, 5), brush.Get());
+        D2D1_COLOR_F edge = color(foreground);
+        edge.a = 0.25f;
+        brush->SetColor(edge);
+        float half = 0.5f / scale();
+        target->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left + half, box.top + half, box.right - half, box.bottom - half), 5, 5),
+                                     brush.Get(), 1 / scale());
+        brush->SetColor(color(foreground));
+        target->DrawTextLayout(D2D1::Point2F(box.left + padX, box.top + padY), layout.Get(), brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+
     void updateTitle() {
         GhosttyString value{};
         ghostty_terminal_get(emulator, GHOSTTY_TERMINAL_DATA_TITLE, &value);
@@ -1087,6 +1152,7 @@ extern "C" void nt_paint(nt_terminal *terminal) {
         D2D1_SIZE_F size = target->GetSize();
         target->FillRectangle(D2D1::RectF(0, 0, size.width, size.height), terminal->brush.Get());
     }
+    if (!terminal->linkLabel.empty()) terminal->paintLinkLabel();
     if (target->EndDraw() == D2DERR_RECREATE_TARGET) {
         terminal->markBitmap.Reset();
         terminal->brush.Reset();
@@ -1425,6 +1491,16 @@ extern "C" void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const
     terminal->coverHint.clear();
     if (title) terminal->coverTitle.append(reinterpret_cast<const wchar_t *>(title), wcslen(reinterpret_cast<const wchar_t *>(title)));
     if (hint) terminal->coverHint.append(reinterpret_cast<const wchar_t *>(hint), wcslen(reinterpret_cast<const wchar_t *>(hint)));
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_set_link_label(nt_terminal *terminal, const uint16_t *text) {
+    const wchar_t *wide = text ? reinterpret_cast<const wchar_t *>(text) : L"";
+    size_t length = wcslen(wide);
+    Text &label = terminal->linkLabel;
+    if (label.size() == length && (length == 0 || wmemcmp(label.data(), wide, length) == 0)) return;
+    label.clear();
+    label.append(wide, length);
     InvalidateRect(terminal->window, nullptr, FALSE);
 }
 

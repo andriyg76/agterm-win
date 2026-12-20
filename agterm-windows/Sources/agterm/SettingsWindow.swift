@@ -79,7 +79,7 @@ final class SettingsWindow {
         case phonesSshd, openSshSettings, phonesList, addPhone, removePhone, phonesNote, phoneIdle
         case pairingEnabled, pairingProgram, choosePairingProgram, pairingConfig, choosePairingConfig, pairingPort, pairingProblem
         case phonesTheme, installHooks, copySshdFix, cursorStyle, cursorBlink, paneMute, paneMuteArrows, badgeReset
-        case workspaceRowClick, activeWindowOnly, workspaceWeight, sidebarTint
+        case workspaceRowClick, activeWindowOnly, workspaceWeight, sidebarTint, snoozeWakeMode
     }
 
     static let tabStop = Int32(WS_TABSTOP)

@@ -1,4 +1,4 @@
-# agterm-win integration tests
+﻿# agterm-win integration tests
 
 The cases launch the real window and read the terminal's text back, so they need an interactive desktop.
 Build, fetch, and stage a self-contained app folder first (`stage.ps1` builds agterm-sh, which needs Go):
@@ -29,6 +29,10 @@ latest `windows-port` build, with that build's cases.
 `arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
 `ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server` (full) and `dumps\agtermctl` (mini),
 after a fail-fast probe whose log line says whether the runner's job lets a dump through (#511).
+For #818 it installs the WSL package when only the inbox stub is there, logs every process start with its parent chain to `procs.log`, closes any visible `wsl.exe` console and the image's open System Properties, minimizes the runner's `hosted-compute-agent` console, logs each change of the foreground window to `focus.log` and, after each `FAIL`, saves the visible windows and a
+whole-screen shot to `desktop\` (the case has closed agterm by then; `focus.log` shows what took the keys).
+`arm64.yml`'s manual run takes `cases` and `repeat` to run only some cases, many times, and `windows-run` to test a given
+windows.yml run's package.
 
 `-Case sidebar-resize` reproduces #62 with real mouse input through Windows hit testing. It grabs the divider
 from the sidebar and terminal sides, enlarges and shrinks it, checks the minimum clamp and the actual child-window
@@ -116,6 +120,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `docker-server-panes` | `server-panes` against the Linux agterm-server on the `docker-remote` container (gate) | skip without Docker running Linux containers |
 | `server-detach`, `server-pickers` | detach/reattach and the remote pickers on a local agterm-server (`server-twin-cases.ps1`, #428); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 | `server-dashboard` | a server window's sessions as dashboard cards, a split's two panes included, the blocked chip's color, and a click entering a server session (#722) | skips without `AGTERM_WIN_SERVER_ZIP` |
+| `server-snooze` | a server session snoozed in its server window: hidden there, kept in the window's view state, and back on unsnooze (#796) | skips without `AGTERM_WIN_SERVER_ZIP` |
 | `server-agent-pause` | after the SSH agent refuses a login the server window reads `paused`, shows the notice and starts no login through the catalog's backoff; `window remote reconnect`, then the notice's Retry, connect it again (#769). A gate exe in front of the local server's agterm-sh.exe answers as a refusing agent while a marker exists (`server-agent-pause-cases.ps1`) | skips without `AGTERM_WIN_SERVER_ZIP` |
 | `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server, its `docker-` twin over ssh in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
 | `phone-cli` | `agtermctl phone list`, `push`, `upgrade` (changed, then current, #626), `remove` and the `pair`/`redeem` refusals, a chosen sshd's Windows paths included (#625), on a keys file of the case's own (`AGTERM_SSH_FIXTURE` under the `ssh-fixture` test hook), the push book in the state directory (`phone-cases.ps1`, #489) | always |

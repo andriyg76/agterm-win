@@ -341,6 +341,11 @@ trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invite
 `phone pair --json` serves Pair Phone to Current Window… in a remote window (`RemotePhonePairing`, `RemoteSession.phonePairCommand`):
 events on stdout, `y`/`n` on stdin, and stdin's end withdraws the code, so a dropped ssh channel leaves no invite.
 
+`remote key add|list|remove` (agterm-win, #753) belongs to the same group: `RemoteKeys` writes
+`<phone options>,command="…"` lines marked `agterm-remote:` through `AuthorizedPhones`' file access and lock, the command
+written for sshd's DefaultShell (`ForcedShell`), which runs it, as an invite's is,
+and the shim path must be stable (`SshdShell.installedAgtermSh`, never WindowsApps), since sshd keeps it.
+
 `phone upgrade --key KEY`, hidden and run only by the iPhone app, gives that key's managed line `AuthorizedPhones.options`
 under the same lock and answers `changed` or `current`; an unmanaged key is refused.
 Those options forward only to loopback; a TCP reverse listener stays on loopback unless sshd's `GatewayPorts yes` widens it.

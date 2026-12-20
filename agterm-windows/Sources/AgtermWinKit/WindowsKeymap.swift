@@ -8,7 +8,7 @@ public struct WindowsKeymap: Sendable {
     /// actions are the built-ins agterm-win has, each behind the command it runs.
     public static let actions: [(command: NativeMenu.Command, action: BuiltinAction)] = [
         (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.detachedSessions, .detachedSessions), (.pairPhone, .pairPhone), (.attachRemote, .attachRemote), (.attachRemoteAttention, .attachRemoteAttention), (.newRemoteSession, .newRemoteSession), (.openRemoteWindow, .openRemoteWindow), (.renameSession, .renameSession),
-        (.closeSession, .closeSession), (.nextSession, .nextSession), (.previousSession, .previousSession), (.sessionBack, .sessionBack), (.sessionForward, .sessionForward),
+        (.closeSession, .closeSession), (.nextSession, .nextSession), (.previousSession, .previousSession), (.firstSession, .firstSession), (.lastSession, .lastSession), (.sessionBack, .sessionBack), (.sessionForward, .sessionForward),
         (.find, .toggleSearch), (.fontBigger, .increaseFontSize), (.fontSmaller, .decreaseFontSize), (.fontReset, .resetFontSize),
         (.sessionPalette, .sessionPalette), (.commandPalette, .commandPalette), (.customCommandPalette, .customCommandPalette), (.attentionPalette, .showAttention), (.toggleSplit, .toggleSplit),
         (.toggleHorizontalSplit, .toggleHorizontalSplit), (.focusLeftPane, .focusLeftPane), (.focusRightPane, .focusRightPane),
@@ -21,7 +21,8 @@ public struct WindowsKeymap: Sendable {
         (.undoClose, .undoClose), (.clearStatus, .clearStatus), (.duplicateSession, .duplicateSession), (.duplicateCompanion, .duplicateCompanion),
         (.previousAttention, .previousAttentionSession), (.nextAttention, .nextAttentionSession), (.newWindow, .newWindow),
         (.renameWindow, .renameWindow), (.deleteWindow, .deleteWindow), (.previousWindow, .previousWindow), (.nextWindow, .nextWindow),
-        (.exposeWindow, .exposeWindow),
+        (.exposeWindow, .exposeWindow), (.snooze1h, .snooze1h), (.snooze4h, .snooze4h), (.snooze8h, .snooze8h), (.snooze1d, .snooze1d),
+        (.snooze2d, .snooze2d), (.snooze1w, .snooze1w), (.goToSnoozed, .goToSnoozed),
     ]
 
     /// reserved are the fixed chords of commands with no built-in action; a binding on one never fires.

@@ -65,14 +65,24 @@ public enum SshdShell {
     /// agterm-server's install, whose `.local\bin` holds agtermctl but not the shim, then agterm-win's default install.
     public static func current(agtermSh named: String? = nil) -> Problem? {
         #if os(Windows)
-        let environment = ProcessInfo.processInfo.environment
-        let candidates = [Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().path,
-                          environment["USERPROFILE"].map { $0 + #"\.local\lib\agterm-server"# },
-                          environment["LOCALAPPDATA"].map { $0 + #"\Programs\agterm"# }]
-            .compactMap { $0.map { $0.replacingOccurrences(of: "/", with: "\\") + #"\agterm-sh.exe"# } }
-        let agtermSh = named ?? candidates.first { FileManager.default.fileExists(atPath: $0) }
+        let agtermSh = named ?? installedAgtermSh()
         return problem(defaultShell: registry("DefaultShell"), commandOption: registry("DefaultShellCommandOption"), agtermSh: agtermSh,
                        exists: { FileManager.default.fileExists(atPath: $0) })
+        #else
+        return nil
+        #endif
+    }
+
+    /// installedAgtermSh is the first agterm-sh.exe found in that order, skipping a versioned WindowsApps folder: a path
+    /// sshd keeps must outlive the next update.
+    public static func installedAgtermSh() -> String? {
+        #if os(Windows)
+        let environment = ProcessInfo.processInfo.environment
+        return [Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().path,
+                environment["USERPROFILE"].map { $0 + #"\.local\lib\agterm-server"# },
+                environment["LOCALAPPDATA"].map { $0 + #"\Programs\agterm"# }]
+            .compactMap { $0.map { $0.replacingOccurrences(of: "/", with: "\\") + #"\agterm-sh.exe"# } }
+            .first { !$0.lowercased().contains(#"\windowsapps\"#) && FileManager.default.fileExists(atPath: $0) }
         #else
         return nil
         #endif
