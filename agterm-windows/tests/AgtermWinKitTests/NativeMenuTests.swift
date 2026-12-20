@@ -144,6 +144,7 @@ struct NativeMenuTests {
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
                                                                                       .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow,
+                                                                                      .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
                                                                                       .firstSession, .lastSession, .developerDocumentation])
     }
 

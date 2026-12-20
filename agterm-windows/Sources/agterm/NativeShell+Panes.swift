@@ -39,6 +39,7 @@ extension NativeShell {
         // a pending picker holds the selection, as on a Mac
         view.canGoBack = pickPalette == nil && historyTarget(forward: false) != nil
         view.canGoForward = pickPalette == nil && historyTarget(forward: true) != nil
+        view.hasSnoozed = !NativeShell.snoozedRows.isEmpty
         return view
     }
 
@@ -59,6 +60,7 @@ extension NativeShell {
         // the runner ignores a command picked with no session, so every row would do nothing
         case .customCommands: !Keys.keymap.keymap.commands.isEmpty && selected != nil
         case .recent: !recentMenuSessions.isEmpty && pickPalette == nil
+        case .snoozed: !NativeShell.snoozedRows.isEmpty
         // the dashboard takes no session step
         case .back: dashboard == nil && viewState.canGoBack
         case .forward: dashboard == nil && viewState.canGoForward

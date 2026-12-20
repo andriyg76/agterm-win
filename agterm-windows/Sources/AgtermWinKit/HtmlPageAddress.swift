@@ -1,5 +1,10 @@
 import Foundation
 import agtermCore
+#if os(Windows)
+import func WinSDK.GetLongPathNameW
+import typealias WinSDK.DWORD
+import typealias WinSDK.WCHAR
+#endif
 
 /// HtmlPageAddress is where an HTML file page loads from: a per-page https origin the app answers itself, so every file
 /// the page asks for passes its grant, as agterm-linux's `agterm-file` and `agterm-page` schemes do. A `file://` load lets
@@ -37,7 +42,30 @@ public enum HtmlPageAddress {
     }
 
     private static func real(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        longForm(URL(fileURLWithPath: path).standardizedFileURL).resolvingSymlinksInPath().path
+    }
+
+    /// longForm spells `url`'s longest existing ancestor with its long names, so an 8.3 `ANDRIJ~1` in a file that does
+    /// not exist yet matches the long name `resolvingSymlinksInPath` gives the grant root (#805).
+    private static func longForm(_ url: URL) -> URL {
+        #if os(Windows)
+        var ancestor = url, rest: [String] = []
+        while !FileManager.default.fileExists(atPath: ancestor.path) {
+            let parent = ancestor.deletingLastPathComponent()
+            guard parent.path != ancestor.path else { return url }
+            rest.insert(ancestor.lastPathComponent, at: 0)
+            ancestor = parent
+        }
+        let short = Array(ancestor.withUnsafeFileSystemRepresentation { String(cString: $0!) }.utf16) + [0]
+        var long = [WCHAR](repeating: 0, count: 32_768)
+        let count = GetLongPathNameW(short, &long, DWORD(long.count))
+        guard count > 0, Int(count) < long.count else { return url }
+        return rest.reduce(URL(fileURLWithPath: String(decoding: long.prefix(Int(count)), as: UTF16.self))) {
+            $0.appendingPathComponent($1)
+        }
+        #else
+        return url
+        #endif
     }
 
     // Windows paths compare without case, as NTFS names do

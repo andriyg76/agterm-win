@@ -4,6 +4,11 @@ Before implementing or changing an agterm-win option, command, or user-facing fe
 
 - Identify the upstream implementation, tests, or documentation and record the upstream revision or permalink. Check the relevant entry points, defaults, and observable behavior, including error cases where applicable.
 - Verify that the Windows implementation matches that behavior. Record any Windows-specific differences and why they are needed. If upstream has no equivalent, record that finding and state the intended Windows behavior.
+- A port of upstream behavior lists every UI surface upstream gives it (menu and context-menu items, palette entries,
+  keymap actions, title-bar and sidebar controls, Settings controls, dialogs, notices) and says for each whether this
+  PR draws it on Windows, a named issue with the same version label does, or Windows has no equivalent and why.
+  A port that lands the core and control parts without its Windows UI is not done: the issue stays open, or its UI
+  goes to a follow-up issue before it closes.
 - Include the upstream reference and parity result in the PR’s `Summary`. Request changes when the comparison is missing or a behavioral difference is unexplained. Resolve those findings before merging.
 - The features in [docs/upstream-divergences.md](docs/upstream-divergences.md) are deliberate divergences: keep them, and do not propose removing them for parity.
 
@@ -83,6 +88,17 @@ A seam a test or demo instance needs (a fixture path, a stand-in for a system fi
 turned on at run time by `AGTERM_TEST_HOOKS`, never `#if DEBUG`: CI tests the release portable zip (#670), which a
 debug-only seam is missing from. A case checks `agtermctl test-hooks` before it relies on one.
 
+# Before a PR enters CI
+
+A PR is opened, and so enters CI, only once every feature in it has:
+
+- been built and tested on a Windows VM (`win11` or Azure winx64);
+- for a port, its UI surfaces table (see the upstream parity section above), every surface drawn or given a named issue;
+- its screenshots in its issue (below);
+- been seen working by the user, with its screenshots, and confirmed. The issue carries `ui-review: waiting` from the
+  moment the screenshots are posted and `ui-review: approved` once the user confirms; only the user's own confirmation
+  sets it, never a peer's or an agent's. A change with nothing user-visible carries `ui-review: not needed` instead.
+
 # Screenshots in the issue
 
 Whoever works on an issue and takes screenshots of what it changes (an experiment, a check that a feature works, an
@@ -91,3 +107,6 @@ issue puts them in its PR. Screenshots left on a VM or in a scratch folder do no
 GitHub's API cannot attach images to an issue, so they go to the `issue-assets` branch, one folder per issue or PR
 (`issue-<N>-<topic>-<date>` or `pr-<N>-<topic>-<date>`), and the comment shows them by their
 `https://raw.githubusercontent.com/andriyg76/agterm-win/issue-assets/...` URLs. Never merge `issue-assets` into a code branch.
+A screenshot shows the feature, not the screen: take it from a small window rather than a maximized one, sized so what it
+shows (a menu, a dialog, a button and its list) fills the shot, and crop to it when the window is still mostly empty.
+A large terminal with one line at the top shows nothing.
