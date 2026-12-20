@@ -29,7 +29,7 @@ latest `windows-port` build, with that build's cases.
 `arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
 `ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server` (full) and `dumps\agtermctl` (mini),
 after a fail-fast probe whose log line says whether the runner's job lets a dump through (#511).
-For #818 it logs every process start with its parent chain to `procs.log`, closes any visible `wsl.exe` console, minimizes the runner's `hosted-compute-agent` console, logs each change of the foreground window to `focus.log` and, at each `FAIL`, saves the visible windows and a
+For #818 it logs every process start with its parent chain to `procs.log`, closes any visible `wsl.exe` console and the image's open System Properties, minimizes the runner's `hosted-compute-agent` console, logs each change of the foreground window to `focus.log` and, at each `FAIL`, saves the visible windows and a
 whole-screen shot to `desktop\`. `arm64.yml`'s manual run takes `cases` and `repeat` to run only some cases, many times.
 
 `-Case sidebar-resize` reproduces #62 with real mouse input through Windows hit testing. It grabs the divider
