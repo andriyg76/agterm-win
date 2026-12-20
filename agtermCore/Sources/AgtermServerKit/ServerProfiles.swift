@@ -38,6 +38,7 @@ enum ServerProfiles {
     /// wslDistributions asks for UTF-8; an older wsl.exe still writes UTF-16LE, whose ASCII names read the same once the
     /// NULs are dropped. Without WSL, or with no distribution, it fails and names none.
     private static func wslDistributions(environment: [String: String]) -> [String] {
+        guard LaunchProfiles.wslHasDistributions() else { return [] }
         let wsl = "\(environment["SystemRoot"] ?? #"C:\Windows"#)\\System32\\wsl.exe"
         var environment = environment
         environment["WSL_UTF8"] = "1"
