@@ -102,7 +102,7 @@ extension NativeShell {
     /// forwardAttached sends a GUI action on a row attached from another host to its origin, as macOS
     /// `AppActions.forwardAttached` does, with the wait and a failure in a HUD over the row; false when `id` is not such a
     /// row, which then runs here as before.
-    func forwardAttached(_ request: ControlRequest, row id: Foundation.UUID, action: String) -> Bool {
+    func forwardAttached(_ request: ControlRequest, row id: Foundation.UUID, action: String, settled: (() -> Void)? = nil) -> Bool {
         guard NativeControl.attachedCommands.contains(request.cmd), let row = localStore.session(withID: id),
               let origin = AttachedOrigin(row) else { return false }
         let hud = NativeRemoteAttachHud(host: self, session: id, action: action) { [weak self] in self?.present(.notice($0)) }
@@ -114,6 +114,7 @@ extension NativeShell {
             recordVisit(from: before, records: records)
             log("native shell: \(action) on attached [\(id)]: \(reply.ok ? "ok" : reply.error ?? "failed")")
             if reply.ok { hud.close() } else { hud.fail(reply.error ?? "\(action) did not reach \(origin.host)") }
+            settled?()
         }
         return true
     }
