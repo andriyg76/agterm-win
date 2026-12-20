@@ -84,6 +84,24 @@ struct NativeEventsTests {
         #expect(recorded[0].session == id.uuidString && recorded[0].workspace == store.rootWorkspace!.id.uuidString)
     }
 
+    @Test func aRestoredCompletionIsATreeChangeAndNoStatus() async throws {
+        let events = NativeEvents(ring: ControlEventRing(runID: run))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("native-events-\(UUID().uuidString)")
+        let probe: (UUID) -> DaemonProbe = { _ in .running(leader: DaemonShell(pid: 7, started: 1)) }
+        let writer = LocalWindow.load(stateDirectory: directory, daemonProbe: probe).store
+        let id = try #require(writer.addSession(toWorkspace: writer.rootWorkspace!.id, cwd: "", command: "cmd.exe", select: false)).id
+        writer.setAgentIndicator(AgentIndicator(status: .completed), forSession: id)
+        let store = LocalWindow.load(stateDirectory: directory, controlEventSink: events.sink(window: LocalWindow.id), daemonProbe: probe).store
+        events.launched()
+        events.sync(status(id), store: store)
+
+        store.settleRestoredCompletions()
+        events.sync(status(id, .completed), store: store)
+
+        #expect(store.session(withID: id)?.agentIndicator.status == .completed)
+        #expect(await items(events, store).map(\.kind) == [.appLaunched, .treeChanged])
+    }
+
     @Test func eachLocalWindowsStatusIsSyncedApartAndNamesItsWindow() async {
         let events = NativeEvents(ring: ControlEventRing(runID: run))
         let second = UUID()

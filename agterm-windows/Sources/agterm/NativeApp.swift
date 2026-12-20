@@ -184,6 +184,7 @@ enum NativeApp {
             }
             reapInBackground(client, known: launchKnown) {
                 guard !quitting else { return }
+                settleRestoredCompletions()
                 Startup.phase("Starting sessions")
                 Startup.background = false
                 Startup.blocking {
@@ -272,16 +273,34 @@ enum NativeApp {
     }
 
     /// loadWindow reads local window `id`'s tree; the first window imports the sessions a build before workspaces kept.
+    /// Only a Live launch gives the store a daemon probe, as a Mac's does.
     private static func loadWindow(_ id: Foundation.UUID) -> (store: AppStore, paneIdentities: Set<Foundation.UUID>?) {
         let client = zmxClient!
+        let directory = client.socketDirectory
         return LocalWindow.load(stateDirectory: stateDirectory, window: id, legacy: settings.localSessions, legacySelected: settings.selectedLocal,
                                 controlEventSink: events.sink(window: id),
-                                paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } })
+                                paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } },
+                                daemonProbe: zmx.decision.active == .live ? { ZmxDaemonProbe.probe(directory: directory, pane: $0) } : nil)
+    }
+
+    /// settleRestoredCompletions keeps each open local window's saved completions only where the daemon that wrote them
+    /// still runs, once the launch reap has ended the orphans, and before the windows' panes attach. The event ring
+    /// records nothing yet, and the sidebar's sync takes the restored status as its baseline, so no hook runs again.
+    private static func settleRestoredCompletions() {
+        for shell in localShells {
+            shell.localStore.settleRestoredCompletions()
+            shell.setNeedsRebuild()
+        }
     }
 
     @discardableResult
     private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil, starting: Bool = true) -> NativeShell {
-        let store = store ?? loadWindow(id).store
+        // a window reopened later has no launch reap to wait for, and settles before its shell first reads the tree
+        let store = store ?? {
+            let loaded = loadWindow(id).store
+            loaded.settleRestoredCompletions()
+            return loaded
+        }()
         NativeOrigin.shared.attachHeldQuestions(to: store)
         let shell = NativeShell(windowID: id, serverName: nil, store: store)
         open(shell, starting: starting)

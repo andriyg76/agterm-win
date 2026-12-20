@@ -39,7 +39,7 @@ $shellCases["session-lead"] = {
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "lead-cover"
     $typed = Invoke-Ctl $state @("session", "type", "dir", "--target", $id)
-    if ($typed.error -ne "pane is covered while another host leads it; take the lead first (session lead)") {
+    if ($typed.error -ne "pane is covered while another device leads it; take the lead first (session lead)") {
         $failures += "typing into the covered pane replied $($typed | ConvertTo-Json -Compress)"
     }
 
