@@ -14,6 +14,10 @@ enum TerminalAppearance {
     /// selected is the theme menus, the sidebar, cards and palettes take; `NativeTerminal.theme` differs from it only
     /// while Always dark terminal and title bar replaces a light one.
     static var selected: TerminalTheme?
+    /// sidebarShift is Settings ▸ Appearance ▸ Sidebar tint as shown, 0...10 with 5 unchanged, which the chrome palette
+    /// washes the sidebar with; workspaceWeight the weight the drawn sidebar gives workspace names.
+    static var sidebarShift = AppSettings.defaultSidebarBackgroundShift
+    static var workspaceWeight = SidebarWorkspaceWeight.medium
 
     /// use sets the theme, font and cursor every terminal takes; true when the font family changed, which refits the grid.
     @discardableResult
@@ -29,6 +33,8 @@ enum TerminalAppearance {
             NativeTerminal.theme = selected
         }
         NativeTerminal.cursor = appearance.cursor(config: config)
+        sidebarShift = appearance.effectiveSidebarBackgroundShift
+        workspaceWeight = appearance.effectiveSidebarWorkspaceWeight
         NativeOrigin.shared.publishAppearance()
         let family = appearance.fontFamily ?? config.fontFamily
         let refit = NativeTerminal.fontFamily != family

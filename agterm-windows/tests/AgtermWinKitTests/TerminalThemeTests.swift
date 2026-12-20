@@ -115,4 +115,26 @@ struct TerminalThemeTests {
         #expect(try JSONDecoder().decode(Appearance.self, from: Data(json.utf8)) == muted)
         #expect(try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8)).inactivePaneMuteStrength == nil)
     }
+
+    @Test func sidebarTintAndWorkspaceWeightKeepTheMacKeys() throws {
+        #expect(Appearance().effectiveSidebarBackgroundShift == 5 && Appearance().effectiveSidebarWorkspaceWeight == .medium)
+        #expect(Appearance(sidebarBackgroundShift: 12).effectiveSidebarBackgroundShift == 10)
+        #expect(Appearance(sidebarWorkspaceWeight: "heavy").effectiveSidebarWorkspaceWeight == .medium)
+        let picked = Appearance(sidebarBackgroundShift: 8, sidebarWorkspaceWeight: "bold")
+        let json = String(decoding: try JSONEncoder().encode(picked), as: UTF8.self)
+        #expect(json.contains(#""sidebarBackgroundShift":8"#) && json.contains(#""sidebarWorkspaceWeight":"bold""#))
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data(json.utf8)) == picked)
+        #expect(picked.effectiveSidebarWorkspaceWeight == .bold)
+    }
+
+    @Test func sidebarTintStepsAreNamedAsAMacsSliderNamesThem() {
+        #expect(Appearance.sidebarShiftLabel(5) == "None")
+        #expect(Appearance.sidebarShiftLabel(3) == "Lighter 2")
+        #expect(Appearance.sidebarShiftLabel(10) == "Darker 5")
+        #expect(Appearance.sidebarShiftLabel(0) == "Lighter 5")
+    }
+
+    @Test func workspaceWeightsDrawInDirectWritesWeights() {
+        #expect(SidebarWorkspaceWeight.allCases.map(\.fontWeight) == [300, 400, 500, 600, 700])
+    }
 }

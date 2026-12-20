@@ -105,6 +105,30 @@ public struct SidebarLayout: Equatable {
         }
     }
 
+    /// Click is what a click on an entry does, as a Mac's sidebar answers one (`WorkspaceSidebar+ContextMenu`'s
+    /// `handleSingleClick` and `handleDoubleClick`).
+    public enum Click: Equatable {
+        /// fold folds or unfolds the entry at once.
+        case fold
+        /// foldLater puts the keyboard on a workspace and folds it once a double click can no longer follow, so the
+        /// double click, which folds, folds it once.
+        case foldLater
+        /// caret puts the keyboard on a workspace.
+        case caret
+        /// select selects a session, or marks it with Ctrl or Shift.
+        case select
+    }
+
+    /// click answers a click on `part` of an entry, `double` for a double click's second press. The chevron and a
+    /// workspace's icon fold at once, and a double click folds whatever has entries under it; a single click elsewhere on
+    /// a workspace folds it after the double-click time while `rowClickExpands` (a Mac's
+    /// `AppSettings.workspaceRowClickExpands`), else only takes the keyboard.
+    public static func click(_ part: Part, double: Bool, isWorkspace: Bool, hasChildren: Bool, rowClickExpands: Bool) -> Click {
+        if part == .chevron || (isWorkspace && hasChildren && part == .icon) || (double && hasChildren) { return .fold }
+        guard isWorkspace else { return .select }
+        return rowClickExpands && hasChildren && !double ? .foldLater : .caret
+    }
+
     public enum Zone: Equatable { case before, on, after }
 
     /// Anchor is where the view's top is, by entry, so a re-layout keeps what the user sees in place.

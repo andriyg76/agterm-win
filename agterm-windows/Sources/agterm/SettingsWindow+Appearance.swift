@@ -5,7 +5,7 @@ import WinSDK
 import agtermCore
 
 /// Settings ▸ Appearance: the themes and whether the terminal and title bar keep dark, the terminal font and cursor, the sidebar's and palettes' text,
-/// and the inactive pane and backdrop mute, previewed while the window is open.
+/// the inactive pane and backdrop mute, and the workspace names' weight and the sidebar's tint, previewed while the window is open.
 extension SettingsWindow {
     /// cursorStyles are Cursor shape's rows after Default, as macOS lists them. Default is a state of its own, not Block:
     /// it leaves ghostty.conf's `cursor-style` in charge, where Block overrides it.
@@ -54,6 +54,14 @@ extension SettingsWindow {
                 value: Int(appearance.effectiveInterfaceFontSize.rounded()))
         add("STATIC", "Inactive pane and backdrop mute", 0, 28, 460, 300, 18)
         addSpin(.paneMute, .paneMuteArrows, 28, 480, width: 80, range: 0...10, value: appearance.effectiveInactivePaneMuteStrength)
+        add("STATIC", "Workspace name weight", 0, 28, 524, 220, 18)
+        let weight = add("COMBOBOX", "", Self.dropList, 28, 544, 200, 200, id: Control.workspaceWeight.rawValue)
+        fill(weight, SidebarWorkspaceWeight.allCases.map(\.displayName),
+             selected: SidebarWorkspaceWeight.allCases.firstIndex(of: appearance.effectiveSidebarWorkspaceWeight))
+        // a Mac's 0...10 slider, each step named as its label names it
+        add("STATIC", "Sidebar tint", 0, 272, 524, 220, 18)
+        let tint = add("COMBOBOX", "", Self.dropList, 272, 544, 200, 300, id: Control.sidebarTint.rawValue)
+        fill(tint, (0...10).map(Appearance.sidebarShiftLabel), selected: appearance.effectiveSidebarBackgroundShift)
     }
 
     /// row(of:) is `theme`'s row, Default for nil or a theme no longer installed.
@@ -81,7 +89,24 @@ extension SettingsWindow {
         return strength == AppSettings.defaultInactivePaneMuteStrength ? nil : strength
     }
 
-    /// appearance reads the themes, fonts, cursor and mute; a theme row past Default names `themes[row - 1]`.
+    /// sidebarShift is Sidebar tint as stored, nil for macOS's default, 5, as a Mac's slider keeps it.
+    private var sidebarShift: Int? {
+        let strength = min(10, max(0, row(.sidebarTint)))
+        return strength == AppSettings.defaultSidebarBackgroundShift ? nil : strength
+    }
+
+    /// workspaceWeight is Workspace name weight as stored, nil for macOS's default, medium. A stored weight this version
+    /// does not know shows as medium and is kept while medium stays picked.
+    private var workspaceWeight: String? {
+        let picked = row(.workspaceWeight)
+        guard SidebarWorkspaceWeight.allCases.indices.contains(picked), SidebarWorkspaceWeight.allCases[picked] != .medium else {
+            return original.appearance.effectiveSidebarWorkspaceWeight == .medium ? original.appearance.sidebarWorkspaceWeight : nil
+        }
+        return SidebarWorkspaceWeight.allCases[picked].rawValue
+    }
+
+    /// appearance reads the themes, fonts, cursor, mute, workspace weight and sidebar tint; a theme row past Default names
+    /// `themes[row - 1]`.
     var appearance: Appearance {
         let theme = { (row: Int) in row > 0 && row <= self.themes.count ? self.themes[row - 1] : nil }
         let follows = checked(.follows), alwaysDark = checked(.alwaysDark)
@@ -92,7 +117,8 @@ extension SettingsWindow {
                           followsSystem: follows, alwaysDark: alwaysDark, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil,
                           sidebarFontSize: Appearance.stored(fontSize: sidebarSize, default: AppSettings.defaultSidebarFontSize),
                           interfaceFontSize: Appearance.stored(fontSize: interfaceSize, default: AppSettings.defaultInterfaceFontSize),
-                          cursorStyle: cursorStyle, cursorBlink: cursorBlink, inactivePaneMuteStrength: paneMute)
+                          cursorStyle: cursorStyle, cursorBlink: cursorBlink, inactivePaneMuteStrength: paneMute,
+                          sidebarBackgroundShift: sidebarShift, sidebarWorkspaceWeight: workspaceWeight)
     }
 
     /// points is the terminal font size.
@@ -110,7 +136,8 @@ extension SettingsWindow {
              Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE,
              Control.cursorStyle.rawValue where notification == CBN_SELCHANGE, Control.cursorBlink.rawValue where notification == CBN_SELCHANGE,
              Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE,
-             Control.paneMute.rawValue where notification == EN_CHANGE:
+             Control.paneMute.rawValue where notification == EN_CHANGE,
+             Control.workspaceWeight.rawValue where notification == CBN_SELCHANGE, Control.sidebarTint.rawValue where notification == CBN_SELCHANGE:
             changed()
         default: return false
         }

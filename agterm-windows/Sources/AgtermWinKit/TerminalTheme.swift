@@ -102,10 +102,17 @@ public struct Appearance: Codable, Equatable, Sendable {
     /// unfocused pane of a split, and the panes behind a floating overlay, fade toward their background. nil is 5; read it
     /// through `effectiveInactivePaneMuteStrength`.
     public var inactivePaneMuteStrength: Int?
+    /// sidebarBackgroundShift is macOS's Sidebar Tint, `AppSettings.sidebarBackgroundShift`: 0...10, how much lighter
+    /// (below 5) or darker (above 5) the sidebar is than its usual color; nil is 5, no change. Read it through
+    /// `effectiveSidebarBackgroundShift`.
+    public var sidebarBackgroundShift: Int?
+    /// sidebarWorkspaceWeight is macOS's Workspace name weight, a raw `SidebarWorkspaceWeight`; nil is medium.
+    public var sidebarWorkspaceWeight: String?
 
     public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, alwaysDark: Bool = false,
                 fontFamily: String? = nil, sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil,
-                cursorStyle: String? = nil, cursorBlink: Bool? = nil, inactivePaneMuteStrength: Int? = nil) {
+                cursorStyle: String? = nil, cursorBlink: Bool? = nil, inactivePaneMuteStrength: Int? = nil,
+                sidebarBackgroundShift: Int? = nil, sidebarWorkspaceWeight: String? = nil) {
         self.theme = theme
         self.darkTheme = darkTheme
         self.followsSystem = followsSystem
@@ -116,6 +123,8 @@ public struct Appearance: Codable, Equatable, Sendable {
         self.cursorStyle = cursorStyle
         self.cursorBlink = cursorBlink
         self.inactivePaneMuteStrength = inactivePaneMuteStrength
+        self.sidebarBackgroundShift = sidebarBackgroundShift
+        self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,6 +139,8 @@ public struct Appearance: Codable, Equatable, Sendable {
         cursorStyle = try container.decodeIfPresent(String.self, forKey: .cursorStyle)
         cursorBlink = try container.decodeIfPresent(Bool.self, forKey: .cursorBlink)
         inactivePaneMuteStrength = try container.decodeIfPresent(Int.self, forKey: .inactivePaneMuteStrength)
+        sidebarBackgroundShift = try container.decodeIfPresent(Int.self, forKey: .sidebarBackgroundShift)
+        sidebarWorkspaceWeight = try container.decodeIfPresent(String.self, forKey: .sidebarWorkspaceWeight)
     }
 
     public var effectiveSidebarFontSize: Double {
@@ -143,6 +154,23 @@ public struct Appearance: Codable, Equatable, Sendable {
     /// effectiveInactivePaneMuteStrength is the mute Settings shows, the default for nil and clamped to 0...10.
     public var effectiveInactivePaneMuteStrength: Int {
         min(10, max(0, inactivePaneMuteStrength ?? AppSettings.defaultInactivePaneMuteStrength))
+    }
+
+    /// effectiveSidebarBackgroundShift is the Sidebar Tint Settings shows, the default for nil and clamped to 0...10.
+    public var effectiveSidebarBackgroundShift: Int {
+        min(10, max(0, sidebarBackgroundShift ?? AppSettings.defaultSidebarBackgroundShift))
+    }
+
+    /// effectiveSidebarWorkspaceWeight is the weight workspace names draw in: medium for nil or an unknown name.
+    public var effectiveSidebarWorkspaceWeight: SidebarWorkspaceWeight {
+        AppSettings(sidebarWorkspaceWeight: sidebarWorkspaceWeight).effectiveSidebarWorkspaceWeight
+    }
+
+    /// sidebarShiftLabel names a Sidebar Tint as a Mac's slider does: None at 5, else the way and how far from it.
+    public static func sidebarShiftLabel(_ strength: Int) -> String {
+        let offset = min(10, max(0, strength)) - AppSettings.defaultSidebarBackgroundShift
+        if offset == 0 { return "None" }
+        return offset < 0 ? "Lighter \(-offset)" : "Darker \(offset)"
     }
 
     /// effectiveCursorStyle is the Cursor shape Settings shows: nil for Default, and for a shape this version does not offer.

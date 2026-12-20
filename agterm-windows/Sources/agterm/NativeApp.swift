@@ -314,6 +314,8 @@ enum NativeApp {
         creating = nil
         shells.append(shell)
         active = shell
+        // the window that was in front hides its sidebar now, even when Windows does not activate the new one
+        if settings.interface.activeWindowOnly { applyActiveWindowOnly(reshowing: false) }
         if starting { shell.started() }
         if shell.serverName == nil { NativeOrigin.shared.windowsMayHaveChanged() }
     }
@@ -340,10 +342,23 @@ enum NativeApp {
 
     /// activated records `shell` as the front window and the library's frontmost local one.
     static func activated(_ shell: NativeShell) {
+        let changed = active !== shell
         active = shell
+        if settings.interface.activeWindowOnly { applyActiveWindowOnly(reshowing: changed) }
         guard shell.serverName == nil, book.frontmost != shell.windowID else { return }
         book.frontmost = shell.windowID
         saveBook()
+    }
+
+    /// applyActiveWindowOnly lays every window out again for Settings ▸ Interface ▸ Active window only, after the frontmost
+    /// window or the window count changed; `reshowing` brings back a sidebar Hide Sidebar took away, as a Mac's frontmost
+    /// window shows its own (agtermCore `InactiveWindowSidebar.reshows`).
+    static func applyActiveWindowOnly(reshowing: Bool) {
+        if InactiveWindowSidebar.reshows(activeOnly: settings.interface.activeWindowOnly, frontmostChanged: reshowing), !settings.sidebarVisible {
+            settings.sidebarVisible = true
+            saveSettings()
+        }
+        shells.forEach { $0.layout() }
     }
 
     /// newWindow adds an empty local window to the library and opens it; nil when the name is blank.
@@ -481,6 +496,7 @@ enum NativeApp {
             if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
         }
         if active === shell { active = shells.last }
+        if settings.interface.activeWindowOnly { applyActiveWindowOnly(reshowing: false) }
         // the last window stays open in the library, as every window does on Session ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
             if let name = shell.serverName { book.setServerOpen(name, false) } else { book.setOpen(shell.windowID, false) }

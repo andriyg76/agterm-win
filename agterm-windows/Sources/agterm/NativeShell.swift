@@ -275,6 +275,9 @@ final class NativeShell {
     var ownFontSize = 13.0
     /// ownCursor is the keyboard's entry in the drawn sidebar when it is not the selected session: a workspace.
     var ownCursor: Foundation.UUID?
+    /// ownRowFold counts the clicks on each drawn sidebar row, so a later click on the same row drops the fold a row click
+    /// left waiting; the setting turned off drops it too.
+    var ownRowFold: [Foundation.UUID: Int] = [:]
     var ownShownSelection: Foundation.UUID?
     /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
     var ownNoReveal: Foundation.UUID?
@@ -1252,6 +1255,8 @@ final class NativeShell {
                                 settings.pairingSshd = kept.pairingSshd
                                 settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
                                 settings.general = kept.general
+                                // turning Active window only on shows this window's sidebar and hides the others', as on a Mac
+                                if kept.interface.activeWindowOnly, !settings.interface.activeWindowOnly { settings.sidebarVisible = true }
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
                                 settings.agentStatus = kept.agentStatus

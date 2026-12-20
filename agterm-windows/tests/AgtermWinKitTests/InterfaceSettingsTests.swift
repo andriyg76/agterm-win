@@ -92,4 +92,14 @@ struct InterfaceSettingsTests {
         #expect(!full.shows(.update))
         #expect(TitleBar.caption(name: "build", context: "PR 12", hidden: [.sessionContext]) == "build")
     }
+
+    @Test func activeWindowOnlyIsStoredAsMacOSStoresIt() throws {
+        var settings = InterfaceSettings()
+        #expect(!settings.activeWindowOnly && settings.autoHideSidebarInactiveWindows == nil)
+        settings.activeWindowOnly = true
+        let json = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
+        #expect(json.contains(#""autoHideSidebarInactiveWindows":true"#))
+        settings.activeWindowOnly = false
+        #expect(settings.autoHideSidebarInactiveWindows == nil)
+    }
 }

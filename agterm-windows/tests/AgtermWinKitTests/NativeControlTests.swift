@@ -2274,6 +2274,31 @@ struct NativeControlRestoreTests {
 }
 
 @MainActor
+struct NativeControlWorkspaceWeightTests {
+    private func weight(_ host: FakeHost, _ mode: String?) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .sidebarWorkspaceWeight, args: ControlArgs(mode: mode)), host: host, version: "1")
+    }
+
+    @Test func aWeightIsSavedAndReadBackInTheTree() async {
+        let host = FakeHost()
+        #expect(await weight(host, "bold").result?.text == "bold")
+        #expect(host.appearance.sidebarWorkspaceWeight == "bold")
+        let tree = await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree
+        #expect(tree?.sidebarWorkspaceWeight == "bold")
+        // medium is the default, stored as nil as a Mac stores it
+        #expect(await weight(host, "medium").result?.text == "medium")
+        #expect(host.appearance.sidebarWorkspaceWeight == nil)
+    }
+
+    @Test func anUnknownWeightIsRefused() async {
+        let host = FakeHost()
+        #expect(await weight(host, "heavy").error == "invalid workspace weight: heavy, want light|regular|medium|semibold|bold")
+        #expect(await weight(host, nil).error == "invalid workspace weight: none, want light|regular|medium|semibold|bold")
+        #expect(host.appearance.sidebarWorkspaceWeight == nil)
+    }
+}
+
+@MainActor
 struct NativeControlSidebarDensityTests {
     private func density(_ host: FakeHost, _ mode: String?) async -> ControlResponse {
         await NativeControl.handle(ControlRequest(cmd: .sidebarDensity, args: ControlArgs(mode: mode)), host: host, version: "1")

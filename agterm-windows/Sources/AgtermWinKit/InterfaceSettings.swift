@@ -13,6 +13,15 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var dialogStyle: String?
     /// appIcon is an `AppIconColor` raw value; nil is the installer's choice, else indigo. Fork delta.
     public var appIcon: String?
+    /// autoHideSidebarInactiveWindows is macOS's Settings ▸ Interface ▸ Sidebar ▸ Active window only: with several
+    /// windows open, only the frontmost shows its sidebar (agtermCore `InactiveWindowSidebar`); nil is off.
+    public var autoHideSidebarInactiveWindows: Bool?
+
+    /// activeWindowOnly reads `autoHideSidebarInactiveWindows`, and stores off as nil, as macOS does.
+    public var activeWindowOnly: Bool {
+        get { autoHideSidebarInactiveWindows ?? false }
+        set { autoHideSidebarInactiveWindows = newValue ? true : nil }
+    }
 
     public init() {}
 

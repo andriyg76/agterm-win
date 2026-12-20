@@ -683,6 +683,15 @@ public enum NativeControl {
             }
             host.setSidebarDensity(density)
             return ControlResponse(ok: true, result: ControlResult(text: density.rawValue))
+        case .sidebarWorkspaceWeight:
+            // a Mac's `ControlServer.setSidebarWorkspaceWeight`: Settings ▸ Appearance ▸ Workspace name weight, saved
+            guard let weight = request.args?.mode.flatMap(SidebarWorkspaceWeight.init(rawValue:)) else {
+                return failure("invalid workspace weight: \(request.args?.mode ?? "none"), want light|regular|medium|semibold|bold")
+            }
+            var next = host.appearance
+            next.sidebarWorkspaceWeight = weight == .medium ? nil : weight.rawValue
+            if next.sidebarWorkspaceWeight != host.appearance.sidebarWorkspaceWeight { host.setAppearance(next) }
+            return ControlResponse(ok: true, result: ControlResult(text: weight.rawValue))
         case .dialogStyle:
             guard let mode = ControlDialogStyleMode.parse(request.args?.mode) else {
                 return failure("invalid dialog style: \(request.args?.mode ?? "toggle")")
@@ -925,7 +934,8 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
-                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
+                           sidebarDensity: host.sidebarDensity.rawValue,
+                           sidebarWorkspaceWeight: host.appearance.effectiveSidebarWorkspaceWeight.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
                            sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode)

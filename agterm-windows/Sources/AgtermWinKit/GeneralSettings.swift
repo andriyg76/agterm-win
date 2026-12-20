@@ -35,6 +35,12 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var linkOpenMode: String?
     /// serverUpdates is what happens when a remote's agterm-server differs from the shipped one (#333); nil asks.
     public var serverUpdates: ServerUpdatePolicy?
+    /// workspaceRowClickExpands is macOS's Settings ▸ General ▸ Click a workspace row to expand or collapse; nil is on, as
+    /// there. Off leaves folding to the chevron, the row's icon, a double click and the keyboard.
+    public var workspaceRowClickExpands: Bool?
+
+    /// rowClickExpands reads `workspaceRowClickExpands`, on for nil.
+    public var rowClickExpands: Bool { workspaceRowClickExpands ?? true }
 
     public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
 
@@ -66,6 +72,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         inheritGlobalGhosttyConfig = try container.decodeIfPresent(Bool.self, forKey: .inheritGlobalGhosttyConfig)
         linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
         serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
+        workspaceRowClickExpands = try container.decodeIfPresent(Bool.self, forKey: .workspaceRowClickExpands)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

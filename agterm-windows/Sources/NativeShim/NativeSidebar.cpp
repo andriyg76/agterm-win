@@ -314,6 +314,10 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
         draw::Painter painter(dc, row);
         if (IDWriteTextLayout *layout = makeLayout(entry.title, static_cast<float>(sidebar->fontSize) * scale,
                                                    static_cast<float>(name.right - name.left))) {
+            if (source.name_weight > 0) {
+                layout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(source.name_weight),
+                                      DWRITE_TEXT_RANGE{0, static_cast<UINT32>(wcslen(entry.title))});
+            }
             DWRITE_TEXT_METRICS metrics{};
             layout->GetMetrics(&metrics);
             painter.text(layout, static_cast<float>(name.left), (name.top + name.bottom) / 2.0f - metrics.height / 2, titleColor);

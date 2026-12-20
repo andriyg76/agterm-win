@@ -65,4 +65,17 @@ struct ChromePaletteTests {
         theme.palette[4] = 0x3B8EEA
         #expect(ChromePalette.recompute(theme: theme).chromeAccent == 0x3B8EEA)
     }
+
+    @Test func theMacsSidebarTintWashesOnlyTheSidebar() {
+        var theme = TerminalTheme()
+        theme.background = 0x1E1E1E
+        theme.foreground = 0xCCCCCC
+        let neutral = ChromePalette.recompute(theme: theme)
+        #expect(ChromePalette.recompute(theme: theme, sidebarShift: 5) == neutral)
+        let darker = ChromePalette.recompute(theme: theme, sidebarShift: 10)
+        let lighter = ChromePalette.recompute(theme: theme, sidebarShift: 0)
+        let brightness = { (rgb: UInt32) in (rgb >> 16 & 0xFF) + (rgb >> 8 & 0xFF) + (rgb & 0xFF) }
+        #expect(brightness(darker.sbBg) < brightness(neutral.sbBg) && brightness(lighter.sbBg) > brightness(neutral.sbBg))
+        #expect(darker.chromeBg == neutral.chromeBg && lighter.palBg == neutral.palBg)
+    }
 }

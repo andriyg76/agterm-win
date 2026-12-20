@@ -1,4 +1,5 @@
 import Foundation
+import agtermCore
 
 /// ChromePalette is every native chrome color derived from the active terminal theme, as agwinterm's
 /// `RecomputeChrome` derives title bar, sidebar, and overlay colors from the terminal background.
@@ -18,8 +19,12 @@ public struct ChromePalette: Equatable, Sendable {
     /// fallbackAccent stands in when the theme has no usable blue.
     public static let fallbackAccent: UInt32 = 0x4D8CF2
 
-    /// recompute builds a palette from `theme` and a sidebar tint in agwinterm's -100...100 range.
-    public static func recompute(theme: TerminalTheme?, sidebarTint: Int = 0) -> ChromePalette {
+    /// recompute builds a palette from `theme`, a sidebar tint in agwinterm's -100...100 range (native.json's `sidebarTint`,
+    /// which no control sets), and Settings ▸ Appearance ▸ Sidebar Tint, a Mac's `sidebarBackgroundShift`: 0...10, washed
+    /// over the sidebar black above 5 and white below it at `AppSettings.sidebarShiftAmount`, as a Mac's
+    /// `sidebarTintWash` is.
+    public static func recompute(theme: TerminalTheme?, sidebarTint: Int = 0,
+                                 sidebarShift: Int = AppSettings.defaultSidebarBackgroundShift) -> ChromePalette {
         let bg = theme?.background ?? defaultBackground
         let fg = theme?.foreground ?? defaultForeground
         let dark = luminance(bg) < 0.5
@@ -29,7 +34,9 @@ public struct ChromePalette: Equatable, Sendable {
         var sidebar = shade(bg, dark ? -0.07 : -0.04)
         let tint = min(100, max(-100, sidebarTint))
         let tintAmount = Float(tint) / 100 * (dark ? 0.6 : 0.4)
-        let sbBg = shade(sidebar, tintAmount)
+        let wash = Float(AppSettings.sidebarShiftAmount(strength: sidebarShift))
+        let tinted = shade(sidebar, tintAmount)
+        let sbBg = wash == 0 ? tinted : mix(tinted, wash > 0 ? 0x000000 : 0xFFFFFF, abs(wash))
         let palBg = shade(bg, dark ? 0.07 : -0.04)
 
         var accent = theme?.palette[12] ?? theme?.palette[4] ?? fallbackAccent
