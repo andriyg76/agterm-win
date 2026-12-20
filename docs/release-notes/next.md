@@ -49,7 +49,6 @@
 - **More sidebar settings** (#816). Settings ▸ Interface ▸ Active window only shows the sidebar in the front window
   alone; a click on a workspace folds or unfolds it (General turns that off); Settings ▸ Appearance sets how heavy
   workspace names are and tints the sidebar.
-<!-- pending: PR not merged yet -->
 - **Auto-follow blocked sessions, and attention across windows** (#810). Settings ▸ Agent Status can select a blocked
   session by itself once you have been idle for a while, and Next Attention Session can step into another window to
   reach a session waiting there.
@@ -106,13 +105,11 @@ agterm-win now follows agterm 0.48.0 (2026-12-19).
   offers Snooze N Sessions, Close N Sessions, Flag Sessions, Mark for Attention, Tint and Move to for all of them.
 - **An HTML panel in the sidebar** (agterm #1261; #770, #788). `agtermctl sidebar panel open --html FILE` docks a page
   at the bottom of a window's sidebar, with fold, Reload and Close, and it comes back with the window.
-<!-- pending: PR not merged yet -->
 - **The sidebar panel in server windows, and taller by dragging** (agterm #1261; #795). Server windows show the panel
   too, and a drag on its top edge sets its height, kept with the window.
 - **A paused login after an SSH agent says no** (agterm #1257; #769, #788). When an agent such as a confirming one
   refuses a login, a server window stops retrying and asking again: it shows a notice with Retry and Open Log, and
   `agtermctl window remote reconnect` or `session reconnect` resumes it.
-<!-- pending: PR not merged yet -->
 - **Retry Connection in a server session's menu** (agterm #1257; #794). A server session waiting for its link has
   Retry Connection in its menu, and its pane waits too while the window's logins are paused.
 <!-- pending: PR not merged yet -->
