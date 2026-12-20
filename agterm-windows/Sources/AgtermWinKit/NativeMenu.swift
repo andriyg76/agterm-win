@@ -493,7 +493,7 @@ public enum NativeMenu {
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
                                canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
-                               shortcuts: Shortcuts = [:]) -> [Entry] {
+                               count: Int = 1, shortcuts: Shortcuts = [:]) -> [Entry] {
         var menu = [Entry(title: destination.map { "New Session in \($0)" } ?? "New Local Session", shortcut: "",
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         if destination == nil {
@@ -511,11 +511,14 @@ public enum NativeMenu {
         if let canRename {
             // a row with a status offers Clear Status, an idle one Mark for Attention, as on a Mac
             menu.append(.separator)
-            if canClearStatus { menu.append(.command(.clearStatus, shortcuts)) }
+            if canClearStatus { menu.append(.command(.clearStatus, shortcuts).titled(count > 1 ? "Clear Statuses" : Command.clearStatus.title, enabled: true)) }
             if canMarkForAttention { menu.append(.command(.markForAttention, shortcuts)) }
-            menu += [.command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
-                     .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts),
-                     .command(.closeSession, enabled: canClose, shortcuts)]
+            // several marked sessions keep the actions that take them all, as a Mac's selection does
+            if count <= 1 {
+                menu += [.command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
+                         .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts)]
+            }
+            menu.append(.command(.closeSession, shortcuts).titled(count > 1 ? "Close \(count) Sessions" : Command.closeSession.title, enabled: canClose))
         }
         return menu
     }
@@ -790,6 +793,8 @@ public enum NativeMenu {
         /// sessionFolder is whether the session row knows its folder, for Use This Session's Folder; topLevel names the window.
         public var sessionFolder = false
         public var topLevel = false
+        /// sessionCount is how many marked sessions the row's actions take: several drop the ones made for one session.
+        public var sessionCount = 1
 
         public init(workspace: Bool? = nil, focused: Bool = false, flagged: Bool? = nil, canConvert: Bool = false, moveTargets: [String] = [],
                     flaggedView: Bool = false, filtered: Bool = false) {
@@ -825,8 +830,10 @@ public enum NativeMenu {
             }
         }
         if let flagged = structure.flagged {
+            let batch = structure.sessionCount > 1
             var flag = Entry.command(.toggleFlag, shortcuts)
             flag.checked = flagged
+            if batch { flag = flag.titled(flagged ? "Unflag Sessions" : "Flag Sessions", enabled: true); flag.checked = false }
             let targets = structure.moveTargets.enumerated().map { index, name in
                 Entry(title: name, shortcut: "", pick: .moveToWorkspace(index), enabled: true, children: [])
             }
@@ -836,11 +843,16 @@ public enum NativeMenu {
                 menu += [focus, membership]
             }
             var snoozed = snooze(enabled: true, shortcuts)
+            if batch { snoozed = snoozed.titled("Snooze \(structure.sessionCount) Sessions", enabled: true) }
             snoozed.inPalette = false
-            menu += [flag] + tint(structure) + [snoozed, defaultFolder(structure, shortcuts)] + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
-                                                .command(.duplicateCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
-                     Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)]
-            if let parents = structure.parents {
+            let moveTo = Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)
+            if batch {
+                menu += [flag] + tint(structure) + [snoozed, moveTo]
+            } else {
+                menu += [flag] + tint(structure) + [snoozed, defaultFolder(structure, shortcuts)] + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
+                                                    .command(.duplicateCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts), moveTo]
+            }
+            if !batch, let parents = structure.parents {
                 var index = 0
                 let items = parents.flatMap { group in
                     [Entry(title: group.workspace, shortcut: "", pick: nil, enabled: false, children: [])] + group.sessions.map { name in
@@ -935,6 +947,10 @@ public enum NativeMenu {
     /// closeLocalQuestion is what closing a local session asks while Settings ▸ General asks first.
     public static func closeLocalQuestion(session name: String) -> String {
         "Close \(name)? Its program ends."
+    }
+
+    public static func closeSessionsQuestion(count: Int) -> String {
+        "Close \(count) sessions? Their programs end."
     }
 
     /// QuitQuestion is what quitting or closing a window asks while local sessions still run: the question, what ends,
