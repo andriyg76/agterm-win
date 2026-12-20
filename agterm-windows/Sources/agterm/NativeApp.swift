@@ -649,7 +649,7 @@ enum NativeApp {
         DispatchQueue.global().async {
             // without WSL, or with no distribution, wsl.exe prints why on stdout and fails; that text names none
             var listing = Data()
-            if LaunchProfiles.wslHasDistributions(), let wsl = try? HiddenProcess(commandLine: "wsl.exe --list --quiet", captureErrors: false) {
+            if WSLRegistry.hasDistributions(), let wsl = try? HiddenProcess(commandLine: "wsl.exe --list --quiet", captureErrors: false) {
                 wsl.closeInput()
                 let output = wsl.readToEnd()
                 wsl.waitUntilExit()
