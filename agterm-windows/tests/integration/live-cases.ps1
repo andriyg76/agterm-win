@@ -61,10 +61,12 @@ $shellPreparations["live-reap"] = $shellPreparations["restore-live"]
 $shellPreparations["live-legacy-window"] = $shellPreparations["restore-live"]
 $shellPreparations["live-undo-close"] = $shellPreparations["restore-live"]
 $shellPreparations["live-clipboard-set"] = $shellPreparations["restore-live"]
-foreach ($name in @("live-reattach", "live-reap", "live-legacy-window", "live-undo-close", "live-clipboard-set")) {
+$shellPreparations["live-restart-new"] = $shellPreparations["restore-live"]
+foreach ($name in @("live-reattach", "live-reap", "live-legacy-window", "live-undo-close", "live-clipboard-set", "live-restart-new")) {
     $shellTeardowns[$name] = $shellTeardowns["live-reset"]
 }
 $shellCaseLimits["live-reap"] = 300
+$shellCaseLimits["live-restart-new"] = 300
 
 $shellCases["live-reattach"] = {
     param($Shell)
@@ -240,5 +242,30 @@ $shellCases["live-clipboard-set"] = {
     if (-not (Wait-Until { (Get-PaneText $state $id "left") -match "exit=\d" } 15)) { return @("clipboard set never finished: '$(Get-PaneText $state $id "left")'") }
     if ((Get-PaneText $state $id "left") -notmatch "exit=0") { $failures += "clipboard set failed: '$(Get-PaneText $state $id "left")'" }
     if (-not (Wait-Until { (Read-Clipboard) -eq "live-clip-115" } 10)) { $failures += "the clipboard reads '$(Read-Clipboard)', not 'live-clip-115'" }
+    $failures
+}
+
+# upstream #1286: a restart sent right after `session new`, before the pane's first attach, runs its line in the new
+# shell (#798). The default shell, as a shell given options cannot take a line at all.
+$shellCases["live-restart-new"] = {
+    param($Shell)
+    $state = $Shell.State
+    $refused = Start-LiveCase $Shell
+    if ($refused) { return @($refused) }
+    $failures = @()
+    foreach ($try in 1..6) {
+        $made = Invoke-Ctl $state @("session", "new", "--name", "restart-new-$try")
+        if (-not $made.ok) { $failures += "session new $try replied $($made | ConvertTo-Json -Compress)"; continue }
+        $id = $made.result.id
+        $restart = Invoke-Ctl $state @("session", "restart", "--command", "echo restart-mark-$try", "--pane", "left", "--target", $id)
+        $mark = Wait-Until { $t = Get-PaneText $state $id "left"; if ($t -match "(?m)^restart-mark-$try") { $t } } 15
+        Note "try ${try}: restart ok=$($restart.ok) error=$($restart.error) newPid=$($restart.result.restart.newPid) mark=$([bool]$mark)"
+        if (-not $restart.ok) {
+            $failures += "try ${try}: the restart was refused: $($restart.error)"
+        } elseif (-not $mark) {
+            $failures += "try ${try}: the restart reported success but the pane never ran its line: $(Get-PaneText $state $id "left")"
+        }
+        Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    }
     $failures
 }

@@ -84,6 +84,16 @@ struct PalettePickTests {
         #expect(Palette.pickRows(pick(), query: "gam").map(\.target) == [.pickChoice("c")])
     }
 
+    @Test func aQueryMatchesHiddenSearchTextAfterLabels() {
+        let found = PendingPick(id: "p", items: [ControlPickItem(id: "n", label: "notes", search: "Café ~/src/agterm"),
+                                                 ControlPickItem(id: "a", label: "agterm build")],
+                                prompt: nil, query: nil, allowCustom: false, selection: nil)
+        #expect(Palette.pickRows(found, query: "agterm").map(\.target) == [.pickChoice("a"), .pickChoice("n")])
+        #expect(Palette.pickRows(found, query: "café src").map(\.target) == [.pickChoice("n")])
+        #expect(Palette.pickRows(found, query: "Café").map(\.title) == ["notes"])
+        #expect(Palette.pickRows(found, query: "csrc").isEmpty)
+    }
+
     @Test func aCustomRowOffersTheQueryWhenNothingMatches() {
         let rows = Palette.pickRows(pick(allowCustom: true), query: " zeta ")
         #expect(rows.map(\.title) == ["Use \"zeta\""])
