@@ -76,6 +76,7 @@ extension NativeTerminal {
     func paste(_ paste: NativePasteOffer) -> NativePasteOutcome {
         if pasteCopying { return .finished(Self.stillCopying) }
         let origin = pasteOrigin?()
+        let relay = pasteRelay?()
         switch paste.offer.route(onOrigin: origin != nil) {
         case .asIs:
             let text = paste.paths.isEmpty ? paste.offer.asIsText : TerminalInput.droppedPaths(paste.paths, wsl: runsInWSL)
@@ -87,7 +88,7 @@ extension NativeTerminal {
             if let origin { hud?.progress("copying to \(origin)") }
             let wsl = runsInWSL
             return .copying(Task { @MainActor [weak self] in
-                let result = await Task.detached(priority: .userInitiated) { Self.transfer(paste.offer, origin: origin, wsl: wsl) }.value
+                let result = await Task.detached(priority: .userInitiated) { Self.transfer(paste.offer, origin: origin, relayWindow: relay, wsl: wsl) }.value
                 guard let self else { return Self.notRunning }
                 pasteCopying = false
                 let reason: String?
@@ -110,11 +111,12 @@ extension NativeTerminal {
 
     /// transfer is the text a copied paste inserts: an image saved on this PC, else the files or the image copied to
     /// `origin`, their paths quoted for that origin's shell.
-    nonisolated private static func transfer(_ offer: PasteOffer, origin: String?, wsl: Bool) -> Result<String, NativePasteFailure> {
+    nonisolated private static func transfer(_ offer: PasteOffer, origin: String?, relayWindow: Foundation.UUID?,
+                                             wsl: Bool) -> Result<String, NativePasteFailure> {
         guard let origin else {
             return NativePasteTransfer.stageImage(offer).map { TerminalInput.droppedPaths([$0], wsl: wsl) }
         }
-        return NativePasteTransfer.send(offer, to: origin).map { paths in
+        return NativePasteTransfer.send(offer, to: origin, relayWindow: relayWindow).map { paths in
             // a Windows origin's shell reads Windows quoting; any other's, a POSIX shell's
             if paths.contains(where: WirePath.isDrive) { return TerminalInput.droppedPaths(paths, wsl: false) }
             if case .image = offer.action { return ShellEscape.path(paths[0]) }
@@ -135,15 +137,16 @@ enum NativePasteTransfer {
     }
 
     /// send copies the offer's files or image to `origin` through its `agtermctl paste receive` and answers the paths
-    /// there, one per file or one for the image; a Windows origin's, which name a drive, with backslashes.
-    static func send(_ offer: PasteOffer, to origin: String) -> Result<[String], NativePasteFailure> {
+    /// there, one per file or one for the image; a Windows origin's, which name a drive, with backslashes. `relayWindow`
+    /// names the relayed window (#763) whose host `origin` hands the paste on to.
+    static func send(_ offer: PasteOffer, to origin: String, relayWindow: Foundation.UUID? = nil) -> Result<[String], NativePasteFailure> {
         let image: Data? = if case .image(let data) = offer.action { data } else { nil }
         do {
             let entries = try image.map { try PasteBundle.entries(image: $0, name: PasteOffer.imageName(at: Date())) }
                 ?? PasteBundle.entries(files: offer.fileURLs)
             let bundle = try PasteBundle.temporaryFile(entries)
             defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
-            let reply = PasteStaging.Reply(result: try receive(bundle, on: origin, bytes: entries.reduce(Int64(0)) { $0 + $1.header.size }))
+            let reply = PasteStaging.Reply(result: try receive(bundle, on: origin, relayWindow: relayWindow, bytes: entries.reduce(Int64(0)) { $0 + $1.header.size }))
             guard let paths = reply.paths else { return .failure(NativePasteFailure(reason: reply.error ?? "the paste could not be copied")) }
             guard paths.count == (image == nil ? offer.fileURLs.count : 1) else {
                 return .failure(NativePasteFailure(reason: "the origin answered for a different paste"))
@@ -159,8 +162,9 @@ enum NativePasteTransfer {
 
     /// receive runs `origin`'s `agtermctl paste receive` with `bundle` on its stdin, ended after 15 seconds plus one per
     /// megabyte as on a Mac.
-    private static func receive(_ bundle: URL, on origin: String, bytes: Int64) throws -> RemoteCommandResult {
-        let process = try RemoteHost(name: origin).start(try RemoteSession.pasteReceiveCommand(host: origin), input: bundle, captureErrors: true)
+    private static func receive(_ bundle: URL, on origin: String, relayWindow: Foundation.UUID?, bytes: Int64) throws -> RemoteCommandResult {
+        let command = try RemoteSession.pasteReceiveCommand(host: origin, relayWindow: relayWindow)
+        let process = try RemoteHost(name: origin).start(command, input: bundle, captureErrors: true)
         process.closeInput()
         let deadline = 15 + Double(bytes) / 1_000_000
         DispatchQueue.global().asyncAfter(deadline: .now() + deadline) { if process.isRunning { process.terminate() } }

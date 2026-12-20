@@ -168,8 +168,8 @@ extension SettingsWindow {
         return true
     }
 
-    /// phoneRedeemer is the agtermctl a pairing login runs, as a native path: a packaged install's own folder is not
-    /// readable by sshd's login, its alias is.
+    /// phoneRedeemer is the agtermctl an ssh login runs (a phone's pairing, a relayed pane's attach), as a native path:
+    /// a packaged install's own folder is not readable by sshd's login, its alias is.
     static var phoneRedeemer: String? {
         let executableFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
         if executableFolder.path.contains("WindowsApps") {

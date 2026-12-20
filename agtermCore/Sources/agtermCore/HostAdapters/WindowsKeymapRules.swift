@@ -15,7 +15,7 @@ public enum WindowsKeymapRules {
         .previousWorkspace, .nextWorkspace, .newCompanion, .convertCompanion, .toggleWorkspaceCollapse,
         .toggleFullscreen, .toggleTerminalZoom, .reopenRecent, .undoClose, .clearStatus, .duplicateSession,
         .duplicateCompanion, .previousAttentionSession, .nextAttentionSession, .newWindow, .renameWindow,
-        .deleteWindow, .previousWindow, .nextWindow,
+        .deleteWindow, .previousWindow, .nextWindow, .exposeWindow,
     ]
 
     /// reserved are the fixed chords of commands with no built-in action, by the command's menu title.

@@ -67,7 +67,8 @@ public struct ControlDispatcher {
                 .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear,
                 .restoreCapture, .version, .dialogStyle, .appIcon:
             return dispatchAppCommand(request)
-        case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen:
+        case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen,
+             .zmxRelay:
             return await dispatchZmxCommand(request)
         case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand:
             return dispatchSidebarPanelCommand(request)
@@ -105,7 +106,7 @@ public struct ControlDispatcher {
             return await dispatchQuickCommand(request)
         case .windowNew, .windowList, .windowSelect, .windowGo, .windowClose, .windowRename,
                 .windowDelete, .windowResize, .windowMove, .windowZoom, .windowFullscreen, .windowMinimize,
-                .windowTint, .windowRemoteOpen:
+                .windowExpose, .windowTint, .windowRemoteOpen:
             return await dispatchWindowCommand(request)
         case .dashboard:
             return dispatchDashboard(request)
@@ -820,6 +821,11 @@ public struct ControlDispatcher {
                 return ControlResponse(ok: false, error: "invalid window minimize mode: \(request.args?.mode ?? "toggle")")
             }
             return await actions.windowMinimize(request.target, mode: mode)
+        case .windowExpose:
+            guard let mode = ControlToggleMode.parse(request.args?.mode) else {
+                return ControlResponse(ok: false, error: "invalid window expose mode: \(request.args?.mode ?? "toggle")")
+            }
+            return await actions.windowExpose(request.target, mode: mode)
         case .windowTint:
             return await dispatchWindowTint(request)
         case .windowRemoteOpen:

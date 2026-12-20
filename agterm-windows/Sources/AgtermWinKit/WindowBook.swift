@@ -16,14 +16,18 @@ public struct WindowBook: Equatable, Sendable {
     /// serverNames are the names of server windows mirroring a Live sessions host's window, as `WindowLibrary.newRemoteWindow`
     /// names them, keyed by `NativeControl.serverKey`.
     public private(set) var serverNames: [String: String]
+    /// exposedServers are the server windows shown to other hosts (#763), which they open through this one; a server
+    /// window starts hidden.
+    public private(set) var exposedServers: Set<String>
 
     public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = [], closedServers: [String] = [],
-                serverNames: [String: String] = [:]) {
+                serverNames: [String: String] = [:], exposedServers: Set<String> = []) {
         self.entries = entries
         self.frontmost = frontmost
         self.servers = servers
         self.closedServers = closedServers
         self.serverNames = serverNames
+        self.exposedServers = exposedServers
     }
 
     /// liveWindows are the keys of every Live sessions host window this library knows, open or closed.
@@ -39,18 +43,20 @@ public struct WindowBook: Equatable, Sendable {
         if let data = try? Data(contentsOf: indexURL(stateDirectory: stateDirectory)),
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
-            var names: [String: String] = [:], servers: [String] = [], closed: [String] = []
+            var names: [String: String] = [:], servers: [String] = [], closed: [String] = [], exposed: Set<String> = []
             for entry in index.windows {
                 guard let source = entry.source else { continue }
                 let key = NativeControl.serverKey(source.host, origin: source.originWindow)
+                if entry.exposed == true { exposed.insert(key) }
                 if source.originWindow != nil { names[key] = entry.name }
                 if entry.isOpen { servers.append(key) } else if source.originWindow != nil { closed.append(key) }
             }
             if !locals.isEmpty {
-                return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, closedServers: closed, serverNames: names)
+                return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, closedServers: closed, serverNames: names,
+                                  exposedServers: exposed)
             }
             return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id,
-                              servers: servers, closedServers: closed, serverNames: names)
+                              servers: servers, closedServers: closed, serverNames: names, exposedServers: exposed)
         }
         return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id)
     }
@@ -62,7 +68,8 @@ public struct WindowBook: Equatable, Sendable {
         let remotes = (servers.map { ($0, true) } + closedServers.map { ($0, false) }).map { key, open in
             let parts = NativeControl.serverParts(key)
             return WindowEntry(id: NativeControl.remoteWindowID(key), name: serverNames[key] ?? key, isOpen: open,
-                               source: WindowSource(host: parts.name, originWindow: parts.origin))
+                               source: WindowSource(host: parts.name, originWindow: parts.origin),
+                               exposed: exposedServers.contains(key) ? true : nil)
         }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
             .write(to: Self.indexURL(stateDirectory: stateDirectory), options: .atomic)
@@ -132,6 +139,19 @@ public struct WindowBook: Equatable, Sendable {
         return true
     }
 
+    /// isExposed is whether other hosts' GUIs are offered local window `id`: `window.expose`'s choice, else yes.
+    public func isExposed(_ id: UUID) -> Bool { entry(id)?.exposed ?? true }
+
+    /// setServerExposed records whether server window `key` is shown to other hosts, which open it through this one.
+    public mutating func setServerExposed(_ key: String, _ exposed: Bool) {
+        if exposed { exposedServers.insert(key) } else { exposedServers.remove(key) }
+    }
+
+    public mutating func setExposed(_ id: UUID, _ exposed: Bool) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[index].exposed = exposed
+    }
+
     /// setTint tints a local window; a server window's tint is its server's.
     public mutating func setTint(_ id: UUID, _ tint: SidebarTint?) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
@@ -171,6 +191,8 @@ public protocol NativeWindowLibrary {
     func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse
     func windowZoom(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) -> ControlResponse
+    func windowExpose(_ target: String?, mode: ControlToggleMode) -> ControlResponse
+    func zmxRelay(_ relay: ControlZmxRelay) -> ControlResponse
     func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse
     func windowNew(name: String?, minimized: Bool, tint: SidebarTint) -> ControlResponse
 }

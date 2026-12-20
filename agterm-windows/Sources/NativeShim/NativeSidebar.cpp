@@ -21,13 +21,14 @@ namespace {
 
 constexpr int runBold = 1, runItalic = 2, runCode = 4, runDim = 8, runColored = 16, runSymbol = 32;
 constexpr int tintIcon = 1, tintName = 2;
-constexpr int iconFilled = 1, iconDim = 2;
+constexpr int iconFilled = 1, iconDim = 2, iconTwin = 4, iconBold = 8, iconSlash = 16;
 
 // Entry is one NtSidebarEntry copied, its texts owned.
 struct Entry {
     NtSidebarEntry source;
     wchar_t *title;
     wchar_t *info;
+    wchar_t *tip;
     wchar_t glyph[8];
     uint32_t *runs;
 };
@@ -79,6 +80,7 @@ void release(Sidebar *sidebar) {
     for (int index = 0; index < sidebar->count; ++index) {
         delete[] sidebar->entries[index].title;
         delete[] sidebar->entries[index].info;
+        delete[] sidebar->entries[index].tip;
         delete[] sidebar->entries[index].runs;
     }
     delete[] sidebar->entries;
@@ -185,16 +187,40 @@ void drawIcon(HWND window, HDC dc, const RECT &at, const NtSidebarEntry &entry, 
         painter.round(backing, static_cast<float>(draw::scaled(window, 4)), draw::mix(behind, color, 0.3), 0, 0);
         behind = draw::mix(behind, color, 0.3);
     }
+    const bool cloud = entry.icon_code == 0xE753;
     {
         draw::Painter painter(dc, at);
-        if (painter.symbol(entry.icon_code, at, color, behind)) return;
+        if (cloud ? painter.cloud(at, color, behind, entry.icon_style & iconTwin, entry.icon_style & iconFilled,
+                                  entry.icon_style & iconBold, entry.icon_style & iconSlash)
+                  : painter.symbol(entry.icon_code, at, color, behind)) {
+            return;
+        }
     }
     const wchar_t icon = static_cast<wchar_t>(entry.icon_code);
-    const auto oldFont = SelectObject(dc, draw::glyphs(window, 14));
     SetTextColor(dc, color);
+    const auto oldFont = SelectObject(dc, draw::glyphs(window, 14));
+    if (cloud && (entry.icon_style & iconTwin)) {
+        // without Direct2D the twin is the glyph twice, the back copy smaller, up and to the right
+        RECT back = at;
+        OffsetRect(&back, draw::scaled(window, 4), -draw::scaled(window, 2));
+        HFONT backFont = draw::glyphs(window, 10), frontFont = draw::glyphs(window, 14);
+        SelectObject(dc, backFont);
+        DrawTextW(dc, &icon, 1, &back, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
+        SelectObject(dc, frontFont);
+    }
     RECT box = at;
+    if (cloud && (entry.icon_style & iconTwin)) OffsetRect(&box, -draw::scaled(window, 1), draw::scaled(window, 1));
     DrawTextW(dc, &icon, 1, &box, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
     SelectObject(dc, oldFont);
+    if (cloud && (entry.icon_style & iconSlash)) {
+        HPEN pen = CreatePen(PS_SOLID, draw::scaled(window, 1), color);
+        const HGDIOBJ oldPen = SelectObject(dc, pen);
+        const int inset = draw::scaled(window, 2);
+        MoveToEx(dc, at.left + inset, at.top + inset, nullptr);
+        LineTo(dc, at.right - inset, at.bottom - inset);
+        SelectObject(dc, oldPen);
+        DeleteObject(pen);
+    }
 }
 
 HFONT symbolFont(UINT dpi) {
@@ -939,7 +965,7 @@ void updateTip(Sidebar *sidebar, int y) {
     }
     if (found == sidebar->tipEntry) return;
     sidebar->tipEntry = found;
-    // only an entry drawn cut short has a tip: its whole name and info line
+    // an entry drawn cut short tips its whole name and info line, and one with a tip of its own adds it
     static wchar_t text[1024];
     text[0] = 0;
     if (found >= 0 && (sidebar->entries[found].source.flags & NT_SIDEBAR_TIPPED)) {
@@ -949,6 +975,10 @@ void updateTip(Sidebar *sidebar, int y) {
             wcsncat_s(text, 1024, L"\n", _TRUNCATE);
             wcsncat_s(text, 1024, entry.info, _TRUNCATE);
         }
+    }
+    if (found >= 0 && sidebar->entries[found].tip && sidebar->entries[found].tip[0]) {
+        if (text[0]) wcsncat_s(text, 1024, L"\n", _TRUNCATE);
+        wcsncat_s(text, 1024, sidebar->entries[found].tip, _TRUNCATE);
     }
     // a refresh that leaves the same text under the pointer keeps the tip being read
     if (wcscmp(text, sidebar->tipText) == 0) return;
@@ -1211,12 +1241,13 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
         entry.source = entries[index];
         entry.title = copy(entries[index].title);
         entry.info = copy(entries[index].info_text);
+        entry.tip = copy(entries[index].tip_text);
         entry.glyph[0] = 0;
         if (entries[index].glyph_text) wcsncpy_s(entry.glyph, reinterpret_cast<const wchar_t *>(entries[index].glyph_text), _TRUNCATE);
         const int runs = entries[index].run_count > 0 ? entries[index].run_count : 0;
         entry.runs = runs ? new uint32_t[runs * 4] : nullptr;
         if (runs) memcpy(entry.runs, entries[index].runs, runs * 4 * sizeof(uint32_t));
-        entry.source.title = entry.source.info_text = entry.source.glyph_text = nullptr;
+        entry.source.title = entry.source.info_text = entry.source.glyph_text = entry.source.tip_text = nullptr;
         entry.source.runs = nullptr;
     }
     sidebar->count = count;

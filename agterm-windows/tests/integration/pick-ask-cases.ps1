@@ -51,6 +51,25 @@ $shellCases["pick-ask"] = {
     if ($outcome.result -ne "picked" -or $outcome.id -ne "three") { $failures += "Enter on three gave $($outcome | ConvertTo-Json -Compress)" }
     if (-not (Wait-Until { -not (Get-Palette $window) } 5)) { $failures += "an answered pick left the palette open" }
 
+    Note "pick: hidden search text, label matches first"
+    $items = '[{"id":"n","label":"notes","search":"build log of agterm"},{"id":"a","label":"agterm build"},{"id":"z","label":"zeta"}]'
+    $pick = Open-Pick $state @($items) @()
+    $palette = Wait-Until { Get-Palette $window } 5
+    if ($palette) {
+        Wait-Until { @(Get-Rows $palette).Count -eq 3 } 5 | Out-Null
+        if (((Get-Rows $palette) -join "|") -ne "notes|agterm build|zeta") { $failures += "a search pick lists '$((Get-Rows $palette) -join "|")'" }
+        [AgtermInput]::SetText($palette.Edit, "agterm")
+        if (-not (Wait-Until { ((Get-Rows $palette) -join "|") -eq "agterm build|notes" } 5)) {
+            $failures += "'agterm' over search text leaves '$((Get-Rows $palette) -join "|")', not the label match then the search match"
+        }
+        [AgtermInput]::SetText($palette.Edit, "log of")
+        if (-not (Wait-Until { ((Get-Rows $palette) -join "|") -eq "notes" } 5)) { $failures += "'log of' leaves '$((Get-Rows $palette) -join "|")'" }
+        Save-Snapshot $Shell "pick-search"
+        Send-Key $palette.Edit 0x0D
+        $outcome = Wait-Outcome $state "pick" $pick.id
+        if ($outcome.result -ne "picked" -or $outcome.id -ne "n") { $failures += "Enter on a search match gave $($outcome | ConvertTo-Json -Compress)" }
+    } else { $failures += "a pick with search text opened no palette" }
+
     Note "pick: --allow-custom"
     $pick = Open-Pick $state @("one") @("--allow-custom")
     $palette = Wait-Until { Get-Palette $window } 5

@@ -93,6 +93,9 @@ public struct RemotePresentationEffects {
     /// calls it before `rename` returns, in stream order with the frames around the answer.
     public var renamed: @MainActor (String) -> Void
     public var warn: @MainActor (String) -> Void
+    /// relay hears every frame the origin sent, before it is applied and with a batch already unpacked: a host serving a
+    /// relayed session (#763) folds them for its own viewers.
+    public var relay: @MainActor (PresentationFrame.Body) -> Void = { _ in }
 
     public init(status: @escaping @MainActor (PresentationStatus?) -> Void,
                 snapshotStatus: @escaping @MainActor (PresentationStatus?) -> Void,
@@ -448,6 +451,10 @@ public final class RemotePresentationClient {
 
     private func apply(_ body: PresentationFrame.Body, on link: RemotePresentationLink) {
         guard !observer else { return observe(body, on: link) }
+        switch body {
+        case .pendingChunk, .pendingCommit: break
+        default: effects.relay(body)
+        }
         switch body {
         case .snapshot(let snapshot):
             failures = 0

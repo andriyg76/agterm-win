@@ -168,7 +168,7 @@ public enum Palette {
                 if !entry.children.isEmpty { return flatten(entry.children, under: entry.title) }
                 guard let pick = entry.pick, pick != .command(.commandPalette), entry.inPalette else { return [] }
                 let title = entry.paletteTitle ?? parent.map { "\($0) › \(entry.title)" } ?? entry.title
-                return [Row(title: title, detail: entry.shortcut, enabled: entry.enabled, target: .pick(pick))]
+                return [Row(title: title, subtitle: entry.help ?? "", detail: entry.shortcut, enabled: entry.enabled, target: .pick(pick))]
             }
         }
         return flatten(entries, under: nil).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
@@ -187,13 +187,14 @@ public enum Palette {
         return fuzzyRank(query: trimmed, items: rows) { paletteSearchKeys(title: $0.title, subtitle: $0.subtitle, callerSupplied: false) }
     }
 
-    /// pickRows is what a pick lists for `query`, upstream `Palette.updateFiltered`: its items matched on their labels
-    /// only, in caller order while the query is blank, and with `allowCustom` a `Use "…"` row when nothing matches.
+    /// pickRows is what a pick lists for `query`, upstream `Palette.updateFiltered`: its items ranked by `pickRank`, on
+    /// their labels and their hidden `search` text (upstream #1287), in caller order while the query is blank, and with
+    /// `allowCustom` a `Use "…"` row when nothing matches.
     public static func pickRows(_ pick: PendingPick, query: String) -> [Row] {
-        let rows = pick.items.map { Row(title: $0.label, subtitle: $0.subtitle ?? "", target: .pickChoice($0.id)) }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matched = trimmed.isEmpty ? rows
-            : fuzzyRank(query: trimmed, items: rows) { paletteSearchKeys(title: $0.title, subtitle: $0.subtitle, callerSupplied: true) }
+        let items = trimmed.isEmpty ? pick.items
+            : pickRank(query: trimmed, items: pick.items, label: \.label, search: \.search)
+        let matched = items.map { Row(title: $0.label, subtitle: $0.subtitle ?? "", target: .pickChoice($0.id)) }
         if let label = pickCustomRowLabel(query: trimmed, filteredCount: matched.count, allowCustom: pick.allowCustom) {
             return [Row(title: label, target: .pickCustom(trimmed))]
         }

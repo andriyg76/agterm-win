@@ -49,6 +49,11 @@ extension ZmxSupport {
 
     static let scratchMarker = "0"
 
+    /// isOpaqueDaemonName reports whether `name` has the shape `hostDaemonName` gives a pane or scratch on Windows.
+    static func isOpaqueDaemonName(_ name: String) -> Bool {
+        isLocalID(name) || name.hasPrefix(scratchMarker) && isLocalID("1" + name.dropFirst())
+    }
+
     #if os(Windows)
     public static let isWindowsHost = true
     #else

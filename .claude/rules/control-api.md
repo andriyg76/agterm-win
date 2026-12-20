@@ -305,7 +305,7 @@ no socket; agterm-win's attach ensure (`WSLServerHealth(facts:)`) reads the same
 
 `paste receive` is the fourth. It stages a paste bundle on the host whose program a pasted file must reach,
 run by the viewing Mac over ssh (`RemoteSession.pasteReceiveCommand`); [[libghostty]] owns the bundle and
-staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a remote pane waits on that copy.
+staging contract. With `--relay-window` it asks the app for the relayed window's host instead (Remote sessions, `window.expose`). `session.paste` is in `waitsOnNetwork`, since a paste into a remote pane waits on that copy.
 
 `keymap check FILE` is another. It runs `parseKeymap`, the app's only source of keymap diagnostics, on the named
 file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
@@ -2471,6 +2471,38 @@ no install, start or #333 question, only the connect's protocol check.
   snapshot taken beside the model walk. They now run on whichever side owns the sessions, which is the
   far side for a remote call. A page owns no daemon; the Companions section says which pages are listed, and a
   row attached from another Mac (`remoteHost`) is never listed.
+- `window.expose` gates GUI offers only: `RemoteOriginWindow.offered`, `originWindowEntries` and `originCatalogStore`
+  drop a hidden window (`WindowInfo.isExposed`: a local window's saved choice, else exposed; a remote window never on a Mac),
+  while `window.list`, `tree` and every console command keep reaching it. A peer older than the flag
+  reports no `exposed` and is offered whole. On a Mac a live viewer is not cut off; its next hello is refused.
+  agterm-win's `setExposed` withdraws a hidden window's viewers at once (`windowWithdrawn`).
+  Either refusal is `OriginCatalogRefusal.hidden`, not final, so the viewer waits and reconnects once shown.
+  On agterm-win a server window starts hidden; shown (`WindowBook.exposedServers`), `NativeOrigin` serves it as one of
+  its own windows through `RelayCatalog` (#763): the mirror's snapshot of the far window, renumbered in a relay epoch,
+  `relay: true`, every endpoint replaced by this host's agtermctl with socket directory `agterm-relay:<window>`, and
+  operations run as requests in the server window.
+  Activity comes from the mirror store's presentation streams: an activity subscription to the far host would number
+  its catalog in the `.activity` epoch, which refuses every operation id the mirror sends.
+  A relay goes one hop: a window whose own catalog is `relay` is never offered (`ControlWindowNode.relay`), served or
+  exposed. Hiding, closing or losing the far stream refuses its viewers (`windowWithdrawn`, not final).
+  A viewer's `zmx.present` for a relayed session rides this host's own `presentationHub`, never a connection per viewer:
+  the hub serves what the server window's stream folds (`RelayedPresentationState`, the far host's respawns included),
+  capped to the kinds this host speaks to the far one (`kindCap`). To the far host this host is the one presenter: it
+  reports the panes its viewers lead, and their views and use, as its own, and `RelayedWork` hands each ask, pick,
+  overlay and page the far host gives it to the viewer leading its pane, under this hub's owner and offer with the far
+  job id and page token unchanged; answers go up under the far owner, asks and picks follow the lead between this host
+  and its viewers, and a lost viewer's asks and picks come back here while its overlays and pages are refused up.
+  Only a pane attach is per viewer, one zmx client each, as for a local pane.
+  `session.overlay.job.run`/`.page.serve` for a handed-down job or token, a `paste receive --relay-window W` and an
+  pane's attach line, which runs this host's hidden `agtermctl attach NAME [GUARD]` with `ZMX_DIR=agterm-relay:W`
+  as zmx's attach CLI (NAME portable or hashed by agterm-sh, matched by `RelayCatalog.pane`; GUARD run once refused),
+  get the far host's command in `result.relay` (hidden `zmx.relay`), which this host's agtermctl runs with its stdio, rechecking every 3 s
+  and ending its tree once the window is no longer served. A viewer sends the relay window only with a paste
+  (`Session.relayWindow`); every other path is the origin window's ordinary one.
+  A viewer draws a relayed row as a twin cloud and reads back `kind: relayed` with `host` and `via` (`RelayedChain`):
+  `Session.relayWindow` decides it, `via` is the row's `remoteHost`, and `host` is `AppStore.relayedHost`, read out of
+  the window's `via · name` label, since the relaying host names its server window after the server (on a Mac, set
+  when the remote window's catalog starts).
 - An empty candidate list is a SUCCESSFUL answer and deliberately does not distinguish "not running live"
   from "live with nothing eligible". `zmx list` is the restore-mode diagnostic; no surface may claim the
   empty list diagnoses the mode.

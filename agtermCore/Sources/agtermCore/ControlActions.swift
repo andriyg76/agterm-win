@@ -292,6 +292,8 @@ public protocol ControlActions {
     func windowZoom(_ target: String?) -> ControlResponse
     func windowFullscreen(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse
+    /// windowExpose sets whether other hosts' GUIs are offered a window, read back as `exposed` on `window.list`.
+    func windowExpose(_ target: String?, mode: ControlToggleMode) async -> ControlResponse
     /// setWindowTint sets or clears a window's tint, read back on `window.list`; agterm-win and agterm-server serve it.
     func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse
     /// windowNew with a creation tint; a host without window tints refuses rather than dropping it.
@@ -352,6 +354,8 @@ public protocol ControlActions {
     func attachRemoteSession(host: String, session: String) async -> ControlResponse
     /// Accept a viewer's presentation stream. After an ok answer the host speaks frames on that connection.
     func openPresentation(session: String) -> ControlResponse
+    /// zmxRelay answers a relayed window's own agtermctl (#763) with the command to the window's host.
+    func zmxRelay(_ relay: ControlZmxRelay) -> ControlResponse
     /// catalogSubscribe answers `catalog.subscribe`; after an ok answer the connection carries catalog frames.
     func catalogSubscribe() async -> ControlResponse
     /// detachSessions hides `targets`, rows of one remote window, on this Mac; reattachSession shows a detached one

@@ -37,13 +37,15 @@ extension WorkspaceSidebar.Coordinator {
     /// sessionInfo is the info line a session row shows, shared by the height, the cell builder and the row diff.
     /// The display setting gates drawing only, so a hidden line keeps its value and its timer.
     func sessionInfo(forSession id: UUID) -> [SessionInfoSpan]? {
-        guard showsSessionInfo else { return nil }
-        return store.session(withID: id)?.effectiveInfo?.spans
+        store.session(withID: id).flatMap(sessionInfo(for:))
     }
 
-    /// sessionInfo(for:) is the same line for a caller that already holds the session, sparing the id lookup.
+    /// sessionInfo(for:) is the same line for a caller that already holds the session, sparing the id lookup. A relayed
+    /// session's chain stands in for a missing line and its connection's state for any line.
     func sessionInfo(for session: Session) -> [SessionInfoSpan]? {
-        showsSessionInfo ? session.effectiveInfo?.spans : nil
+        guard showsSessionInfo else { return nil }
+        if let relayed = store.relayedInfo(of: session) { return [SessionInfoSpan(text: relayed)] }
+        return session.effectiveInfo?.spans
     }
 
     private var showsSessionInfo: Bool {
@@ -75,6 +77,7 @@ extension WorkspaceSidebar.Coordinator {
         cell.setAddButtonVisible(false)
         cell.addButton?.isEnabled = !store.serverActionsBlocked
         cell.notice = nil
+        cell.iconDimmed = false
         cell.setIconVisible(!GhosttyApp.shared.hiddenInterfaceElements.contains(node.kind.iconElement))
         switch node.kind {
         case .workspace:
@@ -114,11 +117,21 @@ extension WorkspaceSidebar.Coordinator {
             let showSplitIcon = session?.hasSplit == true
             let flagged = store.sidebarMode == .tree && session?.flagged == true
             let notice = session.flatMap(presentationNotice(for:))
-            cell.imageView?.image = session?.content == .page
-                ? (flagged ? flaggedPageSessionIcon : pageSessionIcon)
-                : iconForSession(split: showSplitIcon, axis: session?.splitAxis ?? .leftRight, flagged: flagged,
-                                 remote: session?.remoteHost != nil, disconnected: notice != nil)
-            cell.notice = notice
+            // a relayed session is a twin cloud whatever its state, which only dims or slashes it
+            let relayed = session.flatMap(store.relayedChain(of:))
+            let state = session.flatMap(store.remoteRowState(of:))
+            if session?.content == .page {
+                cell.imageView?.image = flagged ? flaggedPageSessionIcon : pageSessionIcon
+            } else if let relayed {
+                cell.imageView?.image = RelayedSessionIcon.image(split: showSplitIcon, flagged: flagged, offline: state == .offline)
+                cell.iconDimmed = state != .attached
+                let line = state == .connecting ? relayed.connecting : state == .offline ? relayed.unreachable : nil
+                cell.notice = [line, relayed.tooltip].compactMap(\.self).joined(separator: "\n")
+            } else {
+                cell.imageView?.image = iconForSession(split: showSplitIcon, axis: session?.splitAxis ?? .leftRight, flagged: flagged,
+                                                       remote: session?.remoteHost != nil, disconnected: notice != nil)
+            }
+            if relayed == nil { cell.notice = notice }
             cell.imageView?.setAccessibilityIdentifier("session-icon")
             cell.tint = session?.tint
             if let info {

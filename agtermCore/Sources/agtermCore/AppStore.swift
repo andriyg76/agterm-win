@@ -208,6 +208,8 @@ public final class AppStore {
     /// catalogPaused is set while a remote window's pool holds new logins after the SSH agent refused one. Observed: the
     /// window strip and the rows' notices draw it.
     public internal(set) var catalogPaused = false
+    /// relayedHost is the server a relayed window's host shows it from (#763), as that host names it; nil when unknown.
+    public var relayedHost: String?
     /// remoteActions sends a remote window's structural actions to its server; nil for a local window, whose actions
     /// change this store directly.
     @ObservationIgnored public weak var remoteActions: RemoteCatalogActions?

@@ -10,6 +10,7 @@ import agtermCore
 @MainActor
 final class PageFileDrop {
     private let origin: String?
+    private let relayWindow: Foundation.UUID?
     private let owner: HWND?
     private let deliver: (String) -> Void
     private let refuse: (String) -> Void
@@ -19,8 +20,10 @@ final class PageFileDrop {
     private var busy = false
 
     /// `deliver` runs a script in the page; `refuse` shows why a gesture delivered nothing.
-    init(origin: String?, owner: HWND?, deliver: @escaping (String) -> Void, refuse: @escaping (String) -> Void) {
+    init(origin: String?, relayWindow: Foundation.UUID? = nil, owner: HWND?, deliver: @escaping (String) -> Void,
+         refuse: @escaping (String) -> Void) {
         self.origin = origin
+        self.relayWindow = relayWindow
         self.owner = owner
         self.deliver = deliver
         self.refuse = refuse
@@ -63,9 +66,9 @@ final class PageFileDrop {
         log("page files: \(kind.rawValue) taken for wait \(id)")
         busy = true
         let started = generation
-        let origin = origin
+        let origin = origin, relayWindow = relayWindow
         Task { @MainActor [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { Self.paths(offer, origin: origin) }.value
+            let result = await Task.detached(priority: .userInitiated) { Self.paths(offer, origin: origin, relayWindow: relayWindow) }.value
             guard let self, started == generation else { return }
             busy = false
             switch result {
@@ -81,8 +84,9 @@ final class PageFileDrop {
 
     /// paths are where the page's bridge opens the offer: this PC's files as they are and an image saved here, or both
     /// copied to `origin`.
-    nonisolated private static func paths(_ paste: NativePasteOffer, origin: String?) -> Result<[String], NativePasteFailure> {
-        if let origin { return NativePasteTransfer.send(paste.offer, to: origin) }
+    nonisolated private static func paths(_ paste: NativePasteOffer, origin: String?,
+                                          relayWindow: Foundation.UUID?) -> Result<[String], NativePasteFailure> {
+        if let origin { return NativePasteTransfer.send(paste.offer, to: origin, relayWindow: relayWindow) }
         return paste.paths.isEmpty ? NativePasteTransfer.stageImage(paste.offer).map { [$0] } : .success(paste.paths)
     }
 

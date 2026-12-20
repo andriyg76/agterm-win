@@ -89,19 +89,12 @@ struct SessionSidebarTests {
         #expect(SessionSidebar.localTitle("cmd", exited: false, attention: true, unseen: 120) == "● 99+ cmd")
     }
 
-    @Test func aSessionIconFollowsItsContentHostSplitAndFlag() {
-        let plain = Session(initialCwd: "/home/u", customName: "plain")
-        #expect(SidebarIcon.session(plain, flagged: false) == SidebarIcon(.terminal))
-        #expect(SidebarIcon.session(plain, flagged: true) == SidebarIcon(.terminal, filled: true))
-        let split = Session(initialCwd: "/home/u", customName: "split")
-        split.hasSplit = true
-        #expect(SidebarIcon.session(split, flagged: false).shape == .splitLeftRight)
-        split.splitAxis = .topBottom
-        #expect(SidebarIcon.session(split, flagged: false).shape == .splitTopBottom)
-        let page = Session(initialCwd: "/home/u", customName: "page", content: .page)
-        #expect(SidebarIcon.session(page, flagged: true) == SidebarIcon(.page, filled: true))
-        #expect(SidebarIcon.session(session("api"), flagged: false).shape == .remote)
-        #expect(SidebarIcon.session(session("gone", ended: true), flagged: false).shape == .remoteDisconnected)
+    @Test func aRemoteSessionKeepsItsCloudWhateverItsPanesDo() {
+        let live = session("api"), gone = session("gone", ended: true)
+        live.hasSplit = true
+        let store = store([Workspace(name: "", sessions: [live, gone], isRoot: true)])
+        #expect(SidebarIcon.session(live, in: store, flagged: false) == SidebarIcon(.remote, bold: true, state: .attached))
+        #expect(SidebarIcon.session(gone, in: store, flagged: false).shape == .remote)
     }
 
     @Test func treeRowsCarryIconsAndTheFlagFillsInsteadOfMarkingTheName() {

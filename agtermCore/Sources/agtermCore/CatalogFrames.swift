@@ -256,9 +256,12 @@ public struct CatalogSnapshot: Codable, Equatable, Sendable {
     /// tint is the window's own, as on a workspace: `""` for none, nil from an origin that keeps none (a Mac) or predates it.
     public var tint: String?
     public var tintOn: [String]?
+    /// relay marks a window its origin serves from another host's (#763), which a viewer never offers or serves on.
+    public var relay: Bool?
 
     public init(epoch: String, rev: Int, catalogID: UUID, versions: CatalogVersions, workspaces: [CatalogWorkspace],
-                recent: [ControlRecentItem]? = nil, tint: String? = nil, tintOn: [String]? = nil) {
+                recent: [ControlRecentItem]? = nil, tint: String? = nil, tintOn: [String]? = nil, relay: Bool? = nil) {
+        self.relay = relay
         self.epoch = epoch
         self.rev = rev
         self.catalogID = catalogID

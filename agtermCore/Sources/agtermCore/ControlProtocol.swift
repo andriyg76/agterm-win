@@ -129,6 +129,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case windowZoom = "window.zoom"
     case windowFullscreen = "window.fullscreen"
     case windowMinimize = "window.minimize"
+    case windowExpose = "window.expose"
     /// windowTint colors a window's name in agterm-win's title bar, as `session.tint` colors a row; fork delta.
     case windowTint = "window.tint"
     /// windowRemoteOpen opens a window mirroring the agterm-server on `host`, or raises the one already showing it.
@@ -192,6 +193,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case zmxAttachGroup = "zmx.attach.group"
     case zmxPresent = "zmx.present"
     case zmxScreen = "zmx.screen"
+    /// zmxRelay is hidden: the host showing a relayed window answers its own agtermctl with the command to the window's host.
+    case zmxRelay = "zmx.relay"
     /// catalogSubscribe opens agterm-server's catalog stream; after an ok reply the connection carries catalog frames.
     case catalogSubscribe = "catalog.subscribe"
     /// catalogOp answers what became of an operation id, fencing one agterm-server has not seen.
@@ -241,6 +244,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// attachPending says the caller attaches a pane this command creates, so agterm-server holds its command until
     /// that attach; a Mac ignores it, its own surfaces attaching at once.
     public var attachPending: Bool?
+    public var relay: ControlRelayRequest?
     /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it, and on
     /// agterm for Windows how long `window.remote.open` waits for the host before it gives up.
     public var timeout: Double?
@@ -909,6 +913,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
     /// updates is the Sparkle schedule on `version`, omitted by a build with no update feed.
     public var updates: ControlUpdateStatus?
     public var remotes: ControlRemoteList?
+    public var relay: ControlRelayCommand?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,

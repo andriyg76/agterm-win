@@ -405,6 +405,32 @@ enum NativeApp {
         return await shell.setRemoteWindowTint(ControlTintUpdate(tint), window: id)
     }
 
+    /// isExposed is `window.list`'s `exposed` for window `id`: a local window's flag, or whether a server window is
+    /// offered for other hosts to open through this one (#763).
+    static func isExposed(_ id: Foundation.UUID) -> Bool {
+        if book.entry(id) != nil { return book.isExposed(id) }
+        return serverKey(of: id).map(book.exposedServers.contains) ?? false
+    }
+
+    /// serverKey(of:) is the server window whose id is `id`.
+    static func serverKey(of id: Foundation.UUID) -> String? { serverKeys.first { NativeControl.remoteWindowID($0) == id } }
+
+    /// setExposed records `window.expose`; a viewer streaming a window hidden here is refused at once. False for a server
+    /// window whose catalog its server relays from another host, since a relay goes one hop.
+    static func setExposed(_ id: Foundation.UUID, _ exposed: Bool) -> Bool {
+        if book.entry(id) != nil {
+            book.setExposed(id, exposed)
+        } else {
+            guard let key = serverKey(of: id) else { return false }
+            if exposed, serverShell(key)?.serverRemote?.mirror.catalog?.relay == true { return false }
+            book.setServerExposed(key, exposed)
+        }
+        saveBook()
+        shells.first { $0.windowID == id }?.windowMarkChanged()
+        if !exposed { NativeOrigin.shared.windowWithdrawn(id) }
+        return true
+    }
+
     /// renameWindow renames a local window or asks a server window's server nothing: a server's window is named after it.
     static func renameWindow(_ id: Foundation.UUID, to name: String) -> Bool {
         guard book.rename(id, to: name) else { return false }
@@ -430,10 +456,7 @@ enum NativeApp {
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
         shells.forEach { $0.keepReconnectTimer() }
-        if shell.serverName == nil {
-            NativeOrigin.shared.windowClosed(shell.windowID)
-            NativeOrigin.shared.windowsMayHaveChanged()
-        }
+        NativeOrigin.shared.windowClosed(shell.windowID)
         if let key = shell.serverName {
             let name = NativeControl.serverParts(key).name
             if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
@@ -547,6 +570,13 @@ enum NativeApp {
     static func nameOrigin(_ key: String, _ name: String) {
         book.setServerName(key, origin: name)
         saveBook()
+        serverShell(key)?.serverRemote?.store.relayedHost = relayedHost(key)
+    }
+
+    /// relayedHost is the server the window `key` mirrors would be relayed from, read out of its name: a host names its
+    /// server window after the server (#763).
+    static func relayedHost(_ key: String) -> String? {
+        book.serverNames[key].flatMap { RelayedChain.relayedHost(windowLabel: $0, via: NativeControl.serverParts(key).name) }
     }
 
     /// serverLabel is a server window's title: its remote, and for a Live sessions host `host · window`, as
@@ -722,7 +752,7 @@ enum NativeApp {
 
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
-                                                                  .windowZoom, .windowMinimize, .windowTint]
+                                                                  .windowZoom, .windowMinimize, .windowExpose, .windowTint, .zmxRelay]
     /// appCommands take no window, so a server window in front must not name itself on them
     // app-wide: a server window in front must not stamp its id on them, which they refuse (remote.list: #713)
     private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
@@ -818,6 +848,7 @@ enum NativeApp {
                                          minimized: open?.windowMinimized)
             node.tint = entry.tint?.color.rawValue
             node.tintOn = entry.tint?.parts.map(\.rawValue)
+            node.exposed = entry.exposed ?? true
             return node
         }
         let servers = serverKeys.map { name in
@@ -829,6 +860,8 @@ enum NativeApp {
             let store = open?.serverStore
             node.tint = store?.windowTint?.color.rawValue
             node.tintOn = store?.windowTint?.parts.map(\.rawValue)
+            node.exposed = book.exposedServers.contains(name)
+            node.relay = open?.serverRemote?.mirror.catalog?.relay
             node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
@@ -955,6 +988,19 @@ private struct NativeWindowActions: NativeWindowLibrary {
             return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
         }
     }
+
+    func windowExpose(_ target: String?, mode: ControlToggleMode) -> ControlResponse {
+        switch NativeApp.resolveWindow(target) {
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
+        case .success(let id):
+            guard NativeApp.setExposed(id, mode.desiredValue(current: NativeApp.isExposed(id))) else {
+                return ControlResponse(ok: false, error: WindowInfo.relayedExposeRefusal)
+            }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+    }
+
+    func zmxRelay(_ relay: ControlZmxRelay) -> ControlResponse { NativeOrigin.shared.relay(relay) }
 
     func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
         switch NativeApp.resolveWindow(target) {

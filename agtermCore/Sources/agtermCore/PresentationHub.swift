@@ -220,6 +220,12 @@ public final class PresentationHub {
     private var heldPanes: [UUID: Set<UUID>] = [:]
     private var appearance: PresentationAppearance?
     private var grant = PresenterGrant()
+    /// upstreamLeadDevices are the devices a relayed session's far host names for its panes (#763), which this hub's own
+    /// viewers' leads override.
+    private var upstreamLeadDevices: [UUID: [UUID: PresentationDevice]] = [:]
+    /// kindCap narrows what this hub agrees with a viewer of `session`, nil for no cap: a relayed session (#763) offers
+    /// only what this host forwards from the far one.
+    public var kindCap: (@MainActor (UUID) -> Set<String>?)?
 
     /// onOwnerLost runs with a session and the token of a viewer of it whose stream ended, after any role it held is
     /// released: the work that viewer owned has nobody left to answer it.
@@ -266,7 +272,7 @@ public final class PresentationHub {
         if layouts[session] == nil { layouts[session] = state.layout }
         let held = subscriber.held ?? []
         subscriber.held = nil
-        let kinds = Self.hostKinds.filter(hello.kinds.contains)
+        let kinds = agreedKinds(hello, session: session)
         subscriber.kinds = Set(kinds)
         let devices = leadDevices(of: session)
         if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
@@ -296,6 +302,7 @@ public final class PresentationHub {
         }
         for session in ending where subscriberCount(session: session) == 0 { layouts[session] = nil }
         ending.forEach { heldPanes[$0] = nil }
+        ending.forEach { upstreamLeadDevices[$0] = nil }
     }
 
     /// answerEnded answers a viewer's hello for a session already gone: hello, so the viewer has a generation, then
@@ -309,7 +316,7 @@ public final class PresentationHub {
             return
         }
         lastGeneration += 1
-        let answer = PresentationHello(version: version, kinds: Self.hostKinds.filter(hello.kinds.contains), mode: hello.mode)
+        let answer = PresentationHello(version: version, kinds: agreedKinds(hello, session: session), mode: hello.mode)
         guard sink.offer(PresentationFrame(gen: lastGeneration, rev: 0, body: .hello(answer))) else {
             sink.close(.stalled)
             return
@@ -395,9 +402,22 @@ public final class PresentationHub {
         }
     }
 
+    private func agreedKinds(_ hello: PresentationHello, session: UUID) -> [String] {
+        let cap = kindCap?(session)
+        return Self.hostKinds.filter { hello.kinds.contains($0) && cap?.contains($0) != false }
+    }
+
     private func leadDevices(of session: UUID) -> [UUID: PresentationDevice] {
         let panes = subscribers.values.filter { $0.session == session }.reduce(into: Set()) { $0.formUnion($1.leads) }
-        return panes.reduce(into: [:]) { $0[$1] = claimant(session: session, pane: $1)?.device }
+        return panes.reduce(into: upstreamLeadDevices[session] ?? [:]) { $0[$1] = claimant(session: session, pane: $1)?.device }
+    }
+
+    /// setUpstreamLeadDevices replaces what a relayed session's far host names as its panes' lead devices (#763) and tells
+    /// this hub's viewers what changed.
+    public func setUpstreamLeadDevices(_ devices: [UUID: PresentationDevice], session: UUID) {
+        guard upstreamLeadDevices[session] ?? [:] != devices else { return }
+        upstreamLeadDevices[session] = devices.isEmpty ? nil : devices
+        publishLeadDevices(session: session)
     }
 
     private func publishLeadDevices(session: UUID) {

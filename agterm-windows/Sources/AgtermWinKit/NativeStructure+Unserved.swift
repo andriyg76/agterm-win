@@ -75,6 +75,10 @@ extension NativeStructure {
     public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse {
         windows?.windowMinimize(target, mode: mode) ?? unserved("windowMinimize")
     }
+    public func windowExpose(_ target: String?, mode: ControlToggleMode) async -> ControlResponse {
+        windows?.windowExpose(target, mode: mode) ?? unserved("windowExpose")
+    }
+    public func zmxRelay(_ relay: ControlZmxRelay) -> ControlResponse { windows?.zmxRelay(relay) ?? unserved("zmxRelay") }
     public func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
         await windows?.setWindowTint(target, update: update) ?? unserved("setWindowTint")
     }

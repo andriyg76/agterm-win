@@ -630,6 +630,13 @@ final class AppActions {
 
     /// Rename the frontmost window via an `NSAlert` with a pre-filled accessory field — inline rename is
     /// sidebar-row-only and a window has no row. Flows through `library.renameWindow`, the control seam.
+    /// Window ▸ Expose Window: offers the active window to other hosts' Open Remote Window, or hides it again.
+    func toggleExposeActiveWindow() {
+        guard uiActionsEnabled, let id = library.activeWindowID,
+              let window = library.windows.first(where: { $0.id == id }), window.source == nil else { return }
+        library.setWindowExposed(id, !window.isExposed)
+    }
+
     func renameActiveWindow() {
         guard uiActionsEnabled else { return }
         guard let id = library.activeWindowID,

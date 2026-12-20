@@ -225,6 +225,18 @@ $shellCases["overlay-local-html"] = {
     Save-Snapshot $Shell "overlay-html"
     $noRead = Invoke-Ctl $state @("session", "overlay", "text", "--target", $id)
     if ($noRead.error -ne "no overlay to read: the slot holds an html page") { $failures += "overlay text replied $($noRead | ConvertTo-Json -Compress)" }
+    # session overlay page reads the document the page shows (upstream #1285, #797)
+    $read = Invoke-Ctl $state @("session", "overlay", "page", "--target", $id)
+    $document = $read.result.document
+    if (-not $read.ok -or $document.html -notmatch "<p>overlay-html-smoke</p>" -or $document.title -ne "agterm overlay smoke" -or $document.text) {
+        $failures += "overlay page replied $($read | ConvertTo-Json -Compress -Depth 5)"
+    } elseif ($document.page -ne $node.htmlOverlays[0].page) {
+        $failures += "overlay page names '$($document.page)', tree '$($node.htmlOverlays[0].page)'"
+    }
+    $visible = Invoke-Ctl $state @("session", "overlay", "page", "--text", "--target", $id)
+    if (-not $visible.ok -or $visible.result.document.text.Trim() -ne "overlay-html-smoke" -or $visible.result.document.html) {
+        $failures += "overlay page --text replied $($visible | ConvertTo-Json -Compress -Depth 5)"
+    }
     $Shell.Process.Refresh()
     $frame = [AgtermWin32]::VisibleChildren($Shell.Process.MainWindowHandle, "agterm-page-overlay") | Select-Object -First 1
     if (-not $frame) { return $failures + @("no visible WebView2 overlay frame") }

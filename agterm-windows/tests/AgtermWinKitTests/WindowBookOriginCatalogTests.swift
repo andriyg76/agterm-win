@@ -23,14 +23,41 @@ struct WindowBookOriginCatalogTests {
     }
 
     @Test func everyOtherHelloIsRefusedAsOnAMac() {
-        #expect(resolve(open.uuidString, live: false) == .failure(.notLive))
+        #expect(resolve(open.uuidString, live: false) == .failure(.unknown(open.uuidString)))
+        #expect(book.originWindowEntries(liveActive: false) { _ in true }.isEmpty)
         #expect(resolve(nil) == .failure(.noWindow))
         #expect(resolve("nope") == .failure(.unknown("nope")))
         let gone = UUID().uuidString
         #expect(resolve(gone) == .failure(.unknown(gone)))
         #expect(resolve(shut.uuidString) == .failure(.closed("later")))
-        #expect(resolve(NativeControl.remoteWindowID("ubuntu").uuidString) == .failure(.remote("ubuntu")))
-        #expect(resolve(NativeControl.remoteWindowID(mirror).uuidString) == .failure(.remote("mac · work")))
+        #expect(resolve(NativeControl.remoteWindowID("ubuntu").uuidString) == .failure(.hidden("ubuntu")))
+        #expect(resolve(NativeControl.remoteWindowID(mirror).uuidString) == .failure(.hidden("mac · work")))
+    }
+
+    @Test func aShownServerWindowIsRelayedOnlyOneHop() {
+        var shown = book
+        shown.setServerExposed("ubuntu", true)
+        let id = NativeControl.remoteWindowID("ubuntu")
+        let resolve = { (relay: Bool?) in
+            shown.originCatalogStore(window: id.uuidString, liveActive: false, servers: ["ubuntu"], relay: { _ in relay }) { _ in nil }.map(\.id)
+        }
+        #expect(resolve(false) == .success(id))
+        #expect(shown.originWindowEntries(liveActive: false, isOpen: { _ in true }, relays: { _ in true }).map(\.id) == [id])
+        #expect(resolve(true) == .failure(.remote("ubuntu")))
+        #expect(resolve(nil) == .failure(.closed("ubuntu")))
+    }
+
+    @Test func aHiddenLocalWindowIsNeitherServedNorListedAcrossALaunch() throws {
+        var hidden = book
+        hidden.setExposed(open, false)
+        #expect(hidden.originCatalogStore(window: open.uuidString, liveActive: true, servers: ["ubuntu"]) { _ in store }.map(\.id)
+            == .failure(.hidden("work")))
+        #expect(!hidden.originWindowEntries { _ in true }.contains { $0.id == open })
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try hidden.save(stateDirectory: directory)
+        let loaded = WindowBook.load(stateDirectory: directory)
+        #expect(!loaded.isExposed(open))
     }
 
     @Test func anAllWindowsViewerGetsTheOpenLocalWindowsInOrder() {
@@ -40,8 +67,8 @@ struct WindowBookOriginCatalogTests {
         #expect(book.originWindowEntries { $0 != shut } == [CatalogWindowEntry(id: third, name: "c"), CatalogWindowEntry(id: open, name: "work")])
     }
 
-    // #613: a server window and a Live sessions host's window, even open, are never offered to an all-windows viewer,
-    // which could not open them (`originCatalogStore` refuses them as remote); only local windows are entries
+    // #613: a server window and a Live sessions host's window not shown to other hosts, even open, are never offered to an
+    // all-windows viewer, which could not open them; only local windows are entries
     @Test func anAllWindowsViewerIsNeverOfferedARemoteWindow() throws {
         let live = NativeControl.serverKey("mac", origin: UUID())
         let saved = WindowBook(entries: [WindowEntry(id: open, name: "work", isOpen: true)], servers: ["ubuntu", live],

@@ -8,13 +8,16 @@ public struct WindowEntry: Codable, Sendable, Equatable {
     public var source: WindowSource?
     /// tint colors the window's name in agterm-win's title bar; the Mac neither writes nor shows it.
     public var tint: SidebarTint?
+    /// exposed is `WindowInfo.exposed`, written only once set.
+    public var exposed: Bool?
 
-    public init(id: UUID, name: String, isOpen: Bool, source: WindowSource? = nil, tint: SidebarTint? = nil) {
+    public init(id: UUID, name: String, isOpen: Bool, source: WindowSource? = nil, tint: SidebarTint? = nil, exposed: Bool? = nil) {
         self.id = id
         self.name = name
         self.isOpen = isOpen
         self.source = source
         self.tint = tint
+        self.exposed = exposed
     }
 }
 
@@ -40,7 +43,8 @@ extension WindowLibrary {
     /// failure is logged and leaves `indexUnsaved` set until a later write lands.
     @discardableResult
     public func saveIndex() -> Bool {
-        let entries = windows.map { WindowEntry(id: $0.id, name: $0.name, isOpen: stores[$0.id] != nil, source: $0.source) }
+        let entries = windows.map { WindowEntry(id: $0.id, name: $0.name, isOpen: stores[$0.id] != nil, source: $0.source,
+                                                  exposed: $0.exposed) }
         let index = WindowsIndex(frontmost: frontmostWindowID, windows: entries)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

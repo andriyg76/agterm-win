@@ -166,7 +166,9 @@ function Invoke-ServerPanes($Shell, $Backend) {
     # Windows lists page.content and page.text, so the origin hands its markdown and text pages over, and a search the
     # origin runs is answered by the page Windows shows (#156); with no --target the server's own pane is meant (#272)
     Note "server markdown page"
-    $markdown = & $put "page.md" "# Server page`n`n- **one**`n- two`n"
+    $png = & $Backend.Write "dot.png" ([Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAMUlEQVR42u3OQQkAAAgEsItjCPtjLFuIj8ECLNP1SoSEhISEhISEhISEhISEhISELi0OYAhqyqxAPAAAAABJRU5ErkJggg=="))
+    # the picture beside the page comes over the page channel, from a Windows server's drive folder too (#470)
+    $markdown = & $put "page.md" "# Server page`n`n- **one**`n- two`n`n![dot](dot.png)`n"
     $page = & $serverCtl @("session", "overlay", "open", "--markdown", $markdown) $own
     if ($page.Code -ne 0) { $failures += "the origin did not take the markdown page: $($page.Out)" }
     $wait = & $serverCtl @("session", "wait", "--until", "idle", "--until", "active", "--until", "completed", "--until", "blocked",
@@ -195,7 +197,6 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
     # a server image page is fetched over the page channel and shown (#50)
     Note "server image page"
-    $png = & $Backend.Write "dot.png" ([Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAMUlEQVR42u3OQQkAAAgEsItjCPtjLFuIj8ECLNP1SoSEhISEhISEhISEhISEhISELi0OYAhqyqxAPAAAAABJRU5ErkJggg=="))
     $page = & $serverCtl @("session", "overlay", "open", "--image", $png, "--target", $id)
     if ($page.Code -ne 0) { $failures += "the origin did not take the image page: $($page.Out)" }
     if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {

@@ -142,7 +142,7 @@ struct NativeMenuTests {
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions, .customCommandPalette,
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
-                                                                                      .recreateContainer, .openLog, .pairPhone, .editHostProfiles])
+                                                                                      .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {
@@ -546,7 +546,8 @@ struct NativeMenuTests {
 
     @Test func theTitleBarMenuActsOnItsWindow() {
         let menu = NativeMenu.windowContext(canRename: false, canDelete: true, tint: nil, canTint: true)
-        #expect(menu.map(\.title) == ["New Session", "New Window", "", "Rename Window…", "Tint", "", "Close Window", "Delete Window"])
+        #expect(menu.map(\.title) == ["New Session", "New Window", "", "Rename Window…", "Show to Other Hosts", "Tint", "", "Close Window",
+                                      "Delete Window"])
         #expect(menu.first { $0.title == "Rename Window…" }?.enabled == false)
         #expect(menu.first { $0.title == "Tint" }?.children.contains { $0.pick == .windowTint(.color(.blue)) } == true)
     }
@@ -555,7 +556,7 @@ struct NativeMenuTests {
         let menu = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: false)
         #expect(menu.contains { $0.pick == .command(.closeWindow) })
         #expect(menu.compactMap(\.pick).prefix(4) == [.command(.newWindow), .command(.openRemoteWindow), .command(.renameWindow),
-                                                       .command(.deleteWindow)])
+                                                       .command(.exposeWindow)])
         let library = menu[1].children
         #expect(menu[1].title == "Open Window" && library.map(\.title) == ["window 1", "notes"] && library.map(\.checked) == [true, false])
         #expect(library.map(\.pick) == [.openWindow(0), .openWindow(1)])

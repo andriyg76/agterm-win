@@ -185,6 +185,12 @@ extension agtermApp {
                 Button("Rename Window…") { actions.renameActiveWindow() }
                     .keyboardShortcut(shortcut(for: .renameWindow))
                     .disabled(modalActive)
+                Toggle("Show to Other Hosts", isOn: Binding(
+                    get: { library.activeWindowID.flatMap { id in library.windows.first { $0.id == id } }?.isExposed ?? false },
+                    set: { _ in actions.toggleExposeActiveWindow() }))
+                    .keyboardShortcut(shortcut(for: .exposeWindow))
+                    .disabled(modalActive || library.activeWindowID.flatMap { id in library.windows.first { $0.id == id } }?.source != nil)
+                    .help(library.store(for: library.activeWindowID)?.isRelayedWindow == true ? WindowInfo.relayedExposeHelp : "")
                 Button("Delete Window") { actions.deleteActiveWindow() }
                     .keyboardShortcut(shortcut(for: .deleteWindow))
                     .disabled(!library.canRemoveWindow || modalActive)
