@@ -16,6 +16,15 @@ on:
       - ".github/workflows/integration.yml"
       - "agterm-windows/tests/integration/ci-run.ps1"
   workflow_dispatch:
+    inputs:
+      cases:
+        description: Comma-separated wildcard app case names; all when empty.
+        type: string
+        default: ""
+      repeat:
+        description: How many times to run the app cases.
+        type: number
+        default: 1
 
 # the app cases outlast the gap between windows-port pushes, so a newer package waits for them instead of cancelling
 # them; GitHub keeps only the newest waiting run. A run for a failed or cancelled package, which tests nothing, gets a
@@ -87,3 +96,5 @@ jobs:
       runner: windows-11-arm
       run-id: ${{ needs.latest.outputs.windows-run }}
       sha: ${{ needs.latest.outputs.windows-sha }}
+      cases: ${{ inputs.cases || '' }}
+      repeat: ${{ inputs.repeat || 1 }}
