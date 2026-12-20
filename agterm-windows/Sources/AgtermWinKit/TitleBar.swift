@@ -3,10 +3,10 @@ import agtermCore
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
-        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent, back, forward, settings
+        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent, back, forward, settings, snoozed
 
-        /// trailing are the action buttons before the caption buttons, left to right; the recent-sessions button and the
-        /// attention indicator lead them, as macOS's first group, and one announcing an update puts its button last, as macOS's sits at the far right.
+        /// trailing are the action buttons before the caption buttons, left to right; the recent-sessions and Snoozed
+        /// buttons and the attention indicator lead them, as macOS's first group, and one announcing an update puts its button last, as macOS's sits at the far right.
         public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick, .customCommands, .settings]
 
         /// element is the Settings ▸ Interface toggle that hides the button; caption buttons, zoom and the attention indicator have none.
@@ -22,6 +22,7 @@ public struct TitleBar: Equatable, Sendable {
             case .customCommands: .customCommands
             case .settings: .settingsButton
             case .recent: .recentSessions
+            case .snoozed: .snoozed
             case .back, .forward: .backForward
             default: nil
             }
@@ -47,6 +48,7 @@ public struct TitleBar: Equatable, Sendable {
             case .settings: .settings
             case .back: .sessionBack
             case .forward: .sessionForward
+            case .snoozed: .goToSnoozed
             default: nil
             }
         }
@@ -55,6 +57,10 @@ public struct TitleBar: Equatable, Sendable {
         public func tip(_ shortcuts: NativeMenu.Shortcuts = [:]) -> String? {
             if self == .update { return "Update Available" }
             if self == .recent { return "Recent sessions (Ctrl+Tab)" }
+            if self == .snoozed {
+                let chord = shortcuts[.goToSnoozed] ?? NativeMenu.Command.goToSnoozed.shortcut
+                return chord.isEmpty ? "Snoozed sessions" : "Snoozed sessions (\(chord))"
+            }
             if self == .customCommands {
                 let chord = shortcuts[.customCommandPalette] ?? NativeMenu.Command.customCommandPalette.shortcut
                 return chord.isEmpty ? "Custom commands" : "Custom commands (\(chord))"
@@ -108,10 +114,10 @@ public struct TitleBar: Equatable, Sendable {
 
     /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
     /// Settings ▸ Interface elements hidden; the buttons left close up. `update` is an update waiting on the user, the
-    /// one button shown by state. The default leaves out the Custom Commands and Back/Forward buttons, off until Settings shows
+    /// one button shown by state. The default leaves out the Custom Commands, Back/Forward and Snoozed buttons, off until Settings shows
     /// them, as on macOS.
     public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
-                elements: Set<InterfaceElement> = [.customCommands, .backForward], update: Bool = false, windowMark: WindowMark? = nil,
+                elements: Set<InterfaceElement> = [.customCommands, .backForward, .snoozed], update: Bool = false, windowMark: WindowMark? = nil,
                 dashboard: Bool = false) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
@@ -123,7 +129,8 @@ public struct TitleBar: Equatable, Sendable {
         contentTop = height
         actionWidth = scaled(40)
         captionWidth = scaled(46)
-        trailing = dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
+        trailing = dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent])
+            + (elements.contains(.snoozed) ? [] : [.snoozed]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
             + (update && !elements.contains(.updates) ? [.update] : [])
         sidebarToggle = !dashboard && !elements.contains(.sidebarToggle)
         backForward = !dashboard && !elements.contains(.backForward)

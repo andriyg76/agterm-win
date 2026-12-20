@@ -369,8 +369,10 @@ final class NativeShell {
     /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
     /// nil when none is armed.
     private var progressObserved: Set<ObjectIdentifier>?
-    /// snoozeObserved is whether a sidebar pass is armed to watch which local sessions a snooze hides.
+    /// snoozeObserved is whether a sidebar pass is armed to watch which sessions a snooze hides.
     private var snoozeObserved = false
+    /// idleNoticeShown is the idle terminal's notice once `started()` replaced the restoring one; nil before.
+    private var idleNoticeShown: String?
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
@@ -465,11 +467,33 @@ final class NativeShell {
         restoreLocals()
         startForegroundAutosave()
         catalogChanged()
-        if serverName == nil { idleDeck.primary.show(notice: NativeShell.noSessionNotice) }
+        showIdleNotice()
     }
 
     /// noSessionNotice is what a local window shows with no session in view, as upstream's detail pane does.
     static let noSessionNotice = "No session selected"
+
+    /// idleNotice is what the window shows with no session in view: the snoozed count once a snooze hides every
+    /// session, as a Mac's detail pane says, else a local window's `noSessionNotice` and nothing on a server window.
+    private var idleNotice: String {
+        let store = serverName == nil ? localStore : servers.first?.remote.store
+        if let store, store.allSessionsSnoozeHidden {
+            let count = store.snoozedSessions().count
+            return "\(count) session\(count == 1 ? "" : "s") snoozed \u{00B7} \(NativeMenu.Command.goToSnoozed.title.dropLast()) lists them"
+        }
+        return serverName == nil ? NativeShell.noSessionNotice : ""
+    }
+
+    /// showIdleNotice puts `idleNotice` on the idle terminal; refreshIdleNotice redraws it once shown when it changed.
+    private func showIdleNotice() {
+        idleNoticeShown = idleNotice
+        idleDeck.primary.show(notice: idleNoticeShown ?? "")
+    }
+
+    private func refreshIdleNotice() {
+        guard let shown = idleNoticeShown, shown != idleNotice else { return }
+        showIdleNotice()
+    }
 
     /// showRestoring is what a launch's window shows between its first paint and `started()`.
     func showRestoring() {
@@ -707,9 +731,11 @@ final class NativeShell {
                 NativeApp.shells.forEach { $0.replicaPageReleased(local: local, origin: origin) }
             }
         }
+        started.remote.store.onSnoozeHeld = localStore.onSnoozeHeld
+        started.remote.store.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode
         servers.append(started)
         log("native shell: starting agterm-server in \(started.label)")
-        if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
+        if running == nil { showIdleNotice() }
         catalogChanged()
         // a Live sessions host runs agterm itself: nothing to install or start there
         if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing, giveUpAfter: timeout) }
@@ -1515,7 +1541,7 @@ final class NativeShell {
     /// window's sessions.
     func applyGeneral() {
         localStore.attentionIncludesActive = settings.agentStatus.includesActive
-        localStore.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode
+        for store in dashboardStores { store.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode }
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
     }
@@ -1839,8 +1865,9 @@ final class NativeShell {
     /// not list the session.
     func reveal(_ id: Foundation.UUID) -> Bool {
         // a banner click is an explicit open, so a session snoozed since its banner wakes and comes back to the sidebar
-        if let session = localStore.session(withID: id), localStore.snoozeHoldsDelivery(session) {
-            localStore.wakeForOpen(id)
+        if let store = dashboardStores.first(where: { $0.session(withID: id) != nil }), let session = store.session(withID: id),
+           store.snoozeHoldsDelivery(session) {
+            wakeForOpen(id)
             rebuild()
         }
         guard tagged.contains(id) else { return false }
@@ -2333,8 +2360,11 @@ final class NativeShell {
         guard lost || selectionMoved else { return }
         if let next = localStore.selectedSessionID, locals.contains(where: { $0.id == next }) {
             select(next)
-        } else if lost {
+        } else if lost || (localStore.selectedSessionID == nil && local(selected) != nil) {
+            // a snooze that hid every session leaves the store with no selection, and the window its idle notice
+            selected = nil
             catalogChanged()
+            titleChanged()
         }
     }
 
@@ -2425,6 +2455,7 @@ final class NativeShell {
             if paletteMode == .customCommands { closePalette(refocus: true) } else { openPalette(.customCommands) }
         case .editFlaggedSessions: openPalette(.flagEditor)
         case .editFocusedWorkspaces: openPalette(.focusEditor)
+        case .goToSnoozed: showSnoozed()
         case .attentionPalette:
             if paletteMode == .attention { closePalette(refocus: true) } else { openPalette(.attention) }
         case .quit: NativeApp.quit()
@@ -2560,6 +2591,10 @@ final class NativeShell {
         case .convertCompanion:
             guard let session else { return }
             structure(.sessionCompanionConvert, target: session)
+        case _ where command.snoozePreset != nil:
+            guard let session, let seconds = command.snoozePreset.flatMap(SessionSnooze.preset) else { return }
+            args.until = Date().addingTimeInterval(seconds).timeIntervalSince1970
+            structure(.sessionSnooze, target: session, args)
         case .chooseDefaultFolder:
             guard let container = defaultFolderContainer(workspace: workspace, session: session, destination: destination) else { return }
             chooseDefaultFolder(for: container, destination: destination)
@@ -2866,7 +2901,7 @@ final class NativeShell {
         guard pick.fitsFrame, !pick.items.isEmpty else { return false }
         guard SessionPickBook.shared.openReplica(pick, session: sessionID, window: windowID, controller: pickController,
                                                answer: answer) else { return false }
-        if pick.follow == true { select(sessionID) }
+        if pick.follow == true { followSession(sessionID) }
         syncInteractions()
         rebuild()
         log("native shell: replica pick on [\(sessionID)]: \(pick.id)")
@@ -3102,7 +3137,7 @@ final class NativeShell {
                                                    wait: overlay.wait)
         openServerReplicaOverlay(sessionID, job: job, command: command, wait: overlay.wait, sizePercent: overlay.sizePercent,
                                  background: NativeOverlay.background(overlay.backgroundColor))
-        if overlay.follow { select(sessionID) }
+        if overlay.follow { followSession(sessionID) }
         rebuild()
         log("native shell: replica overlay over server session [\(sessionID)]: \(job)")
         return true
@@ -3217,7 +3252,7 @@ final class NativeShell {
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
                                                           frame: frame, channel: channel, offer: page.offer, presentation: page)
         loadServerPageContent(on: server, sessionID: sessionID, presentation: page, frame: frame, channel: channel)
-        if page.follow { select(sessionID) }
+        if page.follow { followSession(sessionID) }
         placeOverlays()
         rebuild()
         if selected == sessionID { focus() }
@@ -3666,7 +3701,12 @@ final class NativeShell {
         let workspaces = servers.flatMap { $0.remote.store.workspaces }
         if selectCreatedSession() { return }
         guard !locals.contains(where: { $0.id == selected }) else { return }
-        let next = SessionSidebar.selection(current: selected, in: workspaces)
+        // a snooze hides a server row from the choice unless its store still selects it (held until left)
+        let serverHidden = servers.reduce(into: Set<Foundation.UUID>()) { hidden, server in
+            let store = server.remote.store
+            hidden.formUnion(store.snoozeHiddenIDs().subtracting([store.selectedSessionID].compactMap { $0 }))
+        }
+        let next = SessionSidebar.selection(current: selected, in: workspaces, hidden: serverHidden)
         log("native shell: \(workspaces.lazy.flatMap(\.sessions).count) session(s), selecting \(next?.uuidString ?? "none")")
         let hidden = localStore.snoozeHiddenIDs()
         if let next { select(next) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
@@ -3717,6 +3757,7 @@ final class NativeShell {
     @discardableResult
     func rebuild() -> Bool {
         syncEvents()
+        refreshIdleNotice()
         dashboardStatusChanged()
         applyBackgrounds()
         let known = Set(([localStore] + servers.map(\.remote.store)).flatMap { $0.workspaces.flatMap(\.sessions).map(\.id) })
@@ -3818,12 +3859,13 @@ final class NativeShell {
         guard !snoozeObserved else { return }
         snoozeObserved = true
         withObservationTracking {
-            _ = localStore.snoozeHiddenIDs()
+            dashboardStores.forEach { _ = $0.snoozeHiddenIDs() }
         } onChange: {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 snoozeObserved = false
-                setNeedsRebuild()
+                // every window's Snoozed button and Go to Snoozed… read all windows' snoozes
+                NativeApp.shells.forEach { $0.setNeedsRebuild(); $0.invalidateTitleBar() }
             }
         }
     }
@@ -3831,7 +3873,7 @@ final class NativeShell {
     /// sweepSnoozes ends the snoozes whose time passed: the store's timer stands still while the PC sleeps, and a clock
     /// change moves every return time, as a Mac sweeps at display wake and on a clock change.
     func sweepSnoozes() {
-        localStore.sweepSnoozes()
+        dashboardStores.forEach { $0.sweepSnoozes() }
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -4009,7 +4051,7 @@ final class NativeShell {
         guard tag > 0, Int(tag) <= tagged.count else { return }
         let id = tagged[Int(tag) - 1]
         // a click is an explicit open: a parent shown only as a companion's context wakes, as on a Mac
-        localStore.wakeForOpen(id)
+        wakeForOpen(id)
         select(id, records: true)
         focus()
     }
@@ -4981,6 +5023,7 @@ final class NativeShell {
             if enabled(button), let command = button.command { windowCommand(command) }
         case .customCommands: if enabled(button) { showCustomCommands(under: button) }
         case .recent: if enabled(button) { showRecentSessions(under: button) }
+        case .snoozed: if enabled(button) { showSnoozed() }
         }
     }
 
@@ -5139,6 +5182,7 @@ private extension TitleBar.Button {
         case .customCommands: 0xE712
         case .settings: 0xE713
         case .recent: 0xE81C
+        case .snoozed: 0xE708
         case .back: 0xE72B
         case .forward: 0xE72A
         case .minimize: 0xE921
@@ -5483,7 +5527,18 @@ extension NativeShell: NativeControlHost {
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
         guard store === localStore else {
             rebuild()
-            if selectionMoved, let id = store.selectedSessionID, id != selected { select(id) }
+            if selectionMoved, let id = store.selectedSessionID, id != selected {
+                select(id)
+            } else if selectionMoved, store.selectedSessionID == nil, let id = selected, store.session(withID: id) != nil {
+                catalogChanged()
+                // with no session left to show, the idle terminal and its notice take the running one's place
+                if selected == nil, running == id {
+                    running = nil
+                    rebuild()
+                    placeSessions()
+                }
+                titleChanged()
+            }
             return
         }
         localsChanged(selectionMoved: selectionMoved)
@@ -5659,6 +5714,17 @@ extension NativeShell: NativeControlHost {
     /// zmxLeader is a local daemon's shell, nil while `zmx list` does not show one.
     private func zmxLeader(_ daemon: String) -> UInt32? {
         zmxClient.listSessions()?.first { $0.name == daemon }?.leaderPID.map { UInt32(bitPattern: $0) }
+    }
+
+    func wakeForOpen(_ id: Foundation.UUID) {
+        _ = dashboardStores.first { $0.session(withID: id) != nil }?.wakeForOpen(id)
+    }
+
+    /// followSession selects `id` unless a snooze hides it or its parent, as a Mac's `AppStore.followSession` does.
+    func followSession(_ id: Foundation.UUID) {
+        guard let store = dashboardStores.first(where: { $0.session(withID: id) != nil }), let session = store.session(withID: id),
+              !store.snoozeHiddenIDs().contains(id), !store.hasSnoozedParent(session) else { return }
+        select(id, records: false)
     }
 
     func selectSession(_ id: Foundation.UUID, reveals: Bool) {

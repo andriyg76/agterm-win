@@ -632,6 +632,13 @@ Go to Snoozed… lists every snoozed session with its wake mode and return time.
 <li>In <strong>Go to Snoozed…</strong> Return opens the session and ⌥Return shows these actions; in the title-bar list a click opens it. The Navigate menu offers the actions only. Opening a snoozed session ends its snooze, and its parent's when the parent would still hide it; this includes a parent shown only for a companion that shows. One showing while blocked opens with its snooze kept.</li>
 </ul>
 <p>Opening a snoozed session any other way, from a link, a banner, the recent lists, the dashboard or <code>agtermctl session select</code>, also ends its snooze; agterm's own moves (auto-follow, closing a session, switching workspaces) skip hidden sessions instead. A session created or moved under a snoozed parent is hidden with it, and <strong>Move Under</strong> lists only parents that are not snoozed. A window whose sessions are all snoozed shows how many are snoozed and <strong>Show Snoozed…</strong> in place of the terminal, and ⌘W does nothing there. Reopening a closed session from Recent Closed brings it back unsnoozed.</p>
+<p>In agterm for Windows, <strong>Snooze</strong> is in the Session menu and a session's context menu, and <strong>Go to Snoozed…</strong> (the Navigate menu, the command palette, the moon in the title bar) opens the list as a menu: each entry's submenu starts with <strong>Open</strong>, followed by the actions above. A window whose sessions are all snoozed says how many, and that Go to Snoozed lists them.</p>
+<figure>
+<a href="/assets/docs-snoozed-windows.webp" title="Enlarge"><img src="/assets/docs-snoozed-windows.webp" alt="agterm for Windows: Go to Snoozed as a menu, one snoozed session's submenu open with Open, Unsnooze, Snooze for and Wake Mode" width="680" height="240" loading="lazy"></a>
+<figcaption>
+In agterm for Windows the snoozed list is a menu; each entry's submenu holds the same actions.
+</figcaption>
+</figure>
 <p>A session shown from another Mac or a server window is snoozed only in the window where you snoozed it: the other Mac or the server keeps alerting, the phone included, and another Mac showing the same session does not hide it.</p>
 <pre class="bash"><code>agtermctl session snooze --target 3f2a --for 4h --wake while-blocked
 agtermctl session snooze --target 3f2a --wake never      # change the mode only

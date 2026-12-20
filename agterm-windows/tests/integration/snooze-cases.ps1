@@ -1,6 +1,7 @@
-# Snooze (#771, phase 1): session snooze hides a local session from the drawn sidebar and holds its notification,
-# unsnooze brings it back in place without taking the selection, and session select wakes a snoozed one. Each step is
-# read back from the tree's snooze fields and the drawn sidebar's UI Automation rows.
+# Snooze (#771, #796): session snooze hides a local session from the drawn sidebar and holds its notification,
+# unsnooze brings it back in place without taking the selection, and session select wakes a snoozed one; the palette's
+# Snooze for item, the Go to Snoozed… list, the all-snoozed notice and Settings' default wake mode act on the same
+# snooze. Each step is read back from the tree's snooze fields and the drawn sidebar's UI Automation rows.
 # Dot-sourced by shell-cases.ps1 after palette-cases.ps1 (Get-Active) and sidebar-own-cases.ps1 (Get-SidebarView,
 # Get-SidebarEntries).
 
@@ -84,5 +85,58 @@ $shellCases["snooze"] = {
     if (-not (Wait-Until { (Get-Active $state).id -eq $beta } 5)) { $failures += "session select left '$((Get-Active $state).name)' selected, not beta" }
     if (-not (Wait-Until { & $shows "snooze beta" } 5)) { $failures += "the woken beta is not back in the drawn sidebar" }
     Save-Snapshot $Shell "snooze-06-select-woke"
+
+    Note "the palette's Snooze for 4 Hours on the selected beta"
+    if (-not (Run-Command $window "snooze for 4" "Snooze for 4 Hours")) { return $failures + "the command palette has no Snooze for 4 Hours" }
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $node = Wait-Until { $n = Get-Node $state $beta; if ($n.snoozeEffectiveUntil) { $n } } 5
+    if (-not $node) { $failures += "Snooze for 4 Hours did not snooze beta" }
+    elseif ($node.snoozeEffectiveUntil -lt $now + 4 * 3600 - 600 -or $node.snoozeEffectiveUntil -gt $now + 4 * 3600 + 100) {
+        $failures += "Snooze for 4 Hours returns at $($node.snoozeEffectiveUntil), not about four hours from $now"
+    }
+    if (-not (Wait-Until { -not (& $shows "snooze beta") } 5)) { $failures += "Snooze for 4 Hours left beta in the drawn sidebar" }
+    if ((Get-Active $state).id -eq $beta) { $failures += "the selection stayed on the snoozed beta" }
+    Save-Snapshot $Shell "snooze-07-palette-snoozed"
+
+    Note "Go to Snoozed… lists beta, and its Unsnooze brings it back"
+    if (-not (Run-Command $window "go to snoozed" "Go to Snoozed…")) { return $failures + "the command palette has no Go to Snoozed…" }
+    $list = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
+    if (-not $list) { return $failures + "Go to Snoozed… opened no list" }
+    $titles = @([AgtermWin32]::MenuTitles($list))
+    if ($titles -notcontains "snooze beta") { $failures += "the Snoozed list shows '$($titles -join ', ')', not snooze beta" }
+    $row = Open-Submenu $Shell $list "snooze beta"
+    if (-not $row) { Send-Escape $list; return $failures + "the Snoozed list's beta opened no actions" }
+    $actions = @([AgtermWin32]::MenuTitles($row)) -join ","
+    if ($actions -ne "Open,Unsnooze,Snooze for,Wake Mode") { $failures += "beta's actions are '$actions'" }
+    Start-Sleep -Milliseconds 400  # the submenu fades in
+    Save-ScreenSnapshot $Shell "snooze-08-snoozed-list"
+    if (-not (Choose-MenuItem $Shell $row "Unsnooze")) { return $failures + "beta's actions have no Unsnooze" }
+    if (-not (Wait-Until { -not (Get-Node $state $beta).snoozeEffectiveUntil } 5)) { $failures += "the list's Unsnooze left beta snoozed" }
+    if (-not (Wait-Until { & $shows "snooze beta" } 5)) { $failures += "the list's Unsnooze did not bring beta back into the drawn sidebar" }
+
+    Note "every session snoozed: the window says how many"
+    foreach ($id in $ids.Values) { Invoke-Ctl $state @("session", "snooze", "--for", "1h", "--target", $id) | Out-Null }
+    if (-not (Wait-Until { @(Get-SidebarEntries $view | ? { $_.Name -like "*snooze *" }).Count -eq 0 } 5)) {
+        $failures += "snoozing every session left '$(@(Get-SidebarEntries $view | % Name) -join ', ')' in the drawn sidebar"
+    }
+    if (-not (Wait-Until { -not (Get-Active $state) } 5)) { $failures += "snoozing every session left '$((Get-Active $state).name)' selected" }
+    Start-Sleep -Milliseconds 500
+    Save-Snapshot $Shell "snooze-09-all-snoozed"
+    foreach ($id in $ids.Values) { Invoke-Ctl $state @("session", "unsnooze", "--target", $id) | Out-Null }
+    if (-not (Wait-Until { & $shows "snooze gamma" } 5)) { $failures += "unsnoozing every session did not bring them back" }
+
+    Note "Settings ▸ Notifications ▸ Snoozed sessions: Wake when blocked is what a new snooze takes"
+    $settings = Open-Settings $Shell $window "notifications"
+    if (-not $settings) { return $failures + "Settings did not open on Notifications" }
+    Set-Row $settings "snoozeWakeMode" 2
+    Save-Snapshot $Shell "snooze-10-settings-wake-mode" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + "Settings did not close" }
+    $gamma = $ids["snooze gamma"]
+    Invoke-Ctl $state @("session", "snooze", "--for", "1h", "--target", $gamma) | Out-Null
+    $wake = (Wait-Until { (Get-Node $state $gamma).snoozeWake } 5)
+    if ($wake -ne "on-blocked") { $failures += "a snooze after Wake when blocked took '$wake'" }
+    Invoke-Ctl $state @("session", "unsnooze", "--target", $gamma) | Out-Null
+    $settings = Open-Settings $Shell $window "notifications"
+    if ($settings) { Set-Row $settings "snoozeWakeMode" 0; Close-Settings $settings $true | Out-Null }
     $failures
 }

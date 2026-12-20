@@ -115,7 +115,7 @@ struct TitleBarTests {
     @Test func theRecentSessionsButtonLeadsTheBarUntilInterfaceHidesIt() {
         #expect(bar.trailing.first == .recent && bar.span(of: .recent).right == bar.span(of: .scratch).left)
         #expect(TitleBar.Button.recent.element == .recentSessions && TitleBar.Button.recent.tip() == "Recent sessions (Ctrl+Tab)")
-        let hidden = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.customCommands, .recentSessions])
+        let hidden = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.customCommands, .recentSessions, .snoozed])
         #expect(!hidden.shows(.recent) && hidden.trailing.first == .scratch)
     }
 }

@@ -233,6 +233,70 @@ $shellCases["server-dashboard"] = {
     $failures
 }
 
+# server-snooze (#796): a server session snoozes in its server window as a local one does: the window hides it, keeps the
+# snooze in its view state for the next start, and an unsnooze brings it back; with every one snoozed none stays selected.
+# The server itself never hears of it.
+$shellPreparations["server-snooze"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-snooze"] = $localServerLaunch
+$shellCaseLimits["server-snooze"] = 240
+$shellTeardowns["server-snooze"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-snooze"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    $state = $Shell.State
+    $open = Open-ServerWindow $Shell $localServerName
+    if ($open.Failure) { return @($open.Failure) }
+    $window = $open.Window
+    $remote = (Get-RemoteWindow $state $localServerName).id
+    $ids = @()
+    foreach ($name in @("server-snooze-kept", "server-snooze-hidden")) {
+        $created = Invoke-Ctl $state @("session", "new", "--window", $remote)
+        if (-not $created.ok) { return @("session new on the server window replied $($created | ConvertTo-Json -Compress)") }
+        $id = $created.result.id
+        if (-not (Wait-SessionText $state $id $localServerPrompt)) { return @("server session $id never reached its prompt") }
+        Invoke-Ctl $state @("session", "rename", "--target", $id, $name) | Out-Null
+        $ids += $id
+    }
+    $kept, $hidden = $ids
+    $view = Wait-Until { Get-SidebarView $window } 10
+    if (-not $view) { return @("the server window has no drawn sidebar") }
+    $shows = { param([string]$Name) [bool]@(Get-SidebarEntries $view | ? { $_.Name -like "*$Name*" }).Count }
+    if (-not (Wait-Until { & $shows "server-snooze-hidden" } 10)) { return @("the server window never showed server-snooze-hidden") }
+    $failures = @()
+
+    Note "session snooze on a server session"
+    $reply = Invoke-Ctl $state @("session", "snooze", "--for", "1h", "--target", $hidden)
+    if (-not $reply.ok) { return @("session snooze on a server session replied $($reply | ConvertTo-Json -Compress)") }
+    if (-not (Wait-Until { (Get-Node $state $hidden).snoozeEffectiveUntil } 5)) { $failures += "the tree does not read the server session as snoozed" }
+    if (-not (Wait-Until { -not (& $shows "server-snooze-hidden") } 5)) { $failures += "the server window still shows the snoozed session" }
+    if (-not (& $shows "server-snooze-kept")) { $failures += "the snooze hid the other server session too" }
+    $saved = Join-Path $state "windows\remote-$remote-view.json"
+    if (-not (Wait-Until { (Test-Path -LiteralPath $saved) -and (Select-String -LiteralPath $saved -SimpleMatch $hidden -Quiet) } 5)) {
+        $failures += "the server window's view state does not keep the snooze: $(if (Test-Path -LiteralPath $saved) { Get-Content -Raw -LiteralPath $saved })"
+    }
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "server-snooze-hidden" $window
+
+    Note "session unsnooze brings it back"
+    $reply = Invoke-Ctl $state @("session", "unsnooze", "--target", $hidden)
+    if (-not $reply.ok) { $failures += "session unsnooze on a server session replied $($reply | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { -not (Get-Node $state $hidden).snoozeEffectiveUntil } 5)) { $failures += "the server session still reads as snoozed" }
+    if (-not (Wait-Until { & $shows "server-snooze-hidden" } 5)) { $failures += "unsnooze did not bring the server session back" }
+    Save-Snapshot $Shell "server-snooze-back" $window
+
+    Note "every server session snoozed: the window shows none of them"
+    foreach ($id in $ids) { Invoke-Ctl $state @("session", "snooze", "--for", "1h", "--target", $id) | Out-Null }
+    if (-not (Wait-Until { -not (& $shows "server-snooze-kept") -and -not (& $shows "server-snooze-hidden") } 5)) {
+        $failures += "snoozing every server session left one in the drawn sidebar"
+    }
+    if (-not (Wait-Until { -not @($ids | ? { (Get-Node $state $_).active }).Count } 5)) { $failures += "a snoozed server session stayed selected" }
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "server-snooze-all" $window
+    foreach ($id in $ids) { Invoke-Ctl $state @("session", "unsnooze", "--target", $id) | Out-Null }
+    if (-not (Wait-Until { & $shows "server-snooze-kept" } 5)) { $failures += "unsnoozing every server session did not bring them back" }
+    $failures
+}
+
 # server-new-session: a server window's Session ▸ New Session lists the server's own launch profiles, starts one there,
 # and its Edit Profiles… opens the server's profiles.properties in a new session there, through the server's %EDITOR%
 $shellPreparations["server-new-session"] = { param($state) Start-LocalServer $state -Environment @{ EDITOR = "cmd /k type" } }
