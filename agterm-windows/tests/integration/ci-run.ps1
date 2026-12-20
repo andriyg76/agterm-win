@@ -228,6 +228,25 @@ $tracer = Start-Job -ArgumentList $procsLog {
     }
 }
 
+# the inbox wsl.exe stub answers every call, the runner's provjobd ones every ~30 s included, with a `wsl --update`
+# console in front of agterm, so its keys go there (#818); the WSL package from microsoft/WSL's release replaces the stub
+if (-not (Get-AppxPackage MicrosoftCorporationII.WindowsSubsystemForLinux -ErrorAction SilentlyContinue)) {
+    try {
+        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+        $headers = @{ "User-Agent" = "agterm-ci" }
+        if ($env:GH_TOKEN) { $headers.Authorization = "Bearer $env:GH_TOKEN" }
+        $release = Invoke-RestMethod "https://api.github.com/repos/microsoft/WSL/releases/latest" -Headers $headers
+        $asset = $release.assets | ? name -like "*.$arch.msi" | Select-Object -First 1
+        $msi = Join-Path $env:RUNNER_TEMP $asset.name
+        Invoke-WebRequest $asset.browser_download_url -OutFile $msi -Headers @{ "User-Agent" = "agterm-ci" }
+        $install = Start-Process msiexec.exe "/i `"$msi`" /qn /norestart /l*v `"$(Join-Path $Results 'wsl-install.log')`"" -Wait -PassThru
+        "WSL $($release.tag_name) ($($asset.name)) install exited $($install.ExitCode)"
+        $version = Start-Process wsl.exe "--version" -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Results "wsl-version.txt")
+        if (-not $version.WaitForExit(60000)) { $version.Kill(); "::warning::wsl --version did not finish in 60 s" }
+        (Get-Content (Join-Path $Results "wsl-version.txt") -Raw -ErrorAction SilentlyContinue) -replace "`0", "" | Write-Host
+    } catch { "::warning::the WSL package did not install: $($_.Exception.Message)" }
+}
+
 # whatever window sits behind agterm takes the foreground when an agterm window closes, and the case's next keys go there
 # (#818). Nothing under test uses the screen's hosts, the image's open System Properties or a visible wsl.exe console,
 # so they are closed on sight; the runner's own hosted-compute-agent console cannot close with the job alive, and is
