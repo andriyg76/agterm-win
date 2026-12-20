@@ -90,7 +90,8 @@ public static class CiDesk {
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr param);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder text, int size);
@@ -227,9 +228,21 @@ $tracer = Start-Job -ArgumentList $procsLog {
     }
 }
 
-# nothing under test uses the screen's hosts or a visible wsl.exe console, so they are closed on sight
-$sweeper = Start-Job {
+# nothing under test uses the screen's hosts or a visible wsl.exe console, so they are closed on sight; the runner's
+# own hosted-compute-agent console cannot close with the job alive, and is minimized instead: windows-11-arm shows it,
+# and it took the foreground whenever an agterm window closed (#818)
+$sweeper = Start-Job -ArgumentList $deskType {
+    param($type)
+    $minimize = $true
+    try { Add-Type -TypeDefinition $type } catch { "::warning::the agent console stays: $($_.Exception.Message)"; $minimize = $false }
     while ($true) {
+        if ($minimize) {
+            Get-Process hosted-compute-agent -ErrorAction SilentlyContinue | ? MainWindowHandle -ne 0 |
+                ? { -not [CiDesk]::IsIconic($_.MainWindowHandle) } | % {
+                    [void][CiDesk]::ShowWindow($_.MainWindowHandle, 7)  # SW_SHOWMINNOACTIVE: activates nothing
+                    "$(Get-Date -Format HH:mm:ss) minimized $($_.ProcessName) $($_.Id) '$($_.MainWindowTitle)'"
+                }
+        }
         @(Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue) +
             @(Get-Process wsl -ErrorAction SilentlyContinue | ? MainWindowHandle -ne 0) +
             @(Get-Process WindowsTerminal -ErrorAction SilentlyContinue | ? MainWindowTitle -like "*wsl.exe*") | % {
