@@ -1825,7 +1825,8 @@ final class NativeShell {
             log("notification: banners are off; \(title): \(body)")
             return ControlNotify.bannersOffNote
         }
-        let xml = NotificationRules.toast(title: title, body: body, session: name(of: id) ?? "agterm", sound: settings.notifications.sound)
+        let xml = NotificationRules.toast(title: title, body: body, session: name(of: id) ?? "agterm", sound: settings.notifications.sound,
+                                          soundName: settings.notifications.notificationSoundName)
         let shown = toastsReady && nt_toast_show(Array(xml.utf16) + [0], Array(NotificationRules.tag(source).utf16) + [0],
                                                 Array(id.uuidString.utf16) + [0]) != 0
         log("notification: \(shown ? "shown" : "not shown") for \(id): \(title): \(body)")
@@ -1847,7 +1848,7 @@ final class NativeShell {
 
     var toastsReady: Bool { NativeApp.toastsReady }
     // notifications each server session had out of view, kept here as a Mac keeps its own count for a remote row
-    private var serverUnseen: [Foundation.UUID: Int] = [:]
+    var serverUnseen: [Foundation.UUID: Int] = [:]
     private var blinking = false
     fileprivate static let blinkTimer: UINT_PTR = 0xA6E7
     fileprivate static let sidebarSyncTimer: UINT_PTR = 0xA6E8

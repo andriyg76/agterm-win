@@ -506,7 +506,7 @@ extension NativeOrigin: PresentationStreamHost {
             SessionPickBook.shared.handBack(session: id, owner: ref.owner, refused: ref, to: shell.pickController, window: shell.windowID)
             shell.syncInteractions()
         case .statusClear(let clear): store.applyPresenterClear(clear, forSession: id, reset: NativeApp.settings.agentStatus.reset)
-        case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: AppSettings().effectiveBadgeReset)
+        case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: NativeApp.settings.notifications.effectiveBadgeReset)
         // a refused ask is not a lost presenter: its overlay jobs stay with it
         case .askRejected(let ref) where store.isPresentingRemotely(ref, forSession: id):
             shell.takeBackRemoteAsk(forSession: id, owner: ref.owner)

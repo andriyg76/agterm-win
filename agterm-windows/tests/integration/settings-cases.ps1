@@ -36,7 +36,7 @@ $settingsIds = @{
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
     hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
     phonesSshd = 158; openSshSettings = 159; phonesList = 160; addPhone = 161; removePhone = 162; phonesNote = 163; phonesTheme = 172
-    cursorStyle = 175; cursorBlink = 176; paneMute = 177; paneMuteArrows = 178
+    cursorStyle = 175; cursorBlink = 176; paneMute = 177; paneMuteArrows = 178; badgeReset = 179
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }
@@ -571,6 +571,53 @@ $shellCases["status-sound"] = {
     $refused = Invoke-Ctl $state @("session", "status", "active", "--sound", "Gong", "--target", $id)
     if ($refused.ok -or $refused.error -notmatch "^unknown sound: Gong .*Reminder") { $failures += "an unknown sound replied $($refused | ConvertTo-Json -Compress)" }
     if ((Get-Node $state $id).status -ne "completed") { $failures += "the refused sound changed the status to $((Get-Node $state $id).status)" }
+    $failures
+}
+
+# Settings ▸ Notifications ▸ Notification sound and Badge reset (#815): the sound picker lists None, Default and Windows'
+# toast sounds and native.json keeps the Mac's notificationSoundName and badgeReset. With On Enter a key typed into a
+# session leaves its unseen count and Enter clears it; `session type` clears nothing, as on a Mac. Settings in front
+# puts the window behind, so a note to the session in view counts.
+$shellCases["settings-badge-reset"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $rowOf = { param($settings, $name) [int][AgtermSettings]::SendMessageW((Get-Control $settings $name), 0x0147, [IntPtr]::Zero, [IntPtr]::Zero) }  # CB_GETCURSEL
+    $settings = Open-Settings $Shell $window "notifications"
+    if (-not $settings) { return @("Settings did not open") }
+    if ((& $rowOf $settings "sound") -ne 1) { $failures += "the sound picker starts at row $(& $rowOf $settings 'sound'), not Default" }
+    if ((& $rowOf $settings "badgeReset") -ne 0) { $failures += "Badge reset starts at row $(& $rowOf $settings 'badgeReset'), not On first key" }
+    if ((Find-ComboRow $settings "sound" "None") -ne 0) { $failures += "the sound picker's first row is not None" }
+    $mail = Find-ComboRow $settings "sound" "Mail"
+    if ($mail -lt 2) { $failures += "the sound picker lacks Mail" } else { Set-Row $settings "sound" $mail }
+    Set-Row $settings "badgeReset" 1  # On Enter
+    Save-Snapshot $Shell "settings-notification-sound" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    $saved = (Get-Saved $state).notifications
+    if ($saved.notificationSoundName -ne "Mail" -or $saved.badgeReset -ne "enter" -or $saved.sound -ne $true) {
+        $failures += "native.json keeps sound $($saved.sound) '$($saved.notificationSoundName)', badgeReset '$($saved.badgeReset)'"
+    }
+
+    $settings = Open-Settings $Shell $window "notifications"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    Invoke-Ctl $state @("notify", "--target", $id, "behind") | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).unseen -eq 1 } 5)) { $failures += "a note with Settings in front left unseen '$((Get-Node $state $id).unseen)'" }
+    Close-Settings $settings $false | Out-Null
+    $pane = [AgtermWin32]::VisibleChildren($window, "agterm-native") | Select-Object -First 1
+    if (-not $pane) { return $failures + @("no shown pane") }
+    # a comment, so the line Enter runs prints nothing
+    Invoke-Ctl $state @("session", "type", "--target", $id, "#") | Out-Null
+    [AgtermSettings]::PostMessageW($pane, 0x0102, [IntPtr][int][char]'#', [IntPtr]1) | Out-Null  # WM_CHAR
+    Start-Sleep -Milliseconds 500
+    if ((Get-Node $state $id).unseen -ne 1) { $failures += "a typed key under On Enter left unseen '$((Get-Node $state $id).unseen)', not 1" }
+    Save-Snapshot $Shell "badge-reset-key-kept"
+    [AgtermSettings]::PostMessageW($pane, 0x0102, [IntPtr]0x0D, [IntPtr]1) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).unseen } 5)) { $failures += "Enter under On Enter left unseen '$((Get-Node $state $id).unseen)'" }
+    Save-Snapshot $Shell "badge-reset-enter-cleared"
     $failures
 }
 

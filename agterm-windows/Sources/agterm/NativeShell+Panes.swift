@@ -196,6 +196,7 @@ extension NativeShell {
         terminal.onNaming = { [unowned self, weak terminal] in if let terminal { localNaming(id, terminal) } }
         terminal.onFocus = { [unowned self, weak terminal] in if let terminal { paneFocused(id, terminal) } }
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
+        terminal.onUserInput = { [unowned self] in paneKeyed(id, $0) }
         terminal.onLink = { [unowned self, weak terminal] in openLink($0, session: id, browser: $1, from: terminal) }
         terminal.onLeadReport = { [unowned self, weak terminal] in if let terminal { reportPaneLead($0, from: terminal) } }
         terminal.onTakeLead = { [unowned self, weak terminal] in if let terminal { takePaneLead(terminal) } }
@@ -214,6 +215,12 @@ extension NativeShell {
         let before = session.indicator
         localStore.clearStatus(by: keystroke, pane: pane, reset: settings.agentStatus.reset, forSession: id)
         if session.indicator != before { setNeedsRebuild() }
+    }
+
+    /// paneKeyed lowers the session's unseen count by Settings ▸ Notifications ▸ Badge reset (agtermCore `BadgeReset`), as a
+    /// Mac's pane input does for a key, never for `session.type`; the session's banners stay.
+    private func paneKeyed(_ id: Foundation.UUID, _ keystroke: StatusKeystroke) {
+        if localStore.clearUnseen(by: keystroke, reset: settings.notifications.effectiveBadgeReset, forSession: id) { setNeedsRebuild() }
     }
 
     // MARK: placement

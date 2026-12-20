@@ -96,6 +96,9 @@ final class NativeTerminal {
     var onFocus: (() -> Void)?
     /// onKeystroke runs for each key typed and each `session.type`, which clear an agent's status as a Mac's do.
     var onKeystroke: ((StatusKeystroke) -> Void)?
+    /// onUserInput runs for each key typed and never for `session.type`, as a Mac's `onUserInput` carries the key for
+    /// Badge reset.
+    var onUserInput: ((StatusKeystroke) -> Void)?
     /// onLeadReport takes this pane's zmx client's role report, the raw `zmx-role;` title (agtermCore ZmxLeadNotice).
     var onLeadReport: ((String) -> Void)?
     /// onTakeLead runs for a key or a click on the lead cover.
@@ -833,6 +836,7 @@ final class NativeTerminal {
         else { return false }
         send(sequence)
         onKeystroke?(.other)
+        onUserInput?(.other)
         return true
     }
 
@@ -862,7 +866,10 @@ final class NativeTerminal {
         highSurrogate = nil
         let text = String(decoding: units, as: UTF16.self)
         send(TerminalInput.character(text, alt: alt))
-        if let keystroke = StatusKeystroke.typed(text) { onKeystroke?(alt ? .other : keystroke) }
+        if let keystroke = StatusKeystroke.typed(text) {
+            onKeystroke?(alt ? .other : keystroke)
+            onUserInput?(alt ? .other : keystroke)
+        }
     }
 
     // a copy reports its own failure; a refusal is told here

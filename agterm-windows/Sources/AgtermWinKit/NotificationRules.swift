@@ -21,8 +21,14 @@ public enum TaskbarFlash: String, Codable, CaseIterable, Sendable {
 public struct NotificationSettings: Codable, Equatable, Sendable {
     /// banners shows a Windows notification; the sidebar marks the session either way.
     public var banners = true
-    /// sound plays Windows' notification sound with a banner.
+    /// sound plays a sound with a banner, `notificationSoundName`'s; off is Settings' None.
     public var sound = true
+    /// notificationSoundName is the sound a banner plays, a Mac's `AppSettings.notificationSoundName`: a
+    /// `NotificationSound` choice, or a macOS name a Mac stored, which plays its counterpart; nil is Windows' default.
+    public var notificationSoundName: String?
+    /// badgeReset is the raw `StatusReset` for which keystroke in a session clears its unseen count, a Mac's
+    /// `AppSettings.badgeReset`; nil is the first key. Read it through `effectiveBadgeReset`.
+    public var badgeReset: String?
     public var flash = TaskbarFlash.untilFocused
     /// unseenCount writes how many notifications a session had since it was last in view beside its ● marker.
     public var unseenCount = true
@@ -33,9 +39,12 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
     public var snoozeWakeMode: String?
 
     public init(banners: Bool = true, sound: Bool = true, flash: TaskbarFlash = .untilFocused, unseenCount: Bool = true,
-                attentionIndicator: Bool = false, snoozeWakeMode: String? = nil) {
+                attentionIndicator: Bool = false, snoozeWakeMode: String? = nil, notificationSoundName: String? = nil,
+                badgeReset: String? = nil) {
         self.banners = banners
         self.sound = sound
+        self.notificationSoundName = notificationSoundName
+        self.badgeReset = badgeReset
         self.flash = flash
         self.unseenCount = unseenCount
         self.attentionIndicator = attentionIndicator
@@ -47,6 +56,11 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
         AppSettings(snoozeWakeMode: snoozeWakeMode).effectiveSnoozeWakeMode
     }
 
+    /// effectiveBadgeReset resolves `badgeReset` as a Mac's `AppSettings.effectiveBadgeReset` does.
+    public var effectiveBadgeReset: StatusReset {
+        AppSettings(badgeReset: badgeReset).effectiveBadgeReset
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         banners = try container.decodeIfPresent(Bool.self, forKey: .banners) ?? true
@@ -55,6 +69,8 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
         unseenCount = try container.decodeIfPresent(Bool.self, forKey: .unseenCount) ?? true
         attentionIndicator = try container.decodeIfPresent(Bool.self, forKey: .attentionIndicator) ?? false
         snoozeWakeMode = try container.decodeIfPresent(String.self, forKey: .snoozeWakeMode)
+        notificationSoundName = try container.decodeIfPresent(String.self, forKey: .notificationSoundName)
+        badgeReset = try container.decodeIfPresent(String.self, forKey: .badgeReset)
     }
 }
 
@@ -78,12 +94,12 @@ public enum NotificationRules {
     public static func tag(_ source: Source) -> String { source == .control ? "notify" : "terminal" }
 
     /// toast is the banner's XML: the title, else the session's name, then the body, and the session's name as the
-    /// attribution line when the title took the first line.
-    public static func toast(title: String, body: String, session: String, sound: Bool) -> String {
+    /// attribution line when the title took the first line; with `sound`, it plays `soundName` (`NotificationSound`).
+    public static func toast(title: String, body: String, session: String, sound: Bool, soundName: String? = nil) -> String {
         let heading = title.isEmpty ? session : title
         let attribution = title.isEmpty ? "" : "<text placement=\"attribution\">\(escaped(session))</text>"
         return "<toast><visual><binding template=\"ToastGeneric\"><text>\(escaped(heading))</text><text>\(escaped(body))</text>"
-            + attribution + "</binding></visual>" + (sound ? "" : "<audio silent=\"true\"/>") + "</toast>"
+            + attribution + "</binding></visual>" + NotificationSound.audio(sound: sound, name: soundName) + "</toast>"
     }
 
     static func escaped(_ text: String) -> String {
