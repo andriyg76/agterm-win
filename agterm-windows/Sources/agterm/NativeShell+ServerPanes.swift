@@ -68,6 +68,12 @@ extension NativeShell {
             store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: settings.agentStatus.reset, forSession: id)
             if session.agentIndicator != before { setNeedsRebuild() }
         }
+        // this window counts a server row's unseen notifications itself, and a key lowers that count as Badge reset says
+        terminal.onUserInput = { [unowned self] keystroke in
+            guard BadgeReset.clears(unseen: serverUnseen[id] ?? 0, keystroke: keystroke, reset: settings.notifications.effectiveBadgeReset) else { return }
+            serverUnseen[id] = nil
+            setNeedsRebuild()
+        }
         terminal.onLink = { [unowned self] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id) }
         terminal.sessionName = { [unowned self] in sessionName($0) }
         terminal.onHeldKey = { [unowned self] in pane.map { handBackServerHeld(id, pane: $0) } ?? false }
@@ -322,6 +328,7 @@ extension NativeShell {
         let inSplit = terminal === entry.split
         guard inSplit != row.splitFocused else { return }
         row.splitFocused = inSplit
+        applyPaneMute()
         rebuild()
         titleChanged()
     }

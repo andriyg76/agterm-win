@@ -453,7 +453,7 @@ extension NativeOrigin: PresentationStreamHost {
     /// publishAppearance gives phones the look terminals draw with now while Settings ▸ Phones shares it, and `.empty`,
     /// the phone's own look, otherwise, as a Mac's `ControlServer.phoneAppearance`; the hub sends only a change.
     func publishAppearance() {
-        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme) : .empty)
+        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme, cursor: NativeTerminal.cursor) : .empty)
     }
 
     /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's
@@ -506,7 +506,7 @@ extension NativeOrigin: PresentationStreamHost {
             SessionPickBook.shared.handBack(session: id, owner: ref.owner, refused: ref, to: shell.pickController, window: shell.windowID)
             shell.syncInteractions()
         case .statusClear(let clear): store.applyPresenterClear(clear, forSession: id, reset: NativeApp.settings.agentStatus.reset)
-        case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: AppSettings().effectiveBadgeReset)
+        case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: NativeApp.settings.notifications.effectiveBadgeReset)
         // a refused ask is not a lost presenter: its overlay jobs stay with it
         case .askRejected(let ref) where store.isPresentingRemotely(ref, forSession: id):
             shell.takeBackRemoteAsk(forSession: id, owner: ref.owner)

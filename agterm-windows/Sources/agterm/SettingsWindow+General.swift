@@ -4,8 +4,8 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// Settings ▸ General: new sessions, closing, restore, the mouse and clipboard, links, and the remotes whose agterm-server
-/// starts at launch.
+/// Settings ▸ General: new sessions, closing, restore, the mouse and clipboard, links, a workspace row's click, and the
+/// remotes whose agterm-server starts at launch.
 extension SettingsWindow {
     // the check box for `distributions[index]` has this id plus the index
     static let distributionBase: Int32 = 300
@@ -55,16 +55,19 @@ extension SettingsWindow {
         let restore = add("COMBOBOX", "", Self.dropList, 28, 246, 220, 200, id: Control.restoreMode.rawValue)
         fill(restore, Self.restoreModes.map(\.displayName), selected: Self.restoreModes.firstIndex(of: general.restoreMode))
         let restoreHint = ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
-        add("STATIC", restoreHint, 0, 260, 242, 232, 40)
-        check(add("BUTTON", "Ask before closing a session", Self.toggle, 28, 286, 232, 22, id: Control.confirmClose.rawValue),
+        add("STATIC", restoreHint, 0, 260, 242, 232, 36)
+        // the toggles sit a row apart with no gap, so the row-click one fits above the mouse wheel's row
+        check(add("BUTTON", "Ask before closing a session", Self.toggle, 28, 280, 232, 22, id: Control.confirmClose.rawValue),
               general.confirmCloseSession)
-        check(add("BUTTON", "Confirm before quitting", Self.toggle, 272, 286, 220, 22, id: Control.confirmQuit.rawValue), general.asksBeforeQuit)
-        check(add("BUTTON", "Allow undo after closing sessions and workspaces", Self.toggle, 28, 310, 464, 22, id: Control.undoClose.rawValue),
+        check(add("BUTTON", "Confirm before quitting", Self.toggle, 272, 280, 220, 22, id: Control.confirmQuit.rawValue), general.asksBeforeQuit)
+        check(add("BUTTON", "Allow undo after closing sessions and workspaces", Self.toggle, 28, 302, 464, 22, id: Control.undoClose.rawValue),
               general.undoClose)
-        check(add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", Self.toggle, 28, 334, 464, 22,
+        check(add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", Self.toggle, 28, 324, 464, 22,
                   id: Control.rightClickPastes.rawValue), general.rightClickPastes)
-        check(add("BUTTON", "Use my global Ghostty config (~/.config/ghostty/config)", Self.toggle, 28, 358, 464, 22,
+        check(add("BUTTON", "Use my global Ghostty config (~/.config/ghostty/config)", Self.toggle, 28, 346, 464, 22,
                   id: Control.inheritGhostty.rawValue), general.inheritsGlobalGhosttyConfig)
+        check(add("BUTTON", "Click a workspace row to expand or collapse", Self.toggle, 28, 368, 464, 22,
+                  id: Control.workspaceRowClick.rawValue), general.rowClickExpands)
         add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 390, 264, 18)
         addSpin(.scrollLines, .scrollArrows, 28, 410, width: 60,
                 range: GeneralSettings.scrollLineRange.lowerBound...GeneralSettings.scrollLineRange.upperBound, value: general.scrollLines)
@@ -112,6 +115,7 @@ extension SettingsWindow {
         general.undoClose = checked(.undoClose)
         general.rightClickPastes = checked(.rightClickPastes)
         general.inheritGlobalGhosttyConfig = checked(.inheritGhostty) ? true : nil
+        general.workspaceRowClickExpands = checked(.workspaceRowClick) ? nil : false
         general.scrollLines = min(max(spinValue(.scrollArrows), GeneralSettings.scrollLineRange.lowerBound), GeneralSettings.scrollLineRange.upperBound)
         return general
     }

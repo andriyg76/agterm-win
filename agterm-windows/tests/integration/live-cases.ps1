@@ -62,11 +62,13 @@ $shellPreparations["live-legacy-window"] = $shellPreparations["restore-live"]
 $shellPreparations["live-undo-close"] = $shellPreparations["restore-live"]
 $shellPreparations["live-clipboard-set"] = $shellPreparations["restore-live"]
 $shellPreparations["live-restart-new"] = $shellPreparations["restore-live"]
-foreach ($name in @("live-reattach", "live-reap", "live-legacy-window", "live-undo-close", "live-clipboard-set", "live-restart-new")) {
+$shellPreparations["live-restore-completion"] = $shellPreparations["restore-live"]
+foreach ($name in @("live-reattach", "live-reap", "live-legacy-window", "live-undo-close", "live-clipboard-set", "live-restart-new", "live-restore-completion")) {
     $shellTeardowns[$name] = $shellTeardowns["live-reset"]
 }
 $shellCaseLimits["live-reap"] = 300
 $shellCaseLimits["live-restart-new"] = 300
+$shellCaseLimits["live-restore-completion"] = 300
 
 $shellCases["live-reattach"] = {
     param($Shell)
@@ -266,6 +268,55 @@ $shellCases["live-restart-new"] = {
             $failures += "try ${try}: the restart reported success but the pane never ran its line: $(Get-PaneText $state $id "left")"
         }
         Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    }
+    $failures
+}
+
+# upstream #1290: a completion nobody cleared comes back after a relaunch while the pane's daemon still runs the same
+# shell, and is dropped once that daemon is gone (#800).
+$shellCases["live-restore-completion"] = {
+    param($Shell)
+    $state = $Shell.State
+    $refused = Start-LiveCase $Shell
+    if ($refused) { return @($refused) }
+    $id = New-ReadySession $state
+    if (-not $id) { return @("the session never reached its prompt") }
+    if (-not (Wait-Until { (Get-PaneLeaders $state $id).ContainsKey("left") } 15)) {
+        return @("zmx list shows no shell for the pane's daemon: $(Get-ZmxEntries $state $id | ConvertTo-Json -Compress)")
+    }
+    Invoke-Ctl $state @("session", "status", "completed", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).status -eq "completed" } 5)) { return @("the session never showed completed") }
+
+    Note "quit cleanly and relaunch: the daemon still runs, so the completion stays"
+    if (-not (Stop-Cleanly $Shell)) { return @("the app did not quit on WM_CLOSE") }
+    $again = Start-Again $Shell
+    if (-not $again) { return @("the relaunched app did not answer") }
+    $failures = @()
+    try {
+        if (-not (Wait-Until { (Get-Node $state $id).status -eq "completed" } 15)) {
+            $failures += "the completion did not survive the relaunch: status '$((Get-Node $state $id).status)'"
+        }
+        Save-Snapshot $again "live-restore-completion"
+        $daemons = @(Get-ZmxEntries $state $id | % { $_.daemon })
+    } finally {
+        # a clean quit saves the window as the third launch reads it
+        Stop-Cleanly $again | Out-Null
+        Stop-Shell $again
+    }
+    if ($failures) { return $failures }
+
+    Note "end the pane's daemon while the app is closed: the next launch drops the completion"
+    $env:ZMX_DIR = $Shell.ZmxEndpoint.socketDirectory
+    try { foreach ($name in $daemons) { & $Shell.ZmxEndpoint.executable kill $name --force 2>&1 | % { Note "  kill ${name}: $_" } } } finally { Remove-Item Env:ZMX_DIR }
+    if (-not (Wait-Until { -not (Get-Daemons $Shell.ZmxEndpoint | ? { $daemons -contains $_ }) } 15)) { return @("zmx kill left the daemon running") }
+    $third = Start-Again $Shell
+    if (-not $third) { return @("the third launch did not answer") }
+    try {
+        Start-Sleep -Seconds 3
+        $status = (Get-Node $state $id).status
+        if ($status -eq "completed") { $failures += "a completion whose daemon was gone came back" }
+    } finally {
+        Stop-Shell $third
     }
     $failures
 }

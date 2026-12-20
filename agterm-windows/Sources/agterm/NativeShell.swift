@@ -275,6 +275,9 @@ final class NativeShell {
     var ownFontSize = 13.0
     /// ownCursor is the keyboard's entry in the drawn sidebar when it is not the selected session: a workspace.
     var ownCursor: Foundation.UUID?
+    /// ownRowFold counts the clicks on each drawn sidebar row, so a later click on the same row drops the fold a row click
+    /// left waiting; the setting turned off drops it too.
+    var ownRowFold: [Foundation.UUID: Int] = [:]
     var ownShownSelection: Foundation.UUID?
     /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
     var ownNoReveal: Foundation.UUID?
@@ -1213,6 +1216,30 @@ final class NativeShell {
             if values.points != shown.points { terminal.setFontSize(values.points) }
         }
         shown = values
+        applyPaneMute()
+    }
+
+    // the sessions a floating overlay is up over, as placeOverlays last found them
+    private var paneBackdrops: Set<Foundation.UUID> = []
+
+    /// applyPaneMute washes the unfocused pane of every shown split and each pane behind a floating overlay, by Settings ▸
+    /// Appearance's Inactive pane and backdrop mute as shown now (agtermCore `PaneMute`, a Mac's `paneDim` and
+    /// `backdropWash`). A zoomed pane and the dashboard's cards are alone on screen, so they stay clear.
+    func applyPaneMute() {
+        let strength = shown.appearance.inactivePaneMuteStrength
+        func mute(_ terminals: (primary: NativeTerminal, split: NativeTerminal?, scratch: NativeTerminal?), of id: Foundation.UUID,
+                  split: NativeSplit?) {
+            let alone = dashboard != nil || zoomSurface(of: id) != nil
+            let splitShown = !alone && split?.shown == true, backdrop = !alone && paneBackdrops.contains(id)
+            let opacity = { (focused: Bool) in PaneMute.opacity(strength: strength, splitShown: splitShown, focused: focused, backdrop: backdrop) }
+            terminals.primary.mute = opacity(split?.focused != true)
+            terminals.split?.mute = opacity(split?.focused == true)
+            terminals.scratch?.mute = PaneMute.opacity(strength: strength, splitShown: false, focused: true, backdrop: backdrop)
+        }
+        for session in locals {
+            mute((session.terminal, session.splitTerminal, session.scratch), of: session.id, split: session.splitTerminal == nil ? nil : session.split)
+        }
+        for (id, entry) in serverDeck { mute((entry.primary, entry.split, entry.scratch), of: id, split: serverSplit(of: id)) }
     }
 
     /// applyInterfaceFonts sizes the sidebar's text and rows and the palettes' text, rows and width, by macOS's rules.
@@ -1254,6 +1281,8 @@ final class NativeShell {
                                 settings.pairingSshd = kept.pairingSshd
                                 settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
                                 settings.general = kept.general
+                                // turning Active window only on shows this window's sidebar and hides the others', as on a Mac
+                                if kept.interface.activeWindowOnly, !settings.interface.activeWindowOnly { settings.sidebarVisible = true }
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
                                 settings.agentStatus = kept.agentStatus
@@ -1827,7 +1856,8 @@ final class NativeShell {
             log("notification: banners are off; \(title): \(body)")
             return ControlNotify.bannersOffNote
         }
-        let xml = NotificationRules.toast(title: title, body: body, session: name(of: id) ?? "agterm", sound: settings.notifications.sound)
+        let xml = NotificationRules.toast(title: title, body: body, session: name(of: id) ?? "agterm", sound: settings.notifications.sound,
+                                          soundName: settings.notifications.notificationSoundName)
         let shown = toastsReady && nt_toast_show(Array(xml.utf16) + [0], Array(NotificationRules.tag(source).utf16) + [0],
                                                 Array(id.uuidString.utf16) + [0]) != 0
         log("notification: \(shown ? "shown" : "not shown") for \(id): \(title): \(body)")
@@ -1849,7 +1879,7 @@ final class NativeShell {
 
     var toastsReady: Bool { NativeApp.toastsReady }
     // notifications each server session had out of view, kept here as a Mac keeps its own count for a remote row
-    private var serverUnseen: [Foundation.UUID: Int] = [:]
+    var serverUnseen: [Foundation.UUID: Int] = [:]
     private var blinking = false
     fileprivate static let blinkTimer: UINT_PTR = 0xA6E7
     fileprivate static let sidebarSyncTimer: UINT_PTR = 0xA6E8
@@ -2776,11 +2806,13 @@ final class NativeShell {
         let area = sessionArea
         let stripColors = pageStripColors
         var remoteEnabled = true
+        var backdrops: Set<Foundation.UUID> = []
         for session in locals {
             refreshPageOverlayState(session)
             if let page = session.pageOverlay {
                 let shown = session.id == selected && !page.hidden && dashboard == nil && zoomSurface(of: session.id) == nil
                 let floating = (page.sizePercent ?? 100) < 100
+                if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(session.id) }
                 page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                                  strip: pageStrip(page.page), colors: stripColors)
                 page.frame.keysOff(page.page.loadState == .failed)
@@ -2795,6 +2827,7 @@ final class NativeShell {
             let shown = session.id == selected && !overlay.state.hidden && dashboard == nil && (zoomed == nil || zoomed == .overlay)
             let sizePercent = zoomed == .overlay ? nil : overlay.state.sizePercent
             let floating = (sizePercent ?? 100) < 100
+            if PaneMute.backdrop(shown: shown, sizePercent: sizePercent) { backdrops.insert(session.id) }
             overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: sizePercent), border: floating ? scaled(1) : 0, shown: shown)
             session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
         }
@@ -2803,12 +2836,14 @@ final class NativeShell {
             let shown = sessionID == selected && running == sessionID && !overlay.state.hidden && dashboard == nil && (zoomed == nil || zoomed == .overlay)
             let sizePercent = zoomed == .overlay ? nil : overlay.state.sizePercent
             let floating = (sizePercent ?? 100) < 100
+            if PaneMute.backdrop(shown: shown, sizePercent: sizePercent) { backdrops.insert(sessionID) }
             overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: sizePercent), border: floating ? scaled(1) : 0, shown: shown)
         }
         for (sessionID, page) in serverPageOverlays {
             refreshServerPageOverlayState(sessionID)
             let shown = sessionID == selected && running == sessionID && !page.hidden && dashboard == nil && zoomSurface(of: sessionID) == nil
             let floating = (page.sizePercent ?? 100) < 100
+            if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(sessionID) }
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                              strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
             page.frame.keysOff((serverPageOverlays[sessionID]?.page ?? page.page).loadState == .failed)
@@ -2826,6 +2861,8 @@ final class NativeShell {
            zoomSurface(of: running) == nil || zoomSurface(of: running) == .overlay { remoteEnabled = false }
         // the grid takes every click and key, as a local session's terminals give way to it above
         enableServerDeck(remoteEnabled && dashboard == nil)
+        paneBackdrops = backdrops
+        applyPaneMute()
         // an ask draws above the overlays, and the find bar and the palette stay above both
         syncAskPanels()
         for panel in [findBar, palette?.assumingMemoryBound(to: HWND__.self)] where panel.map({ IsWindowVisible($0) }) == true {

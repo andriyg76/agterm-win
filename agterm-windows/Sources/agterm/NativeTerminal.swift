@@ -41,6 +41,8 @@ final class NativeTerminal {
     /// theme and fontFamily are what every terminal draws with, a new one included; the shell sets them from Settings.
     static var theme: TerminalTheme?
     static var fontFamily: String?
+    /// cursor is the cursor every terminal starts a screen with: Settings ▸ Appearance's over ghostty.conf's.
+    static var cursor = TerminalCursorConfig()
     /// rightClickPastes and scrollLines are Settings ▸ General's, for every terminal.
     static var rightClickPastes = false
     static var scrollLines = GeneralSettings.defaultScrollLines
@@ -62,6 +64,11 @@ final class NativeTerminal {
     var background: UInt32? {
         didSet { applyTheme() }
     }
+    /// mute is the wash of this terminal's background over it, 0...1 with 0 none, which fades its text: the inactive pane
+    /// of a split, or a pane behind a floating overlay (agtermCore `PaneMute`).
+    var mute: Double = 0 {
+        didSet { if mute != oldValue, let terminal { nt_set_mute(terminal, Float(mute)) } }
+    }
     /// watermark is the session background this pane renders (#126); a color replaces the theme's background under `background`.
     var watermark: BackgroundWatermark? {
         didSet { if watermark != oldValue { applyWatermark() } }
@@ -75,7 +82,8 @@ final class NativeTerminal {
     /// onNaming runs when the program's title or reported working directory changes.
     var onNaming: (() -> Void)?
     fileprivate let autoscrollTimer: UINT_PTR = 1
-    fileprivate let linkLabelTimer: UINT_PTR = 2
+    fileprivate let blinkTimer: UINT_PTR = 2
+    fileprivate let linkLabelTimer: UINT_PTR = 3
     /// linkLabel is the hovered link's target the pane shows, nil when none; see `updateLinkLabel`.
     private var linkLabel: String?
     // dropped files are typed as Linux paths into a program wsl.exe started
@@ -93,6 +101,9 @@ final class NativeTerminal {
     var onFocus: (() -> Void)?
     /// onKeystroke runs for each key typed and each `session.type`, which clear an agent's status as a Mac's do.
     var onKeystroke: ((StatusKeystroke) -> Void)?
+    /// onUserInput runs for each key typed and never for `session.type`, as a Mac's `onUserInput` carries the key for
+    /// Badge reset.
+    var onUserInput: ((StatusKeystroke) -> Void)?
     /// onLeadReport takes this pane's zmx client's role report, the raw `zmx-role;` title (agtermCore ZmxLeadNotice).
     var onLeadReport: ((String) -> Void)?
     /// onTakeLead runs for a key or a click on the lead cover.
@@ -173,9 +184,10 @@ final class NativeTerminal {
         applyTheme()
     }
 
-    /// applyTheme draws with `NativeTerminal.theme`; the built-in colors without one.
+    /// applyTheme draws with `NativeTerminal.theme`, the built-in colors without one, and `NativeTerminal.cursor`.
     func applyTheme() {
         guard let terminal else { return }
+        nt_set_cursor(terminal, Self.shimStyle(Self.cursor.shape), Self.cursor.startsBlinking ? 1 : 0)
         let theme = Self.theme, unset = UInt32.max
         var palette = [UInt32](repeating: unset, count: 256)
         for (index, color) in theme?.palette ?? [:] { palette[index] = color }
@@ -183,6 +195,16 @@ final class NativeTerminal {
             let solid = watermark?.kind == .color ? NativeOverlay.background(watermark?.colorHex) : nil
             nt_set_theme(terminal, theme?.foreground ?? unset, background ?? solid ?? theme?.background ?? unset, theme?.cursor ?? unset,
                          theme?.cursorText ?? unset, theme?.selectionBackground ?? unset, theme == nil ? nil : entries.baseAddress)
+        }
+    }
+
+    /// shimStyle is `shape` as libghostty's GhosttyCursorStyle, which nt_set_cursor takes.
+    private static func shimStyle(_ shape: TerminalCursorConfig.Shape) -> Int32 {
+        switch shape {
+        case .bar: 0
+        case .block: 1
+        case .underline: 2
+        case .blockHollow: 3
         }
     }
 
@@ -416,7 +438,25 @@ final class NativeTerminal {
 
     fileprivate func focus(_ focused: Bool) {
         if let terminal { nt_set_focus(terminal, focused ? 1 : 0) }
+        restartBlink(running: focused)
         if focused { onFocus?() }
+    }
+
+    /// restartBlink shows the cursor and starts its blink over, as libghostty does on focus and on a key. Without focus the
+    /// cursor is the steady hollow block, so the timer stops.
+    fileprivate func restartBlink(running: Bool = true) {
+        guard let terminal else { return }
+        nt_cursor_blink(terminal, 1)
+        if running {
+            SetTimer(window, blinkTimer, UINT(TerminalCursorConfig.blinkInterval * 1000), nil)
+        } else {
+            KillTimer(window, blinkTimer)
+        }
+    }
+
+    /// blink steps the cursor's blink on the timer; the shim flips it only while the cursor blinks.
+    fileprivate func blink() {
+        if let terminal { nt_cursor_blink(terminal, 0) }
     }
 
     private var modifiers: TerminalInput.Modifiers {
@@ -820,6 +860,7 @@ final class NativeTerminal {
         else { return false }
         send(sequence)
         onKeystroke?(.other)
+        onUserInput?(.other)
         return true
     }
 
@@ -849,7 +890,10 @@ final class NativeTerminal {
         highSurrogate = nil
         let text = String(decoding: units, as: UTF16.self)
         send(TerminalInput.character(text, alt: alt))
-        if let keystroke = StatusKeystroke.typed(text) { onKeystroke?(alt ? .other : keystroke) }
+        if let keystroke = StatusKeystroke.typed(text) {
+            onKeystroke?(alt ? .other : keystroke)
+            onUserInput?(alt ? .other : keystroke)
+        }
     }
 
     // a copy reports its own failure; a refusal is told here
@@ -1103,6 +1147,9 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         case UINT(WM_TIMER) where wParam == native.autoscrollTimer:
             native.autoscroll()
             return 0
+        case UINT(WM_TIMER) where wParam == native.blinkTimer:
+            native.blink()
+            return 0
         case UINT(WM_TIMER) where wParam == native.linkLabelTimer:
             native.updateLinkLabel()
             return 0
@@ -1111,6 +1158,7 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
             return native.releasedKey(Int32(truncatingIfNeeded: wParam)) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
             if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }
+            native.restartBlink()
             let repeating = lParam & (1 << 30) != 0
             return native.key(Int32(truncatingIfNeeded: wParam), repeating: repeating) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_CHAR):

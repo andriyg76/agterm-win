@@ -26,12 +26,14 @@ public enum LocalWindow {
     /// before workspaces kept in `native.json`, into the root, selecting `legacySelected` as that build did. `paneIdentities` are the panes the
     /// saved tree claims, each given an identity a file from before Live sessions lacked, as a Mac window's are; nil
     /// when the file could not be read, so a Live launch reaps nothing. `controlEventSink` takes the store's events.
+    /// `daemonProbe`, given only for a Live launch, is the store's `AppStore.daemonProbe`; a saved completion it restores
+    /// waits for `AppStore.settleRestoredCompletions`.
     public static func load(stateDirectory: URL, window: UUID = id, legacy: [NativeSettings.LocalSession] = [], legacySelected: Int? = nil,
-                            controlEventSink: ((ControlEventDraft) -> Void)? = nil,
-                            paneFinalizer: (([UUID]) -> Void)? = nil) -> (store: AppStore, paneIdentities: Set<UUID>?) {
+                            controlEventSink: ((ControlEventDraft) -> Void)? = nil, paneFinalizer: (([UUID]) -> Void)? = nil,
+                            daemonProbe: ((UUID) -> DaemonProbe)? = nil) -> (store: AppStore, paneIdentities: Set<UUID>?) {
         let persistence = persistence(stateDirectory: stateDirectory, window: window)
         let store = AppStore(persistence: persistence, recentClosedStore: recentClosed(stateDirectory: stateDirectory),
-                             controlEventSink: controlEventSink, paneFinalizer: paneFinalizer)
+                             controlEventSink: controlEventSink, paneFinalizer: paneFinalizer, daemonProbe: daemonProbe)
         guard FileManager.default.fileExists(atPath: file(stateDirectory: stateDirectory, window: window).path) else {
             store.ensureRoot()
             if window == id { importLegacy(legacy, selected: legacySelected, into: store) }

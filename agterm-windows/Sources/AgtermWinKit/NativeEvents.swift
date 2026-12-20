@@ -58,13 +58,15 @@ public final class NativeEvents {
     }
 
     /// sync compares each of `window`'s local sessions' agent status with the last call's and records `status` for one
-    /// that changed. A session new to it or gone from it records nothing.
+    /// that changed. A session new to it or gone from it records nothing, nor does a restored completion, which a Mac
+    /// announces only as the tree change its store already emitted, so its hooks do not run for that turn again.
     public func sync(_ sessions: [(id: UUID, name: String, indicator: AgentIndicator)], store: AppStore, window: UUID = LocalWindow.id) {
         let previous = indicators[window] ?? [:]
         indicators[window] = Dictionary(sessions.map { ($0.id, $0.indicator) }) { first, _ in first }
         guard recording else { return }
         for session in sessions {
-            guard let before = previous[session.id], before != session.indicator else { continue }
+            guard let before = previous[session.id], before != session.indicator,
+                  store.session(withID: session.id)?.showsRestoredStatus != true else { continue }
             let indicator = session.indicator
             record(ControlEventDraft(kind: .status, window: window.uuidString,
                                      workspace: store.workspace(forSession: session.id)?.id.uuidString, session: session.id.uuidString,

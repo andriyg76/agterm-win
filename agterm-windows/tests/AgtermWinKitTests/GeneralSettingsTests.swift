@@ -48,4 +48,14 @@ struct GeneralSettingsTests {
         let read = try JSONDecoder().decode(GeneralSettings.self, from: JSONEncoder().encode(saved))
         #expect(read == saved && !read.asksBeforeQuit)
     }
+
+    @Test func aWorkspaceRowClickFoldsByDefaultAsOnAMac() throws {
+        #expect(GeneralSettings().rowClickExpands)
+        var general = GeneralSettings()
+        general.workspaceRowClickExpands = false
+        let json = String(decoding: try JSONEncoder().encode(general), as: UTF8.self)
+        #expect(json.contains(#""workspaceRowClickExpands":false"#))
+        #expect(try !JSONDecoder().decode(GeneralSettings.self, from: Data(json.utf8)).rowClickExpands)
+        #expect(try JSONDecoder().decode(GeneralSettings.self, from: Data("{}".utf8)).workspaceRowClickExpands == nil)
+    }
 }

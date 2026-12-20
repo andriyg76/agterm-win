@@ -119,4 +119,21 @@ struct SidebarLayoutTests {
         #expect(sidebar.match("be", after: nil) == 1)
         #expect(sidebar.match("z", after: 0) == nil)
     }
+
+    @Test func aWorkspaceRowClickFoldsAfterTheDoubleClickTimeOnlyWhileTheSettingIsOn() {
+        let click = { (part: SidebarLayout.Part, double: Bool, workspace: Bool, children: Bool, expands: Bool) in
+            SidebarLayout.click(part, double: double, isWorkspace: workspace, hasChildren: children, rowClickExpands: expands)
+        }
+        #expect(click(.name, false, true, true, true) == .foldLater)
+        #expect(click(.name, false, true, true, false) == .caret)
+        #expect(click(.row, true, true, true, true) == .fold)
+        #expect(click(.name, false, true, false, true) == .caret)
+    }
+
+    @Test func theChevronAndAWorkspacesIconFoldAtOnce() {
+        #expect(SidebarLayout.click(.chevron, double: false, isWorkspace: false, hasChildren: true, rowClickExpands: false) == .fold)
+        #expect(SidebarLayout.click(.icon, double: false, isWorkspace: true, hasChildren: true, rowClickExpands: false) == .fold)
+        #expect(SidebarLayout.click(.icon, double: false, isWorkspace: false, hasChildren: true, rowClickExpands: true) == .select)
+        #expect(SidebarLayout.click(.name, double: true, isWorkspace: false, hasChildren: false, rowClickExpands: true) == .select)
+    }
 }

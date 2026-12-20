@@ -1,6 +1,7 @@
 import AgtermWinKit
 import Foundation
 import Testing
+import agtermCore
 
 struct NotificationRulesTests {
     @Test func theSessionInViewDropsOnlyItsOwnProgramsNotifications() {
@@ -23,5 +24,33 @@ struct NotificationRulesTests {
         let saved = NotificationSettings(banners: false, sound: false, flash: .once, unseenCount: false, attentionIndicator: true)
         #expect(try JSONDecoder().decode(NotificationSettings.self, from: JSONEncoder().encode(saved)) == saved)
         #expect(try JSONDecoder().decode(NotificationSettings.self, from: Data(#"{"flash": "sideways"}"#.utf8)) == NotificationSettings())
+    }
+
+    @Test func aToastPlaysThePickedSoundEventAndDefaultLeavesItToWindows() {
+        let mail = NotificationRules.toast(title: "t", body: "b", session: "s", sound: true, soundName: "Mail")
+        #expect(mail.contains("<audio src=\"ms-winsoundevent:Notification.Mail\"/>"))
+        #expect(!NotificationRules.toast(title: "t", body: "b", session: "s", sound: true, soundName: "Default").contains("audio"))
+        #expect(NotificationRules.toast(title: "t", body: "b", session: "s", sound: false, soundName: "Mail").contains("<audio silent=\"true\"/>"))
+    }
+
+    @Test func aMacSoundNamePlaysItsCounterpartAndAnUnknownOneTheDefault() {
+        #expect(NotificationSound.choice(for: nil) == "Default")
+        #expect(NotificationSound.choice(for: "Submarine") == "Mail")
+        #expect(NotificationSound.event(for: "Tink") == "Notification.IM")
+        #expect(NotificationSound.event(for: "Text message") == "Notification.SMS")
+        #expect(NotificationSound.choice(for: "Gong") == "Default")
+        let macNames = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"]
+        #expect(Set(NotificationSound.macNames.keys) == Set(macNames))
+        #expect(NotificationSound.macNames.values.allSatisfy { name in NotificationSound.choices.contains { $0.name == name } })
+    }
+
+    @Test func badgeResetAndTheSoundKeepTheMacsKeys() throws {
+        let saved = NotificationSettings(notificationSoundName: "Glass", badgeReset: "enter")
+        let json = try #require(String(data: JSONEncoder().encode(saved), encoding: .utf8))
+        #expect(json.contains("\"notificationSoundName\":\"Glass\"") && json.contains("\"badgeReset\":\"enter\""))
+        #expect(try JSONDecoder().decode(NotificationSettings.self, from: Data(json.utf8)) == saved)
+        #expect(saved.effectiveBadgeReset == .enter)
+        #expect(NotificationSettings().effectiveBadgeReset == .firstKey)
+        #expect(NotificationSettings(badgeReset: "sideways").effectiveBadgeReset == .firstKey)
     }
 }
