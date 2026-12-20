@@ -64,3 +64,47 @@ $shellCases["sidebar-chevrons"] = {
     if ($folded.Count -ne 1 -or $folded[0]) { $failures += "a click on the hidden chevron folded the workspace (collapsed: $($folded -join ','))" }
     $failures
 }
+
+# A workspace's add-session "+" (#814): the pointer over a workspace row shows it at the row's trailing edge, and a click
+# on it starts a session in that workspace, not beside the selection.
+if (-not ("AgtermCursor" -as [type])) {
+    Add-Type 'using System.Runtime.InteropServices; public static class AgtermCursor { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
+}
+$shellCases["sidebar-add-session"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $kept = (Invoke-Ctl $state @("session", "new", "--name", "selected", "--command", "cmd.exe /d /k")).result.id
+    $dev = (Invoke-Ctl $state @("workspace", "new", "dev")).result.id
+    $inside = (Invoke-Ctl $state @("session", "new", "--name", "inside", "--command", "cmd.exe /d /k", "--workspace", $dev)).result.id
+    if (-not $kept -or -not $dev -or -not $inside) { return @("the case's sessions were not made") }
+    Get-SessionNodes $state | ? { @($kept, $inside) -notcontains $_.id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
+    Invoke-Ctl $state @("session", "select", "--target", $kept) | Out-Null
+    [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 760, 360, $true) | Out-Null
+    Start-Sleep -Milliseconds 800
+    $view = Get-SidebarView $window
+    if (-not $view) { return @("no visible sidebar") }
+    $row = @(Get-SidebarEntries $view | ? Name -eq "dev")[0]
+    if (-not $row) { return @("the drawn sidebar has no 'dev' workspace") }
+    $failures = @()
+    # SidebarLayout's add rect: statusSide (18) wide, ending trailing (8) units before the layout's width, which leaves
+    # the scroll bar's 17 units out of the row UI Automation reports
+    $scale = [AgtermWin32]::GetDpiForWindow($window) / 96.0
+    $plus = [pscustomobject]@{ X = [int]($row.Rect.X + $row.Rect.Width - (17 + 8 + 9) * $scale); Y = [int]($row.Rect.Y + $row.Rect.Height / 2) }
+    [AgtermCursor]::SetCursorPos($plus.X - [int](60 * $scale), $plus.Y) | Out-Null
+    Start-Sleep -Milliseconds 100
+    [AgtermCursor]::SetCursorPos($plus.X, $plus.Y) | Out-Null
+    Start-Sleep -Milliseconds 400
+    Save-Snapshot $Shell "sidebar-add-session-hover"
+    $cell = [AgtermSidebarKeys]::ToClient($view, $plus.X, $plus.Y)
+    Click-Bar $view $cell.X $cell.Y
+    if (-not (Wait-Until { @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.id -eq $dev } | % { $_.sessions }).Count -eq 2 } 10)) {
+        $failures += "a click on dev's + left it with $(@((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.id -eq $dev } | % { $_.sessions }).Count) session(s), not 2"
+    }
+    if (@(Get-SessionNodes $state).Count -ne 3) { $failures += "the window holds $(@(Get-SessionNodes $state).Count) sessions after the +, not 3" }
+    Start-Sleep -Milliseconds 400
+    Save-Snapshot $Shell "sidebar-add-session-added"
+    [AgtermCursor]::SetCursorPos(0, 0) | Out-Null
+    $failures
+}

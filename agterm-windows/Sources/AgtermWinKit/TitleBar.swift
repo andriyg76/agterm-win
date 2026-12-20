@@ -212,11 +212,18 @@ public struct TitleBar: Equatable, Sendable {
 }
 
 extension TitleBar {
-    /// caption is the bar's text: the session's name, then the context an agent set for it, as a Mac's title bar shows it,
-    /// less what `hidden` takes out of the bar; the window's own text, the taskbar's, keeps both.
-    public static func caption(name: String?, context: String?, hidden: Set<InterfaceElement> = []) -> String {
+    /// caption is the bar's text as a Mac's title bar composes it: the workspace's and the session's names, the host serving
+    /// an attached session after a cloud, then the context an agent set, less what `hidden` takes out of the bar; the
+    /// window's own text, the taskbar's, passes neither workspace nor host and keeps the rest.
+    public static func caption(name: String?, context: String?, workspace: String? = nil, host: String? = nil,
+                               hidden: Set<InterfaceElement> = []) -> String {
         guard let name else { return "agterm" }
-        let context = context.flatMap { $0.isEmpty || hidden.contains(.sessionContext) ? nil : $0 }
-        return [hidden.contains(.sessionName) ? nil : name, context].compactMap { $0 }.joined(separator: " \u{2014} ")
+        let parts = TitlebarComposition.Parts(workspaceName: hidden.contains(.workspaceName) ? nil : workspace,
+                                              sessionName: hidden.contains(.sessionName) ? nil : name,
+                                              context: context.flatMap { $0.isEmpty || hidden.contains(.sessionContext) ? nil : $0 },
+                                              remoteHost: hidden.contains(.remoteHost) ? nil : host.map(TerminalText.sanitized))
+        let line = TitlebarComposition.compose(parts, mode: .normal)
+        return [line.title.isEmpty ? nil : line.title, line.host.map { "\u{2601} \($0)" }, parts.context]
+            .compactMap { $0 }.joined(separator: " \u{2014} ")
     }
 }

@@ -1997,6 +1997,14 @@ final class NativeShell {
         destination.isLocal && profiles.indices.contains(defaultProfile)
     }
 
+    /// launchInWorkspace is a workspace's "+": a new session there from the default profile, as Session ▸ New Session
+    /// starts one beside the selection. False when `tag` is no workspace.
+    func launchInWorkspace(_ tag: Int64) -> Bool {
+        guard let destination = sidebarGroup(tag) else { return false }
+        launchInSidebar(destination)
+        return true
+    }
+
     private func launchInSidebar(_ destination: SidebarDestination) {
         switch destination {
         case .local(let workspace):
@@ -4819,7 +4827,9 @@ final class NativeShell {
         let name = selected.flatMap(name(of:))
         // the taskbar and Alt+Tab show no mark, so they lead with the window's own name
         let title = [customWindowName, TitleBar.caption(name: name, context: context)].compactMap { $0 }.joined(separator: " \u{2014} ")
-        let painted = TitleBar.caption(name: name, context: context, hidden: settings.interface.hidden)
+        let row = selected.flatMap(paneRow)
+        let painted = TitleBar.caption(name: name, context: context, workspace: row.flatMap { $0.store.workspace(forSession: $0.row.id)?.name },
+                                       host: row?.row.remoteHost, hidden: settings.interface.hidden)
         guard let window, title != shownTitle || painted != paintedTitle else { return }
         if title != shownTitle { SetWindowTextW(window, Array(title.utf16) + [0]) }
         shownTitle = title

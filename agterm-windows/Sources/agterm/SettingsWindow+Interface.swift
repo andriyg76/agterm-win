@@ -19,11 +19,12 @@ extension SettingsWindow {
             addCaption(title, 28, top, 464)
             let elements = InterfaceSettings.elements(in: section)
             for (index, element) in elements.enumerated() {
-                let box = add("BUTTON", element.displayName, Self.toggle, 28 + Int32(index % 2) * 244, top + 24 + Int32(index / 2) * 24, 220, 22,
+                // rows 22 apart keep both sections and the rows under them above the Save button
+                let box = add("BUTTON", element.displayName, Self.toggle, 28 + Int32(index % 2) * 244, top + 24 + Int32(index / 2) * 22, 220, 22,
                               id: Self.elementId(element))
                 check(box, !original.interface.hidden.contains(element))
             }
-            return top + 24 + Int32((elements.count + 1) / 2) * 24
+            return top + 24 + Int32((elements.count + 1) / 2) * 22
         }
         let sidebarTop = elementBoxes("Title Bar", .titleBar, top: 48) + 16
         let infoTop = elementBoxes("Sidebar", .sidebar, top: sidebarTop) + 8
