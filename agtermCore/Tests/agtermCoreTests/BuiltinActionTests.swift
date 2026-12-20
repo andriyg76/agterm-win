@@ -52,7 +52,8 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.snooze1h.rawValue == "snooze_1h")
         #expect(BuiltinAction.goToSnoozed.rawValue == "go_to_snoozed")
         #expect(BuiltinAction.exposeWindow.rawValue == "expose_window")
-        #expect(BuiltinAction.allCases.count == 71)
+        #expect(BuiltinAction.reloadPage.rawValue == "reload_page")
+        #expect(BuiltinAction.allCases.count == 72)
     }
 
     @Test func rejectsUnknownName() {
@@ -148,6 +149,7 @@ struct BuiltinActionTests {
             .firstSession: nil,
             .lastSession: nil,
             .sessionBack: Chord(mods: [.command], key: "["),
+            .reloadPage: Chord(mods: [.command], key: "r"),
             .sessionForward: Chord(mods: [.command], key: "]"),
             .quickTerminal: Chord(mods: [.control], key: "`"),
             .sessionPalette: Chord(mods: [.control], key: "p"),
