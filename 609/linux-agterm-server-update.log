@@ -1,0 +1,18 @@
+updating agterm-server 0.47.1-agw to 0.48.1-agw
+0.48.1-agw
+server: 0.48.1-agw, protocol: 1, catalog: 1
+client: /out/home/.local/lib/agterm-server/agtermctl
+no systemd user manager: started agterm-server as a detached process; nothing restarts it after the host or container restarts
+Scripts installed to /root/.config/agterm/agent-status.
+Claude Code hooks merged into ~/.claude/settings.json; the interrupt hook was not added, since it needs Claude Code 2.1.101 or later on your PATH. Run this again after upgrading Claude Code or putting it on PATH.
+No ~/.codex found, so Codex hooks were skipped. Install Codex, then run this again.
+No ~/.pi/agent found, so Pi's lifecycle extension was skipped. Start Pi once, then run this again.
+No ~/.gemini/config found, so agy hooks were skipped. Start agy once, then run this again.
+No ~/.copilot found, so Copilot CLI hooks were skipped. Start Copilot once, then run this again.
+No /root/.config/opencode found, so the OpenCode plugin was skipped. Start OpenCode once, then run this again. Coarse shell detection for opencode is off by default.
+Grok Build: not installed (/root/.grok).
+Cursor: not installed (/root/.cursor).
+agterm skill installed for Claude Code at /root/.claude/skills/agterm.
+The source line is in ~/.zshrc and ~/.bashrc (and ~/.config/fish/config.fish if ~/.config/fish exists). Open a new shell for it to take effect.
+note: a plain ssh command does not find agtermctl, because that shell's PATH lacks ~/.local/bin.
+agterm's own remote commands add it themselves; for your scripts use ~/.local/bin/agtermctl or add it to PATH.
