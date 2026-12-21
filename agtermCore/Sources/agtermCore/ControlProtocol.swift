@@ -802,6 +802,19 @@ public struct ControlRequest: Codable, Sendable, Equatable {
 
 /// The successful payload: a new/affected id for mutating commands, a tree for `tree`, the selected text
 /// for `session.copy`. All optional.
+public extension ControlResult {
+    /// hostKind is the platform this build runs on, as `version` reports it in `kind`.
+    static var hostKind: String {
+        #if os(Windows)
+        "windows"
+        #elseif os(Linux)
+        "linux"
+        #else
+        "macos"
+        #endif
+    }
+}
+
 public struct ControlResult: Codable, Sendable, Equatable {
     public var id: String?
     /// Applied window frame dimensions in integer points, echoed by `window.resize`.
@@ -878,6 +891,9 @@ public struct ControlResult: Codable, Sendable, Equatable {
     /// profilesEditor is the command line, in the host's own shell, that edits its `profiles.properties` in a console
     /// editor, beside `profiles`, for a viewer to run as a new session there.
     public var profilesEditor: String?
+    /// kind is the host's platform on `version`, `ControlResult.hostKind` of the build that answers: `windows`, `linux`
+    /// or `macos`. Omitted by an older host and by the Mac app, so a viewer falls back to how the host serves.
+    public var kind: String?
     /// receipt answers a command sent with an operation id, and `catalog.op`.
     public var receipt: CatalogReceipt?
     /// The restore-mode policy for `restore.mode`, and the header `zmx list` repeats so its rows can be

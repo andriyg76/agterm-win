@@ -137,6 +137,7 @@ public final class ServerActions: ControlActions {
         var result = ControlResult(app: identity)
         result.headless = true
         result.versions = catalogVersions
+        result.kind = ControlResult.hostKind
         return ControlResponse(ok: true, result: result)
     }
 

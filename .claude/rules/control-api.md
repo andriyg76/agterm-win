@@ -428,6 +428,8 @@ its `testdata/lines.json` pins each line, and AgtermWinKitTests' `AgtermShLinesT
 agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
+agterm-win and agterm-server also answer `version` with `kind`, the platform they run on (`windows`, `linux`,
+`macos`), for a viewer naming the host as it is; the Mac app and older hosts omit it.
 
 ## Organization commands
 

@@ -1319,7 +1319,9 @@ struct NativeControlTests {
 
     @Test func versionAndUnsupportedCommands() async {
         let host = FakeHost()
-        #expect(await handle(ControlRequest(cmd: .version), host).result?.app?.version == "1.2.3")
+        let version = await handle(ControlRequest(cmd: .version), host).result
+        #expect(version?.app?.version == "1.2.3")
+        #expect(version?.kind == "windows")
         #expect(await handle(ControlRequest(cmd: .debugAppearance), host).error == "debug.appearance is not supported on Windows")
     }
 

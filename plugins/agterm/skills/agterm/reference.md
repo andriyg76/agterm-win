@@ -3468,6 +3468,9 @@ It is build metadata, not a comparison of the executables: a rebuild from the sa
 `installed` is omitted when the bundle cannot be read and by an older app; treat its absence as unknown,
 never as a match.
 
+agterm for Windows and agterm-server also return `result.kind`, the platform they run on: `windows`, `linux` or
+`macos` (plain output prints it as `platform:`). The Mac app and older hosts omit it; treat its absence as unknown.
+
 A release build also returns `result.updates`: `automaticChecks` and `lastCheck` (epoch seconds, omitted
 before the first check). A build without an update feed omits it.
 
