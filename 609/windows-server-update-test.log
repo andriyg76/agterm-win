@@ -1,0 +1,70 @@
+**********************
+PowerShell transcript start
+Start time: 20261221130032
+Username: WIN-RM5QVAGUOST\agterm
+RunAs User: WIN-RM5QVAGUOST\agterm
+Configuration Name: 
+Machine: WIN-RM5QVAGUOST (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Program Files\PowerShell\7\pwsh.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\agterm\src\agterm-win-609\scripts\server-update-test.ps1 -Results C:\Users\agterm\results-609
+Process ID: 1611136
+PSVersion: 7.7.1
+PSEdition: Core
+GitCommitId: 7.7.1
+OS: Microsoft Windows 10.0.26300
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+== 1. stamped build (0.47.1-agw)
+
+Build complete! (33.06 secs)
+
+PASS the stamped build reports 0.47.1-agw (got 0.47.1-agw)
+== 2. install 0.47.1 into C:\Users\agterm\agterm-server-update-test
+
+this session's job refuses breakaway; agterm-server lives as long as the session
+agterm-server answers on C:\Users\agterm\.local\state\agterm-win\agterm-222e84ceb34d369c.sock
+AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's
+PASS agterm-server 0.47.1 installs into the test home
+PASS the session shows the marker it was typed
+session 0B22548B-94CC-4014-B6D1-078E665279CD, zmx 1606184
+PASS the live session runs under zmx
+== 3. stamped build in place of the installed server
+0.47.1-agw
+server: 0.47.1-agw, protocol: 1, catalog: 1
+profiles: Windows PowerShell, PowerShell 7, Command Prompt (default), Git Bash
+client: C:/Users/agterm/agterm-server-update-test/.local/lib/agterm-server/agtermctl.exe
+PASS the stamped server runs and answers 0.47.1-agw
+== 4. check, and a run from another folder
+agterm-server 0.47.1-agw is installed; 0.48.1-agw is available. Run `agterm-server update` to install it.
+PASS update --check reports a newer release
+agterm-server update: this agterm-server runs from C:/Users/agterm/results-609, not C:\Users\agterm\agterm-server-update-test\.local\lib\agterm-server; update the installed copy
+PASS update run from another folder refuses
+== 5. update
+updating agterm-server 0.47.1-agw to 0.48.1-agw
+installing in the background; its output goes to C:\Users\agterm\agterm-server-update-test\.local\state\agterm-win\agterm-server-update.log. Check with `agterm-server --version` in a minute.
+PASS update starts the install
+PASS the installed server is now 0.48.1-agw
+0.48.1-agw
+server: 0.48.1-agw, protocol: 1, catalog: 1
+profiles: Windows PowerShell, PowerShell 7, Command Prompt (default), Git Bash
+client: C:/Users/agterm/agterm-server-update-test/.local/lib/agterm-server/agtermctl.exe
+PASS the running server answers 0.48.1-agw
+zmx after: 1606184
+PASS the session's zmx keeps its pid
+PASS the session keeps its text
+== leftovers in lib
+agterm-server
+PASS the installer's log is kept as agterm-server-update.log
+== agterm-server-update.log
+stopping the running agterm-server
+installed agterm-server into C:\Users\agterm\agterm-server-update-test\.local\lib\agterm-server and agtermctl.exe into C:\Users\agterm\agterm-server-update-test\.local\bin
+AGTERM_SERVER_HOME is a test home: no logon task or Run value; starting agterm-server detached
+this session's job refuses breakaway; agterm-server lives as long as the session
+== 0 failed
+**********************
+PowerShell transcript end
+End time: 20261221130313
+**********************
