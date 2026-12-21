@@ -747,3 +747,70 @@ function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     $failures
 }
+
+# Test-DataAgtermButton clicks the page's full-size data-agterm button, which renames session `$id`; it returns failures.
+function Test-DataAgtermButton($Shell, [string]$id) {
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward to click the button") }
+    $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return @("no visible page frame to click") }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 3)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    if (-not (Wait-Until { (Get-Node $state $id).name -eq "by-button" } 10)) {
+        return @("the data-agterm button on a page without --js did not rename the session (name '$((Get-Node $state $id).name)')")
+    }
+    @()
+}
+
+# #865: a page runs its own scripts only with --js, as on a Mac. Each page's script retitles it; the tree's title tells
+# whether it ran. A --url page from a local server and an --html file page, each without and with --js.
+$shellCases["overlay-page-js"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $html = "<!doctype html><title>static</title><body style='font:20px sans-serif'><h1 id=h>no script ran</h1><button type=button data-agterm=session.rename data-agterm-target=$id data-agterm-args='{`"name`":`"by-button`"}' style='position:fixed;left:0;right:0;bottom:0;height:60%;font-size:20px'>rename</button><script>document.title='JS RAN';document.getElementById('h').textContent='JS RAN'</script></body>"
+    $file = Join-Path $Shell.Dir "script.html"
+    Set-Content -Path $file -Value $html -Encoding utf8
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    $job = Start-Job -ArgumentList $port, $html -ScriptBlock {
+        param($port, $html)
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
+        $body = [Text.Encoding]::UTF8.GetBytes($html)
+        while ($true) {
+            $client = $listener.AcceptTcpClient(); $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+            while ($reader.ReadLine()) { }
+            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
+            $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $stream.Flush(); $client.Close()
+        }
+    }
+    $failures = @()
+    try {
+        foreach ($source in @(@("--url", "http://127.0.0.1:$port/"), @("--html", $file))) {
+            foreach ($js in @($false, $true)) {
+                $label = "$($source[0])$(if ($js) { ' --js' })"
+                $open = Invoke-Ctl $state (@("session", "overlay", "open") + $source + $(if ($js) { @("--js") } else { @() }) + @("--target", $id))
+                $page = if ($open.ok) { Wait-PageLoaded $state $id }
+                if (-not $page) { $failures += "the $label page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+                $want = if ($js) { "JS RAN" } else { "static" }
+                # a script that runs does so at once; without --js give it time to show it did not
+                if (-not $js) { Start-Sleep 2 }
+                $title = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].title; if ($t -eq $want) { $t } } 10
+                if (-not $title) { $failures += "the $label page reads title '$((Get-Node $state $id).htmlOverlays[0].title)', not '$want'" }
+                Save-Snapshot $Shell "page-js-$($source[0].TrimStart('-'))$(if ($js) { '-js' })"
+                if ($source[0] -eq "--html" -and -not $js) {
+                    # agterm's own scripts still run on it: a data-agterm button renames the session
+                    $failures += Test-DataAgtermButton $Shell $id
+                }
+                Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+                Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+            }
+        }
+    } finally {
+        Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue
+    }
+    $failures
+}
