@@ -262,8 +262,11 @@ final class PageOverlayFrame {
 
     /// load(page:path:serve:) loads HTML file page `id` from its own origin (HtmlPageAddress), where `serve` answers each
     /// file it asks for, the page's own included.
-    func load(page id: Foundation.UUID, path: String, local: Bool, serve: @escaping (String) async -> (mime: String, data: Data)?) {
+    /// `scripts` false runs none of the file's own scripts (no --js), as on a Mac.
+    func load(page id: Foundation.UUID, path: String, local: Bool, scripts: Bool,
+              serve: @escaping (String) async -> (mime: String, data: Data)?) {
         guard let page, let url = HtmlPageAddress.url(page: id, path: path) else { return }
+        nt_page_served_scripts(page, scripts ? 1 : 0)
         serveOrigin(url.host)
         self.serve = serve
         servedPage = id

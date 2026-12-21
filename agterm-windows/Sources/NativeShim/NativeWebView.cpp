@@ -57,6 +57,9 @@ struct PageView {
   uint32_t themeBackground = 0xFFFFFFFF;
   bool pageScripts = true;
   bool blockNetwork = false;
+  // servedScriptsOff answers served documents with a policy that runs none of their own scripts, while agterm's injected
+  // ones (the bridge, data-agterm buttons, Esc) still run, which turning scripts off would stop too
+  bool servedScriptsOff = false;
   PageMessage *messages = nullptr;
   wchar_t servedHost[128]{};
   PageResource *resources = nullptr;
@@ -888,6 +891,10 @@ extern "C" void nt_browser_clear(const uint16_t *dataFolder, nt_browser_cleared_
   if (FAILED(started)) finishClear(job, started);
 }
 
+extern "C" void nt_page_served_scripts(void *page, int32_t on) {
+  if (PageView *view = pageOf(static_cast<HWND>(page))) view->servedScriptsOff = on == 0;
+}
+
 extern "C" void nt_page_serve_host(void *page, const uint16_t *host) {
   PageView *view = pageOf(static_cast<HWND>(page));
   if (!view) return;
@@ -912,8 +919,11 @@ extern "C" void nt_page_respond(void *page, int64_t resource, int32_t status, co
   if (view->web && SUCCEEDED(view->web.As(&web2)) && SUCCEEDED(web2->get_Environment(&env))) {
     ComPtr<IStream> body;
     if (status == 200) body.Attach(SHCreateMemStream(data, static_cast<UINT>(length > 0 ? length : 0)));
-    wchar_t headers[256] = L"";
-    if (status == 200 && mime) swprintf_s(headers, L"Content-Type: %s", reinterpret_cast<const wchar_t *>(mime));
+    wchar_t headers[384] = L"";
+    if (status == 200 && mime) {
+      swprintf_s(headers, L"Content-Type: %s%s", reinterpret_cast<const wchar_t *>(mime),
+                 view->servedScriptsOff ? L"\r\nContent-Security-Policy: script-src 'none'" : L"");
+    }
     ComPtr<ICoreWebView2WebResourceResponse> response;
     if (SUCCEEDED(env->CreateWebResourceResponse(body.Get(), status, status == 200 ? L"OK" : L"Not Found", headers, &response))) {
       held->args->put_Response(response.Get());

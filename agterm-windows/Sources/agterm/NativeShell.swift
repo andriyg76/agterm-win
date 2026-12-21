@@ -3374,6 +3374,7 @@ final class NativeShell {
                     guard let url = HtmlSource.webURL(text) else {
                         throw PageLoadFailure.invalidURL
                     }
+                    frame.configure(scripts: nil, pageScripts: presentation.javascript, blockNetwork: false)
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
@@ -3385,7 +3386,7 @@ final class NativeShell {
                     }
                     frame.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
-                    frame.load(page: pageID, path: path, local: false) { address in
+                    frame.load(page: pageID, path: path, local: false, scripts: presentation.javascript) { address in
                         guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
                         return try? await channel.fetch(path: file)
                     }
@@ -6328,8 +6329,11 @@ extension NativeShell: NativeControlHost {
         switch page.source {
         case .file(let path, _):
             let source = page.source, pageID = page.id
-            frame.load(page: pageID, path: path, local: true) { address in await Self.localPageFile(address, page: pageID, source: source) }
-        case .url(let address): frame.load(url: address)
+            frame.load(page: pageID, path: path, local: true, scripts: page.javascript) { address in await Self.localPageFile(address, page: pageID, source: source) }
+        case .url(let address):
+            // a site runs its own scripts only with --js, as on a Mac
+            frame.configure(scripts: nil, pageScripts: page.javascript, blockNetwork: false)
+            frame.load(url: address)
         case .image(let path):
             frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
             frame.load(file: path)

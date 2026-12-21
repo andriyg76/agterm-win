@@ -499,6 +499,9 @@ int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t 
 /// nt_page_serve_host makes requests for https://HOST/ (or none, for null) the app's to answer: each arrives as a message
 /// with a negative token, answered by nt_page_respond with that token's absolute value.
 void nt_page_serve_host(void *page, const uint16_t *host);
+/// nt_page_served_scripts set to 0 answers every later served document with `script-src 'none'`: a page opened without
+/// --js runs none of its own scripts, as on a Mac, while agterm's injected ones still run.
+void nt_page_served_scripts(void *page, int32_t on);
 /// nt_page_respond answers held request `resource`: `data` as `mime` for status 200, else an empty refusal with `status`.
 void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_t *mime, const uint8_t *data, int32_t length);
 
