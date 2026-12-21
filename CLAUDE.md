@@ -141,6 +141,7 @@ C-boundary concurrency before changing the bridge.
   Disabled/tuned rules reflect deliberate conventions. Zero findings are required.
 - The gate for every code change is all of `make test`, `make test-app` and `make lint`, run once at the end and never
   narrowed to what changed.
+  Run `make test-ios` on its own: beside `make test` it failed once with `Could not resolve package dependencies`.
 - XCUITests take the user's keyboard and focus, so they are not in the gate.
   Run only the ones covering what the change touches (`-only-testing:<Target>/<Class>/<test>`), and only after asking.
 - An `-only-testing` filter naming a Swift Testing function needs its parentheses (`.../PaneSessionTests/name()`).
