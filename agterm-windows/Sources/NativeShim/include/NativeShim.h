@@ -158,6 +158,13 @@ int32_t nt_toast_show(const uint16_t *xml, const uint16_t *tag, const uint16_t *
 void nt_toast_remove_group(const uint16_t *group);
 void nt_toast_free(void *text);
 
+// The taskbar Jump List (#833). nt_set_app_id takes `app_id` as an unpackaged process's AppUserModelID, before its first
+// window, so the windows and the list share it; a packaged one keeps its package's. nt_set_jump_list replaces the
+// list's tasks, off the calling thread, with `tasks`: a title, a tab and the arguments `exe` gets, a line each. An
+// unpackaged process writes it with ICustomDestinationList under `app_id`, a packaged one with WinRT's JumpList.
+void nt_set_app_id(const uint16_t *app_id);
+void nt_set_jump_list(const uint16_t *app_id, const uint16_t *exe, const uint16_t *tasks);
+
 // The sidebar and the terminals beside it ask their parent NT_DIVIDER_HIT with WM_NCHITTEST's screen point; a nonzero
 // answer passes the pointer through to the parent, which owns the sidebar divider's grab zone over both of them.
 #define NT_DIVIDER_HIT 0x8106
