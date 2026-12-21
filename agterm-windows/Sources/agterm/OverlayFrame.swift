@@ -11,6 +11,10 @@ private nonisolated(unsafe) var frames: [HWND: OverlayFrame] = [:]
 final class OverlayFrame {
     private(set) var window: HWND?
     let terminal: NativeTerminal
+    /// passive frames a HUD panel: the frame takes no pointer and its terminal only a Ctrl+click on a link.
+    var passive = false {
+        didSet { terminal.passive = passive }
+    }
     fileprivate static let borderBrush = CreateSolidBrush(0x808080)
 
     init(parent: HWND?, points: Float, dpi: UInt32) {
@@ -61,6 +65,10 @@ private let overlayFrameProcedure: WNDPROC = { window, message, wParam, lParam i
             GetClientRect(window, &client)
             FillRect(HDC(bitPattern: UInt(wParam)), &client, OverlayFrame.borderBrush)
             return 1
+        case UINT(WM_NCHITTEST) where frame.passive:
+            return -1 // HTTRANSPARENT
+        case UINT(WM_SETFOCUS) where frame.passive:
+            return 0
         case UINT(WM_SETFOCUS), UINT(WM_LBUTTONDOWN):
             // the border gives the keyboard to the terminal it frames
             SetFocus(frame.terminal.window)

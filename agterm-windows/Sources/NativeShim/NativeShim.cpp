@@ -1305,6 +1305,22 @@ extern "C" int32_t nt_line_wrapped(nt_terminal *terminal, int32_t line) {
     return terminal->wrapped(terminal->info(), line) ? 1 : 0;
 }
 
+extern "C" int32_t nt_line_hyperlink(nt_terminal *terminal, int32_t line, int32_t column, uint8_t *out, int32_t capacity) {
+    Info state = terminal->info();
+    if (line < 0 || line >= static_cast<int64_t>(state.historyCount + state.rows) || column < 0 || column >= static_cast<int32_t>(state.columns)) return 0;
+    GhosttyPoint point{};
+    point.tag = line >= static_cast<int64_t>(state.historyCount) ? GHOSTTY_POINT_TAG_ACTIVE : GHOSTTY_POINT_TAG_SCREEN;
+    point.value.coordinate = {static_cast<uint16_t>(column),
+                              static_cast<uint32_t>(line >= static_cast<int64_t>(state.historyCount) ? line - state.historyCount : line)};
+    GhosttyGridRef reference{};
+    size_t length = 0;
+    if (ghostty_terminal_grid_ref(terminal->emulator, point, &reference) != GHOSTTY_SUCCESS) return 0;
+    GhosttyResult result = ghostty_grid_ref_hyperlink_uri(&reference, nullptr, 0, &length);
+    if (result != GHOSTTY_SUCCESS && result != GHOSTTY_OUT_OF_SPACE) return 0;
+    if (out && length > 0 && capacity >= static_cast<int32_t>(length)) ghostty_grid_ref_hyperlink_uri(&reference, out, length, &length);
+    return static_cast<int32_t>(length);
+}
+
 extern "C" int32_t nt_line_count(nt_terminal *terminal) {
     Info state = terminal->info();
     return static_cast<int32_t>(state.historyCount + state.rows);

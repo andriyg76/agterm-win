@@ -251,6 +251,19 @@ function Invoke-ServerPanes($Shell, $Backend) {
         & $serverCtl @("session", "hud", "close", "--target", $id) | Out-Null
         if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the panel" }
     }
+    # a link in the server's HUD takes a Ctrl+click here as in a local HUD, and no other click (#863)
+    Note "server hud link"
+    $hud = & $serverCtl @("session", "hud", "--markdown", "deployed: [the build](http://127.0.0.1:9/server-hud)", "--target", $id)
+    if ($hud.Code -ne 0) { $failures += "the server refused the HUD with a link: $($hud.Out)" }
+    elseif (-not ($terminal = Wait-Until { Get-HudTerminal $window } 15)) { $failures += "no HUD panel showed for the server's HUD with a link" }
+    else {
+        $link = Find-HudLink $terminal
+        if ($link.Plain) { $failures += "the server's HUD took the pointer at $($link.Plain) points without Ctrl" }
+        if (-not $link.Point) { $failures += "no point of the server HUD's link takes a Ctrl+click" }
+        else { $failures += @(Test-HudLinkHover $Shell $window $link.Point "server-hud-link-hover") }
+    }
+    & $serverCtl @("session", "hud", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the linked panel" }
     $timed = & $serverCtl @("session", "hud", "timed", "--hide-after", "3", "--target", $id)
     if ($timed.Code -ne 0) { $failures += "the server refused the timed HUD: $($timed.Out)" }
     elseif (-not (Wait-Until { Get-HudPanel $window } 10)) { $failures += "the timed HUD never showed" }

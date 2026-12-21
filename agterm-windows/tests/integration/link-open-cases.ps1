@@ -239,3 +239,165 @@ $shellCases["link-hover-label"] = {
     }
     $failures
 }
+
+Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class AgtermHudLink {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr pid);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint attach, uint to, bool on);
+    [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
+    [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr window, ref Point point);
+
+    // Client is screen point x, y in `window`'s client pixels, as x, y.
+    public static int[] Client(IntPtr window, int x, int y) {
+        var point = new Point { X = x, Y = y };
+        ScreenToClient(window, ref point);
+        return new[] { point.X, point.Y };
+    }
+
+    // Hits asks `window` WM_NCHITTEST every `step` pixels of its screen rect, with Ctrl held in its thread's key state
+    // when `ctrl`, and gives the screen points it answered HTCLIENT, as x, y pairs.
+    public static int[] Hits(IntPtr window, bool ctrl, int step) {
+        Rect rect;
+        GetWindowRect(window, out rect);
+        uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(window, IntPtr.Zero);
+        bool attached = AttachThreadInput(mine, theirs, true);
+        var state = new byte[256];
+        var hits = new List<int>();
+        try {
+            GetKeyboardState(state);
+            state[0x11] = state[0xA2] = (byte)(ctrl ? 0x80 : 0);
+            SetKeyboardState(state);
+            for (int y = rect.Top + step / 2; y < rect.Bottom; y += step) {
+                for (int x = rect.Left + step / 2; x < rect.Right; x += step) {
+                    var at = (IntPtr)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
+                    if ((long)SendMessageW(window, 0x0084, IntPtr.Zero, at) == 1) { hits.Add(x); hits.Add(y); }
+                }
+            }
+        } finally {
+            state[0x11] = state[0xA2] = 0;
+            SetKeyboardState(state);
+            if (attached) AttachThreadInput(mine, theirs, false);
+        }
+        return hits.ToArray();
+    }
+}
+'@
+
+try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { }
+
+# Get-HudAccess is the HUD terminal as UI Automation reads it: its name and its hyperlinks' elements.
+function Get-HudAccess([IntPtr]$Terminal) {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($Terminal)
+    $hyperlink = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Hyperlink)
+    [pscustomobject]@{ Name = $root.Current.Name; Links = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, $hyperlink)) }
+}
+
+# Get-HudTerminal is the terminal the window's HUD panel paints.
+function Get-HudTerminal([IntPtr]$Window) {
+    $panel = Get-HudPanel $Window
+    if ($panel) { [AgtermWin32]::VisibleChildren($panel, "agterm-native") | Select-Object -First 1 }
+}
+
+# Find-HudLink is the first screen point of the HUD terminal that takes a Ctrl+click, nil when none does; without Ctrl
+# no point takes the pointer, which `Plain` reports.
+function Find-HudLink([IntPtr]$Terminal) {
+    $hits = [AgtermHudLink]::Hits($Terminal, $true, 4)
+    [pscustomobject]@{
+        Point = if ($hits.Count) { [pscustomobject]@{ X = $hits[0]; Y = $hits[1] } }
+        Plain = ([AgtermHudLink]::Hits($Terminal, $false, 8)).Count / 2
+    }
+}
+
+# Test-HudLinkHover holds Ctrl with the pointer on the HUD's link and checks the pane under it draws its target, where it
+# draws its own links'.
+function Test-HudLinkHover($Shell, [IntPtr]$Window, $Point, [string]$Label) {
+    if (-not (Bring-Front $Window)) { return @() }
+    # the largest terminal under the point is the pane, the HUD's own being smaller
+    $pane = [AgtermWin32]::VisibleChildren($Window, "agterm-native") | ? {
+        $rect = Get-Rect $_
+        $Point.X -ge $rect.Left -and $Point.X -lt $rect.Right -and $Point.Y -ge $rect.Top -and $Point.Y -lt $rect.Bottom
+    } | Sort-Object { $r = Get-Rect $_; -($r.Right - $r.Left) * ($r.Bottom - $r.Top) } | Select-Object -First 1
+    $before = Get-LabelInk $pane
+    [AgtermWin32]::SetCursorPos($Point.X - 2, $Point.Y) | Out-Null
+    [AgtermLinkHover]::Ctrl($true)
+    try {
+        [AgtermWin32]::SetCursorPos($Point.X, $Point.Y) | Out-Null
+        if (Wait-Until { (Get-LabelInk $pane) -gt $before + 20 } 5) { Save-Snapshot $Shell $Label $Window }
+        else {
+            Save-Snapshot $Shell "$Label-missing" $Window
+            return @("Ctrl over the HUD's link drew no label at the pane's bottom left")
+        }
+    } finally {
+        [AgtermLinkHover]::Ctrl($false)
+        [AgtermWin32]::SetCursorPos(0, 0) | Out-Null
+    }
+    @()
+}
+
+# a link in a session's HUD answers Ctrl as a pane's does: the hand and its target over it, a web link to the browser
+# and a file revealed on a click; without Ctrl the panel takes no pointer and clicks reach the pane under it (#863).
+# The browser stays out, as in link-open.
+$shellCases["hud-link"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $folder = Join-Path $env:TEMP "agterm-hud-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $file = Join-Path $folder "report.txt"
+    Set-Content $file "hud link"
+    $failures = @()
+    try {
+        $open = Invoke-Ctl $state @("session", "hud", "open", "--markdown", "build failed: [the report](http://127.0.0.1:9/hud-link)", "--target", $id)
+        if (-not $open.ok) { return @("hud open replied $($open | ConvertTo-Json -Compress)") }
+        $terminal = Wait-Until { Get-HudTerminal $window } 10
+        if (-not $terminal) { return @("no HUD panel showed") }
+        $link = Find-HudLink $terminal
+        if ($link.Plain) { $failures += "the HUD took the pointer at $($link.Plain) points without Ctrl" }
+        if (-not $link.Point) { $failures += "no point of the markdown link takes a Ctrl+click" }
+        else { $failures += @(Test-HudLinkHover $Shell $window $link.Point "hud-link-hover") }
+        Save-Snapshot $Shell "hud-link" $window
+        $access = Get-HudAccess $terminal
+        if ($access.Name -notlike "*build failed*") { $failures += "UI Automation names the HUD '$($access.Name)'" }
+        if ($access.Links.Count -ne 1 -or $access.Links[0].Current.Name -ne "the report" -or $access.Links[0].Current.HelpText -ne "http://127.0.0.1:9/hud-link") {
+            $failures += "UI Automation lists the HUD's links as $(@($access.Links | % { "$($_.Current.Name) -> $($_.Current.HelpText)" }) -join ', ')"
+        }
+
+        # a file:// target keeps the whole path however the panel wraps its label, as a plain path in a narrow HUD would not
+        Note "a file in a HUD is revealed"
+        $fileUrl = "file:///" + $file.Replace("\", "/")
+        Invoke-Ctl $state @("session", "hud", "update", "--markdown", "build failed: [the log]($fileUrl)", "--target", $id) | Out-Null
+        $point = Wait-Until { (Find-HudLink $terminal).Point } 10
+        if (-not $point) { $failures += "no point of the file path takes a Ctrl+click" }
+        else {
+            $before = Get-FolderWindows
+            $client = [AgtermHudLink]::Client($terminal, $point.X, $point.Y)
+            [AgtermLinkClick]::CtrlClick($terminal, $client[0], $client[1])
+            if (-not (Wait-NewFolderWindow $before (Split-Path $folder -Leaf))) { $failures += "a Ctrl+click on the HUD's file opened no Explorer window" }
+            if ((Get-Node $state $id).htmlOverlays) { $failures += "a Ctrl+click on the HUD's file opened a page" }
+            $element = @((Get-HudAccess $terminal).Links | ? { $_.Current.HelpText -eq $fileUrl }) | Select-Object -First 1
+            if (-not $element) { $failures += "UI Automation lists no link to the HUD's file" }
+            else {
+                $before = Get-FolderWindows
+                $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                if (-not (Wait-NewFolderWindow $before (Split-Path $folder -Leaf))) { $failures += "invoking the HUD's file link opened no Explorer window" }
+            }
+        }
+        Invoke-Ctl $state @("session", "hud", "close", "--target", $id) | Out-Null
+    } finally {
+        Remove-Item -Recurse -Force $folder -ErrorAction SilentlyContinue
+    }
+    $failures
+}

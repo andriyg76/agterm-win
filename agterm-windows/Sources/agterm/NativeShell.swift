@@ -3119,8 +3119,10 @@ final class NativeShell {
     private func upsertHudPanel(_ sessionID: Foundation.UUID, spec: HudSpec) {
         if huds[sessionID] == nil {
             let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
-            // a HUD is a message about the session, never a place to type or click
-            EnableWindow(frame.window, false)
+            // a HUD is a message about the session, never a place to type: only a Ctrl+click on a link it shows reaches it
+            frame.passive = true
+            frame.terminal.onLink = { [unowned self] raw, _ in openHudLink(raw) }
+            frame.terminal.sessionName = { [unowned self] in sessionName($0) }
             frame.terminal.paint(HudPainter.hideCursor)
             huds[sessionID] = HudPanel(frame: frame, spec: spec)
         }
@@ -3148,10 +3150,14 @@ final class NativeShell {
         hud.frame.place(HudPlacement.rect(for: hud.spec, size: size, in: area), border: hud.spec.frame ? scaled(1) : 0, shown: shown)
         let body = HudLayout.renderedBody(for: hud.spec, grid: HudLayout.paintGrid(for: hud.spec, size: size, pane: metrics),
                                           ownerPid: Int32(GetCurrentProcessId()))
-        guard body != hud.body else { return }
+        guard body != hud.body else {
+            if hud.frame.terminal.accessStale { hud.frame.terminal.publishAccess() }
+            return
+        }
         hud.body = body
         huds[sessionID] = hud
         paintHud(sessionID)
+        hud.frame.terminal.publishAccess()
     }
 
     /// paintHud draws the current tick, and while a spinner shows, schedules the next one.
