@@ -36,16 +36,12 @@
 - **Agent status hooks and skill offered at first start** (#559, #787). A first start, or the first one after this
   upgrade, offers to install the agent status hooks, the agterm skill, both or neither, and lists what changes first;
   Settings ▸ Agent Status still installs either later.
-<!-- pending: PR not merged yet -->
 - **Cursor shape and blink** (#812). Settings ▸ Appearance has Cursor shape (a bar, for example) and Cursor blink,
   as on the Mac; the cursor was always a steady block before.
-<!-- pending: PR not merged yet -->
 - **Mute the inactive pane** (#813). Settings ▸ Appearance ▸ Inactive pane and backdrop mute dims the pane of a split
   that does not have the keyboard, and the panes behind a floating overlay, so you see where typing goes.
-<!-- pending: PR not merged yet -->
 - **Notification sound and badge reset** (#815). Settings ▸ Notifications picks the sound a notification plays
   (Windows' own by default) and when a session's unseen count clears, for example only when you press Enter.
-<!-- pending: PR not merged yet -->
 - **More sidebar settings** (#816). Settings ▸ Interface ▸ Active window only shows the sidebar in the front window
   alone; a click on a workspace folds or unfolds it (General turns that off); Settings ▸ Appearance sets how heavy
   workspace names are and tints the sidebar.
@@ -53,7 +49,6 @@
 - **Auto-follow blocked sessions, and attention across windows** (#810). Settings ▸ Agent Status can select a blocked
   session by itself once you have been idle for a while, and Next Attention Session can step into another window to
   reach a session waiting there.
-<!-- pending: PR not merged yet -->
 - **Jump List** (#833). A right click on agterm's taskbar button offers New Session, New Window, Quick Terminal,
   Dashboard, Recent Sessions and Sessions Needing Attention, acting in the running agterm.
 
@@ -102,7 +97,6 @@ agterm-win now follows agterm 0.48.0 (2026-12-19).
   running: it leaves the sidebar and its alerts are held. Navigate ▸ Go to Snoozed…, or the title bar's Snoozed
   button (Settings ▸ Interface), lists snoozed sessions of every window to open or wake them, and Settings ▸
   Notifications picks whether a snoozed session shows or wakes when it blocks. Server windows snooze theirs too.
-<!-- pending: PR not merged yet -->
 - **Snooze or act on several sessions at once** (agterm #1274; #830). A right click inside several marked sessions
   offers Snooze N Sessions, Close N Sessions, Flag Sessions, Mark for Attention, Tint and Move to for all of them.
 - **An HTML panel in the sidebar** (agterm #1261; #770, #788). `agtermctl sidebar panel open --html FILE` docks a page
@@ -116,7 +110,6 @@ agterm-win now follows agterm 0.48.0 (2026-12-19).
 <!-- pending: PR not merged yet -->
 - **Retry Connection in a server session's menu** (agterm #1257; #794). A server session waiting for its link has
   Retry Connection in its menu, and its pane waits too while the window's logins are paused.
-<!-- pending: PR not merged yet -->
 - **A completed status comes back** (agterm #1264, #1290; #800). A completion nobody cleared is still shown after a
   window reopens, agterm-win relaunches in Live sessions mode or agterm-server restarts, while the pane's shell ran on.
 - **The phone runs custom commands and keeps the PC's size** (agterm #1272, #1278; #773, #774, #788). A custom command
@@ -148,19 +141,13 @@ New
 - Pair a phone through a forwarded port, and see why a pairing was refused.
 - A docked web page at the bottom of the sidebar for scripts.
 - Agent status hooks and skill offered at first start.
-<!-- pending: PR not merged yet -->
 - Cursor shape and blink settings.
-<!-- pending: PR not merged yet -->
 - The unfocused pane can be dimmed.
-<!-- pending: PR not merged yet -->
 - Pick a notification sound and when the unseen count clears.
-<!-- pending: PR not merged yet -->
 - More sidebar settings: front window only, click to fold, name weight, tint.
 <!-- pending: PR not merged yet -->
 - Follow blocked sessions by itself, and step to attention in other windows.
-<!-- pending: PR not merged yet -->
 - Taskbar Jump List with New Session, Dashboard and more.
-<!-- pending: PR not merged yet -->
 - Snooze, flag, move or close several marked sessions at once.
 
 Fixes

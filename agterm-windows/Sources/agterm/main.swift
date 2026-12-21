@@ -9,6 +9,7 @@ import agtermCore
 //   agterm.exe [--install-server] [--wsl <remote>]
 //   agterm.exe --local [<name>]
 //   agterm.exe -- <command line>
+//   agterm.exe --task <new-session|new-window|quick-terminal|dashboard|recent-sessions|attention>
 //
 // A remotes.conf remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
 // Unless `--install-server` is set, agterm-win probes the remote first and installs or starts agterm-server when needed.
@@ -150,6 +151,11 @@ private func claimStateDirectory() {
         stateLock = lock
         return
     case .heldByAnother:
+        // a task clicked while that agterm is still starting reaches it once its app window is up
+        if let jumpListTask, handOffWhileStarting(jumpListTask) {
+            Startup.abandon()
+            exit(0)
+        }
         reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path.replacingOccurrences(of: "/", with: "\\"))). "
             + "Reach them with agtermctl, or quit that one and start agterm again."
     case .unavailable(let detail):
@@ -161,9 +167,32 @@ private func claimStateDirectory() {
     exit(1)
 }
 
+/// handOffWhileStarting hands `task` to the agterm holding the state directory, retrying for a while since one that is
+/// still starting has no app window yet; false when none took it, as when agterm-server holds the directory.
+private func handOffWhileStarting(_ task: JumpListTask) -> Bool {
+    for _ in 0..<80 {
+        if JumpListHandOff.send(task, stateDirectory: stateDirectory.path) {
+            log("jump list: handed \(task.rawValue) to the starting agterm")
+            return true
+        }
+        Sleep(250)
+    }
+    return false
+}
+
 MainQueue.start()
 
+// a Jump List task hands its name to the agterm already serving this state directory, which runs it, and this process
+// ends; with none running, agterm starts and runs it once its windows are open (#833)
+private let jumpListTask = JumpListTask.parse(CommandLine.arguments)
+if let jumpListTask, JumpListHandOff.send(jumpListTask, stateDirectory: stateDirectory.path) {
+    log("jump list: handed \(jumpListTask.rawValue) to the running agterm")
+    exit(0)
+}
+
 MainActor.assumeIsolated {
+    // the windows, the toasts and the Jump List share one AppUserModelID, so it is taken before the banner, the first window
+    nt_set_app_id(Array(NativeShell.appUserModelID.utf16) + [0])
     // read ahead of the banner, which shows the icon
     let icon = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json")).interface
     nt_set_app_icon(icon.icon(installed: NativeApp.installedIcon).group)
@@ -228,6 +257,9 @@ MainActor.assumeIsolated {
         let version = (try? serverRelease().version) ?? "dev"
         NativeApp.launch(settings: stateDirectory.appendingPathComponent("native.json"), profiles: profiles,
                          version: version, server: server, installServer: installServer)
+        // posted after the launch's own first work, so the task finds the windows open; New Window is the launch itself,
+        // which opens a window, so a cold start does not add a second one
+        if let jumpListTask, jumpListTask != .newWindow { DispatchQueue.main.async { NativeApp.perform(jumpListTask) } }
     }
 }
 
