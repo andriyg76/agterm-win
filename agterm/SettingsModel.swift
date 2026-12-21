@@ -883,6 +883,7 @@ final class SettingsModel {
 
     private func applyBaseFontSize() {
         GhosttyApp.shared.setBaseFontSize(settings.fontSize)
+        GhosttyApp.shared.setBaseFontFamily(settings.fontFamily)
     }
 
     private func applyAgentStatusColors() {
