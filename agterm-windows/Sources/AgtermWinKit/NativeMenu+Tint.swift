@@ -70,14 +70,14 @@ extension NativeMenu {
 
     /// windowTints are "Tint Window: <color>", None and the Show On picks, the palette's twin of the window's Tint submenu;
     /// Show On acts only on a tinted window, as the submenu's does.
-    public static func windowTints(_ tint: SidebarTint? = nil, enabled: Bool = true) -> [Entry] {
+    public static func windowTints(_ tint: SidebarTint? = nil) -> [Entry] {
         let colors = ([TintColor?](TintColor.allCases) + [nil]).map { color in
-            Entry(title: "Tint Window: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .windowTint(.color(color)), enabled: enabled,
+            Entry(title: "Tint Window: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .windowTint(.color(color)), enabled: true,
                   children: [])
         }
         let parts: [(String, Set<TintPart>)] = [("Icon", [.icon]), ("Name", [.name]), ("Icon and Name", [.icon, .name])]
         return colors + parts.map { title, parts in
-            Entry(title: "Tint Window: Show On \(title)", shortcut: "", pick: .windowTint(.parts(parts)), enabled: enabled && tint != nil, children: [])
+            Entry(title: "Tint Window: Show On \(title)", shortcut: "", pick: .windowTint(.parts(parts)), enabled: tint != nil, children: [])
         }
     }
 

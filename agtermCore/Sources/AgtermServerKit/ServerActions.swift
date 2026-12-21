@@ -69,7 +69,6 @@ public final class ServerActions: ControlActions {
         streams.catalogVersions = catalogVersions
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
-        streams.catalogTint = { [weak self] in self?.store.windowTint }
     }
 
     /// serve refuses a command the server does not serve, then dispatches the rest: the socket's requests and a
@@ -142,17 +141,8 @@ public final class ServerActions: ControlActions {
     }
 
     public func windowList() -> ControlResponse {
-        var node = ControlWindowNode(id: catalog.id.uuidString, name: catalog.name, open: true, active: true)
-        node.tint = store.windowTint?.color.rawValue
-        node.tintOn = store.windowTint?.parts.map(\.rawValue)
+        let node = ControlWindowNode(id: catalog.id.uuidString, name: catalog.name, open: true, active: true)
         return ControlResponse(ok: true, result: ControlResult(windows: [node]))
-    }
-
-    /// setWindowTint tints the catalog's one window, which every viewer draws; a window id other than the catalog's is refused.
-    public func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse {
-        if let refusal = windowRefusal(target) { return refusal }
-        store.setWindowTint(update.resolved(over: store.windowTint, startingOn: SidebarTint.windowPlacement))
-        return ControlResponse(ok: true, result: ControlResult(id: catalog.id.uuidString))
     }
 
     /// windowRefusal accepts no window, the catalog's id (any case) or `active`, and refuses any other.

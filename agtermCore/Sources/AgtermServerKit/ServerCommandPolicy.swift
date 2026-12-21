@@ -5,7 +5,7 @@ import agtermCore
 /// reaches the server's store only once someone serves it on purpose.
 public enum ServerCommandPolicy {
     static let served: Set<Command> = [
-        .tree, .version, .windowList, .windowTint, .eventsRead,
+        .tree, .version, .windowList, .eventsRead,
         .sessionNew, .sessionRename, .sessionClose, .sessionCloseChecked, .sessionTerminate, .sessionUndo, .sessionMove, .sessionSplit, .sessionSplitClose,
         .sessionSwap, .sessionCompanionNew, .sessionPage, .sessionCompanionPage, .sessionCompanionPageAttach, .sessionText, .sessionType,
         .sessionScratch,

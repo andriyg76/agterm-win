@@ -383,7 +383,7 @@ final class NativeShell {
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
-    /// laidOutMark is the title bar's window mark at the last layout; a server window's tint arrives with its catalog.
+    /// laidOutMark is the title bar's window mark at the last layout; a server window's name arrives with its catalog.
     private var laidOutMark: WindowMark?
     var darkBrush = CreateSolidBrush(0x262525)
     var dpi: UInt32 = 96
@@ -4450,7 +4450,7 @@ final class NativeShell {
         let local = serverName == nil
         let open = openWindows
         return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
-                                  canTint: canTintWindow, exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone,
+                                  exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone,
                                   canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                   shortcuts: menuShortcuts)
     }
@@ -4797,7 +4797,7 @@ final class NativeShell {
         case .focusEditor:
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
-            return Palette.commandRows(windowEntries + NativeMenu.windowTints(NativeApp.tint(windowID), enabled: canTintWindow)
+            return Palette.commandRows(windowEntries + NativeMenu.windowTints(NativeApp.tint(windowID))
                                        + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
@@ -5248,7 +5248,7 @@ final class NativeShell {
         let local = serverName == nil
         servers.first?.remote.refreshProfiles()
         let entries = NativeMenu.windowContext(host: windowHost, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
-                                               canTint: canTintWindow, exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, shortcuts: menuShortcuts)
+                                               exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, shortcuts: menuShortcuts)
         run(showMenu(entries, owner: window, at: POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))))
     }
 
@@ -5751,15 +5751,6 @@ extension NativeShell: NativeControlHost {
         return response
     }
 
-    func setRemoteWindowTint(_ update: ControlTintUpdate, window: Foundation.UUID) async -> ControlResponse {
-        guard let server = servers.first(where: { NativeControl.remoteWindowID($0.name) == window }) else {
-            return ControlResponse(ok: false, error: "remote window is not connected")
-        }
-        let response = await server.remote.actions.setWindowTint(update)
-        log("native shell: window tint on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
-        return response
-    }
-
     var navigationOrder: [Foundation.UUID] { tagged }
 
     /// closeSession closes a local session as `session.close` does on a Mac: a hard close unless `undoable` and Settings ▸
@@ -6121,9 +6112,6 @@ extension NativeShell: NativeControlHost {
     var serverLoginsPaused: Bool { servers.first?.remote.logins.paused == true }
     var serverStore: AppStore? { servers.first?.remote.store }
     var serverRemote: RemoteWindow? { servers.first?.remote }
-    var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
-    /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.
-    var canTintWindow: Bool { serverName == nil || (servers.first?.remote.connected == true && !serverOriginIsMac) }
 
     /// holds is whether `target` resolves to one of this window's sessions or workspaces.
     func holds(_ target: String) -> Bool {

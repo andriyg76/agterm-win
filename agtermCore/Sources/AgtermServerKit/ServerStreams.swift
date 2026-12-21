@@ -36,8 +36,6 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     var catalogWorkspaces: @MainActor (Bool) -> [CatalogWorkspace] = { _ in [] }
     /// catalogRecent is the server's Recent Closed list as the catalog carries it.
     var catalogRecent: @MainActor () -> [ControlRecentItem]? = { nil }
-    /// catalogTint is the catalog window's own tint.
-    var catalogTint: @MainActor () -> SidebarTint? = { nil }
     var catalogVersions = CatalogVersions(server: "", protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version)
     /// snapshotBook holds the files offered for viewers' `open` rules.
     lazy var snapshotBook = SnapshotOfferBook(clock: { [unowned self] in now() })
@@ -72,10 +70,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     }
 
     private func catalogSnapshot(activity: Bool) -> CatalogSnapshot {
-        let tint = catalogTint()
-        return CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions,
-                               workspaces: catalogWorkspaces(activity), recent: catalogRecent(),
-                               tint: tint?.color.rawValue ?? "", tintOn: tint?.parts.map(\.rawValue))
+        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions,
+                        workspaces: catalogWorkspaces(activity), recent: catalogRecent())
     }
 
     init(store: AppStore, catalogID: UUID, overlayJobs: OverlayJobs) {

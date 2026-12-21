@@ -425,7 +425,7 @@ public enum NativeMenu {
     /// disabled with one window left, and the open windows follow Previous/Next Window once there are two, the palette
     /// offering each as a `Window:` row. `tint` is this window's tint, offered as the Tint submenu sessions have;
     /// `currentWindow` indexes `openWindows`.
-    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil, canTint: Bool = true,
+    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil,
                                exposed: Bool = false, canExpose: Bool = true,
                                canOpenRemoteWindow: Bool = false, canPairPhone: Bool = false, canStepWindows: Bool = false,
                                openWindows: [String] = [], currentWindow: Int? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
@@ -444,7 +444,7 @@ public enum NativeMenu {
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts), .separator,
                 .command(.renameWindow, enabled: canRename, shortcuts), exposeEntry(exposed, enabled: canExpose, shortcuts)]
-            + paletteHidden(windowTint(tint, enabled: canTint))
+            + paletteHidden(windowTint(tint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, enabled: canPairPhone, shortcuts), .separator,
                .command(.closeWindow, shortcuts), .separator,
                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts)]
@@ -453,11 +453,11 @@ public enum NativeMenu {
 
     /// windowContext is the title bar's right-click menu for its own window; the app icon keeps the system menu. Its New
     /// Session is File's, on the window's own host.
-    public static func windowContext(host: Host = Host(), canRename: Bool, canDelete: Bool, tint: SidebarTint?, canTint: Bool,
+    public static func windowContext(host: Host = Host(), canRename: Bool, canDelete: Bool, tint: SidebarTint?,
                                      exposed: Bool = false, canExpose: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         [newSession(host, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts),
          exposeEntry(exposed, enabled: canExpose, shortcuts)]
-            + windowTint(tint, enabled: canTint)
+            + windowTint(tint)
             + [.separator, .command(.closeWindow, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts)]
     }
 
@@ -471,8 +471,8 @@ public enum NativeMenu {
         return entry
     }
 
-    private static func windowTint(_ tint: SidebarTint?, enabled: Bool) -> [Entry] {
-        tintMenu(current: [tint], placement: SidebarTint.windowPlacement, enabled: enabled, pick: Pick.windowTint)
+    private static func windowTint(_ tint: SidebarTint?) -> [Entry] {
+        tintMenu(current: [tint], placement: SidebarTint.windowPlacement, enabled: true, pick: Pick.windowTint)
     }
 
     // the palette lists `windowTints()` instead, named as a Mac's palette names them

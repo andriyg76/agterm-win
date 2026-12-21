@@ -151,21 +151,17 @@ $shellCases["docker-remote"] = {
     }
     Note "connected"
 
-    # the server keeps the window's tint: set through the viewer, it comes back in the catalog and on the server
+    # the window's tint is this PC's own: window list reports it, agterm-server never receives it (#847)
     $remoteWindow = (Get-DockerRemoteWindow $state).id
     $tinted = Invoke-Ctl $state @("window", "tint", $remoteWindow, "red", "--on", "name")
-    if (-not $tinted.ok -and "$($tinted.error)" -match "too old for window tints") { Note "window tint skipped: $($tinted.error)" }
-    elseif (-not $tinted.ok) { $failures += "window tint on the server window replied $($tinted | ConvertTo-Json -Compress)" }
+    if (-not $tinted.ok) { $failures += "window tint on the server window replied $($tinted | ConvertTo-Json -Compress)" }
     else {
-        if (-not (Wait-Until { $w = Get-DockerRemoteWindow $state; $w.tint -eq "red" -and "$($w.tintOn)" -eq "name" } 15)) {
-            $failures += "the server window's tint never came back: $(Get-DockerRemoteWindow $state | ConvertTo-Json -Compress -Depth 4)"
-        }
+        $w = Get-DockerRemoteWindow $state
+        if ($w.tint -ne "red" -or "$($w.tintOn)" -ne "name") { $failures += "window list reads the tint as $($w | ConvertTo-Json -Compress -Depth 4)" }
         $served = Invoke-InContainer '$HOME/.local/bin/agtermctl window list --json'
-        if ($served.Code -ne 0 -or (($served.Out | ConvertFrom-Json).result.windows[0].tint -ne "red")) {
-            $failures += "agterm-server does not report the tint: $($served.Out)"
-        }
+        if ($served.Code -ne 0 -or ($served.Out | ConvertFrom-Json).result.windows[0].tint) { $failures += "agterm-server holds a window tint: $($served.Out)" }
         Invoke-Ctl $state @("window", "tint", $remoteWindow, "clear") | Out-Null
-        Note "server window tint set and cleared"
+        Note "server window tint set and cleared on the PC"
     }
 
     $session = New-DockerSession $state
@@ -487,12 +483,34 @@ $shellCases["docker-ssh-remote"] = {
     $failures
 }
 
-# A server window's tint is the server's: the title bar's menu and the palette tint it as they tint a local window.
+# A server window's tint is this PC's own (#847): the title bar's menu and the palette tint it as they tint a local
+# window, it comes back when agterm-win restores the window, and agterm-server never holds it.
 $shellPreparations["docker-remote-tint-ui"] = { param($state) Start-DockerRemote $state }
 $shellCases["docker-remote-tint-ui"] = {
     param($Shell)
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $open = Open-ServerWindow $Shell $dockerServerBackend.Name
+    $name = $dockerServerBackend.Name
+    $open = Open-ServerWindow $Shell $name
     if ($open.Failure) { return @($open.Failure) }
-    Invoke-WindowTintUi $Shell $open.Window (Get-RemoteWindow $Shell.State $dockerServerBackend.Name).id
+    $id = (Get-RemoteWindow $Shell.State $name).id
+    $failures = @(Invoke-WindowTintUi $Shell $open.Window $id)
+    if (-not (Invoke-Ctl $Shell.State @("window", "tint", $id, "purple", "--on", "icon,name")).ok) { return $failures + @("window tint purple failed") }
+
+    Note "restart with the server window restored"
+    Stop-Shell $Shell
+    $again = Start-Shell (Split-Path $Shell.Dir -Leaf) $null @{}
+    try {
+        if (-not $again.Ready) { return $failures + @("the restarted agterm-win never answered") }
+        $window = Get-ServerShellWindow $again
+        if (-not $window) { return $failures + @("the server window was not restored") }
+        $restored = Wait-Until { $w = Get-RemoteWindow $again.State $name; if ($w.remote.state -eq "connected") { $w } } 60
+        if (-not $restored) { $failures += "the restored server window did not connect: $((Get-RemoteWindow $again.State $name) | ConvertTo-Json -Compress -Depth 4)" }
+        elseif ($restored.tint -ne "purple" -or (@($restored.tintOn) -join ",") -ne "icon,name") {
+            $failures += "the restored server window lost its tint: $($restored | ConvertTo-Json -Compress -Depth 4)"
+        }
+        $served = Invoke-InContainer '$HOME/.local/bin/agtermctl window list --json'
+        if ($served.Code -ne 0 -or ($served.Out | ConvertFrom-Json).result.windows[0].tint) { $failures += "agterm-server holds a window tint: $($served.Out)" }
+        Save-Snapshot $again "server-window-tint-restored" $window
+    } finally { Stop-Shell $again }
+    $failures
 }

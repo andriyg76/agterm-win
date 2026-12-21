@@ -1808,11 +1808,11 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   keyless.
 - `window close <id>` — close the on-screen window (the bundle is kept; reopen with select).
 - `window rename <id> <name>`.
-- `window tint [id] <COLOR|#rrggbb|clear> [--on icon|name|icon,name]` — agterm-win and agterm-server (a Mac refuses it):
+- `window tint [id] <COLOR|#rrggbb|clear> [--on icon|name|icon,name]` — agterm-win only (a Mac and agterm-server refuse it):
   color the window's name in its title bar, with `session tint`'s colors and `--on`; `icon` draws a dot before
   the name, `name` or `icon,name` puts it in a capsule. Without `--on` an untinted window starts on `name`
   (`window new --tint` too) and a tinted one keeps its parts. The name shows only once the window has a custom name.
-  The id defaults to `active`. A server window's tint is agterm-server's, shared by every viewer. Read back as `tint`/`tintOn` on
+  The id defaults to `active`. A server window's tint is this PC's own: the server never learns of it, and another viewer does not see it. Read back as `tint`/`tintOn` on
   `window list`; `window new` takes `--tint`/`--tint-on` there.
 - `window delete <id>` — keep-at-least-one; deleting the last errors.
 - `window resize <id> --width W --height H` — frame size in points. The window must be open. The size is
