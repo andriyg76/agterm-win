@@ -1,6 +1,17 @@
 # agterm-win
 
 [![Windows build](https://github.com/andriyg76/agterm-win/actions/workflows/windows.yml/badge.svg?branch=windows-port)](https://github.com/andriyg76/agterm-win/actions/workflows/windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/andriyg76/agterm-win?display_name=release&label=release)](https://github.com/andriyg76/agterm-win/releases/latest)
+[![GitHub downloads](https://img.shields.io/github/downloads/andriyg76/agterm-win/total)](https://github.com/andriyg76/agterm-win/releases)
+[![Chocolatey version](https://img.shields.io/chocolatey/v/agterm-win)](https://community.chocolatey.org/packages/agterm-win)
+[![Chocolatey downloads](https://img.shields.io/chocolatey/dt/agterm-win)](https://community.chocolatey.org/packages/agterm-win)
+[![Scoop version](https://img.shields.io/scoop/v/agterm-win?bucket=https://github.com/andriyg76/scoop-bucket)](https://github.com/andriyg76/scoop-bucket)
+![Windows 10 or 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
+![x64 and ARM64](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-0078D6)
+[![MIT license](https://img.shields.io/github/license/andriyg76/agterm-win)](https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/andriyg76/agterm-win/windows-port)](https://github.com/andriyg76/agterm-win/commits/windows-port)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/andriyg76/agterm-win/windows-port)](https://github.com/andriyg76/agterm-win/commits/windows-port)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/andriyg76/agterm-win/badge)](https://scorecard.dev/viewer/?uri=github.com/andriyg76/agterm-win)
 
 agterm-win is a native Windows terminal with a workspace and session sidebar and a scripting API. Run PowerShell, Command Prompt, and WSL side by side, and control sessions from scripts or coding agents with the bundled `agtermctl`. The Windows port of [agterm](https://github.com/umputun/agterm) shares the `agtermCore` session model with the upstream macOS app.
 
