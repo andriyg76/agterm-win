@@ -374,6 +374,29 @@ final class PageOverlayFrame {
         return timedOut.remove(token) != nil ? nil : .some(reply)
     }
 
+    /// webFocused is whether the page's document holds the keyboard and takes keys.
+    var webFocused: Bool { page.map { nt_page_web_focused($0) != 0 } ?? false }
+
+    /// devtools calls DevTools protocol `method` with the JSON `params`, given up on after `deadline` as `execute` is.
+    func devtools(_ method: String, params: String, within deadline: Duration) async -> String?? {
+        guard let page else { return .some(nil) }
+        let token = nextToken
+        nextToken += 1
+        let reply: String? = await withCheckedContinuation { continuation in
+            pending[token] = continuation
+            Self.nullTerminatedUTF16(method).withUnsafeBufferPointer { name in
+                Self.nullTerminatedUTF16(params).withUnsafeBufferPointer { nt_page_devtools(page, name.baseAddress, $0.baseAddress, token) }
+            }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: deadline)
+                guard let self, let continuation = pending.removeValue(forKey: token) else { return }
+                timedOut.insert(token)
+                continuation.resume(returning: nil)
+            }
+        }
+        return timedOut.remove(token) != nil ? nil : .some(reply)
+    }
+
     /// drain hands out what the page queued since the last NT_PAGE_STATE.
     func drain() {
         guard let page else { return }

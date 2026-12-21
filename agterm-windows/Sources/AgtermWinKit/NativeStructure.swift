@@ -40,7 +40,7 @@ public struct NativeStructure: ControlActions {
     let newSession: NewSession?
     let zmxContext: NativeZmx.Context?
     let events: NativeEvents?
-    /// interactions is the window whose pick and ask slots `interactionCommands` reach.
+    /// interactions is the window whose pick and ask slots `interactionCommands` reach, and whose fields `insert` types into.
     let interactions: NativeControlHost?
     /// messages is the host whose local and server windows the `msg.*` addresses resolve across.
     let messages: NativeControlHost?

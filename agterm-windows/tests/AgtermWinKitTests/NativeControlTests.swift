@@ -425,6 +425,8 @@ private final class FakeHost: NativeControlHost {
     }
     var pageReads: [(UUID, Bool)] = []
     var pageReadOutcome: OverlayPageRead.Outcome? = .failed
+    func insertText(_: InsertTarget, text _: String) async -> ControlResponse { ControlResponse(ok: false, error: InsertRefusal.notKey) }
+
     func readPage(_ id: UUID, visibleText: Bool) async -> OverlayPageRead.Outcome? {
         pageReads.append((id, visibleText))
         return pageReadOutcome

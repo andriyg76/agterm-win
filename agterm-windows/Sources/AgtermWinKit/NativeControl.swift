@@ -208,6 +208,9 @@ public protocol NativeControlHost: AnyObject {
     func navigatePage(_ id: UUID, _ navigation: HtmlNavigation) -> String?
     /// reloadPage reloads session `id`'s page: the page shown with `current`, else its source; the refusal, nil once started.
     func reloadPage(_ id: UUID, current: Bool) -> String?
+    /// insertText types `text` into the focused field of the page or ask `target` names, while this window is in front
+    /// and that field is what the user is looking at; the refusal otherwise (`InsertRefusal`).
+    func insertText(_ target: InsertTarget, text: String) async -> ControlResponse
     /// readPage reads the document session `id`'s page shows, `session.overlay.page`; nil when it has no web view yet.
     func readPage(_ id: UUID, visibleText: Bool) async -> OverlayPageRead.Outcome?
     /// overlayScreen and overlaySelection read the overlay's terminal, as `screen(of:)` reads the session's.
@@ -728,6 +731,9 @@ public enum NativeControl {
             }
             host.setFlaggedLayout(layout)
             return ControlResponse(ok: true, result: ControlResult(text: layout.rawValue))
+        case .insert:
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
+                ?? failure("insert is not supported on Windows")
         default:
             return failure("\(request.cmd.rawValue) is not supported on Windows")
         }

@@ -409,3 +409,4 @@ function Invoke-ShellCase([string]$Name) {
     @($failures | ? { $_ })
 }
 . (Join-Path $PSScriptRoot "sidebar-projection-cases.ps1")
+. (Join-Path $PSScriptRoot "insert-cases.ps1")

@@ -656,6 +656,28 @@ extern "C" void nt_page_keys_off(void *page, int32_t off) {
   else if (view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
 }
 
+extern "C" int32_t nt_page_web_focused(void *page) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  return view && view->webFocused && !view->keysOff ? 1 : 0;
+}
+
+extern "C" void nt_page_devtools(void *page, const uint16_t *method, const uint16_t *params, int64_t token) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  if (!view->web || !method || !params) {
+    enqueue(view, token, L"null");
+    return;
+  }
+  HWND host = view->host;
+  HRESULT started = view->web->CallDevToolsProtocolMethod(
+      reinterpret_cast<const wchar_t *>(method), reinterpret_cast<const wchar_t *>(params),
+      Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>([host, token](HRESULT result, LPCWSTR json) -> HRESULT {
+        if (PageView *live = pageOf(host)) enqueue(live, token, SUCCEEDED(result) && json && *json ? json : L"null");
+        return S_OK;
+      }).Get());
+  if (FAILED(started)) enqueue(view, token, L"null");
+}
+
 extern "C" int32_t nt_page_keys_are_off(void *window) {
   PageView *view = pageOf(static_cast<HWND>(window));
   return view && view->keysOff ? 1 : 0;

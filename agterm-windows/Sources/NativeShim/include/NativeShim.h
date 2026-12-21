@@ -489,6 +489,11 @@ void nt_page_start_script(void *page, const uint16_t *script);
 /// nt_page_theme sets the theme script (or null) every later document runs at creation and again once its DOM is parsed,
 /// whatever `page_scripts`, and the canvas color 0xRRGGBB under the page, 0xFFFFFFFF for WebView2's white.
 void nt_page_theme(void *page, const uint16_t *script, uint32_t background);
+/// nt_page_web_focused is whether the page's document holds the keyboard focus and takes keys.
+int32_t nt_page_web_focused(void *page);
+/// nt_page_devtools calls DevTools protocol `method` with the JSON `params`; its JSON result, "null" on a failure,
+/// arrives as a message carrying `token`.
+void nt_page_devtools(void *page, const uint16_t *method, const uint16_t *params, int64_t token);
 /// nt_page_execute runs `script` in the top document; its JSON result arrives as a message carrying `token`.
 void nt_page_execute(void *page, const uint16_t *script, int64_t token);
 /// nt_page_take_message reads the oldest message: token 0 is the top document's `chrome.webview.postMessage` JSON,
