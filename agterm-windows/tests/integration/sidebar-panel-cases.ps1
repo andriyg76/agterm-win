@@ -1,5 +1,6 @@
 # The sidebar panel (umputun/agterm#1261, #770): an HTML file page docked above the sidebar footer, folded, shown again,
-# reloaded, restored with its window and closed, each step read back from tree.sidebarPanel.
+# reloaded, resized by dragging its top edge (#795), restored with its window and closed, each step read back from
+# tree.sidebarPanel.
 # Dot-sourced by shell-cases.ps1.
 
 function Get-SidebarPanel([string]$State) { (Invoke-Ctl $State @("tree")).result.tree.sidebarPanel }
@@ -8,6 +9,24 @@ function Get-SidebarPanelFrame($Shell) {
     $Shell.Process.Refresh()
     # no session overlay is open, so the panel's frame is the one page frame on screen
     [AgtermWin32]::VisibleChildren($Shell.Process.MainWindowHandle, "agterm-page-overlay") | Select-Object -First 1
+}
+
+# Invoke-SidebarPanelDrag drags the panel's top edge in `Window` up by `Points` with real mouse input, which reaches the
+# window only through the frame's and the sidebar's hit testing; an error string when it could not.
+function Invoke-SidebarPanelDrag([IntPtr]$Window, [double]$Points) {
+    $frame = [AgtermWin32]::VisibleChildren($Window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return "no panel frame to drag" }
+    $oldDpi = [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    try {
+        $rect = Get-Rect $frame
+        $scale = [AgtermWin32]::GetDpiForWindow($Window) / 96.0
+        $x = $rect.Left + [int](60 * $scale)
+        if (-not [AgtermInput]::Front($Window, $x, $rect.Top + [int](12 * $scale))) { return "could not bring the window forward for the drag" }
+        [AgtermInput]::Drag($x, $rect.Top, $x, $rect.Top - [int][Math]::Round($Points * $scale))
+        Start-Sleep -Milliseconds 400
+    } finally {
+        [AgtermWin32]::SetThreadDpiAwarenessContext($oldDpi) | Out-Null
+    }
 }
 
 $shellCases["sidebar-panel"] = {
@@ -52,6 +71,16 @@ $shellCases["sidebar-panel"] = {
     Start-Sleep -Milliseconds 600
     Save-Snapshot $Shell "panel-reload"
 
+    Note "drag the panel's top edge up 40 pt (#795)"
+    $dragged = Invoke-SidebarPanelDrag (Get-ShellWindow $Shell) 40
+    if ($dragged -is [string]) { $failures += $dragged }
+    else {
+        $p = Get-SidebarPanel $state
+        if ([Math]::Abs($p.height - 200) -gt 3 -or $p.id -ne $panel.id) { $failures += "after the drag the panel reads $($p | ConvertTo-Json -Compress)" }
+    }
+    $draggedHeight = (Get-SidebarPanel $state).height
+    Save-Snapshot $Shell "panel-dragged"
+
     Note "restart the app with the panel folded"
     Invoke-Ctl $state @("sidebar", "panel", "collapse") | Out-Null
     Stop-Shell $Shell
@@ -62,7 +91,7 @@ $shellCases["sidebar-panel"] = {
         if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the restarted app did not answer") }
         $restored = Wait-Until { $p = Get-SidebarPanel $state; if ($p.state -eq "loaded") { $p } } 45
         if (-not $restored) { $failures += "the restored panel never loaded: $(Get-SidebarPanel $state | ConvertTo-Json -Compress)" }
-        elseif (-not $restored.collapsed -or $restored.file -ne (ConvertTo-WirePath $page)) {
+        elseif (-not $restored.collapsed -or $restored.file -ne (ConvertTo-WirePath $page) -or $restored.height -ne $draggedHeight) {
             $failures += "restored panel is $($restored | ConvertTo-Json -Compress)"
         }
         Start-Sleep -Milliseconds 600

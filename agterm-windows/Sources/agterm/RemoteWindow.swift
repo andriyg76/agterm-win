@@ -93,6 +93,8 @@ final class RemoteWindow: RemoteCatalogEffects {
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
                                                                       workspaceDirectories: saved?.workspaceDirectories ?? [:]),
                                      originWindow: parts.origin, claimOnOpen: claimOnOpen)
+        // the panel is this PC's own, kept with the window's view state as a Mac's remote window keeps it
+        store.restoreSidebarPanel(saved?.sidebarPanel)
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
@@ -196,6 +198,9 @@ final class RemoteWindow: RemoteCatalogEffects {
 
     /// reconnectPresentation is `session.reconnect` on row `id`: true while its stream runs, false when it has none.
     func reconnectPresentation(_ id: UUID) -> Bool { presenters[id]?.reconnect() == true }
+
+    /// streamWaiting is whether row `id`'s stream runs with no link, nil when the row has no stream.
+    func streamWaiting(_ id: UUID) -> Bool? { presenters[id].map(\.waiting) }
 
     private func reconnectWaitingStreams() {
         reconnectPausedStreams = false
@@ -493,16 +498,22 @@ final class RemoteWindow: RemoteCatalogEffects {
         return true
     }
     func catalogViewStateChanged() {
+        saveViewState()
+        changed()
+    }
+
+    /// saveViewState writes what this PC keeps of the window: its detached rows, workspace folders and sidebar panel.
+    func saveViewState() {
         let captured = RemoteWindowViewState.capture(from: store)
-        let kept = RemoteWindowViewState(sessions: Self.snoozes(captured.sessions),
+        var kept = RemoteWindowViewState(sessions: Self.snoozes(captured.sessions),
                                          detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
                                          workspaceDirectories: captured.workspaceDirectories)
+        kept.sidebarPanel = store.sidebarPanelSnapshot
         do {
             try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)
         } catch {
             log("remote \(host.name): saving the view state failed: \(error)")
         }
-        changed()
     }
 
     func catalogStateChanged(_ state: RemoteCatalogMirror.State) {

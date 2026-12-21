@@ -535,6 +535,9 @@ private let pageOverlayFrameProcedure: WNDPROC = { window, message, wParam, lPar
         guard let window, let frame = pageFrames[window] else { return DefWindowProcW(window, message, wParam, lParam) }
         let x = Int32(Int16(truncatingIfNeeded: lParam)), y = Int32(Int16(truncatingIfNeeded: lParam >> 16))
         switch message {
+        case UINT(WM_NCHITTEST):
+            // the sidebar divider and the sidebar panel's top edge are the parent's to drag
+            if let parent = GetParent(window), SendMessageW(parent, UINT(NT_DIVIDER_HIT), 0, lParam) != 0 { return -1 } // HTTRANSPARENT
         case UINT(WM_PAINT):
             frame.paint()
             return 0

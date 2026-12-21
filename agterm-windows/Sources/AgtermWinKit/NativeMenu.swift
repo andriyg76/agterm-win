@@ -16,7 +16,7 @@ public enum NativeMenu {
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
              sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow,
-             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation
+             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection
 
         public var title: String {
             switch self {
@@ -125,6 +125,7 @@ public enum NativeMenu {
             case .detachedSessions: "Detached Sessions…"
             case .pairPhone: "Pair Phone to Current Window…"
             case .editHostProfiles: "Edit Profiles…"
+            case .retryConnection: "Retry Connection"
             }
         }
 
@@ -493,7 +494,7 @@ public enum NativeMenu {
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
                                canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
-                               count: Int = 1, shortcuts: Shortcuts = [:]) -> [Entry] {
+                               canRetryConnection: Bool? = nil, count: Int = 1, shortcuts: Shortcuts = [:]) -> [Entry] {
         var menu = [Entry(title: destination.map { "New Session in \($0)" } ?? "New Local Session", shortcut: "",
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         if destination == nil {
@@ -517,6 +518,8 @@ public enum NativeMenu {
             if count <= 1 {
                 menu += [.command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
                          .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts)]
+                // a row with a stream to its origin, as on a Mac: enabled while the stream waits and the logins it needs are not paused
+                if let canRetryConnection { menu.append(.command(.retryConnection, enabled: canRetryConnection, shortcuts)) }
             }
             menu.append(.command(.closeSession, shortcuts).titled(count > 1 ? "Close \(count) Sessions" : Command.closeSession.title, enabled: canClose))
         }
@@ -622,6 +625,8 @@ public enum NativeMenu {
         /// canGoBack and canGoForward are whether the window's history has a session to step to.
         public var canGoBack = false
         public var canGoForward = false
+        /// attentionAcrossWindows keeps attention navigation enabled in a window with no session, as a Mac's Navigate menu does.
+        public var attentionAcrossWindows = false
         /// hasSnoozed is whether an open window has a snoozed session, for Go to Snoozed….
         public var hasSnoozed = false
 
@@ -739,8 +744,8 @@ public enum NativeMenu {
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
                 .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
-                .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
-                .command(.nextAttention, enabled: sessionCount > 0, shortcuts),
+                .command(.previousAttention, enabled: sessionCount > 0 || view.attentionAcrossWindows, shortcuts),
+                .command(.nextAttention, enabled: sessionCount > 0 || view.attentionAcrossWindows, shortcuts),
                 .command(.firstSession, enabled: sessionCount > 1, shortcuts), .command(.lastSession, enabled: sessionCount > 1, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]

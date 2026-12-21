@@ -246,12 +246,17 @@ public protocol NativeControlHost: AnyObject {
     var fullscreen: Bool { get }
     func setFullscreen(_ on: Bool)
     func setSidebarWidth(points: Double)
-    /// sidebarPanelChanged draws the local window's sidebar panel as its store now holds it.
+    /// sidebarPanelChanged draws the window's sidebar panel as `panelStore` now holds it.
     func sidebarPanelChanged()
-    /// reloadSidebarPanel loads the local window's panel page from its file again, once its store took the reload.
+    /// reloadSidebarPanel loads the window's panel page from its file again, once its store took the reload.
     func reloadSidebarPanel()
-    /// panelHosts are every open local window's host, this one included, which `sidebar.panel.open --all-windows` reaches.
+    /// panelStore holds the window's sidebar panel: the local store, or a server window's server store.
+    var panelStore: AppStore? { get }
+    /// panelHosts are every open window's host, server windows and this one included, which
+    /// `sidebar.panel.open --all-windows` reaches.
     var panelHosts: [NativeControlHost] { get }
+    /// panelHost is the open server window `window` names, whose panel a `--window` command acts on.
+    func panelHost(_ window: UUID) -> NativeControlHost?
     /// flaggedLayout is Settings ▸ General's flagged view layout, app-wide as on a Mac.
     var flaggedLayout: FlaggedViewLayout { get }
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
@@ -388,16 +393,19 @@ public enum NativeControl {
                 // the density, dialog style, app icon and server updates are the app's, so a server window's tree reports them as the local one does;
                 // its dashboard is its own when it answers for itself
                 let dashboard = remote == host.windowID ? host.dashboard : nil
-                return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
-                                                                                           dashboardMembers: { dashboard?.members.map(\.controlRef) },
-                                                                                           dashboardHighlighted: { dashboard?.highlighted?.controlRef },
-                                                                                           dashboardFontSize: { dashboard?.fontSize },
-                                                                                           dashboardFontMode: { dashboard.map { NativeDashboard.fontModeName($0.fontMode) } },
-                                                                                           flaggedLayout: host.flaggedLayout,
-                                                                                           sidebarDensity: host.sidebarDensity,
-                                                                                           dialogStyle: host.dialogStyle,
-                                                                                           appIcon: host.appIcon,
-                                                                                           serverUpdates: host.serverUpdates)))
+                var tree = store.controlTree(paneForeground: { _ in nil },
+                                             dashboardMembers: { dashboard?.members.map(\.controlRef) },
+                                             dashboardHighlighted: { dashboard?.highlighted?.controlRef },
+                                             dashboardFontSize: { dashboard?.fontSize },
+                                             dashboardFontMode: { dashboard.map { NativeDashboard.fontModeName($0.fontMode) } },
+                                             flaggedLayout: host.flaggedLayout,
+                                             sidebarDensity: host.sidebarDensity,
+                                             dialogStyle: host.dialogStyle,
+                                             appIcon: host.appIcon,
+                                             serverUpdates: host.serverUpdates)
+                // the panel is this PC's own, so its paths go out in wire form as the local window's do
+                tree.sidebarPanel = tree.sidebarPanel.map(wirePanel)
+                return ControlResponse(ok: true, result: ControlResult(tree: tree))
             }
         case .version:
             var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
@@ -931,7 +939,10 @@ public enum NativeControl {
                                  defaultDir: workspace.defaultDir, sessions: workspace.sessions.map { node in locals[node.id].map { sessionNode($0, shape: node, host: host) } ?? node })
         }
         let dashboard = host.dashboard
-        return ControlTree(workspaces: workspaces, sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
+        return ControlTree(workspaces: workspaces, idleMs: shape.idleMs, autoFollowMs: shape.autoFollowMs,
+                           attentionIncludesActive: shape.attentionIncludesActive,
+                           attentionNavigationAcrossWindows: shape.attentionNavigationAcrossWindows,
+                           sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
                            sidebarFlaggedLayout: shape.sidebarFlaggedLayout, flaggedOrder: shape.flaggedOrder, sidebarWidth: host.sidebarWidthPoints, workspaceFilter: shape.workspaceFilter, quickVisible: host.quickShown,
                            zoomedSurface: host.zoom.target?.controlID,
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,
@@ -997,6 +1008,8 @@ extension NativeControlHost {
     public func sidebarPanelChanged() {}
     public func reloadSidebarPanel() {}
     public var panelHosts: [NativeControlHost] { [self] }
+    public var panelStore: AppStore? { localStore }
+    public func panelHost(_ window: UUID) -> NativeControlHost? { nil }
 }
 
 @MainActor

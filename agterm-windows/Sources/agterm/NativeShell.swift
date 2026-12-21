@@ -155,6 +155,8 @@ final class NativeShell {
         var attempt: ConnectAttempt?
         /// retryAfterStop starts a connect again once the one Retry ended has finished.
         var retryAfterStop = false
+        /// panesAwaitCatalog holds server panes that lost their link from the window's Retry until its catalog is back.
+        var panesAwaitCatalog = false
         /// overdue fires when the running probe has gone `inspectDeadline` seconds without an answer.
         var overdue: DispatchWorkItem?
         /// waited is how long the running probe has gone unanswered, in whole deadlines.
@@ -282,7 +284,9 @@ final class NativeShell {
     /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
     var ownNoReveal: Foundation.UUID?
     var ownReveal: Foundation.UUID?
-    private var ownRenaming: Foundation.UUID?
+    private(set) var ownRenaming: Foundation.UUID?
+    /// autoFollow is Settings ▸ Agent Status ▸ Auto-follow blocked sessions for this window.
+    var autoFollow = AutoFollow()
     var ownDragSource: Int64?
     var ownTyped = ""
     var ownTypedAt: UInt64 = 0
@@ -403,6 +407,8 @@ final class NativeShell {
     var dragging: (id: Foundation.UUID, area: NativeOverlay.Rect)?
     /// sidebarDragging moves the sidebar divider in client pixels.
     var sidebarDragging = false
+    /// sidebarPanelDragging moves the sidebar panel's top edge, setting its height (NativeShell+SidebarPanel).
+    var sidebarPanelDragging = false
     var menuBarHighlight: Int?
     var highlightBrush = CreateSolidBrush(0x784F26)
     /// closeSessionCoalesced swallows a second Close Session chord right after one dismissed an overlay; arm64 can deliver two.
@@ -516,7 +522,7 @@ final class NativeShell {
     /// startedServer is `name`'s started server, in whichever window holds it.
     private func startedServer(_ name: String) -> Server? { server(name) ?? NativeApp.serverShell(name)?.server(name) }
 
-    private func server(_ name: String) -> Server? { servers.first { $0.name == name } }
+    func server(_ name: String) -> Server? { servers.first { $0.name == name } }
 
     /// server(of:) is the server holding session `id`.
     func server(of id: Foundation.UUID) -> Server? { servers.first { $0.remote.session(id) != nil } }
@@ -1574,6 +1580,7 @@ final class NativeShell {
     /// window's sessions.
     func applyGeneral() {
         localStore.attentionIncludesActive = settings.agentStatus.includesActive
+        applyAutoFollow()
         for store in dashboardStores { store.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode }
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
@@ -4652,7 +4659,7 @@ final class NativeShell {
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
                                          canOpenDirectory: canOpenDirectory(destination),
                                          canMarkForAttention: statuses.contains(.idle), canClearStatus: statuses.contains { $0 != .idle },
-                                         count: max(1, batch.count), shortcuts: menuShortcuts)
+                                         canRetryConnection: session.flatMap(canRetryConnection), count: max(1, batch.count), shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
@@ -4682,6 +4689,7 @@ final class NativeShell {
             }
         case .command(.restartSession)?: restartFromUI(session)
         case .command(.revealSession)?: if let session { _ = revealSession(session) }
+        case .command(.retryConnection)?: if let session { retryConnection(session) }
         case .command(.clearStatus)?: clearStatus(session)
         case .command(.markForAttention)?:
             // a completed status without autoReset, so visiting the session keeps it, as on a Mac
@@ -4906,7 +4914,7 @@ final class NativeShell {
 
     /// revealStatusPane shows and focuses the pane that set a blocked or completed status, as attention does on a Mac;
     /// an active session keeps its current pane.
-    private func revealStatusPane(_ id: Foundation.UUID, _ indicator: AgentIndicator?) {
+    func revealStatusPane(_ id: Foundation.UUID, _ indicator: AgentIndicator?) {
         guard let indicator, indicator.status.needsAttention else { return }
         switch indicator.statusPane {
         case .right:
@@ -4925,6 +4933,11 @@ final class NativeShell {
 
     /// stepAttention selects the previous or next session needing attention in sidebar order, revealing its status pane.
     private func stepAttention(forward: Bool) {
+        noteUserActivity()
+        if settings.agentStatus.acrossWindows, NativeApp.shells.count > 1 {
+            _ = stepAttentionAcrossWindows(forward: forward)
+            return
+        }
         guard let next = SessionSidebar.attentionNeighbor(of: selected, in: tagged, forward: forward,
                                                           stops: { settings.agentStatus.stops(agentStatus(of: $0)) }) else { return }
         let indicator = agentIndicator(of: next)
@@ -5455,7 +5468,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             if let button = TitleBar.Button(rawValue: Int(wParam)) { shell.act(button) }
             return 0
         case UINT(NT_DIVIDER_HIT):
-            return shell.onSidebarDivider(screen: lParam) ? 1 : 0
+            return shell.onSidebarDivider(screen: lParam) || shell.onSidebarPanelEdge(screen: lParam) ? 1 : 0
         case UINT(NT_PAGE_STATE):
             PageOverlayFrame.drainAll()
             shell.placeOverlays()
@@ -5534,6 +5547,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.sidebarSyncTimer:
             shell.sidebarSyncTick()
+            return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.autoFollowTimer:
+            shell.tickAutoFollow()
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.reconnectTimer:
             shell.tickServerReconnects()

@@ -39,6 +39,7 @@ extension NativeShell {
         // a pending picker holds the selection, as on a Mac
         view.canGoBack = pickPalette == nil && historyTarget(forward: false) != nil
         view.canGoForward = pickPalette == nil && historyTarget(forward: true) != nil
+        view.attentionAcrossWindows = settings.agentStatus.acrossWindows && NativeApp.shells.count > 1
         view.hasSnoozed = !NativeShell.snoozedRows.isEmpty
         return view
     }
@@ -437,6 +438,11 @@ extension NativeShell {
     func bodyMouseDown(_ lParam: LPARAM, double: Bool) -> Bool {
         let (x, y) = point(lParam)
         guard y >= titleBar.contentTop else { return false }
+        if onSidebarPanelEdge(x: x, y: y) {
+            sidebarPanelDragging = true
+            SetCapture(window)
+            return true
+        }
         if onSidebarDivider(x: x) {
             sidebarDragging = true
             SetCapture(window)
@@ -458,6 +464,10 @@ extension NativeShell {
     }
 
     func dragDivider(_ lParam: LPARAM) -> Bool {
+        if sidebarPanelDragging {
+            sidebarPanelResizeDrag(y: point(lParam).y, ended: false)
+            return true
+        }
         if sidebarDragging {
             sidebarResizeDrag(x: point(lParam).x)
             return true
@@ -472,6 +482,12 @@ extension NativeShell {
 
     /// endDividerDrag applies the release point first: Windows can deliver the button-up before the move that reached it.
     func endDividerDrag(_ lParam: LPARAM) -> Bool {
+        if sidebarPanelDragging {
+            sidebarPanelDragging = false
+            ReleaseCapture()
+            sidebarPanelResizeDrag(y: point(lParam).y, ended: true)
+            return true
+        }
         _ = dragDivider(lParam)
         if sidebarDragging {
             sidebarDragging = false
@@ -497,6 +513,10 @@ extension NativeShell {
         var cursor = POINT()
         GetCursorPos(&cursor)
         ScreenToClient(window, &cursor)
+        if sidebarPanelDragging || onSidebarPanelEdge(x: cursor.x, y: cursor.y) {
+            SetCursor(LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32645))) // IDC_SIZENS
+            return true
+        }
         if sidebarDragging || (cursor.y >= titleBar.contentTop && onSidebarDivider(x: cursor.x)) {
             SetCursor(LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32644))) // IDC_SIZEWE
             return true

@@ -63,8 +63,8 @@ extension NativeShell {
     func syncLeadCover(_ terminal: NativeTerminal) {
         let found = leadPane(of: terminal)
         let pane = found?.pane
-        if let pane, RemoteReconnectBook.shared.entries[pane] != nil {
-            terminal.leadCover = ("Reconnecting…", nil)
+        if let pane, let entry = RemoteReconnectBook.shared.entries[pane] {
+            terminal.leadCover = reconnectCover(entry.session)
             return
         }
         guard ZmxLeadBook.shared.covered(pane: pane), let state = pane.flatMap({ ZmxLeadBook.shared.states[$0] }) else {

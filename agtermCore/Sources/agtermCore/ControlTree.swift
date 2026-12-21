@@ -33,7 +33,7 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// predicate on `ControlWorkspaceNode.focused`.
     public let sidebarFlaggedLayout: String?
     /// sidebarPanel is the window's HTML page docked above the sidebar footer, omitted when it has none; `tree` only.
-    public let sidebarPanel: ControlSidebarPanelNode?
+    public var sidebarPanel: ControlSidebarPanelNode?
     /// sidebarDensity is the app-wide row spacing, `SidebarDensity.rawValue` (`default` | `compact`), the same on
     /// every window's `tree`. The read side of `sidebar.density`.
     public let sidebarDensity: String?

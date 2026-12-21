@@ -72,6 +72,8 @@ public final class RemoteReconnectBook {
 
     public func waiting(pane: UUID?) -> Bool { pane.flatMap { entries[$0] } != nil }
 
+    public func probing(pane: UUID) -> Bool { entries[pane]?.probing == true }
+
     /// Registers a pane to be reconnected, unless it is already waiting.
     public func wait(pane: UUID, session: UUID, host: String, cover: Bool, reclaim: String? = nil, now: Date) {
         guard entries[pane] == nil else { return }
@@ -84,9 +86,10 @@ public final class RemoteReconnectBook {
     }
 
     /// The panes to probe now, marked so a slow probe is not started twice.
-    public func due(now: Date) -> [UUID] {
+    /// `holding` keeps a pane waiting past its time while its host takes no new login, so no probe asks for one.
+    public func due(now: Date, holding: (Entry) -> Bool = { _ in false }) -> [UUID] {
         resumed = resumed.filter { now.timeIntervalSince($0.value.at) < Self.settle }
-        let panes = entries.filter { !$0.value.probing && $0.value.retryAt <= now }.map(\.key)
+        let panes = entries.filter { !$0.value.probing && $0.value.retryAt <= now && !holding($0.value) }.map(\.key)
         for pane in panes {
             probes += 1
             entries[pane]?.probing = true

@@ -102,6 +102,16 @@ public static class AgtermWin32 {
         return ids.ToArray();
     }
 
+    [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint id, uint flags);
+
+    // MenuEnabled says whether the item titled `title` takes a click: false when it is grayed or there is none.
+    public static bool MenuEnabled(IntPtr menuWindow, string title) {
+        int position = MenuPosition(menuWindow, title);
+        if (position < 0) return false;
+        IntPtr menu = SendMessageW(menuWindow, 0x01E1, IntPtr.Zero, IntPtr.Zero);
+        return (GetMenuState(menu, (uint)position, 0x400) & 0x3) == 0;
+    }
+
     // MenuPosition is the position of the item titled `title`, counting separators as MenuItemBounds does; -1 if none.
     public static int MenuPosition(IntPtr menuWindow, string title) {
         IntPtr menu = SendMessageW(menuWindow, 0x01E1, IntPtr.Zero, IntPtr.Zero);

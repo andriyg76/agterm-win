@@ -2703,7 +2703,7 @@ struct NativeControlSidebarPanelTests {
         #expect(await panel(.sidebarPanelClose, host).error == AppStore.noSidebarPanel)
     }
 
-    @Test func aServerWindowKeepsNoPanel() async {
+    @Test func aServerWindowThatIsNotOpenTakesNoPanel() async {
         let host = FakeHost()
         let remote = NativeControl.remoteWindowID("Ubuntu")
         host.remotes[remote] = scratchStore()

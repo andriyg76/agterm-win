@@ -318,6 +318,7 @@ $shellPreparations = @{
 # what a case's window is started with, when not the bare window
 $shellLaunches = @{}
 . (Join-Path $PSScriptRoot "welcome-cases.ps1")
+. (Join-Path $PSScriptRoot "attention-windows-cases.ps1")
 # a case's own time limit, when not $ShellCaseSeconds, and what it removes after its window stops, whether it ran or not
 $shellCaseLimits = @{}
 $shellTeardowns = @{}
@@ -364,6 +365,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-presentation-cases.ps1")
 . (Join-Path $PSScriptRoot "server-click-cases.ps1")
 . (Join-Path $PSScriptRoot "server-agent-pause-cases.ps1")
+. (Join-Path $PSScriptRoot "server-panel-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
 . (Join-Path $PSScriptRoot "phone-cases.ps1")
 . (Join-Path $PSScriptRoot "remote-open-cases.ps1")

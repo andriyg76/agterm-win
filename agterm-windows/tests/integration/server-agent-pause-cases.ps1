@@ -90,6 +90,37 @@ function Wait-AgentPause($Shell, [IntPtr]$Window, [string]$Label) {
     [pscustomobject]@{ Bar = $bar; Failure = $(if ($failures) { $failures -join "; " }) }
 }
 
+# Stop-PaneAttaches ends the shell's server pane attaches as a dropped connection does (exit -1), returning how many ran.
+function Stop-PaneAttaches($Shell) {
+    $all = @(Get-CimInstance Win32_Process)
+    $tree = @(); $parents = @($Shell.Process.Id)
+    while ($parents.Count) {
+        $children = @($all | ? { $_.ParentProcessId -in $parents -and $_.ProcessId -notin $tree.ProcessId })
+        $tree += $children; $parents = @($children | % ProcessId)
+    }
+    $attaches = @($tree | ? { $_.CommandLine -match "'?\battach'? '?agterm-[0-9a-f]{32}\b" })
+    $attaches | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $attaches.Count
+}
+
+# Find-RetryItem opens the row menus of the server window's sidebar from the top until one offers Retry Connection,
+# returning that menu still open, or null.
+function Find-RetryItem($Shell, [IntPtr]$Window) {
+    foreach ($row in 0..4) {
+        $menu = Open-RowMenu $Shell $Window $row
+        if (-not $menu) { continue }
+        if ([AgtermWin32]::MenuTitles($menu) -contains "Retry Connection") { return $menu }
+        Send-Escape $menu
+        Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768").Count -eq 0 } 5 | Out-Null
+    }
+    $null
+}
+
+function Close-Menu($Shell, [IntPtr]$Menu) {
+    Send-Escape $Menu
+    Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768").Count -eq 0 } 5 | Out-Null
+}
+
 # Wait-AgentResumed waits for the window to log in again, clear paused and connect, after the marker went.
 function Wait-AgentResumed($Shell, [IntPtr]$Window, [string]$How, [string]$Label) {
     $state = $Shell.State
@@ -113,7 +144,7 @@ $shellPreparations["server-agent-pause"] = {
     }
 }
 $shellLaunches["server-agent-pause"] = $localServerLaunch
-$shellCaseLimits["server-agent-pause"] = 300
+$shellCaseLimits["server-agent-pause"] = 480
 $shellTeardowns["server-agent-pause"] = {
     param($Shell)
     if ($agentPause.Refusals -and (Test-Path $agentPause.Refusals)) { Copy-Item $agentPause.Refusals (Join-Path $Shell.Dir "agent-refusals.txt") }
@@ -155,5 +186,50 @@ $shellCases["server-agent-pause"] = {
     $height = (Get-ScreenRect $pause.Bar).Bottom - (Get-ScreenRect $pause.Bar).Top
     Click-Bar $pause.Bar ([int](($buttons[0].Left + $buttons[0].Right) / 2)) ([int]($height / 2))
     $failures += Wait-AgentResumed $Shell $window "Retry" "agent-pause-retried"
+
+    Note "Retry Connection, and a server pane that loses its link while the logins are paused (#794)"
+    $session = New-ServerSession $state $localServerBackend
+    if ($session.Failure) { return $failures + $session.Failure }
+    $id = $session.Id
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).presentation.state -eq "connected" } 30)) {
+        return $failures + "the server session's stream never connected: $((Get-Node $state $id).presentation | ConvertTo-Json -Compress)"
+    }
+    $menu = Find-RetryItem $Shell $window
+    if (-not $menu) { return $failures + "no row menu of the server window offers Retry Connection" }
+    $titles = @([AgtermWin32]::MenuTitles($menu))
+    if ($titles.IndexOf("Retry Connection") + 1 -ne $titles.IndexOf("Close Session")) { $failures += "Retry Connection does not sit just before Close Session: $($titles -join ',')" }
+    if ([AgtermWin32]::MenuEnabled($menu, "Retry Connection")) { $failures += "Retry Connection is enabled while the stream is connected" }
+    Save-ScreenSnapshot $Shell "agent-pause-retry-connection-menu"
+    Close-Menu $Shell $menu
+
+    $pause = Wait-AgentPause $Shell $window "agent-pause-paused-with-session"
+    if (-not $pause.Bar) { return $failures + $pause.Failure }
+    if ($pause.Failure) { $failures += $pause.Failure }
+    $refused = Get-AgentRefusals
+    if ((Stop-PaneAttaches $Shell) -eq 0) { return $failures + "the server session ran no pane attach to drop" }
+    $held = Wait-Until { $s = (Get-Node $state $id).surfaces | ? { $_.kind -eq "left" }; if ($s.reconnect) { $s } } 15
+    if (-not $held) { $failures += "the dropped pane never reads waiting to reconnect: $((Get-Node $state $id).surfaces | ConvertTo-Json -Compress)" }
+    Start-Sleep -Seconds 9
+    if ((Get-AgentRefusals) -ne $refused) { $failures += "the held pane logged in $((Get-AgentRefusals) - $refused) time(s) while the logins were paused" }
+    Save-Snapshot $Shell "agent-pause-pane-held" $window
+    $menu = Find-RetryItem $Shell $window
+    if (-not $menu) { $failures += "the paused window's row menu lost Retry Connection" }
+    else {
+        if ([AgtermWin32]::MenuEnabled($menu, "Retry Connection")) { $failures += "Retry Connection is enabled while the window's logins are paused" }
+        Close-Menu $Shell $menu
+    }
+
+    Remove-Item -Force $agentPause.Marker
+    $reply = Invoke-Ctl $state @("window", "remote", "reconnect", $remote)
+    if (-not $reply.ok) { return $failures + "window remote reconnect replied $($reply | ConvertTo-Json -Compress)" }
+    $failures += Wait-AgentResumed $Shell $window "window remote reconnect with a held pane" "agent-pause-pane-resumed"
+    $probe = & $localServerBackend.Probe "back-held"
+    if (-not (Wait-Until {
+        if ((Get-PaneText $state $id "left") -match [regex]::Escape($probe.Expect)) { return $true }
+        Invoke-Ctl $state @("session", "type", "--target", $id, "$($probe.Line)`r") | Out-Null
+        $false
+    } 60)) { $failures += "the held pane did not attach again after the Retry: $(Get-PaneText $state $id "left")" }
+    Save-Snapshot $Shell "agent-pause-pane-reattached" $window
     @($failures | ? { $_ })
 }

@@ -16,13 +16,19 @@ final class SidebarPanelView {
     }
 }
 
-/// The sidebar panel (umputun/agterm#1261): the local store's file page in a page overlay frame above the sidebar footer,
+/// The sidebar panel (umputun/agterm#1261): the window's file page in a page overlay frame above the sidebar footer,
 /// under a strip whose chevron folds it, with Reload and Close. A folded page stays loaded at no height, so Expand shows it
 /// again without a reload. Its document gets no keys, as a Mac's panel never takes the keyboard; Esc there goes back to
 /// the terminal.
 extension NativeShell {
-    /// shownSidebarPanel is the store's panel, which only a local window shows.
-    private var shownSidebarPanel: SidebarPanel? { serverName == nil ? localStore.sidebarPanel : nil }
+    /// panelStore holds the window's panel: the local store, or a server window's server store, where the panel is this
+    /// PC's own and saved with the window's view state; nil for a server window whose server is not started.
+    var panelStore: AppStore? {
+        guard let serverName else { return localStore }
+        return server(serverName)?.remote.store
+    }
+
+    private var shownSidebarPanel: SidebarPanel? { panelStore?.sidebarPanel }
 
     /// sidebarPanelHeight is the panel's band above a `column` pixels tall sidebar: its strip while folded, else the strip
     /// and the requested height, at most `SidebarPanel.maxShare` of the column as on a Mac.
@@ -64,7 +70,10 @@ extension NativeShell {
 
     // MARK: NativeControlHost
 
-    func sidebarPanelChanged() { layout() }
+    func sidebarPanelChanged() {
+        if let serverName { server(serverName)?.remote.saveViewState() }
+        layout()
+    }
 
     func reloadSidebarPanel() {
         guard let view = sidebarPanelView, let page = shownSidebarPanel?.overlay, page.id == view.id else { return }
@@ -72,7 +81,44 @@ extension NativeShell {
         refreshSidebarPanel(view)
     }
 
-    var panelHosts: [NativeControlHost] { NativeApp.shells.filter { $0.serverName == nil } }
+    var panelHosts: [NativeControlHost] { NativeApp.shells.filter { $0.panelStore != nil } }
+
+    func panelHost(_ window: Foundation.UUID) -> NativeControlHost? {
+        NativeApp.shells.first { $0.windowID == window && $0.serverName != nil && $0.panelStore != nil }
+    }
+
+    // MARK: resize
+
+    /// onSidebarPanelEdge is whether a client point is on the open panel's top edge, where a drag sets its height; the
+    /// sidebar divider keeps its own grab zone at the right.
+    func onSidebarPanelEdge(x: Int32, y: Int32) -> Bool {
+        guard let view = sidebarPanelView, let panel = shownSidebarPanel, panel.overlay.id == view.id, !panel.collapsed,
+              sidebarShown, view.rect.bottom > view.rect.top else { return false }
+        let slop = scaled(Self.dividerSlop)
+        return x >= 0 && x < sidebarWidth - slop && abs(y - view.rect.top) <= slop
+    }
+
+    func onSidebarPanelEdge(screen lParam: LPARAM) -> Bool {
+        var point = POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))
+        ScreenToClient(window, &point)
+        return onSidebarPanelEdge(x: point.x, y: point.y)
+    }
+
+    /// sidebarPanelResizeDrag sets the page's height in points from the edge's position `y`, within what the panel can
+    /// show, saving it when the drag `ended`.
+    func sidebarPanelResizeDrag(y: Int32, ended: Bool) {
+        guard let view = sidebarPanelView, let store = panelStore, store.sidebarPanel != nil else { return }
+        let strip = PageStrip.height(dpi: dpi)
+        let column = view.rect.bottom - contentSpan.top
+        let most = max(Int32(Double(column) * SidebarPanel.maxShare) - strip, 1)
+        let pixels = min(max(view.rect.bottom - y - strip, scaled(Self.sidebarPanelLeast)), most)
+        let points = max(Int((Double(pixels) * 96 / Double(dpi)).rounded()), 1)
+        store.setSidebarPanelHeight(points, save: ended)
+        if ended { sidebarPanelChanged() } else { layout() }
+    }
+
+    /// sidebarPanelLeast is the page height in points a drag leaves at least, so the panel never shrinks to its strip.
+    static let sidebarPanelLeast: Int32 = 40
 
     // MARK: page
 
@@ -80,7 +126,7 @@ extension NativeShell {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
                                      tooltip: tooltip) { [weak self] in
             guard let self else { return }
-            localStore.closeSidebarPanel()
+            panelStore?.closeSidebarPanel()
             sidebarPanelChanged()
         }
         frame.applyTheme(PageTheme.theme(NativeTerminal.theme))
@@ -101,7 +147,7 @@ extension NativeShell {
                 guard let self, let view else { return }
                 sidebarPanelBridgeRequest(view, file: path, grant: grant, json: json)
             }
-            loadPageSource(view.frame, page, store: localStore)
+            if let store = panelStore { loadPageSource(view.frame, page, store: store) }
         case .unreadable(let reason):
             let text = reason.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
@@ -127,12 +173,13 @@ extension NativeShell {
     private func recordSidebarPanelLoad(_ view: SidebarPanelView) {
         guard let page = shownSidebarPanel?.overlay, page.id == view.id, !page.loadFailurePinned else { return }
         let state = view.frame.loadState(), error = view.frame.loadError()
-        if page.loadState != state || page.loadError != error { localStore.setHtmlLoadState(view.id, state: state, error: error) }
+        guard let store = panelStore else { return }
+        if page.loadState != state || page.loadError != error { store.setHtmlLoadState(view.id, state: state, error: error) }
         guard state == .loaded else { return }
         let history = view.frame.history
         let info = HtmlPageLocation.pageInfo(page, shown: view.frame.address(), title: view.frame.documentTitle(),
                                              canGoBack: history.back, canGoForward: history.forward)
-        if info != page.current { localStore.setHtmlPage(view.id, info) }
+        if info != page.current { store.setHtmlPage(view.id, info) }
     }
 
     /// sidebarPanelTitle is the page's own title, else its file's name, as a Mac's panel header shows it.
@@ -145,9 +192,9 @@ extension NativeShell {
     private func sidebarPanelButton(_ button: PageStrip.Button) {
         switch button {
         case .collapse, .expand:
-            localStore.setSidebarPanelCollapsed(button == .collapse)
+            panelStore?.setSidebarPanelCollapsed(button == .collapse)
         case .reload:
-            if localStore.reloadSidebarPanel() == nil { reloadSidebarPanel() }
+            if let store = panelStore, store.reloadSidebarPanel() == nil { reloadSidebarPanel() }
         default:
             return
         }

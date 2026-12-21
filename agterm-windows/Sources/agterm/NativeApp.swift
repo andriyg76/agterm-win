@@ -946,6 +946,7 @@ enum NativeApp {
         let locals = book.entries.map { entry in
             let open = shells.first { $0.windowID == entry.id }
             var node = ControlWindowNode(id: entry.id.uuidString, name: entry.name, open: open != nil, active: open != nil && open === front,
+                                         autoFollowMs: open?.settings.agentStatus.autoFollow.timeout.map { Int($0 * 1000) },
                                          geometry: open?.geometry, fullscreen: open?.fullscreen, zoomed: open?.windowMaximized,
                                          minimized: open?.windowMinimized)
             node.tint = entry.tint?.color.rawValue
