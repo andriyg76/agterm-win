@@ -73,10 +73,8 @@
   no longer replaces another's.
 - **Reinstalling the agent status hooks** (#751). Reinstalling could fail with "a file with the same name already
   exists" while Windows still held a script open; it now waits for it, or names the folder it cannot replace.
-<!-- pending: PR not merged yet -->
 - **The sidebar uses its full width** (#829). Sessions, status marks and a workspace's + reach the sidebar's edge
   while nothing scrolls, and the scroll bar now shows when the list is longer than the sidebar.
-<!-- pending: PR not merged yet -->
 - **An unreadable settings file is kept** (#832). When `native.json` cannot be read, a notice says so at start and no
   setting overwrites it; choosing Restore sessions in Settings ▸ General first saves the original as `native.json.bak`.
   Two settings saved a second apart no longer lose the second.
@@ -158,7 +156,5 @@ Fixes
 - No crash when started from Task Scheduler.
 - The server's logon start points at the new version after an upgrade.
 - A declined SSH agent prompt no longer comes back every few minutes.
-<!-- pending: PR not merged yet -->
 - The sidebar uses its full width when nothing scrolls.
-<!-- pending: PR not merged yet -->
-- An unreadable settings file is kept and backed up instead of overwritten.
+- An unreadable settings file is kept and backed up instead of overwritten, and two settings saved a second apart both stick.
