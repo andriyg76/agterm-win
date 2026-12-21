@@ -128,6 +128,9 @@ $shellCases["phone-probe"] = {
     elseif ($version.result.macCatalog.windows -ne $true) {
         $failures += "macCatalog.windows is not true, so the phone asks to update agterm: $($version.result.macCatalog | ConvertTo-Json -Compress)"
     }
+    if ($version.result.macCatalog -and $version.result.macCatalog.checkedClose -ne $true) {
+        $failures += "macCatalog.checkedClose is not true, so the phone offers no Close Session: $($version.result.macCatalog | ConvertTo-Json -Compress)"
+    }
     $failures
 }
 
