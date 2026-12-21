@@ -232,13 +232,18 @@ public struct HostIdentity: Sendable {
             .first { $0.hasPrefix("SHA256:") }
     }
 
+    private static let tailscaleStatusArguments = ["status", "--json"]
+
     private func tailscaleName() -> String? {
         let candidates = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
-        guard let output = candidates.lazy.compactMap({ run([$0, "status", "--json"]) }).first, output.status == 0,
-              let status = try? JSONSerialization.jsonObject(with: output.stdout) as? [String: Any],
-              let me = status["Self"] as? [String: Any], let name = me["DNSName"] as? String else { return nil }
-        let trimmed = name.hasSuffix(".") ? String(name.dropLast()) : name
-        return trimmed.isEmpty ? nil : trimmed
+        for candidate in candidates {
+            guard let output = run([candidate] + Self.tailscaleStatusArguments), output.status == 0,
+                  let status = try? JSONSerialization.jsonObject(with: output.stdout) as? [String: Any],
+                  let me = status["Self"] as? [String: Any], let name = me["DNSName"] as? String else { continue }
+            let trimmed = name.hasSuffix(".") ? String(name.dropLast()) : name
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
     }
 
     // a relative entry is under the home; %h, %u and %% expand as sshd expands them
@@ -368,8 +373,17 @@ public struct HostIdentity: Sendable {
         return runWindows(program, Array(argv.dropFirst()))
         #else
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: program)
+        let executableURL = URL(fileURLWithPath: program)
+        process.executableURL = executableURL
         process.arguments = Array(argv.dropFirst())
+        #if os(macOS)
+        if executableURL.lastPathComponent.lowercased() == "tailscale", process.arguments == tailscaleStatusArguments {
+            // The macOS bundle can start its GUI when launched without a terminal environment.
+            var environment = ProcessInfo.processInfo.environment
+            environment["TAILSCALE_BE_CLI"] = "1"
+            process.environment = environment
+        }
+        #endif
         let stdout = Pipe(), stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
