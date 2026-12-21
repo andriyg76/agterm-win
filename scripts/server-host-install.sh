@@ -23,6 +23,8 @@ start_detached() {
   for exe in /proc/[0-9]*/exe; do
     pid="${exe#/proc/}"
     pid="${pid%/exe}"
+    # `agterm-server update` runs this script and waits for it
+    [[ "$pid" == "$PPID" ]] && continue
     [[ "$(readlink "$exe" 2>/dev/null)" == "$lib"*/agterm-server* ]] && kill "$pid" 2>/dev/null || true
   done
   for _ in $(seq 50); do

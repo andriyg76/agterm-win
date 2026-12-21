@@ -381,10 +381,15 @@ enum WindowsInstaller {
     /// inherited ssh pipe would hold the session open.
     private static func spawnDetached(_ layout: ServerWindowsInstall.Layout) -> (process: HANDLE, brokeAway: Bool)? {
         try? FileManager.default.createDirectory(atPath: layout.state, withIntermediateDirectories: true)
+        let line = ([layout.server] + ServerWindowsInstall.serveArguments(layout)).map { "\"\($0)\"" }.joined(separator: " ")
+        return spawnDetached(line: line, log: layout.state + #"\agterm-server.log"#)
+    }
+
+    /// spawnDetached runs `line` as the server is started: out of the caller's job, with NUL in and `log` out.
+    static func spawnDetached(line: String, log: String) -> (process: HANDLE, brokeAway: Bool)? {
         guard let input = openInheritable("NUL", access: DWORD(GENERIC_READ), disposition: DWORD(OPEN_EXISTING)) else { return nil }
         defer { CloseHandle(input) }
-        guard let output = openInheritable(layout.state + #"\agterm-server.log"#, access: DWORD(FILE_APPEND_DATA),
-                                           disposition: DWORD(OPEN_ALWAYS)) else { return nil }
+        guard let output = openInheritable(log, access: DWORD(FILE_APPEND_DATA), disposition: DWORD(OPEN_ALWAYS)) else { return nil }
         defer { CloseHandle(output) }
         var size: SIZE_T = 0
         _ = InitializeProcThreadAttributeList(nil, 1, 0, &size)
@@ -394,7 +399,6 @@ enum WindowsInstaller {
         guard InitializeProcThreadAttributeList(attributes, 1, 0, &size) else { return nil }
         defer { DeleteProcThreadAttributeList(attributes) }
         var handles: [HANDLE?] = [input, output]
-        let line = ([layout.server] + ServerWindowsInstall.serveArguments(layout)).map { "\"\($0)\"" }.joined(separator: " ")
         let flags = DWORD(DETACHED_PROCESS) | DWORD(CREATE_NEW_PROCESS_GROUP) | DWORD(EXTENDED_STARTUPINFO_PRESENT)
         return handles.withUnsafeMutableBufferPointer { list -> (process: HANDLE, brokeAway: Bool)? in
             // PROC_THREAD_ATTRIBUTE_HANDLE_LIST, a macro the importer does not bring over
