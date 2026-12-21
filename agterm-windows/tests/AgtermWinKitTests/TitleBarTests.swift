@@ -33,6 +33,13 @@ struct TitleBarTests {
         #expect(stripped.hit(x: 1130, y: 10, topBorder: 0) == .button(.dashboard))
     }
 
+    @Test func aHiddenToolbarOnlyResizesOrDragsFromItsStrip() {
+        let bare = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, mode: .hidden)
+        #expect(bare.contentTop == 4 && bare.menuSpans.isEmpty && !bare.shows(.close) && bare.appIcon.isEmpty)
+        #expect(bare.hit(x: 1290, y: 2, topBorder: 8) == .top && bare.hit(x: 1290, y: 2, topBorder: 0) == .caption)
+        #expect(bare.hit(x: 10, y: 2, topBorder: 0) == .caption && bare.hit(x: 10, y: 4, topBorder: 0) == .outside)
+    }
+
     @Test func titleClearsTheMenuInTheCombinedCaption() {
         #expect(bar.title == .init(left: 636, right: 822))
         #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 476)

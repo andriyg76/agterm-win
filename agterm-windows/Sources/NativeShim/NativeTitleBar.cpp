@@ -17,7 +17,7 @@ namespace {
 
 struct Fonts {
     uint32_t dpi = 0;
-    HFONT icons = nullptr, caption = nullptr, text = nullptr;
+    HFONT icons = nullptr, caption = nullptr, text = nullptr, detail = nullptr;
 };
 Fonts fonts;
 
@@ -33,8 +33,9 @@ void loadFonts(uint32_t dpi) {
     if (fonts.icons) DeleteObject(fonts.icons);
     if (fonts.caption) DeleteObject(fonts.caption);
     if (fonts.text) DeleteObject(fonts.text);
+    if (fonts.detail) DeleteObject(fonts.detail);
     fonts = {dpi, font(16, dpi, draw::iconFace(), ANTIALIASED_QUALITY), font(10, dpi, draw::iconFace(), ANTIALIASED_QUALITY),
-             font(13, dpi, L"Segoe UI")};
+             font(13, dpi, L"Segoe UI"), font(11, dpi, L"Segoe UI")};
 }
 
 // iconGroup is the RT_GROUP_ICON the app shows, one per AppIconColor (make-icon.py); 1 is the exe's own.
@@ -268,11 +269,27 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                           DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         }
         if (title_right > title_left && text) {
-            RECT rect{title_left, 0, title_right, height};
+            // a line feed starts the Normal toolbar's second line, the folder or context, smaller and dimmed below the title
+            const wchar_t *title = reinterpret_cast<const wchar_t *>(text);
+            const wchar_t *feed = wcschr(title, L'\n');
+            const int titleLength = feed ? static_cast<int>(feed - title) : -1;
+            const UINT format = DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
             SelectObject(memory, fonts.text);
             SetTextColor(memory, active ? nt_chrome_title_text() : nt_chrome_title_glyph(0, 0));
-            DrawTextW(memory, reinterpret_cast<const wchar_t *>(text), -1, &rect,
-                      DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            if (feed) {
+                const int middle = height / 2 + MulDiv(1, static_cast<int>(dpi), 96);
+                RECT first{title_left, 0, title_right, middle};
+                DrawTextW(memory, title, titleLength, &first, format | DT_BOTTOM);
+                SelectObject(memory, fonts.detail);
+                SetTextColor(memory, nt_chrome_title_glyph(0, 0));
+                RECT second{title_left, middle, title_right, height};
+                // a folder keeps its last component, as Explorer's address does
+                const UINT cut = wcschr(feed + 1, L'\\') ? DT_PATH_ELLIPSIS : DT_END_ELLIPSIS;
+                DrawTextW(memory, feed + 1, -1, &second, (format & ~DT_END_ELLIPSIS) | DT_TOP | cut);
+            } else {
+                RECT rect{title_left, 0, title_right, height};
+                DrawTextW(memory, title, titleLength, &rect, format | DT_VCENTER);
+            }
         }
         BitBlt(dc, dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top, memory, dirty.left, dirty.top, SRCCOPY);
         SelectObject(memory, previousFont);
