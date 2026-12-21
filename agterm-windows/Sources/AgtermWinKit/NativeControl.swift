@@ -953,7 +953,8 @@ public enum NativeControl {
                            sidebarWorkspaceWeight: host.appearance.effectiveSidebarWorkspaceWeight.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
-                           sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode)
+                           sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode,
+                           activeProjection: shape.activeProjection, projections: shape.projections)
     }
 
     /// wirePanel reports the panel's file and cwd in wire form, as every path a reply carries.

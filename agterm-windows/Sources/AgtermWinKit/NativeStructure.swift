@@ -14,6 +14,7 @@ public struct NativeStructure: ControlActions {
         .sessionSnooze, .sessionUnsnooze,
         .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionCompanionDuplicate, .sessionCompanionConvert,
         .sessionCompanionMove, .sessionCompanionPromote, .sidebarMode, .sidebarExpand, .sidebarCollapse,
+        .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete,
     ]
 
     /// NewSession is what a `session.new` without those options gets: Settings ▸ General's folder and the default
@@ -256,12 +257,21 @@ public struct NativeStructure: ControlActions {
     }
 
     public func setSidebarViewMode(_ mode: ControlSidebarViewMode) -> ControlResponse {
-        switch mode {
-        case .tree: store.setSidebarMode(.tree)
-        case .flagged: store.setSidebarMode(.flagged)
-        case .toggle: store.setSidebarMode(store.sidebarMode == .tree ? .flagged : .tree)
-        }
+        store.applySidebarViewMode(mode)
         return ControlResponse(ok: true)
+    }
+
+    // NativeControl has already resolved `--window` to this store and cleared it
+    public func setSidebarProjection(_ name: String, sessions: [String], window _: String?) -> ControlResponse {
+        store.setProjection(name, targets: sessions)
+    }
+
+    public func showSidebarProjection(_ name: String, window _: String?) -> ControlResponse {
+        ProjectionError.response { () throws(ProjectionError) in try store.showProjection(name) }
+    }
+
+    public func deleteSidebarProjection(_ name: String, window _: String?) -> ControlResponse {
+        ProjectionError.response { () throws(ProjectionError) in try store.deleteProjection(name) }
     }
 
     /// expandSidebar opens every workspace; collapseSidebar folds all but the current one, as the Mac's do. The flat

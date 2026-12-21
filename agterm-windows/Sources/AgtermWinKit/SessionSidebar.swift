@@ -42,7 +42,7 @@ public enum SessionSidebar {
 
     /// items lays out `store` as a Mac's sidebar does: in the tree, the root's sessions at the top level and each
     /// workspace the focus filter shows as a row, companions under their session, folds kept; in the flagged view,
-    /// the flagged sessions alone, in their saved order. A session a snooze hides is left out, as a Mac's outline leaves
+    /// the flagged sessions alone, in their saved order; a shown projection, its sessions in the tree's shape. A session a snooze hides is left out, as a Mac's outline leaves
     /// it. `label` names a session, the server catalog's way when nil.
     public static func items(_ store: AppStore, unseen: [UUID: Int] = [:], label: ((Session) -> Label)? = nil) -> [Item] {
         let name = label ?? { session in
@@ -50,6 +50,14 @@ public enum SessionSidebar {
              store.relayedInfo(of: session).flatMap(SidebarInfoLine.init(plain:)) ?? SidebarInfoLine(session.effectiveInfo))
         }
         let hidden = store.snoozeHiddenIDs()
+        // a shown projection is a tree of its rows whatever the mode, companions under the parents it brings along
+        if let projected = store.projectedSessionIDs {
+            return store.displayWorkspaces.flatMap { workspace -> [Item] in
+                let sessions = groupedItems(workspace.sessions.filter { projected.contains($0.id) }, store: store, name: name)
+                guard !sessions.isEmpty else { return [] }
+                return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
+            }
+        }
         if store.sidebarMode == .flagged {
             switch store.flaggedLayout {
             case .tree:

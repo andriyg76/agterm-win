@@ -655,6 +655,10 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarVisible</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarMode</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">canGoBack</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">canGoForward</span> (whether
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">activeProjection</span> (the projection the sidebar shows, omitted when none; the read side of
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">sidebar projection show</span>),
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">projections</span> (each of the window's projections as <span style="font-family: &quot;Fragment Mono&quot;, monospace">name</span> and
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">sessions</span>, its live members in tree order, sorted by name; omitted when there are none),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">session go --to back|forward</span> has a session to go to; live, so
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>-only, and omitted by an agterm-server host),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">linkOpenMode</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">browser</span>,
@@ -4151,11 +4155,12 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl sidebar mode [tree|flagged|toggle]
+                agtermctl sidebar mode [tree|flagged|toggle] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.mode</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Flip the sidebar view between the workspace tree and the flagged working set. In its default flat layout each row is labeled
+                Flip the sidebar view between the workspace tree and the flagged working set, in the frontmost window or
+                the one <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> names. In its default flat layout each row is labeled
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session : workspace</span> even across workspaces.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">toggle</span> is the default; idempotent; persisted
                 per-window. Read back via the tree's
@@ -4232,6 +4237,56 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Every mode leaves a shown projection: <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">toggle</span> return to the ordinary
+                tree with the workspace filter as it was, even with nothing flagged, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">flagged</span> goes to the
+                flagged view.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar projection set &lt;name&gt; [&lt;session&gt;...] [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.projection.set</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Store sessions as a named projection of a window: a list the sidebar can show in place of the ordinary
+                tree, under the sessions' workspace rows in tree order. Sessions are ids, unique prefixes or
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>, all of that window; none stores an empty projection. It replaces the projection's
+                sessions as a whole, does not show it, and refuses the whole call when one session is unknown. Replacing
+                the shown projection's sessions updates the sidebar in place and keeps the selected session selected.
+                Setting the same sessions again changes nothing. A name is 1 to 64 characters. Read back via the tree's
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">projections</span>.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Projections live in memory, per window: a restart or a closed window drops them. A server window keeps its
+                own projections, which its server never sees.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar projection show &lt;name&gt; [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.projection.show</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Show a projection in the sidebar as part of the tree. Workspaces with none of its sessions have no row, a
+                listed companion nests under its parent, which shows even when not listed, snoozed sessions stay hidden,
+                and the workspace filter does not apply. Navigation and close reselection stay inside it; a selection it
+                hides moves to the most recently used session it shows. Showing the projection already shown changes
+                nothing; an unknown name errors. Read back via the tree's <span style="font-family: &quot;Fragment Mono&quot;, monospace">activeProjection</span>;
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">sidebar mode</span> and the footer's flagged button leave it.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar projection delete &lt;name&gt; [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.projection.delete</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Forget a projection. Deleting the shown one returns the sidebar to the ordinary tree. An unknown name errors.
+              </p>
                 agtermctl dialog style [classic|terminal|toggle]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">dialog.style</div>

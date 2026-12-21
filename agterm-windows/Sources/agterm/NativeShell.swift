@@ -2735,7 +2735,7 @@ final class NativeShell {
         let workspace = structureWorkspace(destination)
         let stored = session.flatMap(store.session(withID:))
         var state = NativeMenu.Structure(workspace: workspace != nil, focused: workspace.map(store.focusedWorkspaceIDs.contains) ?? false,
-                                         flagged: stored?.flagged, flaggedView: store.sidebarMode == .flagged, filtered: store.focusEnabled)
+                                         flagged: stored?.flagged, flaggedView: !store.showsOrdinaryTree, filtered: store.focusEnabled)
         if workspace == nil, stored != nil, let root = store.rootWorkspace?.id {
             state.rootFocus = store.focusedWorkspaceIDs.contains(root)
         }
@@ -2744,7 +2744,7 @@ final class NativeShell {
         }
         state.canFilter = !store.focusedWorkspaceIDs.isEmpty
         state.canToggleFlaggedView = state.flaggedView || !store.flaggedSessions.isEmpty
-        state.workspaceRows = store.sidebarMode == .tree && store.workspaces.contains { !$0.isRoot }
+        state.workspaceRows = store.showsOrdinaryTree && store.workspaces.contains { !$0.isRoot }
         state.canClearFlagged = store.clearableFlagCount > 0 && !store.marksBlocked
         state.canTint = !store.marksBlocked
         state.canOpenDirectory = canOpenDirectory(destination)
@@ -4330,7 +4330,7 @@ final class NativeShell {
         case .newSession: (glyph, checked) = (0xF164, false)
         case .toggleWorkspaceFilter: (glyph, checked) = (0xF0E2, activeStore.focusEnabled)
         case .toggleFlaggedView:
-            let flagged = activeStore.sidebarMode == .flagged
+            let flagged = !activeStore.showsOrdinaryTree
             (glyph, checked) = (flagged ? 0xEB4B : 0xE7C1, flagged)
         default: return false
         }
