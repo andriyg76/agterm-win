@@ -52,8 +52,16 @@ MSIX takes the version with a `.0` fourth part, as the Store requires.
   Both identifiers are `agterm-win`, leaving `agterm` to upstream.
 - **Install channel**: Check for Updates follows the channel the app was installed from. The installer writes
   `{app}\channel` from `/CHANNEL=` (`github` without it); the winget manifest passes `/CHANNEL=winget`, the Chocolatey
-  script `/CHANNEL=choco`, the portable zip carries a `channel` file reading `zip`, and a packaged (Store) app asks the
+  script `/CHANNEL=choco`, the portable zip carries a `channel` file reading `zip` (which the Scoop manifest's
+  `post_install` rewrites to `scoop`), and a packaged (Store) app asks the
   Store. A copy with no channel file, such as a dev stage, has no Check for Updates.
+- **Scoop**: the same script renders `scoop\agterm-win.json`, a manifest for the two portable zips. It lives as
+  `bucket/agterm-win.json` in [andriyg76/scoop-bucket](https://github.com/andriyg76/scoop-bucket), whose Excavator
+  workflow picks up each new release through the manifest's `checkver` and `autoupdate`, so a release needs no
+  bucket commit; re-render it only when the manifest's shape changes. Users install with
+  `scoop bucket add agterm https://github.com/andriyg76/scoop-bucket` and `scoop install agterm/agterm-win`.
+  `scoop update` refuses while a process runs from the app folder, Live sessions' zmx daemons included; the
+  manifest's notes say so.
 - **CI (`windows.yml`)**: after tests, `scripts\package-ci.ps1` builds an unsigned Inno installer, a portable zip and a
   Store MSIX (plus a registerable layout) and uploads `ci-installer-*`, `ci-portable-*`, `ci-msix-*`, and
   `msix-store-layout-*` on every run.

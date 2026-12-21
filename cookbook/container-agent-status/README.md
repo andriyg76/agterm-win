@@ -17,6 +17,8 @@ The installer's `Help ▸ Install Agent Status Hooks…` wires an agent's lifecy
 
 Tested end to end on macOS with Apple's own `container` CLI (`container machine run`, not Docker) running a Linux Claude Code container — see the Apple `container` note under Setup for what that runtime gets you for free.
 
+Verified with Docker Desktop on Windows 11 too (Claude Code 2.1.353), the receiver running in a Linux agterm-server container on that server's socket: the host side needs `bash` and `nc`, which a Windows host does not have.
+
 ## Setup
 
 Variables used below: `HOST_IP` is the host's address as seen from inside the container, and `PORT` is the TCP port the two scripts agree on (9998 in the examples).

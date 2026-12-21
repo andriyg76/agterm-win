@@ -22,7 +22,7 @@ concurrency:
   group: windows-release
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 env:
@@ -31,6 +31,9 @@ env:
 
 jobs:
   version:
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -390,6 +393,8 @@ jobs:
           if-no-files-found: error
 
   chocolatey:
+    permissions:
+      contents: write
     needs: [version, publish]
     uses: ./.github/workflows/chocolatey.yml
     with:
@@ -397,6 +402,11 @@ jobs:
     secrets: inherit
 
   publish:
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
     needs: [version, server, server-windows, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -421,10 +431,20 @@ jobs:
         with:
           name: server-windows-release
           path: publish/server
+      # build provenance (SLSA, signed through Sigstore) for every shipped file; its bundle is a release asset
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-path: |
+            publish/**/agterm-win-*-setup.exe
+            publish/**/agterm-win-*-portable.zip
+            publish/server/agterm-server-*
       - name: Publish GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
           VERSION: ${{ needs.version.outputs.version }}
           BASE: ${{ needs.version.outputs.base }}
           BASE_LINE: ${{ needs.version.outputs.base-line }}
@@ -467,6 +487,11 @@ jobs:
           }
           $assets += $server.FullName
           $assets += $windows
+          if ($env:BUNDLE -and (Test-Path $env:BUNDLE)) {
+            $provenance = "$env:RUNNER_TEMP/agterm-win-$env:VERSION.intoto.jsonl"
+            Copy-Item $env:BUNDLE $provenance
+            $assets += $provenance
+          }
           $notesPath = "$env:RUNNER_TEMP/release-notes.md"
           ./agterm-windows/scripts/release-notes.ps1 -Version $env:VERSION -OutFile $notesPath
           Add-Content $notesPath @"

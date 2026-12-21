@@ -16,7 +16,7 @@ struct WindowsUpdatesTests {
         #expect(WindowsUpdates.Channel.read("github", packaged: true) == .store)
         #expect(WindowsUpdates.Channel.read(nil, packaged: false) == nil)
         #expect(WindowsUpdates.Channel.read("", packaged: false) == nil)
-        #expect(WindowsUpdates.Channel.read("scoop", packaged: false) == nil)
+        #expect(WindowsUpdates.Channel.read("scoop", packaged: false) == .scoop)
     }
 
     @Test func aReleaseIsReadFromGitHubsJSON() throws {
