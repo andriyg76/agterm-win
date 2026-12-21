@@ -67,8 +67,9 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// hosts (#763, NativeOrigin+Relay).
     private var relayed: [UUID: RelayedPresentationState] = [:]
     private var ticking: Task<Void, Never>?
-    /// viewStateFile keeps what this window detached, its workspace folders, its rows' snoozes and its panes' leads, as a
-    /// Mac's window library does; the rest of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
+    /// viewStateFile keeps what this window detached, its workspace folders, focus and filter, its rows' snoozes and its
+    /// panes' leads, as a Mac's window library does; the rest of a Mac's remote view state (fonts, ratios, folds) is not
+    /// kept on Windows.
     private let viewStateFile: URL
     /// restartLeads are the saved leads each pane's first attach after a restart takes back (#851); kept apart from the
     /// mirror's view, whose `apply` would also reset the row's context, font and fold.
@@ -76,6 +77,10 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// savedLeads are the leads the view file last got, so a lead change writes only when one moved.
     private var savedLeads: [Foundation.UUID: String] = [:]
     private var leadSavePending = false
+    /// savedFocus and savedSessionLeads are what the file last got, kept by a save made while no catalog is mirrored,
+    /// whose store has no workspaces or panes to read them from.
+    private var savedFocus: (workspaces: [Foundation.UUID], filter: Bool) = ([], false)
+    private var savedSessionLeads: [Foundation.UUID: [Foundation.UUID: String]] = [:]
     private static let viewWriter = DispatchQueue(label: "agterm.remote-view-state")
 
     /// `claimOnOpen` is a user's open, whose first rows take the lead on a Mac origin; a relaunch or reconnect never claims.
@@ -96,11 +101,15 @@ final class RemoteWindow: RemoteCatalogEffects {
         viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
         let saved = (try? Data(contentsOf: viewStateFile)).flatMap { try? JSONDecoder().decode(RemoteWindowViewState.self, from: $0) }
         restartLeads = Self.leads(saved?.sessions)
+        savedSessionLeads = (saved?.sessions ?? [:]).compactMapValues(\.leads)
+        savedFocus = (saved?.focusedWorkspaces ?? [], saved?.workspaceFilter ?? false)
         savedLeads = restartLeads
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
                                      viewState: RemoteWindowViewState(sessions: Self.snoozes(saved?.sessions),
                                                                       detachedSessions: saved?.detachedSessions ?? [],
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
+                                                                      focusedWorkspaces: saved?.focusedWorkspaces ?? [],
+                                                                      workspaceFilter: saved?.workspaceFilter ?? false,
                                                                       workspaceDirectories: saved?.workspaceDirectories ?? [:]),
                                      originWindow: parts.origin, claimOnOpen: claimOnOpen)
         // the panel is this PC's own, kept with the window's view state as a Mac's remote window keeps it
@@ -124,6 +133,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         logins.onChange = { [weak self] in self?.changed() }
         watchSnoozes()
         watchLeads()
+        watchFocus()
     }
 
     private static func leads(_ views: [Foundation.UUID: RemoteWindowViewState.SessionView]?) -> [Foundation.UUID: String] {
@@ -156,6 +166,20 @@ final class RemoteWindow: RemoteCatalogEffects {
         (views ?? [:]).compactMapValues { view in
             view.snooze == nil && view.snoozeWaiting != true ? nil
                 : RemoteWindowViewState.SessionView(context: view.context, snooze: view.snooze, snoozeWaiting: view.snoozeWaiting)
+        }
+    }
+
+    /// watchFocus saves the view state whenever the window's focus set or filter changes, so a server window opens again
+    /// with the workspaces it showed (#336).
+    private func watchFocus() {
+        withObservationTracking {
+            _ = store.focusedWorkspaceIDs
+            _ = store.focusEnabled
+        } onChange: {
+            Task { @MainActor [weak self] in
+                self?.saveViewState()
+                self?.watchFocus()
+            }
         }
     }
 
@@ -552,7 +576,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         changed()
     }
 
-    /// saveViewState writes what this PC keeps of the window: its detached rows, workspace folders and sidebar panel.
+    /// saveViewState writes what this PC keeps of the window: its detached rows, workspace folders, focus, filter and
+    /// sidebar panel.
     func saveViewState() {
         let captured = RemoteWindowViewState.capture(from: store)
         var sessions = Self.snoozes(captured.sessions)
@@ -562,9 +587,18 @@ final class RemoteWindow: RemoteCatalogEffects {
         }
         var kept = RemoteWindowViewState(sessions: sessions,
                                          detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
+                                         focusedWorkspaces: captured.focusedWorkspaces, workspaceFilter: captured.workspaceFilter,
                                          workspaceDirectories: captured.workspaceDirectories)
         kept.sidebarPanel = store.sidebarPanelSnapshot
-        savedLeads = Self.leads(sessions)
+        // before its catalog the store has no workspaces or panes, so what the file had stays for the catalog to apply
+        if !store.catalogMirrored {
+            kept.focusedWorkspaces = savedFocus.workspaces
+            kept.workspaceFilter = savedFocus.filter
+            for (id, leads) in savedSessionLeads { kept.sessions[id, default: RemoteWindowViewState.SessionView()].leads = leads }
+        }
+        savedFocus = (kept.focusedWorkspaces, kept.workspaceFilter)
+        savedSessionLeads = kept.sessions.compactMapValues(\.leads)
+        savedLeads = Self.leads(kept.sessions)
         let file = viewStateFile, name = host.name
         guard let data = try? JSONEncoder().encode(kept) else { return log(.error, "remote \(name): encoding the view state failed") }
         let write = { @Sendable in
