@@ -1,0 +1,4 @@
+stopping the running agterm-server
+installed agterm-server into C:\Users\agterm\agterm-server-update-test\.local\lib\agterm-server and agtermctl.exe into C:\Users\agterm\agterm-server-update-test\.local\bin
+AGTERM_SERVER_HOME is a test home: no logon task or Run value; starting agterm-server detached
+this session's job refuses breakaway; agterm-server lives as long as the session
