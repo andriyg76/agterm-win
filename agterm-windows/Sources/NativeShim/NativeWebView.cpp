@@ -325,12 +325,31 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     applySettings(view);
                     applyStartScript(view);
                     applyTheme(view);
-                    // with page scripts off (a PDF page) PageEscape cannot run, so a bare Esc or Ctrl+. is read here;
+                    // with page scripts off (a PDF page) PageEscapeKeys cannot run, so a bare Esc or Ctrl+. is read here;
                     // WebView2 counts Esc as an accelerator always and Ctrl+. as one since Ctrl is held
                     EventRegistrationToken keyToken{};
                     controller->add_AcceleratorKeyPressed(
                         Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
                             [view](ICoreWebView2Controller *, ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
+                              // the browser's reload keys reload through agterm, so a page reloads from its source as the
+                              // strip's Reload does (upstream #1306's reload_page), not the document WebView2 last loaded
+                              {
+                                COREWEBVIEW2_KEY_EVENT_KIND kind{};
+                                UINT key = 0;
+                                COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+                                args->get_KeyEventKind(&kind);
+                                args->get_VirtualKey(&key);
+                                args->get_PhysicalKeyStatus(&status);
+                                bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                                bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
+                                if (reload && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                  args->put_Handled(TRUE);
+                                  if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
+                                    enqueue(view, 0, L"{\"agtermPageReload\":true}");
+                                  }
+                                  return S_OK;
+                                }
+                              }
                               if (view->pageScripts && !view->keysOff) return S_OK;
                               // a failed page whose document still has the focus hands it to the host on its next key
                               if (view->keysOff) {
@@ -553,7 +572,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return 0;
   }
   // with the keys off the host holds the focus: the app's loop has already taken its chords, a bare Esc or Ctrl+.
-  // closes as PageEscape does, and every other key goes nowhere; Alt chords keep their system meaning
+  // closes as PageEscapeKeys does, and every other key goes nowhere; Alt chords keep their system meaning
   if (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR || msg == WM_DEADCHAR) {
     PageView *view = pageOf(hwnd);
     if (!view || !view->keysOff) return DefWindowProcW(hwnd, msg, wParam, lParam);

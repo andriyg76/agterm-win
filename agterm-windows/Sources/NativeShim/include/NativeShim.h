@@ -457,7 +457,7 @@ void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, int32_t heigh
 /// nt_page_focus gives the keyboard to the page's document.
 void nt_page_focus(void *page);
 /// nt_page_keys_off 1 keeps the keyboard on the page's host while its document gets none, for a page that failed to load:
-/// a bare Esc or Ctrl+. there queues PageEscape's message, and other keys are dropped. 0 gives the document its keys back.
+/// a bare Esc or Ctrl+. there queues PageEscapeKeys's message, and other keys are dropped. 0 gives the document its keys back.
 void nt_page_keys_off(void *page, int32_t off);
 /// nt_page_keys_are_off is whether `window` is the host of a page whose keys are off.
 int32_t nt_page_keys_are_off(void *window);
@@ -480,7 +480,7 @@ int32_t nt_page_go(void *page, int32_t delta);
 void nt_page_reload(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
-/// the listeners `scripts` adds, so the page then posts PageEscape's message itself for a bare Esc or Ctrl+.;
+/// the listeners `scripts` adds, so the page then posts PageEscapeKeys's message itself for a bare Esc or Ctrl+.;
 /// `block_network` 1 refuses every request but the document itself.
 void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts, int32_t block_network);
 /// nt_page_start_script sets the script (or null) every later document runs at creation, before its own scripts;

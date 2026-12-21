@@ -21,12 +21,14 @@ final class PageOverlayFrame {
     var onHide: (() -> Void)?
     /// onNavigate takes the strip's other buttons: history, Reload, Open in Browser, Show in Explorer and Copy Link.
     var onNavigate: ((PageStrip.Button) -> Void)?
-    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscape.message`.
+    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscapeKeys.message`.
     var onMessage: ((String) -> Void)?
     /// fileDrop takes an `--accept-files` page's drops and pastes; its messages never reach `onMessage`.
     var fileDrop: PageFileDrop?
-    /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
+    /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscapeKeys).
     var onEscape: (() -> Void)?
+    /// onReload takes F5 or Ctrl+R pressed in the page (`PageEscapeKeys.reloadMessage`).
+    var onReload: (() -> Void)?
     /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
     private var serve: ((String) async -> (mime: String, data: Data)?)?
     private var servedPage: Foundation.UUID?
@@ -124,7 +126,7 @@ final class PageOverlayFrame {
     }
 
     /// keysOff is upstream #1176's failed page: while the page's model reads failed, the app's chords work over it, a
-    /// bare Esc or Ctrl+. closes it as `PageEscape`, and its document under the error gets no keys.
+    /// bare Esc or Ctrl+. closes it as `PageEscapeKeys`, and its document under the error gets no keys.
     func keysOff(_ off: Bool) {
         if let page { nt_page_keys_off(page, off ? 1 : 0) }
     }
@@ -410,8 +412,10 @@ final class PageOverlayFrame {
                 continue
             }
             let json = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
-            if token == 0, json == PageEscape.message {
+            if token == 0, json == PageEscapeKeys.message {
                 onEscape?()
+            } else if token == 0, json == PageEscapeKeys.reloadMessage {
+                onReload?()
             } else if token == 0 {
                 if fileDrop?.take(json) != true { onMessage?(json) }
             } else if token == PageNewWindow.token {
@@ -544,6 +548,7 @@ final class PageOverlayFrame {
         pending = [:]
         onMessage = nil
         onEscape = nil
+        onReload = nil
         onHide = nil
         onNavigate = nil
         strip = nil

@@ -815,3 +815,94 @@ $shellCases["overlay-page-js"] = {
     }
     $failures
 }
+
+# Start-HitServer serves one HTML page on 127.0.0.1 from a job and counts its requests in a file, so a case reads how
+# often the page was loaded; TcpListener needs no URL reservation, which HttpListener would.
+function Start-HitServer([string]$Dir) {
+    $hits = Join-Path $Dir "hits.txt"
+    Set-Content -Path $hits -Value "" -NoNewline
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    $job = Start-Job -ArgumentList $port, $hits -ScriptBlock {
+        param($port, $hits)
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
+        $loads = 0
+        while ($true) {
+            $client = $listener.AcceptTcpClient()
+            $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+            $line = $reader.ReadLine()
+            while ($reader.ReadLine()) { }
+            if ($line -like "GET / *") { Add-Content -Path $hits -Value "hit"; $loads++ }
+            $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><title>esc page</title><body style='font:20px sans-serif'><h1>agterm page</h1><p>loaded $loads times</p><input id=f placeholder=field></body>")
+            $status = if ($line -like "GET / *") { "200 OK" } else { "404 Not Found" }
+            $payload = if ($line -like "GET / *") { $body } else { [byte[]]@() }
+            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n")
+            $stream.Write($head, 0, $head.Length); $stream.Write($payload, 0, $payload.Length); $stream.Flush(); $client.Close()
+        }
+    }
+    [pscustomobject]@{ Url = "http://127.0.0.1:$port/"; Hits = { @(Get-Content -Path $hits -ErrorAction SilentlyContinue | Where-Object { $_ }).Count }.GetNewClosure(); Job = $job }
+}
+
+# upstream #1312 and #1306 on Windows: a --url page opened with --esc hides or closes on an Esc its scripts leave, one
+# without --esc keeps Esc, --esc needs --url; F5 and Ctrl+R pressed in a page reload it from its source
+$shellCases["overlay-url-esc-reload"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $shellWindow = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
+    if ($shellWindow) { Invoke-Ctl $state @("window", "resize", $shellWindow.id, "--width", "900", "--height", "560") | Out-Null }
+    $server = Start-HitServer $Shell.Dir
+    $failures = @()
+    try {
+        $refused = Invoke-Ctl $state @("session", "overlay", "open", "--text", (Join-Path $Shell.Dir "none.log"), "--esc", "hide", "--target", $id)
+        if ($refused.ok -or $refused.error -notmatch "--esc requires --url") { $failures += "--esc on a text page replied $($refused | ConvertTo-Json -Compress)" }
+        $bad = Invoke-Ctl $state @("session", "overlay", "open", "--url", $server.Url, "--esc", "away", "--target", $id)
+        if ($bad.ok -or $bad.error -notmatch "--esc must be close or hide") { $failures += "--esc away replied $($bad | ConvertTo-Json -Compress)" }
+        $press = {
+            param([byte]$key, [bool]$control)
+            if (-not (Bring-Front $window)) { return $false }
+            Start-Sleep -Milliseconds 500
+            [AgtermInput]::Stroke($key, $control)
+            $true
+        }
+        foreach ($esc in @("hide", "close", $null)) {
+            $openArgs = @("session", "overlay", "open", "--url", $server.Url, "--target", $id) + $(if ($esc) { @("--esc", $esc) } else { @() })
+            $open = Invoke-Ctl $state $openArgs
+            if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the --esc $esc page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+            if ($esc -eq "hide") { Save-Snapshot $Shell "url-esc-page" }
+            if (-not (& $press 0x1B $false)) { $failures += "could not bring the window forward for Esc"; continue }
+            switch ($esc) {
+                "hide" {
+                    if (-not (Wait-Until { @((Get-Node $state $id).hiddenOverlays) -contains "session" } 10)) { $failures += "Esc left the --esc hide page shown" }
+                    else { Save-Snapshot $Shell "url-esc-hidden" }
+                    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+                }
+                "close" {
+                    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) {
+                        $failures += "Esc left the --esc close page open"
+                        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+                    }
+                }
+                default {
+                    Start-Sleep 2
+                    if (-not (Get-Node $state $id).htmlOverlays -or @((Get-Node $state $id).hiddenOverlays) -contains "session") { $failures += "Esc acted on a page opened without --esc" }
+                }
+            }
+        }
+        # the page left open above, without --esc: F5 and then Ctrl+R in it each load it again from the server
+        if ((Get-Node $state $id).htmlOverlays) {
+            foreach ($key in @(@{ Key = 0x74; Control = $false; Name = "F5" }, @{ Key = 0x52; Control = $true; Name = "Ctrl+R" })) {
+                $before = & $server.Hits
+                if (-not (& $press $key.Key $key.Control)) { $failures += "could not bring the window forward for $($key.Name)"; continue }
+                if (-not (Wait-Until { (& $server.Hits) -gt $before } 10)) { $failures += "$($key.Name) in the page did not reload it ($before hits)" }
+                Start-Sleep 1
+                Save-Snapshot $Shell "url-reloaded-$($key.Name -replace '\W', '')"
+            }
+            Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        }
+    } finally {
+        Stop-Job $server.Job -ErrorAction SilentlyContinue; Remove-Job $server.Job -Force -ErrorAction SilentlyContinue
+    }
+    $failures
+}

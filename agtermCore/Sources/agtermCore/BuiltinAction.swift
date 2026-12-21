@@ -72,6 +72,8 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .focusRightPane: Chord(mods: [.control], key: "2")
         case .toggleScratch: Chord(mods: [.control, .shift], key: "j")
         case .toggleOverlay: Chord(mods: [.control, .option], key: "j")
+        // a browser's reload key; with no page in front it stays the terminal's (NativeTerminal passes it)
+        case .reloadPage: Chord(mods: [], key: "f5")
         case .quickTerminal: Chord(mods: [.control], key: "`")
         case .dashboard: Chord(mods: [.control, .shift], key: "m")
         case .toggleFlag: Chord(mods: [.control, .shift], key: "g")

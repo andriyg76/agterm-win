@@ -9,7 +9,7 @@ public enum WindowsKeymapRules {
         .newSession, .newRootSession, .openDirectory, .detachedSessions, .pairPhone, .attachRemote, .attachRemoteAttention, .newRemoteSession, .openRemoteWindow,
         .renameSession, .closeSession, .nextSession, .previousSession, .firstSession, .lastSession, .sessionBack, .sessionForward, .toggleSearch, .increaseFontSize,
         .decreaseFontSize, .resetFontSize, .sessionPalette, .commandPalette, .customCommandPalette, .showAttention,
-        .toggleSplit, .toggleHorizontalSplit, .focusLeftPane, .focusRightPane, .toggleScratch, .toggleOverlay,
+        .toggleSplit, .toggleHorizontalSplit, .focusLeftPane, .focusRightPane, .toggleScratch, .toggleOverlay, .reloadPage,
         .quickTerminal, .dashboard, .toggleSidebar, .newWorkspace, .renameWorkspace, .deleteWorkspace, .toggleFlag,
         .toggleFlaggedView, .editFlaggedSessions, .editFocusedWorkspaces, .focusWorkspace, .toggleWorkspaceFilter,
         .previousWorkspace, .nextWorkspace, .newCompanion, .convertCompanion, .toggleWorkspaceCollapse,
