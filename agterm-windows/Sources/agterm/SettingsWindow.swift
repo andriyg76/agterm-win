@@ -29,6 +29,10 @@ final class SettingsWindow {
         var phonesUseTheme = false
         /// liveUnavailable is why this launch could not use Live sessions; shown, never edited.
         var liveUnavailable: String?
+        /// unreadableSettings names a settings file that could not be read; the restore mode then starts unpicked (#832).
+        var unreadableSettings: String?
+        /// restorePicked is whether a restore mode is chosen, which an unreadable settings file needs before any save.
+        var restorePicked = true
     }
 
     /// Face is a control's font: body text, a section's heading, or a caption over a group of rows.
@@ -324,7 +328,8 @@ final class SettingsWindow {
     private var values: Values {
         Values(appearance: appearance, points: points, notifications: notifications, general: general, interface: interface,
                agentStatus: agentStatus, keyMapping: keyMapping, blockedStatusSound: blockedSoundName, serverAtLaunch: serverAtLaunch,
-               phoneIdleMinutes: phoneIdleMinutes, pairingSshd: pairingSshd, phonesUseTheme: phonesUseTheme)
+               phoneIdleMinutes: phoneIdleMinutes, pairingSshd: pairingSshd, phonesUseTheme: phonesUseTheme,
+               restorePicked: row(.restoreMode) >= 0)
     }
 
     fileprivate func command(_ id: Int32, notification: Int32) {

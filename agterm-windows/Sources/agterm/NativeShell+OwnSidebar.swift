@@ -55,14 +55,19 @@ extension NativeShell {
                                       progress: content?.progress != nil, children: item.children.map(node))
         }
         let hidden = settings.interface.hidden
-        let points = Double(sidebarWidth) * 96 / Double(max(dpi, 1)) - Double(GetSystemMetricsForDpi(SM_CXVSCROLL, 96))
-        let metrics = SidebarLayout.Metrics(fontSize: ownFontSize, density: settings.interface.density, width: max(points, 40),
-                                            icons: !(hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons)),
-                                            chevrons: !hidden.contains(.workspaceChevrons), addSession: !hidden.contains(.workspaceAddSession))
+        // rows take the whole width while they fit, and leave the scroll bar its strip only while it shows (#829)
+        let points = Double(sidebarWidth) * 96 / Double(max(dpi, 1))
+        func laidOut(width: Double) -> SidebarLayout {
+            let metrics = SidebarLayout.Metrics(fontSize: ownFontSize, density: settings.interface.density, width: max(width, 40),
+                                                icons: !(hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons)),
+                                                chevrons: !hidden.contains(.workspaceChevrons), addSession: !hidden.contains(.workspaceAddSession))
+            return SidebarLayout(roots.map { node($0.item) }, metrics: metrics, measure: NativeSidebarMeasure.shared)
+        }
         let anchor = ownLayout?.anchor(at: nt_sidebar_offset(ownSidebar))
-        let layout = SidebarLayout(roots.map { node($0.item) }, metrics: metrics, measure: NativeSidebarMeasure.shared)
-        ownLayout = layout
         let viewport = nt_sidebar_viewport(ownSidebar)
+        var layout = laidOut(width: points)
+        if layout.contentHeight > viewport { layout = laidOut(width: points - Double(GetSystemMetricsForDpi(SM_CXVSCROLL, 96))) }
+        ownLayout = layout
         var offset = layout.offset(for: anchor, fallback: nt_sidebar_offset(ownSidebar), viewport: viewport)
         // the keyboard's entry is a workspace only until a session is selected some other way
         if let cursor = ownCursor, cursor == selected || !layout.entries.contains(where: { $0.id == cursor && $0.isWorkspace }) || selected != ownShownSelection {
@@ -157,7 +162,7 @@ extension NativeShell {
             entries[index].tip_text = UnsafePointer(pointers[index * 4 + 3])
             entries[index].runs = runPointers[index].map { UnsafePointer($0) }
         }
-        nt_sidebar_set(ownSidebar, entries, Int32(entries.count), layout.contentHeight, metrics.fontSize, max(9, metrics.fontSize - 1.5), offset)
+        nt_sidebar_set(ownSidebar, entries, Int32(entries.count), layout.contentHeight, ownFontSize, max(9, ownFontSize - 1.5), offset)
         if revealed { nt_sidebar_scroll_to(ownSidebar, offset, 0) }
     }
 

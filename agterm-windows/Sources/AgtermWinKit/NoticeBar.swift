@@ -30,7 +30,7 @@ public enum NoticeBar {
     }
 
     public enum Action: String, Sendable, CaseIterable {
-        case retry, install, restartDistribution, openLog, stop, keepWaiting, editRemotes
+        case retry, install, restartDistribution, openLog, stop, keepWaiting, editRemotes, openSettings
 
         public var title: String {
             switch self {
@@ -41,6 +41,7 @@ public enum NoticeBar {
             case .restartDistribution: "Restart WSL"
             case .openLog: "Open Log"
             case .editRemotes: "Edit Remotes…"
+            case .openSettings: "Settings…"
             }
         }
     }

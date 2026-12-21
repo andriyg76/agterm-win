@@ -72,7 +72,7 @@ public struct WindowBook: Equatable, Sendable {
                                exposed: exposedServers.contains(key) ? true : nil)
         }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
-            .write(to: Self.indexURL(stateDirectory: stateDirectory), options: .atomic)
+            .writeAtomically(to: Self.indexURL(stateDirectory: stateDirectory))
     }
 
     public func entry(_ id: UUID) -> WindowEntry? { entries.first { $0.id == id } }
