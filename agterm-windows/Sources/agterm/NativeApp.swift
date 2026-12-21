@@ -150,6 +150,7 @@ enum NativeApp {
         events.onEvent = { hooks.scheduler.dispatch($0) }
         log("hooks: \(hooks.path.path), \(hooks.reload()) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
         startToasts()
+        installJumpList()
         WinKeyHook.owns = { window in shells.contains { $0.window == window } }
         Keys.onReload = {
             applyProfileFile()
@@ -752,8 +753,42 @@ enum NativeApp {
             RegisterClassExW(&windowClass)
         }
         // HWND_MESSAGE: a window with no surface, which receives what is posted or sent to it
-        messageWindow = CreateWindowExW(0, className, nil, 0, 0, 0, 0, 0, HWND(bitPattern: -3), nil, instance, nil)
+        // named for the state directory, so a Jump List task's process finds the agterm serving its state (#833)
+        let name = Array(JumpListTask.windowName(stateDirectory: stateDirectory.path).utf16) + [0]
+        messageWindow = CreateWindowExW(0, className, name, 0, 0, 0, 0, 0, HWND(bitPattern: -3), nil, instance, nil)
         if messageWindow == nil { log("native shell: the app message window failed: \(GetLastError())") }
+        // an elevated agterm still takes a task a non-elevated taskbar started
+        ChangeWindowMessageFilterEx(messageWindow, UINT(WM_COPYDATA), DWORD(MSGFLT_ALLOW), nil)
+    }
+
+    /// installJumpList writes the taskbar Jump List's tasks (#833). An isolated instance leaves the user's list alone
+    /// unless a case asks for it with the `jump-list` test hook.
+    private static func installJumpList() {
+        guard Keys.isolatedState == nil || TestHooks.enabled(.jumpList) else { return }
+        let executable = Bundle.main.executableURL?.path ?? CommandLine.arguments[0]
+        nt_set_jump_list(Array(NativeShell.appUserModelID.utf16) + [0], Array(executable.replacingOccurrences(of: "/", with: "\\").utf16) + [0],
+                         Array(JumpListTask.entries.utf16) + [0])
+        log("jump list: \(JumpListTask.allCases.count) task(s) for \(executable)")
+    }
+
+    /// perform runs a Jump List task (#833) as its command does in the window in front, which comes forward; New Window
+    /// opens one, as the Mac's Dock menu does.
+    static func perform(_ task: JumpListTask) {
+        log("jump list: \(task.rawValue)")
+        if task == .newWindow {
+            raise(newWindow())
+            return
+        }
+        guard let shell = front else { return }
+        raise(shell)
+        switch task {
+        case .newSession: shell.windowCommand(.newSession)
+        case .quickTerminal: shell.windowCommand(.quickTerminal)
+        case .dashboard: shell.windowCommand(.dashboard)
+        case .recentSessions: shell.showRecentSessions(under: .recent)
+        case .attention: shell.windowCommand(.attentionPalette)
+        case .newWindow: break
+        }
     }
 
     private static func startToasts() {
@@ -1070,6 +1105,11 @@ private let appWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(WM_HOTKEY):
             if wParam == WPARAM(NativeShell.quickHotkey) { NativeApp.front?.toggleQuick() }
             return 0
+        case UINT(WM_COPYDATA):
+            // a Jump List task's process (#833): answered at once, run once the sender is free, as it may open a menu
+            guard let task = JumpListHandOff.received(lParam) else { return 0 }
+            DispatchQueue.main.async { NativeApp.perform(task) }
+            return 1
         case NativeApp.toastMessage:
             if let text = UnsafeMutablePointer<UInt16>(bitPattern: Int(lParam)) {
                 let group = String(decodingCString: text, as: UTF16.self)
