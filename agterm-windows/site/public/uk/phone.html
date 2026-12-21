@@ -90,10 +90,13 @@
       <section id="this-pc">
         <div class="wrap">
           <h2><a class="anchor" href="#this-pc">Доступ до цього ПК</a></h2>
-          <p class="sub">У головному вікні телефон отримує локальні сесії цього ПК.</p>
+          <p class="sub">У головному вікні телефон приєднується до цього ПК, а не до вікна: він отримує всі сесії та вікна,
+            які цей ПК показує іншим хостам, зараз і надалі.</p>
           <ol>
-            <li>У головному вікні виберіть <strong>Window ▸ Pair Phone to Current Window…</strong> або введіть
+            <li>У головному вікні виберіть <strong>Window ▸ Pair Phone with This PC…</strong> або введіть
               <em>pair phone</em> у палітрі команд (Ctrl+Shift+P).</li>
+            <li>Спершу agterm-win пояснює, до чого приєднується телефон і що приєднання діє, доки ви не видалите телефон у
+              Settings ▸ Phones; натисніть <strong>Continue</strong>, щоб отримати код.</li>
             <li>На телефоні торкніться <strong>Add a host</strong> і наведіть камеру на код. Без камери натисніть
               <strong>Copy Code</strong>, надішліть текст на телефон і торкніться там <strong>Paste</strong>.</li>
             <li>Телефон перевіряє ідентичність ПК, встановлює свій ключ і показує <strong>Paired</strong>; agterm-win
@@ -116,10 +119,11 @@
       <section id="server">
         <div class="wrap">
           <h2><a class="anchor" href="#server">Доступ до серверного вікна</a></h2>
-          <p class="sub">У вікні agterm-server, у WSL чи на іншій машині, телефон отримує сесії цього хоста.</p>
+          <p class="sub">У вікні agterm-server, у WSL чи на іншій машині, телефон приєднується до цього agterm-server, а не до
+            вікна: він отримує сесії цього хоста, але не сесії цього ПК.</p>
           <ol>
-            <li>У серверному вікні виберіть <strong>Window ▸ Pair Phone to Current Window…</strong>. agterm-win запитує
-              в хоста код через власне з'єднання вікна.</li>
+            <li>У серверному вікні виберіть <strong>Window ▸ Pair Phone with &lt;server&gt;…</strong> (з назвою сервера) і
+              натисніть <strong>Continue</strong>. agterm-win запитує в хоста код через власне з'єднання вікна.</li>
             <li>Відскануйте його телефоном, як і для цього ПК.</li>
             <li>Хост питає, перш ніж додати телефон: agterm-win показує назву телефона і шість цифр. Вибирайте
               <strong>Add Phone</strong>, лише якщо телефон показує ті самі цифри; <strong>Decline</strong> його не додає,

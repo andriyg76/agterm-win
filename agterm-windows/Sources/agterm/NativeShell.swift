@@ -251,7 +251,7 @@ final class NativeShell {
         var spinTask: Task<Void, Never>?
     }
     private var huds: [Foundation.UUID: HudPanel] = [:]
-    /// phonePairing is Pair Phone to Current Window's pairing while its dialogs are up.
+    /// phonePairing is Pair Phone's pairing while its dialogs are up.
     private var phonePairing: PhonePairingDialogs?
     let attachedPresentations = AttachedPresentations()
     let attachedPages = AttachedPages()
@@ -4401,24 +4401,30 @@ final class NativeShell {
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
-    /// canPairPhone is Pair Phone to Current Window…'s gate: a server window's server is connected; this PC always pairs.
+    /// pairingHost is the host Pair Phone pairs with: a server window's server, otherwise this PC.
+    private var pairingHost: PhonePairingHost {
+        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return .thisPC }
+        return .server(server.remote.host.name)
+    }
+
+    /// canPairPhone is Pair Phone's gate: a server window's server is connected; this PC always pairs.
     private var canPairPhone: Bool {
         guard case .server(let group, _) = activeSidebarDestination else { return true }
         return sidebarServer(group)?.remote.connected == true
     }
 
-    /// pairPhoneToCurrentWindow pairs a phone with the host the active window shows: a server's host through its own
-    /// `agtermctl phone pair`, which confirms the phone, or this PC as Settings ▸ Phones' Add Phone does.
+    /// pairPhoneToCurrentWindow pairs a phone with the host the active window shows, not with the window: a server's host
+    /// through its own `agtermctl phone pair`, which confirms the phone, or this PC as Settings ▸ Phones' Add Phone does.
     private func pairPhoneToCurrentWindow() {
         guard phonePairing == nil else { return }
-        let flow: any PhonePairingFlow, host: String
+        let flow: any PhonePairingFlow, host: PhonePairingHost
         if case .server(let group, _) = activeSidebarDestination {
             guard let server = sidebarServer(group), server.remote.connected else { return }
             flow = server.remote.phonePairing()
-            host = server.remote.host.name
+            host = .server(server.remote.host.name)
         } else {
             flow = AddPhoneModel(settings: PhonesModel.live(redeemer: SettingsWindow.phoneRedeemer))
-            host = "this PC"
+            host = .thisPC
         }
         let dialogs = PhonePairingDialogs(flow: flow, host: host, present: { [unowned self] in self.presentDismissible($0, then: $1) },
                                           copy: { [unowned self] in NativeTerminal.writeClipboard(Array($0.utf16) + [0], owner: self.window) },
@@ -4460,7 +4466,7 @@ final class NativeShell {
         let local = serverName == nil
         let open = openWindows
         return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
-                                  exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone,
+                                  exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone, pairingHost: pairingHost,
                                   canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                   shortcuts: menuShortcuts)
     }

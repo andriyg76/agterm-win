@@ -124,7 +124,7 @@ public enum NativeMenu {
             case .checkForUpdates: "Check for Updates…"
             case .resetLiveSessions: "Reset Live Sessions…"
             case .detachedSessions: "Detached Sessions…"
-            case .pairPhone: "Pair Phone to Current Window…"
+            case .pairPhone: "Pair Phone with This PC…"
             case .editHostProfiles: "Edit Profiles…"
             case .retryConnection: "Retry Connection"
             }
@@ -428,7 +428,8 @@ public enum NativeMenu {
     /// `currentWindow` indexes `openWindows`.
     public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil,
                                exposed: Bool = false, canExpose: Bool = true,
-                               canOpenRemoteWindow: Bool = false, canPairPhone: Bool = false, canStepWindows: Bool = false,
+                               canOpenRemoteWindow: Bool = false, canPairPhone: Bool = false, pairingHost: PhonePairingHost = .thisPC,
+                               canStepWindows: Bool = false,
                                openWindows: [String] = [], currentWindow: Int? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
         let library = windows.enumerated().map { index, window in
             var entry = Entry(title: window.name, shortcut: "", pick: .openWindow(index), enabled: true, children: [])
@@ -446,7 +447,7 @@ public enum NativeMenu {
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts), .separator,
                 .command(.renameWindow, enabled: canRename, shortcuts), exposeEntry(exposed, enabled: canExpose, shortcuts)]
             + paletteHidden(windowTint(tint))
-            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, enabled: canPairPhone, shortcuts), .separator,
+            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, shortcuts).titled(pairingHost.menuTitle, enabled: canPairPhone), .separator,
                .command(.closeWindow, shortcuts), .separator,
                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts)]
             + open

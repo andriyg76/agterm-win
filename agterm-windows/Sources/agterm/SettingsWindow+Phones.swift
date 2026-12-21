@@ -150,7 +150,11 @@ extension SettingsWindow {
                 phones.note = "Add Phone cannot use the Non-standard ssh server: \(problem)."
                 return true
             }
-            AddPhoneWindow.show(owner: window, flow: AddPhoneModel(settings: phones))
+            // what the phone is paired with comes first, as in Window ▸ Pair Phone (#848)
+            AppDialogs.present(PhonePairingHost.thisPC.introduction, owner: window) { [weak self] answer in
+                guard let self, answer.buttonID == "continue" else { return }
+                AddPhoneWindow.show(owner: window, flow: AddPhoneModel(settings: phones))
+            }
         case Control.pairingEnabled.rawValue where notification == BN_CLICKED:
             pairingChanged()
         case Control.pairingProgram.rawValue, Control.pairingConfig.rawValue, Control.pairingPort.rawValue:

@@ -717,8 +717,14 @@ $shellCases["settings-phone-pair"] = {
     if (-not $settings) { return @("Settings did not open") }
     if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "addPhone"))) { return @("the Phones tab is not shown") }
 
-    Note "add phone"
-    Send-Notification $settings "addPhone" 0
+    Note "add phone: what the phone is paired with comes first (#848)"
+    # posted: the explanation is a modal card, so a sent click would wait for it to close
+    [AgtermSettings]::PostMessageW($settings, 0x0111, [IntPtr]$settingsIds["addPhone"], (Get-Control $settings "addPhone")) | Out-Null
+    $intro = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 10
+    if (-not $intro) { return @("Add Phone showed no explanation first") }
+    if ([AgtermWin32]::Visible($Shell.Process.Id, "agterm-add-phone")) { $failures += "Add Phone made a code before Continue" }
+    Save-Snapshot $Shell "settings-phone-intro" $intro
+    [AgtermSettings]::PostMessageW($intro, 0x0111, [IntPtr]100, [IntPtr]::Zero) | Out-Null  # Continue
     $dialog = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "agterm-add-phone") | Select-Object -First 1 } 10
     if (-not $dialog) { return @("Add Phone did not open") }
     if (-not (Wait-Until { [AgtermSettings]::IsWindowEnabled([AgtermSettings]::GetDlgItem($dialog, $addPhoneIds.copy)) } 30)) {
@@ -817,7 +823,7 @@ $shellCases["settings-phone-pair"] = {
     $failures
 }
 
-# --- pair-phone-window: Pair Phone to Current Window… in a server window, in both dialog styles ---
+# --- pair-phone-window: Pair Phone with <server>… in a server window, in both dialog styles ---
 
 $pairPhoneCommand = 98
 
@@ -868,8 +874,9 @@ function Read-PhoneLoginEnd($Login) {
     $null
 }
 
-# pair-phone-window: the palette's Pair Phone to Current Window… in a window on agterm-server, with the phone logging in to
-# the runner's sshd as in server-phone-pair. Classic shows the code, the phone's digits and the decline as cards, Terminal
+# pair-phone-window: the palette's Pair Phone with <server>… in a window on agterm-server, with the phone logging in to
+# the runner's sshd as in server-phone-pair. Each style first says the phone is paired with the server, not the window
+# (#848), and Continue goes on (c in the panel). Classic shows the code, the phone's digits and the decline as cards, Terminal
 # as ask panels over the window, Add Phone adding the phone; an address typed under the code makes a new code, and
 # Copy Code is where a camera would read the QR. The snapshots are the feature's showcase.
 $shellPreparations["pair-phone-window"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd; Start-LocalServer $state }
@@ -888,11 +895,16 @@ $shellCases["pair-phone-window"] = {
     if ($open.Failure) { return @($open.Failure) }
     $window = $open.Window
 
-    Note "classic: the code card"
+    Note "classic: what is paired, then the code card"
     Invoke-Ctl $state @("dialog", "style", "classic") | Out-Null
     Set-Clipboard -Value ""
     [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
-    $card = Wait-Until { Get-PairCard $Shell } 60
+    $intro = Wait-Until { Get-PairCard $Shell } 30
+    if (-not $intro) { return @("Pair Phone showed no explanation card") }
+    if ([AgtermSettings]::GetDlgItem($intro, 0xFFFC) -ne [IntPtr]::Zero) { return @("Pair Phone made a code before Continue") }
+    Save-Snapshot $Shell "pair-phone-classic-intro" $intro
+    [AgtermSettings]::PostMessageW($intro, 0x0111, [IntPtr]100, [IntPtr]::Zero) | Out-Null  # Continue
+    $card = Wait-Until { Get-PairCard $Shell $intro } 60
     if (-not $card) { return @("Pair Phone showed no code card") }
     if (Get-AskPanel $window) { $failures += "the classic style also drew an ask panel" }
     Save-Snapshot $Shell "pair-phone-classic-code" $card
@@ -995,7 +1007,7 @@ $shellCases["pair-phone-window"] = {
     $failures
 }
 
-# pair-phone-local: Pair Phone to Current Window… in the main window pairs with this PC through the runner's sshd, with
+# pair-phone-local: Pair Phone with This PC… in the main window pairs with this PC through the runner's sshd, with
 # no confirmation step, as Settings ▸ Phones ▸ Add Phone… does; the snapshots are the feature page's local half.
 $shellPreparations["pair-phone-local"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
 $shellCaseLimits["pair-phone-local"] = 300
@@ -1012,8 +1024,12 @@ $shellCases["pair-phone-local"] = {
     Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
     Set-Clipboard -Value ""
 
-    Note "the code panel"
+    Note "what is paired, then the code panel"
     [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $intro = Wait-Until { Get-AskPanel $window } 30
+    if (-not $intro) { return @("Pair Phone showed no explanation panel") }
+    Save-Snapshot $Shell "pair-phone-local-intro" $window
+    # c is Continue here and Copy Code on the code panel, so the loop below goes through both
     $pressed = New-Object Collections.Generic.List[IntPtr]
     $url = Wait-Until {
         $text = "$(Get-Clipboard -Raw)".Trim()
@@ -1055,6 +1071,81 @@ $shellCases["pair-phone-local"] = {
     Save-Snapshot $Shell "pair-phone-local-added" $window
     Send-Key $added 0x0D
     if (-not (Wait-Until { -not (Get-AskPanel $window) } 5)) { $failures += "Enter left the added panel up" }
+    $failures
+}
+
+# --- pair-phone-intro: what Pair Phone pairs with, before any code (#848) ---
+
+# pair-phone-intro: Pair Phone first says what the phone is paired with, the host and not the window, in each place it
+# starts: the main window's Pair Phone with This PC… as a card (Classic) and an ask panel (Terminal), a server window's
+# Pair Phone with <server>…, which also says the server's pairing is not this PC's, and Settings ▸ Phones ▸ Add Phone.
+# Cancel ends each with no code made. It changes no sshd, so it runs on any desktop; the snapshots are #848's.
+$shellPreparations["pair-phone-intro"] = { param($state) Start-LocalServer $state }
+$shellLaunches["pair-phone-intro"] = $localServerLaunch
+$shellCaseLimits["pair-phone-intro"] = 300
+$shellTeardowns["pair-phone-intro"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["pair-phone-intro"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $failures = @()
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $noCards = { [AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -eq 0 }
+
+    Note "this PC, classic: a card with Continue and Cancel, then Cancel"
+    Invoke-Ctl $state @("dialog", "style", "classic") | Out-Null
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $card = Wait-Until { Get-PairCard $Shell } 15
+    if (-not $card) { return @("Pair Phone showed no explanation card") }
+    if ([AgtermSettings]::GetDlgItem($card, 0xFFFC) -ne [IntPtr]::Zero) { $failures += "the first card already holds a code's address field" }
+    Save-Snapshot $Shell "pair-phone-intro-this-pc" $card
+    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Cancel
+    if (-not (Wait-Until $noCards 10)) { $failures += "Cancel left a card open" }
+    Start-Sleep -Milliseconds 500
+    if (-not (& $noCards)) { $failures += "Cancel went on to a code" }
+
+    Note "this PC, terminal: an ask panel, Esc cancels"
+    Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $panel = Wait-Until { Get-AskPanel $window } 15
+    if (-not $panel) { return $failures + "Pair Phone showed no explanation panel" }
+    Save-Snapshot $Shell "pair-phone-intro-terminal" $window
+    Send-Key $panel 0x1B
+    if (-not (Wait-Until { -not (Get-AskPanel $window) } 10)) { $failures += "Esc left the explanation panel up" }
+    Start-Sleep -Milliseconds 500
+    if (Get-AskPanel $window) { $failures += "Esc went on to a code" }
+
+    Note "a server window: the server, not this PC"
+    $open = Open-ServerWindow $Shell $localServerName
+    if ($open.Failure) { return $failures + $open.Failure }
+    $server = $open.Window
+    Invoke-Ctl $state @("dialog", "style", "classic") | Out-Null
+    [AgtermSettings]::PostMessageW($server, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $card = Wait-Until { Get-PairCard $Shell } 15
+    if (-not $card) { return $failures + "Pair Phone in the server window showed no explanation card" }
+    Save-Snapshot $Shell "pair-phone-intro-server" $card
+    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Cancel
+    if (-not (Wait-Until $noCards 10)) { $failures += "Cancel left the server's card open" }
+
+    Note "Settings ▸ Phones ▸ Add Phone: the same explanation, Cancel opens no Add Phone"
+    $settings = Open-Settings $Shell $window "phones"
+    if (-not $settings) { return $failures + "Settings did not open" }
+    # posted: the explanation is a modal card, so a sent click would wait for it to close
+    [AgtermSettings]::PostMessageW($settings, 0x0111, [IntPtr]$settingsIds["addPhone"], (Get-Control $settings "addPhone")) | Out-Null
+    $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 10
+    if ($card) {
+        Save-Snapshot $Shell "pair-phone-intro-settings" $card
+        [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Cancel
+        if (-not (Wait-Until $noCards 10)) { $failures += "Cancel left Add Phone's card open" }
+        Start-Sleep -Milliseconds 500
+        if ([AgtermWin32]::Visible($Shell.Process.Id, "agterm-add-phone")) { $failures += "Cancel still opened Add Phone" }
+    } elseif ([AgtermWin32]::Visible($Shell.Process.Id, "agterm-add-phone")) {
+        $failures += "Add Phone opened without the explanation"
+    } else {
+        Note "Add Phone did not open here: $([AgtermSettings]::Text((Get-Control $settings 'phonesNote')))"
+    }
     $failures
 }
 
