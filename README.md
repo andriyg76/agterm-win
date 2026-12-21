@@ -1,6 +1,17 @@
 # agterm-win
 
 [![Windows build](https://github.com/andriyg76/agterm-win/actions/workflows/windows.yml/badge.svg?branch=windows-port)](https://github.com/andriyg76/agterm-win/actions/workflows/windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/andriyg76/agterm-win?display_name=release&label=release)](https://github.com/andriyg76/agterm-win/releases/latest)
+[![GitHub downloads](https://img.shields.io/github/downloads/andriyg76/agterm-win/total)](https://github.com/andriyg76/agterm-win/releases)
+[![Chocolatey version](https://img.shields.io/chocolatey/v/agterm-win)](https://community.chocolatey.org/packages/agterm-win)
+[![Chocolatey downloads](https://img.shields.io/chocolatey/dt/agterm-win)](https://community.chocolatey.org/packages/agterm-win)
+[![Scoop version](https://img.shields.io/scoop/v/agterm-win?bucket=https://github.com/andriyg76/scoop-bucket)](https://github.com/andriyg76/scoop-bucket)
+![Windows 10 or 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
+![x64 and ARM64](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-0078D6)
+[![MIT license](https://img.shields.io/github/license/andriyg76/agterm-win)](https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/andriyg76/agterm-win/windows-port)](https://github.com/andriyg76/agterm-win/commits/windows-port)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/andriyg76/agterm-win/windows-port)](https://github.com/andriyg76/agterm-win/commits/windows-port)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/andriyg76/agterm-win/badge)](https://scorecard.dev/viewer/?uri=github.com/andriyg76/agterm-win)
 
 agterm-win is a native Windows terminal with a workspace and session sidebar and a scripting API. Run PowerShell, Command Prompt, and WSL side by side, and control sessions from scripts or coding agents with the bundled `agtermctl`. The Windows port of [agterm](https://github.com/umputun/agterm) shares the `agtermCore` session model with the upstream macOS app.
 
@@ -20,12 +31,17 @@ Next and planned work, including a native agterm-server for Windows that a Mac c
 <a href="https://community.chocolatey.org/packages/agterm-win">
   <img src="https://img.shields.io/badge/Chocolatey-install-80B5E3?style=for-the-badge&logo=chocolatey&logoColor=white" height="40" alt="Install agterm-win from Chocolatey" />
 </a>
+<a href="https://github.com/andriyg76/scoop-bucket">
+  <img src="https://img.shields.io/badge/Scoop-install-4A90D9?style=for-the-badge" height="40" alt="Install agterm-win with Scoop" />
+</a>
 
 The Microsoft Store package supports **Windows 10 version 1903 or later** and is available for **x64 and ARM64**. Open **agterm-win** from the Start menu. The Store package makes `agtermctl` available as an app execution alias.
 
 [GitHub Releases](https://github.com/andriyg76/agterm-win/releases/latest) also provides an installer and a portable ZIP for each architecture, for **Windows 10 version 1809 or later**. The installer sets up a per-user install without admin rights and adds `agtermctl` to your `PATH`. For the portable build, extract the ZIP and run `agterm.exe`, then run `agtermctl.exe` from the extracted folder or add the folder to your `PATH`. Neither is code-signed yet, so SmartScreen warns on first run. agterm-win uses the [SignPath Foundation](https://signpath.org) for code signing: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by SignPath Foundation ([code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)).
 
 With [Chocolatey](https://community.chocolatey.org/packages/agterm-win), `choco install agterm-win` installs the same per-user installer for your architecture, and `choco upgrade agterm-win` updates it.
+
+With [Scoop](https://scoop.sh), `scoop bucket add agterm https://github.com/andriyg76/scoop-bucket` and then `scoop install agterm/agterm-win` installs the portable build for your architecture with `agtermctl` on your `PATH`, and `scoop update agterm-win` updates it once agterm-win and its Live sessions are closed.
 
 ## Work with sessions
 

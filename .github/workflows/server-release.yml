@@ -14,7 +14,7 @@ concurrency:
   group: server-release
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 env:
@@ -95,6 +95,11 @@ jobs:
           if-no-files-found: error
 
   publish:
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
     needs: [version, server, server-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -111,9 +116,16 @@ jobs:
           pattern: server-windows-*
           path: publish
           merge-multiple: true
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-path: publish/agterm-server-*
       - name: Publish the server pre-release and pin it
         env:
           GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
           VERSION: ${{ needs.version.outputs.version }}
           SHA: ${{ needs.version.outputs.sha }}
           BRANCH: ${{ github.ref_name }}
@@ -121,7 +133,7 @@ jobs:
           SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
         run: |
           set -euo pipefail
-          [[ "${{ needs.server.outputs.version }}" == "$VERSION" ]]
+          [[ "$SERVER_VERSION" == "$VERSION" ]]
           assets=(publish/agterm-server.sha256)
           for arch in aarch64 x86_64; do
             name="publish/agterm-server-$VERSION-linux-$arch.tar.gz"
@@ -137,6 +149,7 @@ jobs:
             assets+=("publish/$name")
           done
           cat publish/agterm-server.sha256
+          if [[ -n "${BUNDLE:-}" && -f "$BUNDLE" ]]; then cp "$BUNDLE" "publish/agterm-server-$VERSION.intoto.jsonl"; assets+=("publish/agterm-server-$VERSION.intoto.jsonl"); fi
           # a pre-release never takes Latest, so winget, Chocolatey and the app's update check keep the terminal release
           gh release create "server-v$VERSION" --target "$SHA" --prerelease --latest=false "${assets[@]}" \
             --title "agterm-server $VERSION" \

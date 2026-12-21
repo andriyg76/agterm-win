@@ -13,10 +13,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   chocolatey:
+    permissions:
+      contents: write
     runs-on: windows-2022
     timeout-minutes: 10
     steps:

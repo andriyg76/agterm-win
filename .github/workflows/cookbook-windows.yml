@@ -15,6 +15,9 @@ concurrency:
   group: cookbook-windows-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   bash:
     name: bash recipes

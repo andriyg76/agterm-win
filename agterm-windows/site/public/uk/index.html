@@ -26,7 +26,7 @@
     <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/" />
     <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/" />
     <script src="../site.js"></script>
-    <link rel="stylesheet" href="../style.css?v=13" />
+    <link rel="stylesheet" href="../style.css?v=14" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -111,6 +111,13 @@
 <span class="prompt">&gt; </span>choco upgrade agterm-win</pre>
             </div>
             <div class="card">
+              <h3>Scoop</h3>
+              <p>Встановлює переносиму збірку з <a href="https://github.com/andriyg76/scoop-bucket">bucket'а agterm</a>. Перед оновленням закрийте agterm-win і завершіть його живі сесії.</p>
+              <pre><span class="prompt">&gt; </span>scoop bucket add agterm https://github.com/andriyg76/scoop-bucket
+<span class="prompt">&gt; </span>scoop install agterm/agterm-win
+<span class="prompt">&gt; </span>scoop update agterm-win</pre>
+            </div>
+            <div class="card">
               <h3>Інсталятор</h3>
               <p>
                 У <a href="https://github.com/andriyg76/agterm-win/releases/latest">GitHub Releases</a> є інсталятори для x64 і
@@ -123,7 +130,7 @@
             <div class="card">
               <h3>Переносимий ZIP</h3>
               <p>
-                Розпакуйте будь-куди й запустіть <code>agterm-win.exe</code>. Він не створює пункт у меню «Пуск» і не змінює PATH,
+                Розпакуйте будь-куди й запустіть <code>agterm.exe</code>. Він не створює пункт у меню «Пуск» і не змінює PATH,
                 тож додайте теку в PATH самі, щоб працював <code>agtermctl</code>.
               </p>
             </div>
