@@ -24,6 +24,8 @@ Run it again and it reuses everything: the running container, the installed serv
 - Docker Desktop running Linux containers, with `docker compose`.
 - macOS: an ssh key pair (`~/.ssh/id_ed25519.pub` by default).
 
+Verified on agterm for Windows 0.47.2 with agterm-server 0.47.2 and Claude Code 2.1.353 in the box.
+
 ## Setup
 
 Copy the folder anywhere, for example `~/agterm-box`. Optional variables:
@@ -63,6 +65,18 @@ powershell -ExecutionPolicy Bypass -File $HOME\agterm-box\box-up.ps1
 
 Each prints the remote window's id. To add the box to File ▸ Open Remote Window…, add `agterm-box` to `remotes.conf`. To stop it, run `docker compose -p agterm-box down` in the folder.
 
+## An agent in the box
+
+`server install` also installs the agterm skill and the status hooks of every agent it finds in the box. One you install later gets them from a second run, in a session of the box's window:
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash
+claude            # sign in once; the login stays in the container
+agterm-server install-hooks
+```
+
+Then an agent started in a session of the box finds the skill, drives that session with `agtermctl`, and its row shows working, waiting and done as a local one does.
+
 ## How it works
 
 agterm-server keeps running and restarts only as a systemd user unit. In a plain `ubuntu` image, whose pid 1 is not systemd, the installer starts it as a detached process instead, which nothing restarts after it dies or the container restarts. The image therefore boots systemd as pid 1 and marks `agterm` as lingering, which makes systemd start that user's manager at boot. systemd as pid 1 needs `privileged`, a private cgroup namespace and a tmpfs `/run`, which `compose.yaml` sets. Each script waits for the user manager's socket before installing.
@@ -76,4 +90,5 @@ agterm for Windows reaches the box without ssh, through a `docker` record in `re
 - The container runs privileged, so a process in it can reach the host's devices. Run only what you would run on the host.
 - `docker compose down` deletes the container, and with it every running session, the installed server and everything outside the `work` folder. A recreated container starts empty: run `box-up` again.
 - `box-up.ps1` adds the box's record to `remotes.conf` and never changes a record that is already there, one an earlier version wrote through `docker-tty.exe` included: replace that one with the `docker` record by hand. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
+- agterm for Windows killed rather than quit (a crash, Task Manager) leaves the box's panes covered after it starts again, since the old `docker exec` attaches stay in the container ([#851](https://github.com/andriyg76/agterm-win/issues/851)). Press a key on the cover, or run `agtermctl session lead`.
 - It builds a Linux container only. For a Windows container, see [windows-container-remote-host](../windows-container-remote-host/).
