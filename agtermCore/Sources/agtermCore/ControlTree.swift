@@ -59,6 +59,11 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// tree is the live per-window read surface, and nothing needs width discovery ACROSS windows, which is
     /// the only thing the cached `window.list` copy would add.
     public let sidebarWidth: Double?
+    /// activeProjection names the projection the sidebar shows in place of the workspace tree, omitted when none is;
+    /// `sidebarMode` stays `tree` under it. The read side of `sidebar.projection.show`.
+    public let activeProjection: String?
+    /// projections are the window's projections by name with their live members, omitted when it has none.
+    public let projections: [ControlSidebarProjectionNode]?
     /// Whether the projected window's workspace focus FILTER is applied — the flag half of the focus set,
     /// whose member half is each workspace node's `focused`. Only ONE term of the row-visibility predicate;
     /// see `focused`. LIVE and `tree`-only (the bottom-bar toggle and the row menu flip it outside the
@@ -133,11 +138,14 @@ public struct ControlTree: Codable, Sendable, Equatable {
                 indexUnsaved: Bool? = nil, snapshotUnsaved: Bool? = nil, linkOpenMode: String? = nil,
                 sidebarDensity: String? = nil, sidebarWorkspaceWeight: String? = nil, dialogStyle: String? = nil,
                 appIcon: String? = nil, serverUpdates: String? = nil, canGoBack: Bool? = nil, canGoForward: Bool? = nil,
-                sidebarPanel: ControlSidebarPanelNode? = nil, snoozeWakeMode: String? = nil) {
+                sidebarPanel: ControlSidebarPanelNode? = nil, snoozeWakeMode: String? = nil,
+                activeProjection: String? = nil, projections: [ControlSidebarProjectionNode]? = nil) {
         self.workspaces = workspaces
         self.dialogStyle = dialogStyle
         self.appIcon = appIcon
         self.serverUpdates = serverUpdates
+        self.activeProjection = activeProjection
+        self.projections = projections
         self.snoozeWakeMode = snoozeWakeMode
         self.canGoBack = canGoBack
         self.canGoForward = canGoForward
@@ -167,5 +175,17 @@ public struct ControlTree: Codable, Sendable, Equatable {
         self.pickPending = pickPending
         self.askPending = askPending
         self.app = app
+    }
+}
+
+/// ControlSidebarProjectionNode is one of a window's sidebar projections as `tree` reports it.
+public struct ControlSidebarProjectionNode: Codable, Sendable, Equatable {
+    public let name: String
+    /// sessions are the members this window holds, in tree order.
+    public let sessions: [String]
+
+    public init(name: String, sessions: [String]) {
+        self.name = name
+        self.sessions = sessions
     }
 }
