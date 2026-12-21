@@ -7,7 +7,7 @@ public enum WindowsUpdates {
     /// Channel is how this copy was installed, marked at install time; a build with none has no updater, as a Mac build
     /// without a feed has none.
     public enum Channel: String, Sendable, CaseIterable {
-        case github, winget, choco, zip, store
+        case github, winget, choco, scoop, zip, store
 
         /// read is the channel file beside agterm.exe (`{app}\channel` from the installer, `channel` in the portable
         /// zip); a packaged copy is the Store's whatever the file says.
@@ -23,6 +23,7 @@ public enum WindowsUpdates {
             case .store: "Installed from Microsoft Store"
             case .winget: "Installed with winget"
             case .choco: "Installed with Chocolatey"
+            case .scoop: "Installed with Scoop"
             case .github: "Installed with the GitHub installer"
             case .zip: "Portable zip"
             }
@@ -34,6 +35,7 @@ public enum WindowsUpdates {
             case .store: ("Microsoft Store", "https://apps.microsoft.com/detail/9N0DD68BCXZX")
             case .winget: ("winget", "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/andriyg76/agterm-win")
             case .choco: ("Chocolatey", "https://community.chocolatey.org/packages/agterm-win")
+            case .scoop: ("Scoop", "https://github.com/andriyg76/scoop-bucket")
             case .github, .zip: ("Release", "https://github.com/andriyg76/agterm-win/releases/tag/v\(version)")
             }
         }
@@ -46,6 +48,7 @@ public enum WindowsUpdates {
     public static let feed = URL(string: "https://api.github.com/repos/andriyg76/agterm-win/releases/latest")!
     public static let wingetCommand = "winget upgrade andriyg76.agterm-win"
     public static let chocoCommand = "choco upgrade agterm-win"
+    public static let scoopCommand = "scoop update agterm-win"
     /// checkInterval is Sparkle's default, a day.
     public static let checkInterval: TimeInterval = 24 * 60 * 60
 
@@ -144,6 +147,7 @@ public enum WindowsUpdates {
         case .store: return .store
         case .winget: return .command(wingetCommand)
         case .choco: return .command(chocoCommand)
+        case .scoop: return .command(scoopCommand)
         case .zip: return .page(release.page)
         case .github:
             guard let installer = release.installer(arch: arch), let checksum = release.checksum(arch: arch) else { return .page(release.page) }

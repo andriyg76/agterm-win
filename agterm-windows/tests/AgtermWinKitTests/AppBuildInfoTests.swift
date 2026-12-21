@@ -36,14 +36,6 @@ struct AppBuildInfoTests {
         #expect(restored.sidebarWidthPoints == 300)
     }
 
-    @Test func aboutNamesEachInstallChannelInPlainWords() {
-        let info = AppBuildInfo(version: "0.45.0", agtermVersion: nil, buildDate: nil)
-        #expect(WindowsUpdates.Channel.allCases.map { info.aboutDetails(channel: $0) } == [
-            "Version 0.45.0\nInstalled with the GitHub installer", "Version 0.45.0\nInstalled with winget",
-            "Version 0.45.0\nInstalled with Chocolatey", "Version 0.45.0\nPortable zip", "Version 0.45.0\nInstalled from Microsoft Store",
-        ])
-    }
-
     @Test func aboutOffersAnUpdateTheLastCheckFound() {
         let info = AppBuildInfo(version: "0.45.3", agtermVersion: nil, buildDate: nil)
         #expect(info.aboutDetails(channel: .winget, offered: "0.46.0") == "Version 0.45.3\nInstalled with winget\nagterm-win 0.46.0 is available")

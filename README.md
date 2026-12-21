@@ -20,12 +20,17 @@ Next and planned work, including a native agterm-server for Windows that a Mac c
 <a href="https://community.chocolatey.org/packages/agterm-win">
   <img src="https://img.shields.io/badge/Chocolatey-install-80B5E3?style=for-the-badge&logo=chocolatey&logoColor=white" height="40" alt="Install agterm-win from Chocolatey" />
 </a>
+<a href="https://github.com/andriyg76/scoop-bucket">
+  <img src="https://img.shields.io/badge/Scoop-install-4A90D9?style=for-the-badge" height="40" alt="Install agterm-win with Scoop" />
+</a>
 
 The Microsoft Store package supports **Windows 10 version 1903 or later** and is available for **x64 and ARM64**. Open **agterm-win** from the Start menu. The Store package makes `agtermctl` available as an app execution alias.
 
 [GitHub Releases](https://github.com/andriyg76/agterm-win/releases/latest) also provides an installer and a portable ZIP for each architecture, for **Windows 10 version 1809 or later**. The installer sets up a per-user install without admin rights and adds `agtermctl` to your `PATH`. For the portable build, extract the ZIP and run `agterm.exe`, then run `agtermctl.exe` from the extracted folder or add the folder to your `PATH`. Neither is code-signed yet, so SmartScreen warns on first run. agterm-win uses the [SignPath Foundation](https://signpath.org) for code signing: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by SignPath Foundation ([code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)).
 
 With [Chocolatey](https://community.chocolatey.org/packages/agterm-win), `choco install agterm-win` installs the same per-user installer for your architecture, and `choco upgrade agterm-win` updates it.
+
+With [Scoop](https://scoop.sh), `scoop bucket add agterm https://github.com/andriyg76/scoop-bucket` and then `scoop install agterm/agterm-win` installs the portable build for your architecture with `agtermctl` on your `PATH`, and `scoop update agterm-win` updates it once agterm-win and its Live sessions are closed.
 
 ## Work with sessions
 
