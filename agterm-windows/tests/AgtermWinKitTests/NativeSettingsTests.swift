@@ -53,6 +53,17 @@ struct NativeSettingsTests {
         #expect(NativeSettings.loadChecked(from: url).restoreModeKnown)
     }
 
+    @Test func aBackupNeverReplacesAnEarlierOne() throws {
+        let first = URL(fileURLWithPath: url.path + ".bak"), second = URL(fileURLWithPath: url.path + ".bak.2")
+        defer { [url, first, second].forEach { try? FileManager.default.removeItem(at: $0) } }
+        try Data("{ first".utf8).write(to: url)
+        #expect(try NativeSettings.backUp(url) == first)
+        try Data("{ second".utf8).write(to: url)
+        #expect(try NativeSettings.backUp(url) == second)
+        #expect(try String(contentsOf: first, encoding: .utf8) == "{ first")
+        #expect(try String(contentsOf: second, encoding: .utf8) == "{ second")
+    }
+
     @Test func legacyLocalSessionsLoadButAreNeverSavedAgain() throws {
         try Data(#"{"localSessions": [{"title": "build", "commandLine": "cmd.exe"}], "selectedLocal": 0}"#.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }

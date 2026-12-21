@@ -1264,7 +1264,8 @@ final class NativeShell {
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
                                                          phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
                                                          phonesUseTheme: settings.phonesUseTheme == true,
-                                                         liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
+                                                         liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil,
+                                                         unreadableSettings: NativeApp.settingsUnreadable ? settingsURL.lastPathComponent : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
                             preview: { [unowned self] in applyAppearance($0) },
@@ -1297,6 +1298,9 @@ final class NativeShell {
                                 settings.keyMapping.configDirectory = kept.keyMapping.configDirectory
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
+                                if kept.restorePicked, !NativeApp.recoverSettings() {
+                                    present(.notice("Settings were not saved: agterm could not back up \(settingsURL.path).", caption: "Settings"))
+                                }
                                 saveSettings()
                                 NativeOrigin.shared.publishAppearance()
                                 if moved {
@@ -3681,7 +3685,7 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.defaultShellNotice, NativeUpdates.shared.notice,
+        [NativeApp.unreadableSettingsNotice, NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.defaultShellNotice, NativeUpdates.shared.notice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice {
                 guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }
@@ -3717,6 +3721,7 @@ final class NativeShell {
         switch action {
         case .openLog: openLog()
         case .editRemotes: editRemotes()
+        case .openSettings: showSettings(tab: .general)
         case .stop: server(message.source)?.attempt?.end("stopped")
         case .keepWaiting:
             guard let server = server(message.source), let attempt = server.attempt else { return }
@@ -5554,6 +5559,7 @@ extension NativeShell: NativeControlHost {
     var zmxContext: NativeZmx.Context {
         var context = NativeZmx.Context(store: localStore, client: zmxClient, decision: zmx.decision, configured: settings.general.restoreMode,
                           setConfigured: { mode in
+                              guard NativeApp.recoverSettings() else { return false }
                               NativeApp.settings.general.restoreMode = mode
                               do {
                                   try NativeApp.settings.save(to: NativeApp.settingsURL)

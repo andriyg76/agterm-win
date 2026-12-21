@@ -83,6 +83,8 @@ enum NativeApp {
         self.version = version
         let loaded = NativeSettings.loadChecked(from: url)
         settings = loaded.settings
+        settingsUnreadable = !loaded.restoreModeKnown
+        if settingsUnreadable { log("native shell: \(url.path) could not be read; no settings are saved until a restore mode is picked") }
         let directory = stateDirectory
         let isolated = Keys.isolatedState != nil
         let prior = FileManager.default.fileExists(atPath: url.path) || FirstRunWelcome.hasPriorState(in: directory)
@@ -322,12 +324,42 @@ enum NativeApp {
     }
 
     static func saveSettings() {
-        do {
-            try settings.save(to: settingsURL)
-        } catch {
-            log("native shell: saving \(settingsURL.path) failed: \(error)")
+        if settingsUnreadable {
+            log("native shell: not saving \(settingsURL.path), which could not be read")
+        } else {
+            do {
+                try settings.save(to: settingsURL)
+            } catch {
+                log("native shell: saving \(settingsURL.path) failed: \(error)")
+            }
         }
         NativeOrigin.shared.settingsChanged()
+    }
+
+    /// settingsUnreadable is whether native.json exists but could not be read or names an unknown restore mode: its
+    /// stand-in defaults must not replace it, so nothing is saved until the user picks a restore mode (#832).
+    static private(set) var settingsUnreadable = false
+
+    /// recoverSettings is the explicit pick of a restore mode on an unreadable native.json: it backs the file up and
+    /// lets saves through again; false, still blocking, when the copy fails.
+    static func recoverSettings() -> Bool {
+        guard settingsUnreadable else { return true }
+        do {
+            let copy = try NativeSettings.backUp(settingsURL)
+            log("native shell: kept the unreadable \(settingsURL.path) as \(copy.path)")
+            settingsUnreadable = false
+            return true
+        } catch {
+            log("native shell: backing up \(settingsURL.path) failed: \(error)")
+            return false
+        }
+    }
+
+    static var unreadableSettingsNotice: NoticeBar.Message? {
+        guard settingsUnreadable else { return nil }
+        return NoticeBar.Message(source: "settings",
+                                 text: "\(TerminalLink.native(settingsURL.path)) could not be read, so agterm saves no settings until you pick a restore mode in Settings ▸ General",
+                                 severity: .error, actions: [.openSettings])
     }
 
     static func saveBook() {
