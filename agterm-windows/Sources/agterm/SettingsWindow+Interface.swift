@@ -58,7 +58,7 @@ extension SettingsWindow {
     }
 
     /// interface reads Interface's elements, session info, quick terminal size, dialog style and app icon, and Appearance's
-    /// sidebar density.
+    /// sidebar density and toolbar.
     var interface: InterfaceSettings {
         var interface = original.interface
         for element in InterfaceSettings.elements(in: .titleBar) + InterfaceSettings.elements(in: .sidebar) {
@@ -72,6 +72,8 @@ extension SettingsWindow {
             ? QuickTerminalMetrics.sizePercentChoices[quickRow - 1] : nil
         let densityRow = row(.sidebarDensity)
         interface.density = SidebarDensity.allCases.indices.contains(densityRow) ? SidebarDensity.allCases[densityRow] : .standard
+        let toolbarRow = row(.toolbarMode)
+        if Self.toolbarModes.indices.contains(toolbarRow) { interface.toolbar = Self.toolbarModes[toolbarRow].mode }
         let dialogRow = row(.dialogStyle)
         interface.dialog = DialogStyle.allCases.indices.contains(dialogRow) ? DialogStyle.allCases[dialogRow] : .classic
         interface.activeWindowOnly = checked(.activeWindowOnly)

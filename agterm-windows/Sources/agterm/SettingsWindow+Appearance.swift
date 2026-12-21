@@ -12,6 +12,8 @@ extension SettingsWindow {
     static let cursorStyles: [(style: AppSettings.CursorStyle, title: String)] = [(.block, "Block"), (.bar, "Bar"), (.underline, "Underline")]
     /// cursorBlinks are Cursor blink's rows after Default, which alone lets a program's DEC mode 12 change the blink.
     static let cursorBlinks: [(blink: Bool, title: String)] = [(true, "Blink"), (false, "Steady")]
+    /// toolbarModes are Toolbar's rows, in macOS's order.
+    static let toolbarModes: [(mode: ToolbarMode, title: String)] = [(.normal, "Normal"), (.compact, "Compact"), (.hidden, "Hidden")]
 
     func addAppearance() {
         let appearance = original.appearance
@@ -22,6 +24,9 @@ extension SettingsWindow {
         let rows = ["Default"] + themes
         fill(themeBox, rows, selected: row(of: appearance.theme))
         fill(darkBox, rows, selected: row(of: appearance.darkTheme ?? appearance.theme))
+        add("STATIC", "Toolbar", 0, 352, 48, 140, 18)
+        let toolbar = add("COMBOBOX", "", Self.dropList, 352, 68, 140, 200, id: Control.toolbarMode.rawValue)
+        fill(toolbar, Self.toolbarModes.map(\.title), selected: Self.toolbarModes.firstIndex { $0.mode == original.interface.toolbar })
         let follows = add("BUTTON", "Follow Windows light and dark mode", Self.toggle, 28, 168, 464, 22, id: Control.follows.rawValue)
         check(follows, appearance.followsSystem)
         check(add("BUTTON", "Always dark terminal and title bar", Self.toggle, 28, 192, 464, 22, id: Control.alwaysDark.rawValue),
@@ -137,7 +142,8 @@ extension SettingsWindow {
              Control.cursorStyle.rawValue where notification == CBN_SELCHANGE, Control.cursorBlink.rawValue where notification == CBN_SELCHANGE,
              Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE,
              Control.paneMute.rawValue where notification == EN_CHANGE,
-             Control.workspaceWeight.rawValue where notification == CBN_SELCHANGE, Control.sidebarTint.rawValue where notification == CBN_SELCHANGE:
+             Control.workspaceWeight.rawValue where notification == CBN_SELCHANGE, Control.sidebarTint.rawValue where notification == CBN_SELCHANGE,
+             Control.toolbarMode.rawValue where notification == CBN_SELCHANGE:
             changed()
         default: return false
         }

@@ -297,6 +297,7 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "clear-status-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
+. (Join-Path $PSScriptRoot "toolbar-mode-cases.ps1")
 . (Join-Path $PSScriptRoot "clipboard-cases.ps1")
 . (Join-Path $PSScriptRoot "surface-io-cases.ps1")
 . (Join-Path $PSScriptRoot "paste-transfer-cases.ps1")

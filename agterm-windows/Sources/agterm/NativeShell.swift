@@ -1818,6 +1818,7 @@ final class NativeShell {
             if let directory { locals[index].scratchDirectory = directory }
         }
         if locals[index].name != before { setNeedsRebuild() }
+        if id == selected, settings.interface.toolbar == .normal { titleChanged() }
     }
 
     /// localAttention marks a session that rang or notified while it was not in view, and flashes the taskbar button
@@ -4200,6 +4201,7 @@ final class NativeShell {
         let before = session.displayName
         session.recordReportedTitle(SessionNaming.programTitle(terminal.title) ?? "", pane: pane)
         if session.displayName != before { setNeedsRebuild() }
+        if id == selected, settings.interface.toolbar == .normal { titleChanged() }
     }
 
     // MARK: window
@@ -4981,7 +4983,7 @@ final class NativeShell {
     private func titleBar(of window: HWND?) -> TitleBar {
         var client = RECT()
         GetClientRect(window, &client)
-        return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
+        return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen, mode: settings.interface.toolbar,
                         attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden,
                         update: NativeUpdates.shared.showsButton, windowMark: windowMark, dashboard: dashboard != nil)
     }
@@ -5006,7 +5008,8 @@ final class NativeShell {
         let title = [customWindowName, TitleBar.caption(name: name, context: context)].compactMap { $0 }.joined(separator: " \u{2014} ")
         let row = selected.flatMap(paneRow)
         let painted = TitleBar.caption(name: name, context: context, workspace: row.flatMap { $0.store.workspace(forSession: $0.row.id)?.name },
-                                       host: row?.row.remoteHost, hidden: settings.interface.hidden)
+                                       host: row?.row.remoteHost, detail: selected.flatMap { local($0)?.stored ?? serverSession($0) }?.subtitleDetail,
+                                       hidden: settings.interface.hidden, mode: settings.interface.toolbar)
         guard let window, title != shownTitle || painted != paintedTitle else { return }
         if title != shownTitle { SetWindowTextW(window, Array(title.utf16) + [0]) }
         shownTitle = title
@@ -5293,7 +5296,7 @@ final class NativeShell {
                 let title = Array((bar.dashboard ? NativeDashboard.title(windowName: customWindowName) : paintedTitle).utf16) + [0]
                 title.withUnsafeBufferPointer { title in
                     let iconLit = appIconHighlight || pressedAppIcon
-                    let mark = bar.dashboard ? nil : windowMark
+                    let mark = bar.dashboard || bar.mode == .hidden ? nil : windowMark
                     let markSpan = bar.markSpan(mark)
                     let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0, strip = footerStrip
                     func paint(label: UnsafePointer<UInt16>?, dashboard: UnsafePointer<nt_dashboard>?) {

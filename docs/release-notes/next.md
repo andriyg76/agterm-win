@@ -50,6 +50,9 @@
   reach a session waiting there.
 - **Jump List** (#833). A right click on agterm's taskbar button offers New Session, New Window, Quick Terminal,
   Dashboard, Recent Sessions and Sessions Needing Attention, acting in the running agterm.
+- **Toolbar: Normal, Compact or Hidden** (#809). Settings ▸ Appearance ▸ Toolbar, as on the Mac: Compact is the
+  one-row title bar as before; Normal adds a second line under the title with the agent's context or the pane's
+  folder; Hidden removes the title bar and leaves a thin strip to resize the window from, with the menu on Alt+Space.
 
 ## Fixes
 
@@ -140,9 +143,9 @@ New
 - The unfocused pane can be dimmed.
 - Pick a notification sound and when the unseen count clears.
 - More sidebar settings: front window only, click to fold, name weight, tint.
-<!-- pending: PR not merged yet -->
 - Follow blocked sessions by itself, and step to attention in other windows.
 - Taskbar Jump List with New Session, Dashboard and more.
+- Toolbar setting: a taller title bar with the folder, or none at all.
 - Snooze, flag, move or close several marked sessions at once.
 
 Fixes

@@ -111,37 +111,43 @@ public struct TitleBar: Equatable, Sendable {
     /// dashboard is the open dashboard's stripped bar: its title and the dashboard button, which exits it, beside the
     /// caption buttons, as upstream's dashboardTitlebar.
     public let dashboard: Bool
+    /// mode is Settings ▸ Appearance ▸ Toolbar. Normal is taller, for the title's second line; Hidden keeps only a strip
+    /// to resize the window from its top edge, or to drag a maximized one, and draws and hits nothing else.
+    public let mode: ToolbarMode
 
     /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
     /// Settings ▸ Interface elements hidden; the buttons left close up. `update` is an update waiting on the user, the
     /// one button shown by state. The default leaves out the Custom Commands, Back/Forward and Snoozed buttons, off until Settings shows
     /// them, as on macOS.
-    public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
+    public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, mode: ToolbarMode = .compact, attention: Bool = false,
                 elements: Set<InterfaceElement> = [.customCommands, .backForward, .snoozed], update: Bool = false, windowMark: WindowMark? = nil,
                 dashboard: Bool = false) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
         self.sidebarWidth = sidebarWidth
         self.dpi = dpi
-        self.windowMark = dashboard ? nil : windowMark
+        self.mode = mode
+        let bare = mode == .hidden
+        self.windowMark = dashboard || bare ? nil : windowMark
         self.dashboard = dashboard
-        height = hidden ? 0 : scaled(40)
+        height = hidden ? 0 : scaled(mode == .hidden ? 4 : mode == .normal ? 52 : 40)
         contentTop = height
         actionWidth = scaled(40)
         captionWidth = scaled(46)
-        trailing = dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent])
+        trailing = bare ? [] : dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent])
             + (elements.contains(.snoozed) ? [] : [.snoozed]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
             + (update && !elements.contains(.updates) ? [.update] : [])
-        sidebarToggle = !dashboard && !elements.contains(.sidebarToggle)
-        backForward = !dashboard && !elements.contains(.backForward)
+        sidebarToggle = !dashboard && !bare && !elements.contains(.sidebarToggle)
+        backForward = !dashboard && !bare && !elements.contains(.backForward)
     }
 
     /// appIcon is the strip on the bar's left edge for the application icon and system menu.
-    public var appIcon: Span { Span(left: 0, right: actionWidth) }
+    public var appIcon: Span { Span(left: 0, right: mode == .hidden ? 0 : actionWidth) }
 
     /// shows is whether the bar draws `button`.
     public func shows(_ button: Button) -> Bool {
-        button.isCaption || trailing.contains(button) || (button == .sidebar && sidebarToggle) || ((button == .back || button == .forward) && backForward)
+        guard mode != .hidden else { return false }
+        return button.isCaption || trailing.contains(button) || (button == .sidebar && sidebarToggle) || ((button == .back || button == .forward) && backForward)
     }
 
     public func span(of button: Button) -> Span {
@@ -173,13 +179,14 @@ public struct TitleBar: Equatable, Sendable {
 
     /// The session name follows the menu, which starts over the terminal.
     public var title: Span {
+        guard mode != .hidden else { return Span(left: 0, right: 0) }
         let gap = actionWidth / 4
         let menuEnd = menuSpans.last?.span.right ?? leadingEnd
         return Span(left: menuEnd + gap, right: actionsLeft - gap)
     }
 
     public var menuSpans: [(index: Int, span: Span)] {
-        if dashboard { return [] }
+        if dashboard || mode == .hidden { return [] }
         return MenuBarLayout.menuSpans(origin: leadingEnd + actionWidth / 4,
                                 limit: actionsLeft - actionWidth / 4, dpi: dpi)
     }
@@ -199,6 +206,7 @@ public struct TitleBar: Equatable, Sendable {
         guard y >= 0, x >= 0, x < width else { return .outside }
         guard y < height else { return .outside }
         if y < topBorder { return .top }
+        if mode == .hidden { return .caption }
         let caption: [Button] = [.close, .maximize, .minimize]
         if let button = caption.first(where: { x >= span(of: $0).left && x < span(of: $0).right }) { return .button(button) }
         if x < appIcon.right { return .appIcon }
@@ -214,15 +222,21 @@ public struct TitleBar: Equatable, Sendable {
 extension TitleBar {
     /// caption is the bar's text as a Mac's title bar composes it: the workspace's and the session's names, the host serving
     /// an attached session after a cloud, then the context an agent set, less what `hidden` takes out of the bar; the
-    /// window's own text, the taskbar's, passes neither workspace nor host and keeps the rest.
-    public static func caption(name: String?, context: String?, workspace: String? = nil, host: String? = nil,
-                               hidden: Set<InterfaceElement> = []) -> String {
+    /// window's own text, the taskbar's, passes neither workspace nor host and keeps the rest. In `normal` mode the context,
+    /// else `detail`, the focused pane's title or folder, takes a second line after a line feed.
+    public static func caption(name: String?, context: String?, workspace: String? = nil, host: String? = nil, detail: String? = nil,
+                               hidden: Set<InterfaceElement> = [], mode: ToolbarMode = .compact) -> String {
         guard let name else { return "agterm" }
         let parts = TitlebarComposition.Parts(workspaceName: hidden.contains(.workspaceName) ? nil : workspace,
                                               sessionName: hidden.contains(.sessionName) ? nil : name,
                                               context: context.flatMap { $0.isEmpty || hidden.contains(.sessionContext) ? nil : $0 },
                                               remoteHost: hidden.contains(.remoteHost) ? nil : host.map(TerminalText.sanitized))
         let line = TitlebarComposition.compose(parts, mode: .normal)
+        if mode == .normal {
+            let first = [line.title.isEmpty ? nil : line.title, line.host.map { "\u{2601} \($0)" }].compactMap { $0 }.joined(separator: " \u{2014} ")
+            let second = (parts.context ?? detail.map(TerminalText.sanitized) ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
+            return second.isEmpty ? first : first + "\n" + second
+        }
         return [line.title.isEmpty ? nil : line.title, line.host.map { "\u{2601} \($0)" }, parts.context]
             .compactMap { $0 }.joined(separator: " \u{2014} ")
     }

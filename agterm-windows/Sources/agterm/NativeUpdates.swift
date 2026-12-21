@@ -89,7 +89,7 @@ final class NativeUpdates {
             switch result {
             case .success(let found?) where NativeApp.settings.updates.offers(found.version, userInitiated: false):
                 offer = found
-                let iconShown = NativeApp.shells.contains { !$0.settings.interface.hidden.contains(.updates) && !$0.fullscreen }
+                let iconShown = NativeApp.shells.contains { UpdateFlow.iconCanShow(elementShown: !$0.settings.interface.hidden.contains(.updates), toolbarMode: $0.settings.interface.toolbar) && !$0.fullscreen }
                 let dialog = UpdateFlow.sparkleShowsScheduledUpdate(iconShown: iconShown, immediateFocus: false)
                 flow.updateFound(sparkleShows: dialog)
                 log("updates: scheduled check found \(found.version)\(dialog ? "" : ", shown in the title bar")")

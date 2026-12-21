@@ -16,6 +16,8 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     /// autoHideSidebarInactiveWindows is macOS's Settings ▸ Interface ▸ Sidebar ▸ Active window only: with several
     /// windows open, only the frontmost shows its sidebar (agtermCore `InactiveWindowSidebar`); nil is off.
     public var autoHideSidebarInactiveWindows: Bool?
+    /// toolbarMode is macOS's Settings ▸ Appearance ▸ Toolbar, a `ToolbarMode` raw value; nil is Compact.
+    public var toolbarMode: String?
 
     /// activeWindowOnly reads `autoHideSidebarInactiveWindows`, and stores off as nil, as macOS does.
     public var activeWindowOnly: Bool {
@@ -56,6 +58,10 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var dialog: DialogStyle {
         get { dialogStyle.flatMap(DialogStyle.init(rawValue:)) ?? .classic }
         set { dialogStyle = newValue == .classic ? nil : newValue.rawValue }
+    }
+    public var toolbar: ToolbarMode {
+        get { toolbarMode.flatMap(ToolbarMode.init(rawValue:)) ?? .compact }
+        set { toolbarMode = newValue == .compact ? nil : newValue.rawValue }
     }
     public var density: SidebarDensity {
         get { resolved.effectiveSidebarDensity }
