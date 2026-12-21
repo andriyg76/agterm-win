@@ -562,7 +562,7 @@ struct NativeMenuTests {
     }
 
     @Test func theTitleBarMenuActsOnItsWindow() {
-        let menu = NativeMenu.windowContext(canRename: false, canDelete: true, tint: nil, canTint: true)
+        let menu = NativeMenu.windowContext(canRename: false, canDelete: true, tint: nil)
         #expect(menu.map(\.title) == ["New Session", "New Window", "", "Rename Window…", "Show to Other Hosts", "Tint", "", "Close Window",
                                       "Delete Window"])
         #expect(menu.first { $0.title == "Rename Window…" }?.enabled == false)

@@ -549,7 +549,7 @@ omitted when expanded).
   (same arguments) - color a sidebar row so it stands out, e.g. red for production; a workspace tint colors only
   its own row. `session new`/`workspace new` take `--tint`/`--tint-on`. Read back as the tree node's `tint`/`tintOn`;
   details in reference.md.
-- `window tint [id] <COLOR|clear> [--on PARTS]` (agterm-win, agterm-server) - color the window's name in its title bar,
+- `window tint [id] <COLOR|clear> [--on PARTS]` (agterm-win; a server window's tint stays on the PC) - color the window's name in its title bar,
   e.g. red for a production window; read back on `window list`.
 - `workspace default-dir <FOLDER|--clear> [--target W]` (agterm for Windows) - where new sessions in a workspace start (`--target root`:
   the window's top-level sessions); `session new --cwd` still wins. Read back as the workspace node's `defaultDir`.

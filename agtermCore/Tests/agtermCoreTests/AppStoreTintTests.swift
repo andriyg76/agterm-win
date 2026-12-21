@@ -113,15 +113,15 @@ struct AppStoreTintTests {
         #expect(reloaded.workspaces.first { $0.id == work.id }?.tint == SidebarTint(color: .hex("#3a7bd5"), parts: [.name]))
     }
 
-    @Test func theWindowTintSurvivesAReloadAndReportsOnlyARealChange() throws {
-        let (store, _, persistence) = makeStoreWithRecentClosed()
+    // agterm-server 0.47 saved its window's tint in the snapshot (#847)
+    @Test func aStateFileWithAnOldWindowTintStillLoads() throws {
+        let (store, _, _) = makeStoreWithRecentClosed()
+        var saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(store.snapshot())) as? [String: Any])
+        saved["windowTint"] = ["color": "teal", "on": ["name"]]
 
-        #expect(store.setWindowTint(SidebarTint(color: .teal, parts: [.name])))
-        #expect(!store.setWindowTint(SidebarTint(color: .teal, parts: [.name])))
-        let reloaded = AppStore(persistence: persistence)
-        reloaded.restore(from: persistence.load())
+        let loaded = try JSONDecoder().decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: saved))
 
-        #expect(reloaded.windowTint == SidebarTint(color: .teal, parts: [.name]))
+        #expect(loaded.workspaces.map(\.id) == store.workspaces.map(\.id))
     }
 
     @Test func duplicateDoesNotCopyTheTint() throws {

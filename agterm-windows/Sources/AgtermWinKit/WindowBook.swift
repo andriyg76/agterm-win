@@ -19,15 +19,19 @@ public struct WindowBook: Equatable, Sendable {
     /// exposedServers are the server windows shown to other hosts (#763), which they open through this one; a server
     /// window starts hidden.
     public private(set) var exposedServers: Set<String>
+    /// serverTints are the server windows' tints, this PC's own (#847): kept while the window is listed, so a restored
+    /// window keeps its tint and a closed agterm-server window drops it.
+    public private(set) var serverTints: [String: SidebarTint]
 
     public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = [], closedServers: [String] = [],
-                serverNames: [String: String] = [:], exposedServers: Set<String> = []) {
+                serverNames: [String: String] = [:], exposedServers: Set<String> = [], serverTints: [String: SidebarTint] = [:]) {
         self.entries = entries
         self.frontmost = frontmost
         self.servers = servers
         self.closedServers = closedServers
         self.serverNames = serverNames
         self.exposedServers = exposedServers
+        self.serverTints = serverTints
     }
 
     /// liveWindows are the keys of every Live sessions host window this library knows, open or closed.
@@ -44,19 +48,22 @@ public struct WindowBook: Equatable, Sendable {
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
             var names: [String: String] = [:], servers: [String] = [], closed: [String] = [], exposed: Set<String> = []
+            var tints: [String: SidebarTint] = [:]
             for entry in index.windows {
                 guard let source = entry.source else { continue }
                 let key = NativeControl.serverKey(source.host, origin: source.originWindow)
                 if entry.exposed == true { exposed.insert(key) }
                 if source.originWindow != nil { names[key] = entry.name }
-                if entry.isOpen { servers.append(key) } else if source.originWindow != nil { closed.append(key) }
+                if entry.isOpen { servers.append(key) } else if source.originWindow != nil { closed.append(key) } else { continue }
+                tints[key] = entry.tint
             }
             if !locals.isEmpty {
                 return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, closedServers: closed, serverNames: names,
-                                  exposedServers: exposed)
+                                  exposedServers: exposed, serverTints: tints)
             }
             return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id,
-                              servers: servers, closedServers: closed, serverNames: names, exposedServers: exposed)
+                              servers: servers, closedServers: closed, serverNames: names, exposedServers: exposed,
+                              serverTints: tints)
         }
         return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id)
     }
@@ -68,7 +75,7 @@ public struct WindowBook: Equatable, Sendable {
         let remotes = (servers.map { ($0, true) } + closedServers.map { ($0, false) }).map { key, open in
             let parts = NativeControl.serverParts(key)
             return WindowEntry(id: NativeControl.remoteWindowID(key), name: serverNames[key] ?? key, isOpen: open,
-                               source: WindowSource(host: parts.name, originWindow: parts.origin),
+                               source: WindowSource(host: parts.name, originWindow: parts.origin), tint: serverTints[key],
                                exposed: exposedServers.contains(key) ? true : nil)
         }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
@@ -114,14 +121,23 @@ public struct WindowBook: Equatable, Sendable {
 
     /// setServerOpen records whether `name`'s server window is open, for the next launch.
     public mutating func setServerOpen(_ name: String, _ open: Bool) {
+        let tint = serverTints[name]
         forgetServer(name)
-        if open { servers.append(name) } else if NativeControl.serverParts(name).origin != nil { closedServers.append(name) }
+        if open { servers.append(name) } else if NativeControl.serverParts(name).origin != nil { closedServers.append(name) } else { return }
+        serverTints[name] = tint
     }
 
     /// forgetServer drops server window `name`, open or closed, as for a remote `remotes.conf` no longer defines.
     public mutating func forgetServer(_ name: String) {
         servers.removeAll { $0 == name }
         closedServers.removeAll { $0 == name }
+        serverTints[name] = nil
+    }
+
+    /// setServerTint tints listed server window `key`; an unlisted one has nowhere to keep it.
+    public mutating func setServerTint(_ key: String, _ tint: SidebarTint?) {
+        guard servers.contains(key) || closedServers.contains(key) else { return }
+        serverTints[key] = tint
     }
 
     /// setServerName names a server window mirroring a Live sessions host's window: the host and that window's name.
@@ -152,7 +168,7 @@ public struct WindowBook: Equatable, Sendable {
         entries[index].exposed = exposed
     }
 
-    /// setTint tints a local window; a server window's tint is its server's.
+    /// setTint tints a local window; `setServerTint` a server window.
     public mutating func setTint(_ id: UUID, _ tint: SidebarTint?) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].tint = tint

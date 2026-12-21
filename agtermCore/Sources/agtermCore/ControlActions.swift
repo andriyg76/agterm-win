@@ -294,7 +294,7 @@ public protocol ControlActions {
     func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse
     /// windowExpose sets whether other hosts' GUIs are offered a window, read back as `exposed` on `window.list`.
     func windowExpose(_ target: String?, mode: ControlToggleMode) async -> ControlResponse
-    /// setWindowTint sets or clears a window's tint, read back on `window.list`; agterm-win and agterm-server serve it.
+    /// setWindowTint sets or clears a window's tint, read back on `window.list`; only agterm-win serves it, as its own (#847).
     func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse
     /// windowNew with a creation tint; a host without window tints refuses rather than dropping it.
     func windowNew(name: String?, minimized: Bool, tint: SidebarTint) async -> ControlResponse

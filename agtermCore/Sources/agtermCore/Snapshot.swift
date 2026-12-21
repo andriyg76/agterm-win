@@ -32,8 +32,6 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public var flaggedOrder: [UUID]?
     /// catalogOperations is the operation table of the catalog this store serves, saved with it; nil before its first operation.
     public var catalogOperations: CatalogOperationTable?
-    /// windowTint is the window's own tint, which agterm-win draws on its name; a Mac keeps it for a server's catalog only.
-    public var windowTint: SidebarTint?
     /// sidebarPanel is the window's sidebar panel; nil when it has none.
     public var sidebarPanel: SidebarPanelSnapshot?
 
@@ -55,7 +53,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case version, selectedSessionID, workspaces, sidebarWidth, sidebarVisible, sidebarMode
-        case focusedWorkspaceIDs, focusEnabled, sessionRecency, flaggedOrder, catalogOperations, windowTint, sidebarPanel
+        case focusedWorkspaceIDs, focusEnabled, sessionRecency, flaggedOrder, catalogOperations, sidebarPanel
     }
 
     /// The legacy single-workspace focus key from before the focus SET existed. Its own key type with no
@@ -111,7 +109,6 @@ public struct Snapshot: Codable, Equatable, Sendable {
         sessionRecency = (try? c.decodeIfPresent([UUID].self, forKey: .sessionRecency)) ?? nil
         flaggedOrder = (try? c.decodeIfPresent([UUID].self, forKey: .flaggedOrder)) ?? nil
         catalogOperations = (try? c.decodeIfPresent(CatalogOperationTable.self, forKey: .catalogOperations)) ?? nil
-        windowTint = (try? c.decodeIfPresent(SidebarTint.self, forKey: .windowTint)) ?? nil
     }
 }
 

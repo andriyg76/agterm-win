@@ -2857,7 +2857,7 @@ agtermctl window tint clear</code></pre>
 <li>The command palette offers <strong>Tint Window: Red</strong> through <strong>Tint Window: None</strong> for the active window, and <strong>Tint Window: Show On Icon</strong>, <strong>Name</strong> and <strong>Icon and Name</strong> once it is tinted.</li>
 <li><code>window tint COLOR</code> and <code>window new --tint COLOR</code> without <code>--on</code> also start on the name.</li>
 <li>A window without a custom name shows only the dot.</li>
-<li>A server window's tint is kept by agterm-server, so every PC showing that server shows the same color. A Mac shows no window tint, and a window attached from a Mac cannot be tinted.</li>
+<li>A server window's tint is this PC's own: it comes back when agterm-win restores the window, but not after the window is closed and opened again, and other PCs, a Mac or the phone showing that server do not see it. A Mac shows no window tint.</li>
 <li><code>window list</code> reports <code>tint</code> and <code>tintOn</code>.</li>
 </ul>
 <h3 id="status-hooks">Install the agent hooks</h3>

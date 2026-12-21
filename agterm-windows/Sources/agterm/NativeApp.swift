@@ -451,25 +451,23 @@ enum NativeApp {
         return target
     }
 
-    /// tint is a local window's tint from the library, or an open server window's from its server's catalog.
+    /// tint is a window's tint from the library: this PC's own, for a server window too (#847).
     static func tint(_ id: Foundation.UUID) -> SidebarTint? {
-        book.entry(id)?.tint ?? shells.first { $0.windowID == id && $0.serverName != nil }?.serverStore?.windowTint
+        book.entry(id)?.tint ?? book.serverTints.first { NativeControl.remoteWindowID($0.key) == id }?.value
     }
 
-    /// setWindowTint tints a local window, open or closed, or asks an open server window's server, which every viewer
-    /// shares; the title bar repaints when the tint arrives.
+    /// setWindowTint tints a local window, open or closed, or a listed server window, which its server never learns of.
     static func setWindowTint(_ id: Foundation.UUID, _ tint: SidebarTint?) async -> ControlResponse {
         if book.entry(id) != nil {
             book.setTint(id, tint)
-            saveBook()
-            shells.first { $0.windowID == id }?.windowMarkChanged()
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        } else if let key = (book.servers + book.closedServers).first(where: { NativeControl.remoteWindowID($0) == id }) {
+            book.setServerTint(key, tint)
+        } else {
+            return ControlResponse(ok: false, error: "a closed server window keeps no tint: open it first")
         }
-        guard let shell = shells.first(where: { $0.windowID == id && $0.serverName != nil }), shell.serverStore != nil else {
-            return ControlResponse(ok: false, error: "a server window's tint is its server's: open the window first")
-        }
-        if shell.serverOriginIsMac { return ControlResponse(ok: false, error: "a Mac's window keeps no tint") }
-        return await shell.setRemoteWindowTint(ControlTintUpdate(tint), window: id)
+        saveBook()
+        shells.first { $0.windowID == id }?.windowMarkChanged()
+        return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
     }
 
     /// isExposed is `window.list`'s `exposed` for window `id`: a local window's flag, or whether a server window is
@@ -961,8 +959,8 @@ enum NativeApp {
                                          active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
                                          zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
             let store = open?.serverStore
-            node.tint = store?.windowTint?.color.rawValue
-            node.tintOn = store?.windowTint?.parts.map(\.rawValue)
+            node.tint = book.serverTints[name]?.color.rawValue
+            node.tintOn = book.serverTints[name]?.parts.map(\.rawValue)
             node.exposed = book.exposedServers.contains(name)
             node.relay = open?.serverRemote?.mirror.catalog?.relay
             node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: open?.serverState,

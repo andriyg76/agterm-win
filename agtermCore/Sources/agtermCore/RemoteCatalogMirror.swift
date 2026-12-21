@@ -368,7 +368,6 @@ public final class RemoteCatalogMirror {
 
     func reconcile() {
         guard let catalog, let store, let effects else { return }
-        if let tint = catalog.tint { store.setWindowTint(CatalogTint.sidebarTint(tint, on: catalog.tintOn)) }
         let shown = shownCatalog(catalog, in: store)
         let keepingNil = populated && store.selectedSessionID == nil && store.workspaces.contains { !$0.sessions.isEmpty }
         var collapsed = Set(viewState.collapsedWorkspaces)
