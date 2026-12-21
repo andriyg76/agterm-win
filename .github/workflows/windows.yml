@@ -21,6 +21,10 @@ env:
   SWIFT_VERSION: swift-6.4.3-release
   SWIFT_BUILD: 6.4.3-RELEASE
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   # every build ships the agterm-server of its own commit: the app vouches for the tarballs built here, and the gate installs
   # them with `server install --from`, since a build's server has no release to download

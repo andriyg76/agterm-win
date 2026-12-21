@@ -46,7 +46,10 @@ permissions:
 jobs:
   latest:
     name: Find the latest packages
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # only a push to windows-port's own runs: a fork's pull request from a branch named windows-port also matches `branches`
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

@@ -66,6 +66,9 @@ concurrency:
   group: server-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   changes:
     name: Detect server changes
@@ -92,8 +95,10 @@ jobs:
               - ".github/workflows/server.yml"
       - id: version
         # a pull request packages the unreleased line's version, as every unreleased build carries it
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          version="${{ inputs.version }}"
+          version="$INPUT_VERSION"
           [[ -n "$version" ]] || version="$(tr -d '[:space:]' < agterm-windows/VERSION)-agw"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
