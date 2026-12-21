@@ -325,7 +325,8 @@ $shellCases["overlay-local-html-grant"] = {
     $failures = @()
     foreach ($run in @(@{ Arguments = @(); Title = "broken"; Shot = "overlay-html-no-cwd" },
                        @{ Arguments = @("--cwd", $folder); Title = "loaded"; Shot = "overlay-html-cwd" })) {
-        $open = Invoke-Ctl $state (@("session", "overlay", "open", "--html", $page) + $run.Arguments + @("--target", $id))
+        # the page reports its image through its own onload, a script that runs only with --js (#865)
+        $open = Invoke-Ctl $state (@("session", "overlay", "open", "--html", $page, "--js") + $run.Arguments + @("--target", $id))
         if (-not $open.ok) { $failures += "overlay open $($run.Arguments) replied $($open | ConvertTo-Json -Compress)"; continue }
         $shown = Wait-Until { $p = Wait-PageLoaded $state $id 5; if ($p.title -in @("loaded", "broken")) { $p } } 45
         if (-not $shown) {
