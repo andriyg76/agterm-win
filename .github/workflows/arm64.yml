@@ -1,20 +1,19 @@
 name: arm64
 
-# Informational, not a required check: runs the latest packages windows-port built on native arm64 hosts, which the
-# build workflows only cross-build (server.yml) or build without running (windows.yml's arm64 job). It rebuilds nothing
+# Informational, not a required check: runs the latest packages windows-port or a release/v* branch built, on native
+# arm64 hosts, which the build workflows only cross-build (server.yml) or build without running (windows.yml's arm64 job). It rebuilds nothing
 # and runs no unit tests. A finished windows or server run re-checks only its own package.
 on:
   workflow_run:
     workflows: [windows, server]
     types: [completed]
-    branches: [windows-port]
+    branches: [windows-port, "release/v*"]
+  # only the server tarball: the app cases run after a merge
   pull_request:
     branches: [windows-port]
     paths:
       - ".github/workflows/arm64.yml"
       - "scripts/server-smoke.sh"
-      - ".github/workflows/integration.yml"
-      - "agterm-windows/tests/integration/ci-run.ps1"
   workflow_dispatch:
     inputs:
       cases:
@@ -30,13 +29,13 @@ on:
         type: string
         default: ""
 
-# the app cases outlast the gap between windows-port pushes, so a newer package waits for them instead of cancelling
-# them; GitHub keeps only the newest waiting run. A run for a failed or cancelled package, which tests nothing, gets a
+# one group per branch. The app cases outlast the gap between pushes, so a newer package waits for them instead of
+# cancelling them; GitHub keeps only the newest waiting run. A run for a failed or cancelled package, which tests nothing, gets a
 # group of its own so it cannot displace a waiting run for a good one.
 concurrency:
   group: >-
     arm64-${{ github.event.workflow_run && github.event.workflow_run.conclusion != 'success'
-    && format('noop-{0}', github.run_id) || github.event.workflow_run.name || github.ref }}
+    && format('noop-{0}', github.run_id) || github.event.workflow_run && format('{0}-{1}', github.event.workflow_run.name, github.event.workflow_run.head_branch) || github.ref }}
   cancel-in-progress: ${{ github.event.workflow_run.name != 'windows' }}
 
 permissions:
@@ -46,7 +45,7 @@ permissions:
 jobs:
   latest:
     name: Find the latest packages
-    # only a push to windows-port's own runs: a fork's pull request from a branch named windows-port also matches `branches`
+    # only a push to the branch's own runs: a fork's pull request from a branch of the same name also matches `branches`
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
@@ -61,11 +60,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRIGGER: ${{ github.event.workflow_run.name }}
+          BRANCH: ${{ github.event.workflow_run.head_branch || 'windows-port' }}
           WINDOWS_RUN: ${{ inputs.windows-run }}
         run: |
           set -euo pipefail
           latest() {
-            gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --branch windows-port --event push --status success -L 1 \
+            gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --branch "$BRANCH" --event push --status success -L 1 \
               --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"'
           }
           if [[ -z "$TRIGGER" || "$TRIGGER" == server ]]; then
@@ -101,7 +101,7 @@ jobs:
 
   app:
     needs: latest
-    if: needs.latest.outputs.windows-run != ''
+    if: needs.latest.outputs.windows-run != '' && github.event_name != 'pull_request'
     uses: ./.github/workflows/integration.yml
     with:
       arch: arm64

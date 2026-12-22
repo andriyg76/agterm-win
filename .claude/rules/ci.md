@@ -8,7 +8,7 @@ paths:
 - `ci.yml` runs for pushes and PRs to `master`; concurrency cancels the older run for the same PR, while each
   master push keys its group on the sha and completes. All macOS jobs use `macos-26`. Releases are local;
   see `.claude/rules/release.md`.
-- On a same-repo PR by the repository owner, `changes` sets `full` false and `test`, `coverage`, `hosted`
+- On a same-repo PR by the repository owner, `changes` sets `full` false and `test`, `hosted`
   and `build` skip: those PRs arrive after the local gates, and the jobs run on the master push.
   That master run is the change's only macOS CI, so the session that merged it watches it to green, and a red
   job there is still part of the task. The teardown
@@ -27,7 +27,7 @@ paths:
   must run the Swift jobs, which it does on a master push or a full PR run.
 - `test`, `build` and `hosted` run in parallel and are each mostly compilation; merging any two puts
   both compiles on the critical path.
-- `test` runs `swift test --enable-code-coverage` in `agtermCore`, exports lcov, and uploads it.
+- `test` runs `swift test` in `agtermCore`.
   It installs fish with Homebrew and sets `AGTERM_REQUIRE_FISH=1`, so a fish test fails rather than skips
   when fish is missing.
   It restores the zmx cache and runs `scripts/setup.sh --zmx-only`, which builds zmx on a miss without
@@ -42,10 +42,9 @@ paths:
   A hang otherwise reaches only the job timeout, which records nothing.
   On any failure the job also saves the last 45 minutes of the `com.umputun.agterm` unified log, capped at
   120s, into that artifact: the server's presentation streams log their close reasons only there.
-  A prior `swift build --build-tests --enable-code-coverage` step compiles outside it, so compile time on a
-  slow runner does not count against the 600s; `swift test` with the same flag reuses that build. The
+  A prior `swift build --build-tests` step compiles outside it, so compile time on a
+  slow runner does not count against the 600s; `swift test` with the same flags reuses that build. The
   35-minute job cap leaves room for a slow build plus the watchdog's 600s and 120s.
-  `coverage` downloads it for best-effort Coveralls.
 - `linux` builds and tests `agtermCore` in the `swift:6.3.2-noble` container on ubuntu-24.04, the
   toolchain agterm-server ships on, under the Swift filter. It installs jq, which the Codex, Claude and Copilot status
   hooks read JSON with on Linux, and runs as an unprivileged user because root passes the
@@ -148,12 +147,6 @@ paths:
   and deleted directories leave stale rows. It is line-based, so keep fenced sample rows in
   `cookbook/CONTRIBUTING.md`, never `cookbook/README.md`. Executable-bit policy is per recipe and belongs
   in `cookbook/CONTRIBUTING.md` plus local verification, not CI.
-- Coveralls runs on Linux because `coverallsapp/github-action@v2` uses a blocked Homebrew tap on macOS but
-  a prebuilt Linux binary. The macOS test job strips `$GITHUB_WORKSPACE/` from absolute lcov `SF:` paths
-  before transfer. A bad rewrite prints `🚨 Nothing to report` but exits green. Lcov upload, artifact
-  download, and Coveralls submission all use `continue-on-error`; inspect the Coveralls build/API after
-  changing this path. Core and hosted tests still gate their own jobs.
 - CI runs `agtermTests` against the real `TEST_HOST`, with launch-time state/config/socket isolation and
   `AGTERM_HOSTED_TESTS=1` to suppress shells and the control server. It does not run `agtermUITests`.
-  The badge is the `agtermCore` lines run by the core or the app-hosted tests: Coveralls merges the two uploads
-  (`parallel`, then `parallel-finished`), and the app target's own code is left out.
+- Coverage comes from `windows.yml` only (`agterm-windows/packaging/README.md`); an upstream sync keeps it out of `ci.yml`.

@@ -120,6 +120,7 @@
               <tr><td><code>agtermctl server probe &lt;name&gt;</code></td><td>Питає віддалений хост, яка в нього система й архітектура і чи є для неї реліз agterm-server.</td></tr>
               <tr><td><code>agtermctl server start &lt;name&gt;</code></td><td>Запускає те, що обслуговує сесії віддаленого хоста: встановлений на ньому agterm-server або його власний термінал.</td></tr>
               <tr><td><code>agtermctl server recreate &lt;name&gt;</code></td><td>Видаляє контейнер запису docker і створює його знову з таблиці <code>create</code>, як Session ▸ Remote ▸ Recreate Container….</td></tr>
+              <tr><td><code>agterm-server update [--check]</code></td><td>Запускається на хості (Windows чи Linux): оновлює його agterm-server до останнього релізу, завантаженого через <code>curl</code> і перевіреного за sha256 релізу; живі сесії працюють далі. <code>--check</code> лише показує версії.</td></tr>
               <tr><td><code>agtermctl phone pair|list|remove</code></td><td>Приєднує, показує і видаляє iPhone, яким дозволено підключатися до цього ПК через ssh.</td></tr>
               <tr><td><code>agtermctl keymap check FILE</code></td><td>Також повідомляє про те, що відхиляє лише agterm-win: комбінацію, яку перехоплює Windows, і дію, якої немає в agterm-win.</td></tr>
             </tbody>

@@ -101,6 +101,9 @@ do {
     ServerCommand.exit(withError: error)
 }
 if let install = parsed as? InstallHooks { installHooks(install) }
+#if os(Windows) || os(Linux)
+if let update = parsed as? Update { exit(ServerUpdater.run(update, executableDirectory: executableDirectory())) }
+#endif
 #if os(Windows)
 if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
 if parsed is Start { exit(WindowsInstaller.startInstalled()) }

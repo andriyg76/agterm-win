@@ -50,6 +50,9 @@ Paths typed into a shell (drops, the `paste receive` reply) are keystrokes, not 
 
 An agent watching a CI run reads that run's test results, not only its check states.
 
+- A pull request's CI skips the integration cases: the task runs the ones it needs before the PR ("Before a PR enters
+  CI" below). All of them run after a merge into `windows-port` or `release/v*`, on x64 in `windows.yml` and,
+  once that run is green, on arm64 in `arm64.yml`. Whoever merged reads both runs' results; a case the change broke is fixed in a new PR.
 - When the run ends, download its results (`integration-results-x64`: `cases.json` and each case's folder) and read
   the job log of the unit tests, then pick the tests and integration cases the change touches.
 - Failures go on the PR: each failed test or case with its reason, the run id and the head commit. A passing run's
@@ -93,6 +96,9 @@ debug-only seam is missing from. A case checks `agtermctl test-hooks` before it 
 A PR is opened, and so enters CI, only once every feature in it has:
 
 - been built and tested on a Windows VM (`win11` or Azure winx64);
+- passed, on that VM, every integration case its change touches or adds (`agterm-windows/tests/integration/run.ps1 -Case`),
+  since the PR's own CI skips them. The PR lists the cases, their results and the commit they ran on, or says that the
+  change touches none and why. A later push that changes what a case covers runs it again;
 - for a port, its UI surfaces table (see the upstream parity section above), every surface drawn or given a named issue;
 - its screenshots in its issue (below);
 - been seen working by the user, with its screenshots, and confirmed. The issue carries `ui-review: waiting` from the
