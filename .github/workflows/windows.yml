@@ -290,11 +290,12 @@ jobs:
           carryforward: core
 
   # the cases run on the portable zip the app job packed, the build a release ships (#670). A pull request
-  # skips them: its task ran the cases it needs before opening it (AGENTS.md), and the push after the merge runs them all
+  # skips them: its task ran the cases it needs before opening it (AGENTS.md), and the push after a merge into windows-port or
+  # release/v* runs them all, here on x64 and in arm64.yml on arm64
   integration:
     name: integration (x64)
     needs: app
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'windows-port' || startsWith(github.ref_name, 'release/v')
     uses: ./.github/workflows/integration.yml
     with:
       arch: x64

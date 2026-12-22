@@ -1,7 +1,7 @@
 name: integration
 
 # The app cases on a hosted desktop against a portable zip windows.yml built, the one a release ships (#670): windows.yml
-# calls it for x64 on its own run, arm64.yml for arm64 on the latest windows-port run. ci-run.ps1 comes from the caller's
+# calls it for x64 on its own run, arm64.yml for arm64 on the branch's latest run. ci-run.ps1 comes from the caller's
 # checkout, the cases from the package's commit, as gate.ps1 takes them.
 on:
   workflow_call:

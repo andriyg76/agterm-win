@@ -24,8 +24,8 @@ the window, to watch a case run. (`run.ps1` keeps the filter in `$casePatterns`;
 while `-Case` is set — PowerShell treats `$Case` and `$case` as the same variable.)
 
 CI runs the same cases on the runner desktop through `ci-run.ps1` (`integration.yml`), always on a portable zip, the
-build a release ships: `windows.yml` on its own x64 zip (on pushes and manual runs, not on pull requests), and the informational `arm64.yml` on the arm64 zip of the
-latest `windows-port` build, with that build's cases.
+build a release ships: `windows.yml` on its own x64 zip (after a merge into `windows-port` or `release/v*` and on manual runs), and the informational `arm64.yml` on the arm64 zip of the
+latest build of the same branch, with that build's cases.
 `arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
 `ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server` (full) and `dumps\agtermctl` (mini),
 after a fail-fast probe whose log line says whether the runner's job lets a dump through (#511).
