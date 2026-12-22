@@ -57,6 +57,9 @@ struct PageView {
   uint32_t themeBackground = 0xFFFFFFFF;
   bool pageScripts = true;
   bool blockNetwork = false;
+  // servedScriptsOff answers served documents with a policy that runs none of their own scripts, while agterm's injected
+  // ones (the bridge, data-agterm buttons, Esc) still run, which turning scripts off would stop too
+  bool servedScriptsOff = false;
   PageMessage *messages = nullptr;
   wchar_t servedHost[128]{};
   PageResource *resources = nullptr;
@@ -322,12 +325,31 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     applySettings(view);
                     applyStartScript(view);
                     applyTheme(view);
-                    // with page scripts off (a PDF page) PageEscape cannot run, so a bare Esc or Ctrl+. is read here;
+                    // with page scripts off (a PDF page) PageEscapeKeys cannot run, so a bare Esc or Ctrl+. is read here;
                     // WebView2 counts Esc as an accelerator always and Ctrl+. as one since Ctrl is held
                     EventRegistrationToken keyToken{};
                     controller->add_AcceleratorKeyPressed(
                         Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
                             [view](ICoreWebView2Controller *, ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
+                              // the browser's reload keys reload through agterm, so a page reloads from its source as the
+                              // strip's Reload does (upstream #1306's reload_page), not the document WebView2 last loaded
+                              {
+                                COREWEBVIEW2_KEY_EVENT_KIND kind{};
+                                UINT key = 0;
+                                COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+                                args->get_KeyEventKind(&kind);
+                                args->get_VirtualKey(&key);
+                                args->get_PhysicalKeyStatus(&status);
+                                bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                                bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
+                                if (reload && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                  args->put_Handled(TRUE);
+                                  if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
+                                    enqueue(view, 0, L"{\"agtermPageReload\":true}");
+                                  }
+                                  return S_OK;
+                                }
+                              }
                               if (view->pageScripts && !view->keysOff) return S_OK;
                               // a failed page whose document still has the focus hands it to the host on its next key
                               if (view->keysOff) {
@@ -550,7 +572,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return 0;
   }
   // with the keys off the host holds the focus: the app's loop has already taken its chords, a bare Esc or Ctrl+.
-  // closes as PageEscape does, and every other key goes nowhere; Alt chords keep their system meaning
+  // closes as PageEscapeKeys does, and every other key goes nowhere; Alt chords keep their system meaning
   if (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR || msg == WM_DEADCHAR) {
     PageView *view = pageOf(hwnd);
     if (!view || !view->keysOff) return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -651,6 +673,28 @@ extern "C" void nt_page_keys_off(void *page, int32_t off) {
   if (!holds) return;
   if (view->keysOff) SetFocus(host);
   else if (view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+}
+
+extern "C" int32_t nt_page_web_focused(void *page) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  return view && view->webFocused && !view->keysOff ? 1 : 0;
+}
+
+extern "C" void nt_page_devtools(void *page, const uint16_t *method, const uint16_t *params, int64_t token) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  if (!view->web || !method || !params) {
+    enqueue(view, token, L"null");
+    return;
+  }
+  HWND host = view->host;
+  HRESULT started = view->web->CallDevToolsProtocolMethod(
+      reinterpret_cast<const wchar_t *>(method), reinterpret_cast<const wchar_t *>(params),
+      Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>([host, token](HRESULT result, LPCWSTR json) -> HRESULT {
+        if (PageView *live = pageOf(host)) enqueue(live, token, SUCCEEDED(result) && json && *json ? json : L"null");
+        return S_OK;
+      }).Get());
+  if (FAILED(started)) enqueue(view, token, L"null");
 }
 
 extern "C" int32_t nt_page_keys_are_off(void *window) {
@@ -888,6 +932,10 @@ extern "C" void nt_browser_clear(const uint16_t *dataFolder, nt_browser_cleared_
   if (FAILED(started)) finishClear(job, started);
 }
 
+extern "C" void nt_page_served_scripts(void *page, int32_t on) {
+  if (PageView *view = pageOf(static_cast<HWND>(page))) view->servedScriptsOff = on == 0;
+}
+
 extern "C" void nt_page_serve_host(void *page, const uint16_t *host) {
   PageView *view = pageOf(static_cast<HWND>(page));
   if (!view) return;
@@ -912,8 +960,11 @@ extern "C" void nt_page_respond(void *page, int64_t resource, int32_t status, co
   if (view->web && SUCCEEDED(view->web.As(&web2)) && SUCCEEDED(web2->get_Environment(&env))) {
     ComPtr<IStream> body;
     if (status == 200) body.Attach(SHCreateMemStream(data, static_cast<UINT>(length > 0 ? length : 0)));
-    wchar_t headers[256] = L"";
-    if (status == 200 && mime) swprintf_s(headers, L"Content-Type: %s", reinterpret_cast<const wchar_t *>(mime));
+    wchar_t headers[384] = L"";
+    if (status == 200 && mime) {
+      swprintf_s(headers, L"Content-Type: %s%s", reinterpret_cast<const wchar_t *>(mime),
+                 view->servedScriptsOff ? L"\r\nContent-Security-Policy: script-src 'none'" : L"");
+    }
     ComPtr<ICoreWebView2WebResourceResponse> response;
     if (SUCCEEDED(env->CreateWebResourceResponse(body.Get(), status, status == 200 ? L"OK" : L"Not Found", headers, &response))) {
       held->args->put_Response(response.Get());

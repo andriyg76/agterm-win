@@ -895,6 +895,8 @@ final class NativeTerminal {
         }
         switch Keys.keymap.press(chord) {
         case .command(let command):
+            // reload_page acts only on a page in front (F5 by default); otherwise the key stays the program's
+            if command == .reloadPage, NativeApp.shell(for: GetAncestor(window, UINT(GA_ROOT)))?.pageReloadTarget == nil { return nil }
             let fontCommand = [.fontBigger, .fontSmaller, .fontReset].contains(command)
             return onWindowCommand != nil || fontCommand ? .command(command) : nil
         case .custom(let command): return .custom(command)

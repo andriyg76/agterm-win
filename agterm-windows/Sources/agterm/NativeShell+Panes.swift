@@ -34,6 +34,7 @@ extension NativeShell {
                                dashboardOpen: dashboard != nil, canToggleOverlay: selectedOverlayHidden != nil,
                                overlayShown: selectedOverlayHidden == false, sidebarVisible: settings.sidebarVisible)
         view.fullscreen = fullscreen
+        view.canReloadPage = pageReloadTarget != nil
         view.zoomed = zoomed
         view.canZoom = activeZoomTarget.map(zoomAvailable) == true
         // a pending picker holds the selection, as on a Mac

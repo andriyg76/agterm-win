@@ -342,6 +342,9 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// When the status was last set, idle and repeated values included, as epoch seconds on the
     /// `ControlEvent.ts` clock. Omitted before any set; retained for a restored completion.
     public let statusChangedAt: Double?
+    /// statusSince is when the status last changed to its current value, idle included, as epoch seconds; on a row
+    /// shown from another host it is that host's time when the host sends one.
+    public let statusSince: Double?
     /// activePanes lists the panes still reporting `active` (`"left"|"right"|"scratch"`), empty when none, whatever the row shows:
     /// a pane's turn end leaves the row on another pane's work, and this says which panes are working. Omitted
     /// only for a row mirroring an origin that does not send the list.
@@ -459,7 +462,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 foregroundShell: String? = nil, splitForegroundShell: String? = nil,
                 restoreCommand: String? = nil, splitRestoreCommand: String? = nil, status: String? = nil,
                 statusPane: String? = nil, statusBlink: Bool? = nil, statusColor: String? = nil,
-                statusShape: String? = nil, statusChangedAt: Double? = nil, activePanes: [String]? = nil,
+                statusShape: String? = nil, statusChangedAt: Double? = nil, statusSince: Double? = nil, activePanes: [String]? = nil,
                 background: BackgroundWatermark? = nil, paneBackgrounds: PaneBackgrounds? = nil, unseen: Int? = nil,
                 fontSize: Double? = nil, splitFontSize: Double? = nil, scratchFontSize: Double? = nil,
                 surfaces: [ControlSurfaceNode]? = nil, realized: Bool? = nil,
@@ -532,6 +535,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
         self.statusColor = statusColor
         self.statusShape = statusShape
         self.statusChangedAt = statusChangedAt
+        self.statusSince = statusSince
         self.activePanes = activePanes
         self.lastSelectedAt = lastSelectedAt
         self.tint = tint
@@ -600,6 +604,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// browse says whether the page's main frame may leave its first origin. Always present; an absent key
     /// decodes as false, since an older running server omits it.
     public let browse: Bool
+    /// esc is what Esc does to a URL page that leaves it unhandled, `close` or `hide`; omitted when the page keeps Esc.
+    public let esc: String?
     /// zoom is the page zoom factor, 1 at actual size. One app-wide value, so every page reports the same.
     public let zoom: Double?
     /// id is the page's identity, the one `session.overlay.result --page` reads; an older server omits it.
@@ -620,7 +626,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
                 chromeless: Bool = false,
-                zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false,
+                zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil) {
         self.id = id
         self.clicked = clicked
@@ -648,12 +654,13 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
+        self.esc = esc
         self.zoom = zoom
     }
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, chromeless, persistent, browse, zoom, id, hidden, remote, replica, clicked
+        case acceptFiles, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
     }
 
     public init(from decoder: Decoder) throws {
@@ -679,6 +686,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         chromeless = try c.decodeIfPresent(Bool.self, forKey: .chromeless) ?? false
         persistent = try c.decodeIfPresent(Bool.self, forKey: .persistent) ?? false
         browse = try c.decodeIfPresent(Bool.self, forKey: .browse) ?? false
+        esc = try c.decodeIfPresent(String.self, forKey: .esc)
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom)
         id = try c.decodeIfPresent(String.self, forKey: .id)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
@@ -754,10 +762,11 @@ public struct ControlWorkspaceNode: Codable, Sendable, Equatable {
     /// the selected session stays behind in another one). The read
     /// side of the write-only `workspace.focus`/`workspace.filter`.
     ///
-    /// A workspace ROW is VISIBLE iff `tree.sidebarVisible && ((tree.sidebarMode == "tree" &&
-    /// (!tree.workspaceFilter || focused)) || (tree.sidebarMode == "flagged" &&
-    /// tree.sidebarFlaggedLayout == "tree" && one of its sessions is `flagged`))`, every term on the same
-    /// `tree` response — no second call needed. The parentheses matter: the focus filter restricts the
+    /// A workspace ROW is VISIBLE iff `tree.sidebarVisible && ((tree.sidebarMode == "tree" && tree.activeProjection == null &&
+    /// (!tree.workspaceFilter || focused)) || (tree.activeProjection != null && one of its sessions is listed in that
+    /// projection's `sessions` and survives snooze filtering) || (tree.sidebarMode == "flagged" &&
+    /// tree.sidebarFlaggedLayout == "tree" && one of its sessions is `flagged` and survives snooze filtering))`, every
+    /// term but the snooze filtering on the same `tree` response. The parentheses matter: the focus filter restricts the
     /// ordinary tree only, and flagged mode ignores it. The shorter forms are wrong: `focused &&
     /// workspaceFilter` reports nothing visible while the filter is off, and a bare `!workspaceFilter ||
     /// focused` reports rows behind a hidden sidebar and under the FLAT flagged list, which has none. The

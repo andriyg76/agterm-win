@@ -408,3 +408,5 @@ function Invoke-ShellCase([string]$Name) {
     if (Test-Path $crash) { $failures += "crash: " + (Get-Content $crash -Raw).Trim() }
     @($failures | ? { $_ })
 }
+. (Join-Path $PSScriptRoot "sidebar-projection-cases.ps1")
+. (Join-Path $PSScriptRoot "insert-cases.ps1")

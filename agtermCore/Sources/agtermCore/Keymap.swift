@@ -186,7 +186,7 @@ public func parseKeymap(_ text: String) -> (keymap: Keymap, diagnostics: [Keymap
     #if os(Windows)
     let newDefaults = BuiltinAction.allCases
     #else
-    let newDefaults = [BuiltinAction.attachRemote, .toggleOverlay, .attachRemoteAttention, .sessionBack, .sessionForward]
+    let newDefaults = [BuiltinAction.attachRemote, .toggleOverlay, .attachRemoteAttention, .sessionBack, .sessionForward, .reloadPage]
     #endif
     for newAction in newDefaults {
         guard let newChord = newAction.defaultChord else { continue }

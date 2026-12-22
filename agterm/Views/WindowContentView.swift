@@ -476,7 +476,8 @@ struct WindowContentView: View {
                 onClose: { actions.endSearch() },
                 chromeText: chromeText,
                 terminalColor: terminalColor,
-                toolTipsShown: !chromeCovered
+                toolTipsShown: !chromeCovered,
+                takesFocus: !(isFrontmost && palette.mode != nil)
             )
             .padding(.top, 8)
             .padding(.trailing, 8)
@@ -803,10 +804,10 @@ struct WindowContentView: View {
                 }
                 .buttonStyle(.borderless)
                 // disable entering an empty flagged view (tree mode + no flags); stays enabled in flagged
-                // mode so the button can always switch back to the tree. Hand-muted, like the filter above.
-                .disabled(store.sidebarMode == .tree && store.flaggedSessions.isEmpty)
-                .opacity(store.sidebarMode == .tree && store.flaggedSessions.isEmpty ? 0.35 : 1)
-                .toolTip(helpHint(store.sidebarMode == .flagged ? "Show all sessions" : "Show flagged sessions", .toggleFlaggedView),
+                // mode and a projection so the button can always switch back to the tree. Hand-muted, like the filter above.
+                .disabled(store.showsOrdinaryTree && store.flaggedSessions.isEmpty)
+                .opacity(store.showsOrdinaryTree && store.flaggedSessions.isEmpty ? 0.35 : 1)
+                .toolTip(helpHint(store.showsOrdinaryTree ? "Show flagged sessions" : "Show all sessions", .toggleFlaggedView),
                          isShown: tipsShown)
                 .accessibilityLabel("Toggle Flagged View")
                 .accessibilityIdentifier("flagged-view-toggle")

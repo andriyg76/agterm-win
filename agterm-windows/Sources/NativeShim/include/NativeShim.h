@@ -476,7 +476,7 @@ void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, int32_t heigh
 /// nt_page_focus gives the keyboard to the page's document.
 void nt_page_focus(void *page);
 /// nt_page_keys_off 1 keeps the keyboard on the page's host while its document gets none, for a page that failed to load:
-/// a bare Esc or Ctrl+. there queues PageEscape's message, and other keys are dropped. 0 gives the document its keys back.
+/// a bare Esc or Ctrl+. there queues PageEscapeKeys's message, and other keys are dropped. 0 gives the document its keys back.
 void nt_page_keys_off(void *page, int32_t off);
 /// nt_page_keys_are_off is whether `window` is the host of a page whose keys are off.
 int32_t nt_page_keys_are_off(void *window);
@@ -499,7 +499,7 @@ int32_t nt_page_go(void *page, int32_t delta);
 void nt_page_reload(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
-/// the listeners `scripts` adds, so the page then posts PageEscape's message itself for a bare Esc or Ctrl+.;
+/// the listeners `scripts` adds, so the page then posts PageEscapeKeys's message itself for a bare Esc or Ctrl+.;
 /// `block_network` 1 refuses every request but the document itself.
 void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts, int32_t block_network);
 /// nt_page_start_script sets the script (or null) every later document runs at creation, before its own scripts;
@@ -508,6 +508,11 @@ void nt_page_start_script(void *page, const uint16_t *script);
 /// nt_page_theme sets the theme script (or null) every later document runs at creation and again once its DOM is parsed,
 /// whatever `page_scripts`, and the canvas color 0xRRGGBB under the page, 0xFFFFFFFF for WebView2's white.
 void nt_page_theme(void *page, const uint16_t *script, uint32_t background);
+/// nt_page_web_focused is whether the page's document holds the keyboard focus and takes keys.
+int32_t nt_page_web_focused(void *page);
+/// nt_page_devtools calls DevTools protocol `method` with the JSON `params`; its JSON result, "null" on a failure,
+/// arrives as a message carrying `token`.
+void nt_page_devtools(void *page, const uint16_t *method, const uint16_t *params, int64_t token);
 /// nt_page_execute runs `script` in the top document; its JSON result arrives as a message carrying `token`.
 void nt_page_execute(void *page, const uint16_t *script, int64_t token);
 /// nt_page_take_message reads the oldest message: token 0 is the top document's `chrome.webview.postMessage` JSON,
@@ -518,6 +523,9 @@ int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t 
 /// nt_page_serve_host makes requests for https://HOST/ (or none, for null) the app's to answer: each arrives as a message
 /// with a negative token, answered by nt_page_respond with that token's absolute value.
 void nt_page_serve_host(void *page, const uint16_t *host);
+/// nt_page_served_scripts set to 0 answers every later served document with `script-src 'none'`: a page opened without
+/// --js runs none of its own scripts, as on a Mac, while agterm's injected ones still run.
+void nt_page_served_scripts(void *page, int32_t on);
 /// nt_page_respond answers held request `resource`: `data` as `mime` for status 200, else an empty refusal with `status`.
 void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_t *mime, const uint8_t *data, int32_t length);
 

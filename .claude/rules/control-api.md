@@ -256,9 +256,10 @@ renumbering. Do not reintroduce a count anywhere.
   `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
+- `insert`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.workspace-weight`, `sidebar.expand`,
   `sidebar.collapse`, `sidebar.width`, `sidebar.panel.open`, `.reload`, `.close`, `.collapse`, `.expand`,
-  `notify`
+  `sidebar.projection.set`, `.show`, `.delete`, `notify`
 - `font.inc`, `font.dec`, `font.reset`
 - `window.new`, `.list`, `.select`, `.go`, `.close`, `.rename`, `.delete`, `.resize`, `.move`, `.zoom`,
   `.fullscreen`, `.minimize`, `.remote.open`, `.remote.dismiss`, `.remote.reconnect`
@@ -793,6 +794,16 @@ no install, start or #333 question, only the connect's protocol check.
   overlay's output is otherwise unobservable, while its program is the caller's own and needs no second way in.
   Do not add a write twin, and do not make a covered `session.type` fail — a caller would lose the pane it
   still legitimately addresses.
+- `insert` is not that twin: it never reaches a pty. It types into the editor the user is looking at, a page's
+  focused field or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
+  the named page or ask is on top and its own editor holds first responder; anything else is refused with nothing
+  typed. It goes through `insertText:`, so the page sees ordinary input events and no text enters script source.
+  A refusal sent after `insertText:` when delivery could not be confirmed answers `result.insert = "unconfirmed"`,
+  and the CLI exits 2 for it and for a failure once the whole request body is written (the server dispatches a
+  complete body that ends at EOF without its newline), 1 for any refusal before. It runs on the Mac that draws the page or ask, so `remoteRoute` leaves it
+  local and agterm-server refuses it as a window command. A one-shot edit, so it adds no tree field and the reply is
+  the read-back; what the field does with its value still reads back where it lands, as a text page's Find query
+  does in `htmlOverlays[].text.search.query`.
 - `session.type` ok means the keystrokes were queued to the pty, not that the shell read or ran them (#350).
   Nothing is lost in between: libghostty's write mailbox blocks instead of dropping, messages queued before
   the io thread starts are drained once the subprocess is up, and no code path flushes pending tty input.
@@ -1323,12 +1334,18 @@ no install, start or #333 question, only the connect's protocol check.
   A session in an undoable close has no slot to find, so the page keeps the request and `apply` finishes
   it at the next mount.
 - An Esc a page leaves unhandled reaches `HtmlOverlayWebView.cancelOperation`, which never passes it up the chain
-  (#753, full screen) and reports it to `AppStore.closeViewerOnEscape`: only an `HtmlPageKind.isViewer` page on top of
-  a terminal session closes, since a web page owns Esc for its forms and a page row is its session. The reply is
-  asynchronous, so the close also requires the web view to still be its window's first responder. AppKit sends ⌘. as
-  the same cancel, so `text.js`'s layers take both chords. A viewer drops a repeated cancel before WebKit (Esc in
+  (#753, full screen) and reports it to `AppStore.escapeHtmlOverlay`: a page on top of a terminal session runs its
+  `HtmlOverlay.escapeAction`, close for an `HtmlPageKind.isViewer` page and `--esc close|hide` for a URL page. Any other
+  page owns Esc for its forms. WebKit also returns an Esc that closed a native dialog or popover, so unless
+  the page cancels the key, one press can dismiss both. A page row is its session, so its open refuses `--esc`. `onCancel` is set only where
+  there is an action, and the repeat gates read that. `PresentationPage.esc` carries it unnegotiated: an older presenter
+  leaves Esc with the page, and the phone ignores it. Read back `htmlOverlays[].esc`. The reply is
+  asynchronous, so either action also requires the web view to still be its window's first responder, with no palette open there,
+  since a page can take focus back from one. AppKit sends ⌘. as
+  the same cancel, so `text.js`'s layers take both chords. A page with `onCancel` drops a repeated cancel before WebKit (Esc in
   `keyDown`, ⌘. in `performKeyEquivalent`), because a flag read at `cancelOperation` would describe a later event.
-  Once the page closes, later repeats reach whatever takes focus. It is a gesture over `overlay.close` with no control twin.
+  Once the page closes or hides, later repeats reach whatever takes focus. It is a gesture over `overlay.close` and
+  `overlay.hide` with no control twin.
   A failed page (`HtmlOverlayWebView.loadFailed`) routes its keys itself: WebKit with no web content process claims
   every key equivalent and drops every key, and a document kept under the error is not what the user sees.
   Key equivalents go to the menu, which finds the stock Edit items disabled, a bare Esc and a focused `⌘.` go
@@ -1384,7 +1401,8 @@ no install, start or #333 question, only the connect's protocol check.
   `zmx.attach.group`, `dashboard`, `recent.open` and `session.flag clear` (`clearsFlags`: clear ignores its target, so it
   would reach the frontmost window) keep their ids and get the page's window when they name none, and `hooks.*`, which
   refuse any window, and `browser.clear`, `browser.links`, `recent.list`, `recent.clear`, `update.check` and `remote.list` get none.
-  `sidebar` and `sidebar.mode` read no window, so a page drives the frontmost one.
+  `sidebar` reads no window, so a page drives the frontmost one; `sidebar.mode` does too unless the page names one
+  (`HtmlBridge.frontmost`), while `sidebar.projection.*` get the page's window.
   A `sidebar.panel.open` carrying `allWindows` gets no window either; an explicit one stays for the dispatcher to refuse.
   A sidebar panel page builds through `request(from:panel:)`: its session default is its window's selected session
   at request time, refused `no selected session in this window` with none, never another window's; its untargeted
@@ -1393,6 +1411,7 @@ no install, start or #333 question, only the connect's protocol check.
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
   `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
+  `insert` is refused as well: a page must not type into another editor.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;
@@ -2037,7 +2056,16 @@ no install, start or #333 question, only the connect's protocol check.
   light/dark. CLI marks active entries and includes `default ghostty`. Theme is app-global.
 - `sidebar show|hide|toggle` is per-frontmost-window, persisted and animated from one root value.
   It shares titlebar, View, palette, and Control-Shift-Command-S behavior.
-- `sidebar.mode tree|flagged|toggle` is frontmost and reads live `sidebarMode`.
+- `sidebar.mode tree|flagged|toggle` acts on `args.window` or the frontmost window through
+  `setSidebarViewMode(_:window:)`, whose `ControlActions` default serves a nil window through the old form and refuses
+  a named one. Every mode leaves a shown projection; `toggle` from one returns to the tree, even with nothing flagged
+  (`AppStore.applySidebarViewMode`, which the GUI toggles share).
+- `sidebar.projection.set|show|delete` keep per-window named session lists (`AppStore+Projection`, contract in
+  [[sidebar]]). `set` resolves every target against the window's store and stores nothing when one fails; an equal set
+  is a no-op with no `tree.changed`. Read back as top-level `activeProjection` and `projections` (live members, sorted
+  by name). Projections are in memory only, a deliberate exemption from window restore and the remote view state: a
+  script rebuilds them. They run locally against a remote window's store, never routed to its origin, and an
+  agterm-server host refuses them (`HeadlessCommandPolicy`).
 - `sidebar.flagged-layout flat|plain|tree|toggle` is APP-WIDE: no `activeStore` guard and no window target, since it
   writes the `FlaggedViewLayout` setting through `SettingsModel.setFlaggedViewLayout`, the seam the Settings
   picker uses, whose delta guard skips an unchanged value. `toggle` resolves from the effective setting, leaving `tree` for `flat` and
@@ -2052,7 +2080,7 @@ no install, start or #333 question, only the connect's protocol check.
   `SettingsModel.setSidebarWorkspaceWeight`; the weight is required, and the read-back is top-level `sidebarWorkspaceWeight`.
 - `sidebar.expand` and `.collapse` target optional open window, post object-scoped store notifications, and
   no-op under the flat flagged list. Collapse preserves/scrolls active workspace. GUI forms are frontmost only.
-- `sidebar.width <points>` targets an optional open window, unlike frontmost-only `sidebar`/`sidebar.mode`:
+- `sidebar.width <points>` targets an optional open window, unlike frontmost-only `sidebar`:
   it is per-window state and new commands do not inherit that limitation. Clamps to
   `AppStore.sidebarWidthMin...Max` through `clampSidebarWidth`, shared with the drag and the `restore()`
   clamp, and ECHOES the stored width as `result.sidebarWidth`, following `session.resize`, without which a
@@ -2067,10 +2095,8 @@ no install, start or #333 question, only the connect's protocol check.
 - `workspace.focus on` replaces/enables; off removes and disables on empty; toggle clears sole applied
   target or replaces/enables; add inserts without changing enabled state. There is no membership toggle.
   Clear Focus loops off over members; `workspace.filter off` only suspends.
-- Read membership independently as `focused`. A workspace row is visible exactly when
-  `sidebarVisible && ((sidebarMode == "tree" && (!workspaceFilter || focused)) ||
-  (sidebarMode == "flagged" && sidebarFlaggedLayout == "tree" && one of its sessions is flagged))`.
-  Preserve all terms and the parentheses. The control tree stays the unfiltered workspace/session model;
+- Read membership independently as `focused`. [[sidebar]] owns the row-visibility contract it feeds.
+  The control tree stays the unfiltered workspace/session model;
   never filter it to match what the GUI draws.
 - `workspace.filter on|off|toggle` targets optional window, changes only enabled state, and refuses to
   enable empty membership. Read live top-level `workspaceFilter`.

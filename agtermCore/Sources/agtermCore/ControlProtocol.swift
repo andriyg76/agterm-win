@@ -113,6 +113,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarPanelReload = "sidebar.panel.reload"
     case sidebarPanelCollapse = "sidebar.panel.collapse"
     case sidebarPanelExpand = "sidebar.panel.expand"
+    case sidebarProjectionSet = "sidebar.projection.set"
+    case sidebarProjectionShow = "sidebar.projection.show"
+    case sidebarProjectionDelete = "sidebar.projection.delete"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
@@ -203,6 +206,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case questionAnswer = "question.answer"
     /// questionPresence is a phone opening or leaving a pane, which keeps that pane's agent questions in its terminal.
     case questionPresence = "question.presence"
+    /// insert types text into the focused field of a page or ask the user is looking at, refusing anything else.
+    case insert = "insert"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
     case recentClear = "recent.clear"
@@ -568,6 +573,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var persistent: Bool?
     /// browse lets a `--url` page's main frame leave its first origin for any HTTP(S) site (`--browse`).
     public var browse: Bool?
+    /// esc is what a `--url` page's unhandled Esc does, `close` or `hide` (`--esc`).
+    public var esc: String?
     /// image is the absolute path of the picture `session.overlay.open --image` shows instead of running `command`.
     public var image: String?
     /// markdownFile is the absolute path of the markdown file `session.overlay.open --markdown` renders; its
@@ -614,6 +621,10 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var until: Double?
     /// wake is a `session.snooze` wake mode by its public name (`never`, `while-blocked`, `on-blocked`).
     public var wake: String?
+    /// ask is the ask id `insert` types into: a session's `ask.id` or a window's `askPending`.
+    public var ask: String?
+    /// sessions are the session targets `sidebar.projection.set` stores, in any order; empty is a valid set.
+    public var sessions: [String]?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,
@@ -642,7 +653,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
                 javascript: Bool? = nil, acceptFiles: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
-                persistent: Bool? = nil, browse: Bool? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil,
+                persistent: Bool? = nil, browse: Bool? = nil, esc: String? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil,
                 line: Int? = nil,
                 tail: Int? = nil, followFile: Bool? = nil,
                 cancelButton: String? = nil, input: String? = nil,
@@ -742,6 +753,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
+        self.esc = esc
         self.image = image
         self.markdownFile = markdownFile
         self.textFile = textFile
@@ -914,6 +926,9 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var updates: ControlUpdateStatus?
     public var remotes: ControlRemoteList?
     public var relay: ControlRelayCommand?
+    /// insert is `unconfirmed` on an `insert` refusal sent after `insertText:` when delivery could not be
+    /// confirmed: the field may have changed.
+    public var insert: String?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,

@@ -2550,6 +2550,7 @@ final class NativeShell {
         case .toggleScratch: if let selected, canSplit(selected) { setScratch(selected, shown: !viewState.scratchShown, command: nil) }
         case .toggleOverlay:
             if let selected, let hidden = selectedOverlayHidden { setOverlayHidden(selected, !hidden) }
+        case .reloadPage: if let target = pageReloadTarget { _ = reloadPage(target, current: true) }
         case .quickTerminal: toggleQuick()
         case .dashboard: toggleDashboard()
         case .previousAttention: stepAttention(forward: false)
@@ -2735,7 +2736,7 @@ final class NativeShell {
         let workspace = structureWorkspace(destination)
         let stored = session.flatMap(store.session(withID:))
         var state = NativeMenu.Structure(workspace: workspace != nil, focused: workspace.map(store.focusedWorkspaceIDs.contains) ?? false,
-                                         flagged: stored?.flagged, flaggedView: store.sidebarMode == .flagged, filtered: store.focusEnabled)
+                                         flagged: stored?.flagged, flaggedView: !store.showsOrdinaryTree, filtered: store.focusEnabled)
         if workspace == nil, stored != nil, let root = store.rootWorkspace?.id {
             state.rootFocus = store.focusedWorkspaceIDs.contains(root)
         }
@@ -2744,7 +2745,7 @@ final class NativeShell {
         }
         state.canFilter = !store.focusedWorkspaceIDs.isEmpty
         state.canToggleFlaggedView = state.flaggedView || !store.flaggedSessions.isEmpty
-        state.workspaceRows = store.sidebarMode == .tree && store.workspaces.contains { !$0.isRoot }
+        state.workspaceRows = store.showsOrdinaryTree && store.workspaces.contains { !$0.isRoot }
         state.canClearFlagged = store.clearableFlagCount > 0 && !store.marksBlocked
         state.canTint = !store.marksBlocked
         state.canOpenDirectory = canOpenDirectory(destination)
@@ -3327,10 +3328,9 @@ final class NativeShell {
         frame.onNavigate = { [weak self] in self?.pageButton(sessionID, $0) }
         let pageID = slot.page.id
         frame.onEscape = { [weak self] in
-            let closes = self?.server(of: sessionID)?.remote.store.escapeClosesViewer(pageID) == true
-            log("native shell: unhandled Esc on page \(pageID) of remote session \(sessionID), closes: \(closes)")
-            if closes { self?.closeOverlay(sessionID) }
+            self?.pageEscape(self?.server(of: sessionID)?.remote.store.escapeAction(pageID), page: pageID, session: sessionID)
         }
+        frame.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
         var overlay = slot.page
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
@@ -3380,6 +3380,10 @@ final class NativeShell {
                     guard let url = HtmlSource.webURL(text) else {
                         throw PageLoadFailure.invalidURL
                     }
+                    // its own scripts run only with --js (#865); with them, --esc hears of an Esc they left unhandled, as a
+                    // viewer does, and without them WebView2 reads Esc itself
+                    let escapeKeys = presentation.esc != nil && presentation.javascript
+                    frame.configure(scripts: escapeKeys ? PageEscapeKeys.script : nil, pageScripts: presentation.javascript, blockNetwork: false)
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
@@ -3391,7 +3395,7 @@ final class NativeShell {
                     }
                     frame.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
-                    frame.load(page: pageID, path: path, local: false) { address in
+                    frame.load(page: pageID, path: path, local: false, scripts: presentation.javascript) { address in
                         guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
                         return try? await channel.fetch(path: file)
                     }
@@ -3399,7 +3403,7 @@ final class NativeShell {
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     let file = try Self.writeTempPageData(fetched.data, path: path)
-                    frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
+                    frame.configure(scripts: PageEscapeKeys.script, pageScripts: true, blockNetwork: false)
                     frame.load(file: file)
                 case .text(let path, let line):
                     guard let channel else { throw PageLoadFailure.noChannel }
@@ -4335,7 +4339,7 @@ final class NativeShell {
         case .newSession: (glyph, checked) = (0xF164, false)
         case .toggleWorkspaceFilter: (glyph, checked) = (0xF0E2, activeStore.focusEnabled)
         case .toggleFlaggedView:
-            let flagged = activeStore.sidebarMode == .flagged
+            let flagged = !activeStore.showsOrdinaryTree
             (glyph, checked) = (flagged ? 0xEB4B : 0xE7C1, flagged)
         default: return false
         }
@@ -6287,12 +6291,22 @@ extension NativeShell: NativeControlHost {
         frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
         frame.onNavigate = { [weak self] in self?.pageButton(id, $0) }
         let pageID = page.id
-        frame.onEscape = { [weak self, weak store] in
-            let closes = store?.escapeClosesViewer(pageID) == true
-            log("native shell: unhandled Esc on page \(pageID) of session \(id), closes: \(closes)")
-            if closes { self?.closeOverlay(id) }
-        }
+        frame.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
+        frame.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
         return frame
+    }
+
+    /// pageEscape does what an Esc page `page` left unhandled does to it (`AppStore.escapeAction`); an open palette keeps
+    /// the key, as a page that took the focus back under it must not close or hide.
+    private func pageEscape(_ action: PageEscape?, page: Foundation.UUID, session: Foundation.UUID) {
+        let palette = paletteMode != nil || pickPalette != nil
+        log("native shell: unhandled Esc on page \(page) of session \(session), action: \(action?.rawValue ?? "none")\(palette ? ", palette open" : "")")
+        guard !palette else { return }
+        switch action {
+        case .close: closeOverlay(session)
+        case .hide: setOverlayHidden(session, true)
+        case nil: break
+        }
     }
 
     /// loadViewerPage loads a page from this machine's files into `frame`; a text page answers its controller.
@@ -6334,10 +6348,15 @@ extension NativeShell: NativeControlHost {
         switch page.source {
         case .file(let path, _):
             let source = page.source, pageID = page.id
-            frame.load(page: pageID, path: path, local: true) { address in await Self.localPageFile(address, page: pageID, source: source) }
-        case .url(let address): frame.load(url: address)
+            frame.load(page: pageID, path: path, local: true, scripts: page.javascript) { address in await Self.localPageFile(address, page: pageID, source: source) }
+        case .url(let address):
+            // a site runs its own scripts only with --js, as on a Mac (#865); with them, --esc hears of an Esc they left
+            // unhandled, as a viewer does, and without them WebView2 reads Esc itself
+            let escapeKeys = page.escapeAction != nil && page.javascript
+            frame.configure(scripts: escapeKeys ? PageEscapeKeys.script : nil, pageScripts: page.javascript, blockNetwork: false)
+            frame.load(url: address)
         case .image(let path):
-            frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
+            frame.configure(scripts: PageEscapeKeys.script, pageScripts: true, blockNetwork: false)
             frame.load(file: path)
         case .markdown(let path):
             loadFilePage(frame, store: store, pageID: page.id) {
@@ -6418,6 +6437,13 @@ extension NativeShell: NativeControlHost {
     }
 
     /// coveringPage is the shown page over the session in view, which owns the keyboard as a Mac's covering page does.
+    /// pageReloadTarget is the session whose page reload_page reloads: the selected one while its page covers it and no
+    /// palette is open, as a Mac's ⌘R acts only on the page in front.
+    var pageReloadTarget: Foundation.UUID? {
+        guard coveringPage != nil, paletteMode == nil, pickPalette == nil else { return nil }
+        return selected
+    }
+
     private var coveringPage: PageOverlayFrame? {
         guard dashboard == nil, let selected else { return nil }
         if let slot = serverPageOverlays[selected] { return slot.hidden ? nil : slot.frame }

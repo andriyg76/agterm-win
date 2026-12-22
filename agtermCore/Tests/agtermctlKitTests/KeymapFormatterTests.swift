@@ -137,6 +137,7 @@ struct KeymapFormatterTests {
             toggle_scratch              cmd+j
             toggle_terminal_zoom        cmd+shift+return
             toggle_overlay              cmd+shift+j
+            reload_page                 cmd+r
             toggle_search               cmd+f
           * toggle_sidebar              t
             select_theme                -

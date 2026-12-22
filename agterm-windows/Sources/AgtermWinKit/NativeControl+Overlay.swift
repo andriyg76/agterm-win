@@ -44,6 +44,11 @@ extension NativeControl {
             case .success(let source):
                 if let source {
                     guard pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
+                    let esc = args?.esc.flatMap(PageEscape.init)
+                    if args?.esc != nil {
+                        guard source.kind == .url else { return failure(OverlayHtmlError.escRequiresURL) }
+                        guard esc != nil else { return failure(OverlayHtmlError.escValue) }
+                    }
                     if let path = source.pdfPath, case .failure(let refusal) = PdfPage.check(path: path) {
                         return failure("session.overlay.open: \(refusal)")
                     }
@@ -51,7 +56,7 @@ extension NativeControl {
                     if args?.persistent == true, case .url = source, host.browserClearing { return failure(BrowserClearError.clearing) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            acceptFiles: args?.acceptFiles ?? false, chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
-                                           browse: args?.browse ?? false, textLog: source.textPath == nil ? nil : textLog(args))
+                                           browse: args?.browse ?? false, esc: esc, textLog: source.textPath == nil ? nil : textLog(args))
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)

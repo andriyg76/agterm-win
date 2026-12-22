@@ -325,7 +325,8 @@ $shellCases["overlay-local-html-grant"] = {
     $failures = @()
     foreach ($run in @(@{ Arguments = @(); Title = "broken"; Shot = "overlay-html-no-cwd" },
                        @{ Arguments = @("--cwd", $folder); Title = "loaded"; Shot = "overlay-html-cwd" })) {
-        $open = Invoke-Ctl $state (@("session", "overlay", "open", "--html", $page) + $run.Arguments + @("--target", $id))
+        # the page reports its image through its own onload, a script that runs only with --js (#865)
+        $open = Invoke-Ctl $state (@("session", "overlay", "open", "--html", $page, "--js") + $run.Arguments + @("--target", $id))
         if (-not $open.ok) { $failures += "overlay open $($run.Arguments) replied $($open | ConvertTo-Json -Compress)"; continue }
         $shown = Wait-Until { $p = Wait-PageLoaded $state $id 5; if ($p.title -in @("loaded", "broken")) { $p } } 45
         if (-not $shown) {
@@ -745,5 +746,163 @@ function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
         $failures += "idle did not reach the server: it shows '$((& $serverNode).status)'"
     }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# Test-DataAgtermButton clicks the page's full-size data-agterm button, which renames session `$id`; it returns failures.
+function Test-DataAgtermButton($Shell, [string]$id) {
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward to click the button") }
+    $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return @("no visible page frame to click") }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 3)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    if (-not (Wait-Until { (Get-Node $state $id).name -eq "by-button" } 10)) {
+        return @("the data-agterm button on a page without --js did not rename the session (name '$((Get-Node $state $id).name)')")
+    }
+    @()
+}
+
+# #865: a page runs its own scripts only with --js, as on a Mac. Each page's script retitles it; the tree's title tells
+# whether it ran. A --url page from a local server and an --html file page, each without and with --js.
+$shellCases["overlay-page-js"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $html = "<!doctype html><title>static</title><body style='font:20px sans-serif'><h1 id=h>no script ran</h1><button type=button data-agterm=session.rename data-agterm-target=$id data-agterm-args='{`"name`":`"by-button`"}' style='position:fixed;left:0;right:0;bottom:0;height:60%;font-size:20px'>rename</button><script>document.title='JS RAN';document.getElementById('h').textContent='JS RAN'</script></body>"
+    $file = Join-Path $Shell.Dir "script.html"
+    Set-Content -Path $file -Value $html -Encoding utf8
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    $job = Start-Job -ArgumentList $port, $html -ScriptBlock {
+        param($port, $html)
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
+        $body = [Text.Encoding]::UTF8.GetBytes($html)
+        while ($true) {
+            $client = $listener.AcceptTcpClient(); $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+            while ($reader.ReadLine()) { }
+            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
+            $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $stream.Flush(); $client.Close()
+        }
+    }
+    $failures = @()
+    try {
+        foreach ($source in @(@("--url", "http://127.0.0.1:$port/"), @("--html", $file))) {
+            foreach ($js in @($false, $true)) {
+                $label = "$($source[0])$(if ($js) { ' --js' })"
+                $open = Invoke-Ctl $state (@("session", "overlay", "open") + $source + $(if ($js) { @("--js") } else { @() }) + @("--target", $id))
+                $page = if ($open.ok) { Wait-PageLoaded $state $id }
+                if (-not $page) { $failures += "the $label page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+                $want = if ($js) { "JS RAN" } else { "static" }
+                # a script that runs does so at once; without --js give it time to show it did not
+                if (-not $js) { Start-Sleep 2 }
+                $title = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].title; if ($t -eq $want) { $t } } 10
+                if (-not $title) { $failures += "the $label page reads title '$((Get-Node $state $id).htmlOverlays[0].title)', not '$want'" }
+                Save-Snapshot $Shell "page-js-$($source[0].TrimStart('-'))$(if ($js) { '-js' })"
+                if ($source[0] -eq "--html" -and -not $js) {
+                    # agterm's own scripts still run on it: a data-agterm button renames the session
+                    $failures += Test-DataAgtermButton $Shell $id
+                }
+                Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+                Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+            }
+        }
+    } finally {
+        Stop-Job $job -ErrorAction SilentlyContinue; Remove-Job $job -Force -ErrorAction SilentlyContinue
+    }
+    $failures
+}
+
+# Start-HitServer serves one HTML page on 127.0.0.1 from a job and counts its requests in a file, so a case reads how
+# often the page was loaded; TcpListener needs no URL reservation, which HttpListener would.
+function Start-HitServer([string]$Dir) {
+    $hits = Join-Path $Dir "hits.txt"
+    Set-Content -Path $hits -Value "" -NoNewline
+    $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    $job = Start-Job -ArgumentList $port, $hits -ScriptBlock {
+        param($port, $hits)
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
+        $loads = 0
+        while ($true) {
+            $client = $listener.AcceptTcpClient()
+            $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+            $line = $reader.ReadLine()
+            while ($reader.ReadLine()) { }
+            if ($line -like "GET / *") { Add-Content -Path $hits -Value "hit"; $loads++ }
+            $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><title>esc page</title><body style='font:20px sans-serif'><h1>agterm page</h1><p>loaded $loads times</p><input id=f placeholder=field></body>")
+            $status = if ($line -like "GET / *") { "200 OK" } else { "404 Not Found" }
+            $payload = if ($line -like "GET / *") { $body } else { [byte[]]@() }
+            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n")
+            $stream.Write($head, 0, $head.Length); $stream.Write($payload, 0, $payload.Length); $stream.Flush(); $client.Close()
+        }
+    }
+    [pscustomobject]@{ Url = "http://127.0.0.1:$port/"; Hits = { @(Get-Content -Path $hits -ErrorAction SilentlyContinue | Where-Object { $_ }).Count }.GetNewClosure(); Job = $job }
+}
+
+# upstream #1312 and #1306 on Windows: a --url page opened with --esc hides or closes on an Esc its scripts leave, one
+# without --esc keeps Esc, --esc needs --url; F5 and Ctrl+R pressed in a page reload it from its source
+$shellCases["overlay-url-esc-reload"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $shellWindow = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
+    if ($shellWindow) { Invoke-Ctl $state @("window", "resize", $shellWindow.id, "--width", "900", "--height", "560") | Out-Null }
+    $server = Start-HitServer $Shell.Dir
+    $failures = @()
+    try {
+        $refused = Invoke-Ctl $state @("session", "overlay", "open", "--text", (Join-Path $Shell.Dir "none.log"), "--esc", "hide", "--target", $id)
+        if ($refused.ok -or $refused.error -notmatch "--esc requires --url") { $failures += "--esc on a text page replied $($refused | ConvertTo-Json -Compress)" }
+        $bad = Invoke-Ctl $state @("session", "overlay", "open", "--url", $server.Url, "--esc", "away", "--target", $id)
+        if ($bad.ok -or $bad.error -notmatch "--esc must be close or hide") { $failures += "--esc away replied $($bad | ConvertTo-Json -Compress)" }
+        $press = {
+            param([byte]$key, [bool]$control)
+            if (-not (Bring-Front $window)) { return $false }
+            Start-Sleep -Milliseconds 500
+            [AgtermInput]::Stroke($key, $control)
+            $true
+        }
+        foreach ($esc in @("hide", "close", $null)) {
+            $openArgs = @("session", "overlay", "open", "--url", $server.Url, "--target", $id) + $(if ($esc) { @("--esc", $esc) } else { @() })
+            $open = Invoke-Ctl $state $openArgs
+            if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the --esc $esc page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+            if ($esc -eq "hide") { Save-Snapshot $Shell "url-esc-page" }
+            if (-not (& $press 0x1B $false)) { $failures += "could not bring the window forward for Esc"; continue }
+            switch ($esc) {
+                "hide" {
+                    if (-not (Wait-Until { @((Get-Node $state $id).hiddenOverlays) -contains "session" } 10)) { $failures += "Esc left the --esc hide page shown" }
+                    else { Save-Snapshot $Shell "url-esc-hidden" }
+                    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+                }
+                "close" {
+                    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) {
+                        $failures += "Esc left the --esc close page open"
+                        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+                    }
+                }
+                default {
+                    Start-Sleep 2
+                    if (-not (Get-Node $state $id).htmlOverlays -or @((Get-Node $state $id).hiddenOverlays) -contains "session") { $failures += "Esc acted on a page opened without --esc" }
+                }
+            }
+        }
+        # the page left open above, without --esc: F5 and then Ctrl+R in it each load it again from the server
+        if ((Get-Node $state $id).htmlOverlays) {
+            foreach ($key in @(@{ Key = 0x74; Control = $false; Name = "F5" }, @{ Key = 0x52; Control = $true; Name = "Ctrl+R" })) {
+                $before = & $server.Hits
+                if (-not (& $press $key.Key $key.Control)) { $failures += "could not bring the window forward for $($key.Name)"; continue }
+                if (-not (Wait-Until { (& $server.Hits) -gt $before } 10)) { $failures += "$($key.Name) in the page did not reload it ($before hits)" }
+                Start-Sleep 1
+                Save-Snapshot $Shell "url-reloaded-$($key.Name -replace '\W', '')"
+            }
+            Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        }
+    } finally {
+        Stop-Job $server.Job -ErrorAction SilentlyContinue; Remove-Job $server.Job -Force -ErrorAction SilentlyContinue
+    }
     $failures
 }
