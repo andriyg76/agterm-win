@@ -34,8 +34,8 @@ paths:
 - An app dialog is an `AppDialog` shown through `NativeShell.present` (or `presentDismissible`), so Settings ▸ Interface ▸ Dialog style picks the
   Classic card or the Terminal ask panel (#311). A new Win32 window for a question, code or confirmation bypasses that
   setting; the Settings window is the one exemption.
-- Every user-visible Windows feature ships an integration case that drives it on hosted CI and saves `Save-Snapshot`s of
+- Every user-visible Windows feature ships an integration case that drives it and saves `Save-Snapshot`s of
   each step it shows, in every Dialog style it touches; a remote-capable feature drives a real server
-  (`Start-LocalServer`, the runner's sshd), not a test hook. The PR links the `integration-results-<arch>` snapshots
-  of a manual `windows.yml` run on its branch, as a pull request's own run skips the cases,
+  (`Start-LocalServer`, the runner's sshd), not a test hook. The task runs the case before it opens the PR
+  (`AGENTS.md`, "Before a PR enters CI"), the PR links that run's snapshots,
   and it merges only after the user has seen them.
