@@ -1,6 +1,7 @@
 # agterm-win
 
 [![Windows build](https://github.com/andriyg76/agterm-win/actions/workflows/windows.yml/badge.svg?branch=windows-port)](https://github.com/andriyg76/agterm-win/actions/workflows/windows.yml)
+[![Coverage Status](https://coveralls.io/repos/github/andriyg76/agterm-win/badge.svg?branch=windows-port)](https://coveralls.io/github/andriyg76/agterm-win?branch=windows-port)
 [![Latest release](https://img.shields.io/github/v/release/andriyg76/agterm-win?display_name=release&label=release)](https://github.com/andriyg76/agterm-win/releases/latest)
 [![GitHub downloads](https://img.shields.io/github/downloads/andriyg76/agterm-win/total)](https://github.com/andriyg76/agterm-win/releases)
 [![Chocolatey version](https://img.shields.io/chocolatey/v/agterm-win)](https://community.chocolatey.org/packages/agterm-win)

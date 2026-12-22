@@ -120,14 +120,15 @@ jobs:
           # SERVER_RELEASE too: fetch-server.ps1 refetches when its stamp differs, and an exact hit never saves the result
           key: app-vendor-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1', 'agterm-windows/SERVER_RELEASE') }}
       - run: ./scripts/fetch-server.ps1; ./scripts/fetch-ghostty-vt.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-webview2.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
-      - run: swift build --build-tests
+      # the flag is on every debug build of the x64 job: a build without it would recompile the packages
+      - run: swift build --build-tests ${{ matrix.tests && '--enable-code-coverage' || '' }}
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
-      - run: swift build --product agtermctl
+      - run: swift build --product agtermctl ${{ matrix.tests && '--enable-code-coverage' || '' }}
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
       - if: matrix.tests
-        run: swift test --skip-build
+        run: swift test --skip-build --enable-code-coverage
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
       - if: matrix.tests
@@ -139,7 +140,24 @@ jobs:
         working-directory: agtermCore
         # libdispatch workers take the exe's default stack (1 MiB), which the Debug overlay dispatch path outgrows;
         # upstream gave the musl server 8 MiB for the same path (#1058)
-        run: swift test -Xlinker /STACK:8388608
+        run: swift test --enable-code-coverage -Xlinker /STACK:8388608
+      # coverage is best-effort: it never fails a build whose tests passed
+      - name: Export coverage
+        if: matrix.tests
+        continue-on-error: true
+        env:
+          AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
+          CORE: ${{ needs.changes.outputs.core }}
+        run: |
+          $out = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\coverage"
+          ./scripts/export-lcov.ps1 -Package agterm-windows -Source agterm-windows/Sources -Output "$out\app.lcov"
+          if ($env:CORE -eq "true") { ./scripts/export-lcov.ps1 -Package agtermCore -Source agtermCore/Sources -Output "$out\core.lcov" }
+      - if: matrix.tests
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-lcov
+          path: ${{ runner.temp }}/coverage/*.lcov
       - name: Release build for packages
         run: |
           ./scripts/swift-build-static.ps1
@@ -218,10 +236,66 @@ jobs:
           path: ${{ runner.temp }}/ci-server/agterm-server-*-windows-*.zip*
           if-no-files-found: error
 
-  # the cases run on the portable zip the app job packed, the build a release ships (#670)
+  # a job of its own, so the reporter Coveralls downloads never runs where the packages are built
+  coverage:
+    name: Coverage upload
+    needs: [changes, app]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: coverage-lcov
+          path: coverage
+      # Coveralls adds the reports up into one number, so a missing one would publish a wrong one
+      - name: Check the coverage files
+        id: files
+        env:
+          CORE: ${{ needs.changes.outputs.core }}
+        run: |
+          if [[ -s coverage/app.lcov && ( "$CORE" != true || -s coverage/core.lcov ) ]]; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::coverage files missing"
+          fi
+      - name: Submit the app tests
+        id: app
+        if: steps.files.outputs.complete == 'true'
+        continue-on-error: true
+        uses: coverallsapp/github-action@v2
+        with:
+          file: coverage/app.lcov
+          format: lcov
+          flag-name: app
+          parallel: true
+      - name: Submit the core tests
+        id: core
+        if: steps.app.outcome == 'success' && needs.changes.outputs.core == 'true'
+        continue-on-error: true
+        uses: coverallsapp/github-action@v2
+        with:
+          file: coverage/core.lcov
+          format: lcov
+          flag-name: core
+          parallel: true
+      # a pull request that skipped the core tests takes their coverage from the previous build
+      - name: Publish the combined coverage
+        if: steps.app.outcome == 'success' && steps.core.outcome != 'failure'
+        continue-on-error: true
+        uses: coverallsapp/github-action@v2
+        with:
+          parallel-finished: true
+          carryforward: core
+
+  # the cases run on the portable zip the app job packed, the build a release ships (#670). A pull request
+  # skips them: its task ran the cases it needs before opening it (AGENTS.md), and the push after a merge into windows-port or
+  # release/v* runs them all, here on x64 and in arm64.yml on arm64
   integration:
     name: integration (x64)
     needs: app
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'windows-port' || startsWith(github.ref_name, 'release/v')
     uses: ./.github/workflows/integration.yml
     with:
       arch: x64

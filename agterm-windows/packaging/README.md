@@ -65,6 +65,11 @@ MSIX takes the version with a `.0` fourth part, as the Store requires.
 - **CI (`windows.yml`)**: after tests, `scripts\package-ci.ps1` builds an unsigned Inno installer, a portable zip and a
   Store MSIX (plus a registerable layout) and uploads `ci-installer-*`, `ci-portable-*`, `ci-msix-*`, and
   `msix-store-layout-*` on every run.
+- **Coverage (`windows.yml`)**: the x64 unit tests run with coverage, `scripts\export-lcov.ps1` turns each package's result
+  into lcov, and the `coverage` job sends them to [Coveralls](https://coveralls.io/github/andriyg76/agterm-win) as `app`
+  (`agterm-windows/Sources`) and `core` (`agtermCore/Sources`). A pull request that skips the core tests carries `core`
+  over from the previous build. Only code linked into a test binary counts: the `agterm` window and `NativeShim` do not,
+  nor what the integration cases reach. A failed export or upload only warns, so check the job log after changing this path.
 - **Microsoft Store**: one MSIX per architecture from `scripts\msix.ps1`, which `windows-release.yml` uploads as the
   `msix-x64` and `msix-arm64` artifacts; both go into the same Partner Center submission, and the Store signs them. Its identity comes from the repository variables `MSIX_IDENTITY_NAME`,
   `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY_NAME`, as Partner Center's Product identity page shows them.
