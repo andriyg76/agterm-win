@@ -10,9 +10,10 @@ on:
     paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml", ".github/workflows/integration.yml", "!agterm-windows/site/**"]
   workflow_dispatch:
 
+# a merge waits for the run before it, so the integration cases finish; GitHub keeps only the newest waiting run
 concurrency:
   group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_name != 'windows-port' && !startsWith(github.ref_name, 'release/v') }}
 
 # windows-2025 for x64: on windows-2022 (MSVC 14.44.35207) lld-link answers "not supported" linking a SwiftPM plugin
 # since 2026-12-02. NativeShim uses no STL, so the newer Visual Studio's STL check against the Swift 6.4.3 clang never
