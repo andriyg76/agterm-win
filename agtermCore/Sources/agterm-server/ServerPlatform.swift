@@ -6,8 +6,11 @@ import WinSDK
 #endif
 
 #if os(Windows)
-let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self, Start.self]
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self, Start.self, Update.self]
+#elseif os(Linux)
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self, Update.self]
 #else
+// a Mac's server is upstream's, which updates through `agtermctl server install` from the app
 let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self]
 #endif
 
