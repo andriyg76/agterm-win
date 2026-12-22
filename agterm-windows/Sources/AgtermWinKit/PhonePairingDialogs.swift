@@ -1,15 +1,25 @@
 import Foundation
 import agtermCore
 
+extension PhonePairingHost {
+    /// introduction is the core's first step as an app dialog: Continue makes the code, Cancel ends with none made.
+    public var introduction: AppDialog {
+        AppDialog(title: introductionTitle, message: introductionMessage,
+                  buttons: [ControlAskButton(id: "continue", label: "Continue", hotkey: "c"), ControlAskButton(id: "cancel", label: "Cancel")],
+                  defaultID: "continue", cancelID: "cancel")
+    }
+}
+
 /// PhonePairingDialogs shows a pairing as app dialogs, so it follows Settings ▸ Interface ▸ Dialog style: one dialog per
-/// step (the code, the phone's digits, the outcome), each replaced when the flow moves on under it.
+/// step (what is paired, the code, the phone's digits, the outcome), each replaced when the flow moves on under it.
 @MainActor
 public final class PhonePairingDialogs {
     /// Present shows a dialog and returns what takes it down unanswered.
     public typealias Present = (AppDialog, @escaping (AppDialog.Answer) -> Void) -> () -> Void
 
     private let flow: any PhonePairingFlow
-    private let host: String
+    private let pairing: PhonePairingHost
+    private var host: String { pairing.name }
     private let present: Present
     private let copy: (String) -> Void
     private let ended: () -> Void
@@ -23,17 +33,25 @@ public final class PhonePairingDialogs {
     /// typed is that address, kept in the field
     private var typed: String?
 
-    /// `host` names the machine in the titles: a server's name, or "this PC".
-    public init(flow: any PhonePairingFlow, host: String, present: @escaping Present, copy: @escaping (String) -> Void,
+    /// `host` is what the phone is paired with, named in every step's title.
+    public init(flow: any PhonePairingFlow, host: PhonePairingHost, present: @escaping Present, copy: @escaping (String) -> Void,
                 ended: @escaping () -> Void) {
         self.flow = flow
-        self.host = host
+        pairing = host
         self.present = present
         self.copy = copy
         self.ended = ended
     }
 
+    /// start explains what is paired first; the code is made only on Continue, and Cancel ends with nothing made.
     public func start() {
+        put(pairing.introduction) { [weak self] answer in
+            guard let self else { return }
+            if answer.buttonID == "continue" { begin() } else { finish(made: false) }
+        }
+    }
+
+    private func begin() {
         flow.changed = { [weak self] in self?.render() }
         render()
         Task { @MainActor in
@@ -110,7 +128,8 @@ public final class PhonePairingDialogs {
         Task { @MainActor in await flow.show(address: address) }
     }
 
-    private func finish() {
+    /// finish takes the dialogs down; `made` is false when nothing was asked of the flow, which then has nothing to close.
+    private func finish(made: Bool = true) {
         guard !finished else { return }
         finished = true
         generation += 1
@@ -118,7 +137,7 @@ public final class PhonePairingDialogs {
         dismiss = nil
         flow.changed = {}
         Task { @MainActor in
-            await flow.close()
+            if made { await flow.close() }
             ended()
         }
     }

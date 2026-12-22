@@ -413,6 +413,7 @@ public enum NativeControl {
         case .version:
             var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
             result.profiles = host.newSession?.controlProfiles
+            result.kind = ControlResult.hostKind
             return ControlResponse(ok: true, result: result)
         case .updateCheck:
             if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }

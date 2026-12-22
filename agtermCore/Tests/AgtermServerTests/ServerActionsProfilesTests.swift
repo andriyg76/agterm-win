@@ -22,6 +22,13 @@ struct ServerActionsProfilesTests {
     @Test func versionMarksTheProfileThatStartsTheServersShellAsDefault() async {
         let reply = await harness.actions.serve(ControlRequest(cmd: .version))
         #expect(reply.result?.profiles == [ControlLaunchProfile(name: "Z shell", default: true), ControlLaunchProfile(name: "Top")])
+        #if os(Windows)
+        #expect(reply.result?.kind == "windows")
+        #elseif os(Linux)
+        #expect(reply.result?.kind == "linux")
+        #else
+        #expect(reply.result?.kind == "macos")
+        #endif
     }
 
     @Test func aNamedProfileRunsAsTheCreationCommandAndReadsBack() async throws {

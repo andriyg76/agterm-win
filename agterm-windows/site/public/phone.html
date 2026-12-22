@@ -90,10 +90,13 @@
       <section id="this-pc">
         <div class="wrap">
           <h2><a class="anchor" href="#this-pc">Share this PC</a></h2>
-          <p class="sub">In the main window, the phone gets this PC's local sessions.</p>
+          <p class="sub">In the main window, the phone is paired with this PC, not with the window: it gets every session
+            and window this PC shows to other hosts, now and later.</p>
           <ol>
-            <li>In the main window, choose <strong>Window ▸ Pair Phone to Current Window…</strong>, or type
+            <li>In the main window, choose <strong>Window ▸ Pair Phone with This PC…</strong>, or type
               <em>pair phone</em> in the command palette (Ctrl+Shift+P).</li>
+            <li>agterm-win first says what the phone is paired with and that the pairing stays until you remove the phone
+              in Settings ▸ Phones; press <strong>Continue</strong> for the code.</li>
             <li>On the phone, tap <strong>Add a host</strong> and point the camera at the code. Without a camera, press
               <strong>Copy Code</strong>, send the text to the phone and tap <strong>Paste</strong> there.</li>
             <li>The phone checks the PC's identity, installs its key and shows <strong>Paired</strong>; agterm-win says
@@ -116,10 +119,12 @@
       <section id="server">
         <div class="wrap">
           <h2><a class="anchor" href="#server">Share a server window</a></h2>
-          <p class="sub">In a window on agterm-server, in WSL or on another machine, the phone gets that host's sessions.</p>
+          <p class="sub">In a window on agterm-server, in WSL or on another machine, the phone is paired with that
+            agterm-server, not with the window: it gets that host's sessions, but not this PC's.</p>
           <ol>
-            <li>In the server window, choose <strong>Window ▸ Pair Phone to Current Window…</strong>. agterm-win asks the
-              host for a code over the window's own connection.</li>
+            <li>In the server window, choose <strong>Window ▸ Pair Phone with &lt;server&gt;…</strong>, named after the
+              server, and press <strong>Continue</strong>. agterm-win asks the host for a code over the window's own
+              connection.</li>
             <li>Scan it on the phone, as for this PC.</li>
             <li>The host asks before it adds the phone: agterm-win shows the phone's name and six digits. Choose
               <strong>Add Phone</strong> only if the phone shows the same digits; <strong>Decline</strong> leaves it out,

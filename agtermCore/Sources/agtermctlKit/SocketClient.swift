@@ -403,6 +403,7 @@ struct SocketClient {
 
     static func formatVersion(_ app: AppIdentity, result: ControlResult) -> String {
         var lines = [formatIdentity(app)]
+        if let kind = result.kind { lines.append("platform: \(kind)") }
         if let installed = result.installed, installed != app { lines.append("installed: \(formatIdentity(installed))") }
         if let versions = result.versions {
             lines.append("server: \(versions.server), protocol: \(versions.protocolVersion), catalog: \(versions.catalog)")
