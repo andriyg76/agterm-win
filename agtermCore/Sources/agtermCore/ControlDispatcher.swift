@@ -85,8 +85,8 @@ public struct ControlDispatcher {
             return actions.reconnectSession(request.target, window: request.args?.window)
         case .catalogSubscribe:
             return await actions.catalogSubscribe()
-        case .debugCounters:
-            // agterm-win and agterm-server answer it before dispatch, for their own counters
+        case .debugCounters, .injectAccept, .injectAttach:
+            // agterm-win and agterm-server answer them before dispatch (counters; inject on the server)
             return ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue))
         case .catalogOp:
             guard let opID = request.target?.trimmedOrNil, CatalogReceipt.isValidOpID(opID) else {

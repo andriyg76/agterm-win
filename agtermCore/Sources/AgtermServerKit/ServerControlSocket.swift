@@ -12,7 +12,7 @@ public final class ServerControlSocket: @unchecked Sendable {
                                           _ written: Bool) -> Bool
 
     static let streamingCommands: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun,
-                                                   .sessionOverlayPageServe]
+                                                   .sessionOverlayPageServe, .injectAccept, .injectAttach]
 
     static let readTimeoutSeconds = 5
     static let writeTimeoutSeconds = 5

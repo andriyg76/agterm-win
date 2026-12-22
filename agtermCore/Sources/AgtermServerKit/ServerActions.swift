@@ -53,6 +53,9 @@ public final class ServerActions: ControlActions {
     var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
     var heldSweep: Task<Void, Never>?
 
+    /// inject holds the terminals pushing their workspaces here (#871, prototype).
+    let inject = ServerInject(agtermctl: ServerInject.siblingAgtermctl) { ServerLog.report($0) }
+
     init(store: AppStore, catalog: CatalogRoot, identity: AppIdentity, panes: ServerPanes, events: ServerEvents,
          overlayJobs: OverlayJobs = OverlayJobs(), phonePush: PhonePush? = nil) {
         self.store = store
@@ -67,13 +70,27 @@ public final class ServerActions: ControlActions {
         wireAskOwners()
         wireHeldQuestions(phonePush)
         streams.catalogVersions = catalogVersions
-        streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
+        streams.catalogWorkspaces = { [weak self] activity in
+            guard let self else { return [] }
+            return catalogWorkspaces(activity: activity) + inject.workspaces
+        }
+        inject.changed = { [weak self] in Task { @MainActor in self?.streams.refreshCatalogs() } }
+        streams.inject = inject
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
     }
 
     /// serve refuses a command the server does not serve, then dispatches the rest: the socket's requests and a
     /// handed-over page's bridge requests alike. The catalog is published after each, whatever it changed.
     func serve(_ request: ControlRequest) async -> ControlResponse {
+        switch request.cmd {
+        case .injectAccept: return ControlResponse(ok: true)
+        case .injectAttach:
+            if let refusal = inject.attachRefusal(pusher: request.args?.window, daemon: request.target) {
+                return ControlResponse(ok: false, error: refusal)
+            }
+            return ControlResponse(ok: true)
+        default: break
+        }
         if let refusal = ServerCommandPolicy.refusal(request.cmd) { return ControlResponse(ok: false, error: refusal) }
         defer {
             pendingCloses?.record(store)

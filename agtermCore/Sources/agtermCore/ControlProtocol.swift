@@ -209,6 +209,10 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// logLevel reads, or with a `target` sets, what the log of the program that answers it keeps; agterm-win and agterm-server
     /// serve it.
     case logLevel = "log.level"
+    /// injectAccept is hidden: agterm-server takes the connection as a terminal's inject channel (#871, prototype).
+    case injectAccept = "inject.accept"
+    /// injectAttach is hidden: the server's own agtermctl attaches an injected pane through the server (#871).
+    case injectAttach = "inject.attach"
     /// catalogSubscribe opens agterm-server's catalog stream; after an ok reply the connection carries catalog frames.
     case catalogSubscribe = "catalog.subscribe"
     /// catalogOp answers what became of an operation id, fencing one agterm-server has not seen.

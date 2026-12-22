@@ -31,6 +31,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// dispatch runs a page's bridge request through the server's own dispatcher.
     var dispatch: ((ControlRequest) async -> ControlResponse)?
     var catalogStreams: [CatalogStream] = []
+    /// inject carries the #871 prototype's connections, which `adopt` hands over.
+    var inject: ServerInject?
     var catalogHeartbeat: Task<Void, Never>?
     /// catalogWorkspaces projects the store's workspaces into the catalog, with each session's activity when asked.
     var catalogWorkspaces: @MainActor (Bool) -> [CatalogWorkspace] = { _ in [] }
@@ -279,6 +281,14 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// socket to close. A job or page whose ok reply never reached its helper is given up here.
     func adopt(_ conn: Int32, request: ControlRequest, response: ControlResponse, written: Bool) -> Bool {
         switch request.cmd {
+        case .injectAccept, .injectAttach:
+            guard written, response.ok, let inject else { return false }
+            if request.cmd == .injectAccept {
+                inject.acceptPusher(conn)
+            } else {
+                inject.attach(conn, pusher: request.args?.window ?? "", daemon: request.target ?? "",
+                              columns: request.args?.width ?? 80, rows: request.args?.height ?? 24)
+            }
         case .zmxPresent:
             guard written, response.ok, let session = response.result?.id.flatMap(UUID.init(uuidString:)) else { return false }
             adoptPresentationStream(descriptor: conn, session: session)

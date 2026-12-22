@@ -91,7 +91,7 @@ public struct Agtermctl: ParsableCommand {
                       Sidebar.self, Dialog.self, App.self, Notify.self, Msg.self, Font.self, Keymap.self, Hooks.self, Browser.self, Config.self, Theme.self,
                       Pick.self, Ask.self, AgentQuestion.self, AgentHook.self, Question.self, Phone.self, Restore.self,
                       Recent.self, Remote.self, Zmx.self, Catalog.self, Terminfo.self, Paste.self, Insert.self] + hostSubcommands
-                      + [Clipboard.self, Update.self, Version.self, TestHooksCommand.self, RelayAttach.self, DebugCommands.self, LogCommand.self]
+                      + [Clipboard.self, Update.self, Version.self, TestHooksCommand.self, RelayAttach.self, DebugCommands.self, LogCommand.self, InjectCommands.self]
     )
 
     #if os(macOS) || os(Windows)

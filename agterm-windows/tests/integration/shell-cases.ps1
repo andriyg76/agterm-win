@@ -375,6 +375,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "progress-cases.ps1")
 . (Join-Path $PSScriptRoot "local-server-cases.ps1")
 . (Join-Path $PSScriptRoot "perf-counters-cases.ps1")
+. (Join-Path $PSScriptRoot "inject-cases.ps1")
 . (Join-Path $PSScriptRoot "server-panes-cases.ps1")
 . (Join-Path $PSScriptRoot "server-twin-cases.ps1")
 . (Join-Path $PSScriptRoot "server-attach-cases.ps1")

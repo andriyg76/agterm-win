@@ -844,7 +844,7 @@ final class ControlServer {
                 .windowFullscreen, .windowMinimize, .windowExpose, .windowRemoteOpen, .windowRemoteDismiss, .windowRemoteReconnect,
                 .sessionDetach, .sessionReattach, .sessionReconnect, .workspaceDetach, .workspaceReattach,
                 .restoreClear, .restoreCapture, .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree,
-                .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .zmxRelay, .debugCounters, .logLevel,
+                .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .zmxRelay, .debugCounters, .logLevel, .injectAccept, .injectAttach,
                 .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence,
                 .workspaceDefaultDir, .windowTint, .dialogStyle, .appIcon, .insert, .insertSubmit:
