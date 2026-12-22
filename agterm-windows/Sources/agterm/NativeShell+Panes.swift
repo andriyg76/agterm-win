@@ -136,13 +136,17 @@ extension NativeShell {
 
     /// openHudLink follows a Ctrl+click on a link a HUD shows, local or server, as a Mac's does from a HUD: a web link goes
     /// to the browser whatever the link-open setting, a file found here is revealed, and a session link does nothing.
-    func openHudLink(_ raw: String) {
+    func openHudLink(_ raw: String, local: Bool) {
         let link = TerminalLink.portable(raw), home = TerminalLink.portable(NSHomeDirectory())
-        let locations = LinkPolicy.locations(for: link, origin: .hud, cwd: nil, home: home)
+        // a server session's HUD names the server's files, never this PC's, however alike their paths
+        let locations = local ? LinkPolicy.locations(for: link, origin: .hud, cwd: nil, home: home) : []
         if locations.isEmpty {
             switch LinkPolicy.route(for: link, mode: .browser, origin: .hud, home: home) {
             case .browser(let url): return NativeTerminal.openInBrowser(url.absoluteString)
-            case .reveal(let url): return revealHudFile([TerminalLink.native(url.path)], raw: raw)
+            case .reveal(let url) where local: return revealHudFile([TerminalLink.native(url.path)], raw: raw)
+            case .reveal:
+                MessageBeep(UINT(MB_OK))
+                return
             default: return log("native shell: a HUD's link \(raw) opens nothing")
             }
         }

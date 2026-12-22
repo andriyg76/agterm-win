@@ -3122,7 +3122,7 @@ final class NativeShell {
             let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
             // a HUD is a message about the session, never a place to type: only a Ctrl+click on a link it shows reaches it
             frame.passive = true
-            frame.terminal.onLink = { [unowned self] raw, _ in openHudLink(raw) }
+            frame.terminal.onLink = { [unowned self] raw, _ in openHudLink(raw, local: local(sessionID) != nil) }
             frame.terminal.sessionName = { [unowned self] in sessionName($0) }
             frame.terminal.paint(HudPainter.hideCursor)
             huds[sessionID] = HudPanel(frame: frame, spec: spec)

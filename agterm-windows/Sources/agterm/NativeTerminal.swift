@@ -664,16 +664,19 @@ final class NativeTerminal {
 
     /// hyperlinkCut is whether the panel cut the OSC 8 link at a cell, on its row or on a row the link wraps onto.
     private func hyperlinkCut(line: Int32, column: Int32, target: String) -> Bool {
-        var line = line, end = hyperlinkEnd(line: line, column: column, target: target)
+        var line = line, begin = column, end = hyperlinkEnd(line: line, column: column, target: target)
+        while begin > 0, hyperlink(line: line, column: begin - 1) == target { begin -= 1 }
         let shown: (UInt32) -> Bool = { $0 != 0 && $0 != 32 }
         while true {
             let cells = runes(line: line)
-            if cells.indices.contains(Int(end) + 1), cells[Int(end) + 1] == TerminalLink.cut { return true }
+            // the cut mark can sit inside the link's own cells or right after them
+            if cells.indices.contains(Int(begin)), cells[Int(begin)...min(Int(end) + 1, cells.count - 1)].contains(TerminalLink.cut) { return true }
             guard Int(end) == cells.lastIndex(where: shown), line + 1 < lineCount,
                   let next = runes(line: line + 1).firstIndex(where: shown), hyperlink(line: line + 1, column: Int32(next)) == target
             else { return false }
             line += 1
-            end = hyperlinkEnd(line: line, column: Int32(next), target: target)
+            begin = Int32(next)
+            end = hyperlinkEnd(line: line, column: begin, target: target)
         }
     }
 
