@@ -127,6 +127,9 @@ void nt_select_cells(nt_terminal *terminal, int32_t line, int32_t column, int32_
 int32_t nt_point_line(nt_terminal *terminal, int32_t x, int32_t y, int32_t *column);
 // nt_line_wrapped is 1 when the terminal wrapped `line` onto the next one.
 int32_t nt_line_wrapped(nt_terminal *terminal, int32_t line);
+// nt_line_hyperlink is the OSC 8 target of cell `column` of `line` as UTF-8 bytes, 0 when it has none; the bytes are
+// written only when `capacity` holds them all.
+int32_t nt_line_hyperlink(nt_terminal *terminal, int32_t line, int32_t column, uint8_t *out, int32_t capacity);
 // nt_clear_scrollback drops the scrollback the way ED 3 does, leaving the screen and the program alone.
 void nt_clear_scrollback(nt_terminal *terminal);
 // nt_set_font_size remeasures the cell; the caller resizes to get the grid that now fits.
@@ -441,6 +444,22 @@ typedef struct {
     uint32_t background, text, title_color, separator, rule, hover, pressed;
 } nt_page_strip;
 void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, uint32_t border, const nt_page_strip *strip);
+
+// A HUD panel's terminal in UI Automation (#863): a group named by the text it shows, its links hyperlinks whose Invoke
+// posts NT_HUD_INVOKE (wParam the link's index, lParam its content's generation) to the panel. `rect` is the link's
+// first cell to past its last, in the panel's client pixels {left, top, right, bottom}. nt_hud_access_object answers WM_GETOBJECT, 0 before any content.
+#define NT_HUD_INVOKE 0x810F
+typedef struct nt_hud_link {
+    const uint16_t *text;
+    const uint16_t *target;
+    int32_t rect[4];
+} nt_hud_link;
+void nt_hud_access_set(void *window, const uint16_t *name, const nt_hud_link *links, int32_t count);
+void nt_hud_access_drop(void *window);
+intptr_t nt_hud_access_object(void *window, uintptr_t wParam, intptr_t lParam);
+// nt_hud_access_target is the target of link `index` of the content `generation` names, as UTF-16 units; 0 once the
+// panel's content changed, so an invoke that arrives late opens nothing.
+int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, uint16_t *out, int32_t capacity);
 
 // Page overlays (WebView2) in a child HWND. `state` is 0 loading, 1 loaded, 2 failed; each change posts
 // NT_PAGE_STATE to the top-level window, which reads it back.

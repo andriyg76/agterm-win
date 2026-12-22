@@ -20,6 +20,12 @@ struct TerminalLinkTests {
         #expect(url("'http://a.io/'", at: 5) == "http://a.io/")
     }
 
+    @Test func aWordAHudCutIsClipped() {
+        let row = Array("see https://example.co… or ~/a.txt")
+        #expect(TerminalLink.clipped(row, at: 6))
+        #expect(!TerminalLink.clipped(row, at: 30))
+    }
+
     @Test func wwwGetsHTTPS() {
         #expect(url("go to www.example.org now", at: 8) == "https://www.example.org")
     }

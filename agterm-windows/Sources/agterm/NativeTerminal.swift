@@ -95,6 +95,14 @@ final class NativeTerminal {
     var onFontSize: ((Float) -> Void)?
     /// onLink takes a Ctrl+clicked web link or path and whether Shift was held; without it only a web link opens, in the browser.
     var onLink: ((String, Bool) -> Void)?
+    /// passive makes this a HUD panel: it never takes the keyboard, and the pointer reaches it only while Ctrl is held
+    /// over a link it shows, so every other click falls through to the pane under it.
+    var passive = false
+    /// accessMetrics are the cell metrics the panel's UI Automation links were measured in, nil before any.
+    var accessMetrics: (width: Int32, height: Int32, padding: Int32)?
+    /// labelPane is the pane showing a HUD panel's hovered link target where it shows its own, the one under the pointer:
+    /// a panel a line or two high has no room for it beside its text.
+    private weak var labelPane: NativeTerminal?
     /// sessionName names the session an `agterm://session/` link selects, for the hover label.
     var sessionName: ((Foundation.UUID) -> String?)?
     /// onFocus runs when the terminal takes the keyboard, so a split session knows which pane has it.
@@ -467,6 +475,14 @@ final class NativeTerminal {
         return modifiers
     }
 
+    /// linkModifiers is whether Ctrl, alone or with Shift, is held for a link, and Shift with it. A HUD panel never has the
+    /// keyboard, so its thread's key state can lag the keys; it reads the keys themselves too.
+    private var linkModifiers: (held: Bool, shift: Bool) {
+        let passive = passive
+        let held: (Int32) -> Bool = { GetKeyState($0) < 0 || (passive && GetAsyncKeyState($0) < 0) }
+        return (held(VK_CONTROL) && !held(VK_MENU), held(VK_SHIFT))
+    }
+
     var hasSelection: Bool { terminal.map { nt_has_selection($0) != 0 } ?? false }
 
     /// realized is whether the emulator exists, which every read and edit of its buffer needs.
@@ -500,6 +516,10 @@ final class NativeTerminal {
     /// mouseDown takes button 0 left, 1 middle, 2 right at a client pixel.
     fileprivate func mouseDown(_ button: Int32, x: Int32, y: Int32) {
         guard let terminal else { return }
+        if passive {
+            if button == 0, linkModifiers.held, let link = link(x: x, y: y) { onLink?(link.text, linkModifiers.shift) }
+            return
+        }
         SetFocus(window)
         if leadCover != nil {
             onTakeLead?()
@@ -600,19 +620,87 @@ final class NativeTerminal {
         guard let terminal else { return nil }
         var column: Int32 = 0
         let here = nt_point_line(terminal, x, y, &column)
-        let lines = nt_line_count(terminal)
+        return link(line: here, column: column)
+    }
+
+    /// link is the link at a cell, as `link(x:y:)` finds it; a passive terminal's OSC 8 target comes first, and a link it
+    /// cut at its edge is none, as upstream #1307 keeps a HUD click to what the panel shows.
+    func link(line here: Int32, column: Int32) -> (text: String, web: Bool)? {
+        guard let terminal else { return nil }
+        if passive, let target = hyperlink(line: here, column: column) {
+            guard !hyperlinkCut(line: here, column: column, target: target) else { return nil }
+            let lower = target.lowercased()
+            return (target, lower.hasPrefix("https://") || lower.hasPrefix("http://"))
+        }
+        let lines = lineCount
         let row = TerminalLink.logical(at: Int(here), column: Int(column)) { line in
             guard line >= 0, line < lines else { return nil }
-            let count = nt_line_runes(terminal, Int32(line), nil, 0)
-            var runes = [UInt32](repeating: 0, count: Int(count))
-            nt_line_runes(terminal, Int32(line), &runes, count)
-            return TerminalLink.Line(runes: runes, wrapped: nt_line_wrapped(terminal, Int32(line)) != 0)
+            return TerminalLink.Line(runes: runes(line: Int32(line)), wrapped: nt_line_wrapped(terminal, Int32(line)) != 0)
         }
+        if passive, TerminalLink.clipped(row.text, at: row.index) { return nil }
         if let url = TerminalLink.url(in: row.text, at: row.index) { return (url, true) }
-        return TerminalLink.path(in: row.text, at: row.index).map { ($0, false) }
+        // a HUD has no directory, so a relative path in one names nothing
+        return TerminalLink.path(in: row.text, at: row.index).flatMap { !passive || Self.isRooted($0) ? ($0, false) : nil }
+    }
+
+    /// lineCount is the buffer's lines, scrollback and screen, as `runes(line:)` numbers them.
+    var lineCount: Int32 { terminal.map { nt_line_count($0) } ?? 0 }
+
+    /// runes are a buffer line's cells as `TerminalLink.row` reads them.
+    func runes(line: Int32) -> [UInt32] {
+        guard let terminal else { return [] }
+        let count = nt_line_runes(terminal, line, nil, 0)
+        var runes = [UInt32](repeating: 0, count: Int(count))
+        nt_line_runes(terminal, line, &runes, count)
+        return runes
+    }
+
+    /// hyperlinkEnd is the last cell of the OSC 8 run to `target` that holds `column`.
+    func hyperlinkEnd(line: Int32, column: Int32, target: String) -> Int32 {
+        var end = column
+        while hyperlink(line: line, column: end + 1) == target { end += 1 }
+        return end
+    }
+
+    /// hyperlinkCut is whether the panel cut the OSC 8 link at a cell, on its row or on a row the link wraps onto.
+    private func hyperlinkCut(line: Int32, column: Int32, target: String) -> Bool {
+        var line = line, begin = column, end = hyperlinkEnd(line: line, column: column, target: target)
+        while begin > 0, hyperlink(line: line, column: begin - 1) == target { begin -= 1 }
+        let shown: (UInt32) -> Bool = { $0 != 0 && $0 != 32 }
+        while true {
+            let cells = runes(line: line)
+            // the cut mark can sit inside the link's own cells or right after them
+            if cells.indices.contains(Int(begin)), cells[Int(begin)...min(Int(end) + 1, cells.count - 1)].contains(TerminalLink.cut) { return true }
+            guard Int(end) == cells.lastIndex(where: shown), line + 1 < lineCount,
+                  let next = runes(line: line + 1).firstIndex(where: shown), hyperlink(line: line + 1, column: Int32(next)) == target
+            else { return false }
+            line += 1
+            begin = Int32(next)
+            end = hyperlinkEnd(line: line, column: begin, target: target)
+        }
+    }
+
+    /// hyperlink is the OSC 8 target of a cell, nil when it has none.
+    func hyperlink(line: Int32, column: Int32) -> String? {
+        guard let terminal, case let count = nt_line_hyperlink(terminal, line, column, nil, 0), count > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: Int(count))
+        nt_line_hyperlink(terminal, line, column, &bytes, count)
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// takesPointer is whether a passive terminal answers the pointer at screen `point`: only with Ctrl, alone or with
+    /// Shift, held over a link.
+    fileprivate func takesPointer(at point: POINT) -> Bool {
+        // a right or middle press is the pane's: the hit test of a press already sees its button down
+        guard linkModifiers.held, GetAsyncKeyState(VK_RBUTTON) >= 0,
+              GetAsyncKeyState(VK_MBUTTON) >= 0 else { return false }
+        var client = point
+        ScreenToClient(window, &client)
+        return link(x: client.x, y: client.y) != nil
     }
 
     fileprivate func mouseUp(_ button: Int32, x: Int32, y: Int32) {
+        guard !passive else { return }
         ReleaseCapture()
         KillTimer(window, autoscrollTimer)
         if let held = reportingButton {
@@ -654,6 +742,7 @@ final class NativeTerminal {
     fileprivate func mouseMove(x: Int32, y: Int32, leftHeld: Bool) {
         guard let terminal else { return }
         updateLinkLabel()
+        guard !passive else { return }
         let modes = mouseModes
         if reportingButton != nil ? modes & 6 != 0 : modes & 4 != 0 && GetKeyState(VK_SHIFT) >= 0 {
             var column: Int32 = 0, row: Int32 = 0
@@ -702,21 +791,45 @@ final class NativeTerminal {
         var label: String?
         var point = POINT()
         GetCursorPos(&point)
+        let screen = point
         if GetAsyncKeyState(VK_CONTROL) < 0, WindowFromPoint(point) == window {
             ScreenToClient(window, &point)
             label = link(x: point.x, y: point.y).map { LinkHover.label(for: $0.text) { [sessionName] in sessionName?($0) } }
         }
-        guard label != linkLabel else { return }
+        // a session-wide HUD can span both panes of a split: its label follows the pointer to the one under it
+        let pane = passive ? (label == nil ? labelPane : paneUnder(screen)) ?? self : self
+        guard label != linkLabel || (passive && label != nil && pane !== labelPane) else { return }
         linkLabel = label
-        if let terminal { label.map { Array($0.utf16) + [0] }.withUnsafeOptionalBuffer { nt_set_link_label(terminal, $0) } }
+        if passive {
+            if let old = labelPane, old !== pane, let shown = old.terminal { nt_set_link_label(shown, nil) }
+            labelPane = label == nil ? nil : pane
+        }
+        if let shown = pane.terminal {
+            label.map { Array($0.utf16) + [0] }.withUnsafeOptionalBuffer { nt_set_link_label(shown, $0) }
+        }
         if label == nil { KillTimer(window, linkLabelTimer) } else { SetTimer(window, linkLabelTimer, 200, nil) }
+    }
+
+    /// paneUnder is the pane drawn right under this HUD panel's frame at screen `point`, nil when something else is.
+    fileprivate func paneUnder(_ point: POINT) -> NativeTerminal? {
+        var next = GetParent(window).flatMap { GetWindow($0, UINT(GW_HWNDNEXT)) }
+        while let sibling = next {
+            var rect = RECT()
+            if IsWindowVisible(sibling), GetWindowRect(sibling, &rect), PtInRect(&rect, point) {
+                return terminals[sibling].flatMap { $0.passive ? nil : $0 }
+            }
+            next = GetWindow(sibling, UINT(GW_HWNDNEXT))
+        }
+        return nil
     }
 
     /// refreshCursor reapplies the cursor when Ctrl goes down or up over a still mouse.
     fileprivate func refreshCursor() {
-        updateLinkLabel()
         var point = POINT()
         GetCursorPos(&point)
+        // Ctrl reaches the pane with the keyboard, so a HUD panel under the pointer is told here
+        if let under = WindowFromPoint(point), under != window, let panel = terminals[under], panel.passive { return panel.refreshCursor() }
+        updateLinkLabel()
         guard WindowFromPoint(point) == window else { return }
         SendMessageW(window, UINT(WM_SETCURSOR), WPARAM(UInt(bitPattern: Int(bitPattern: window))), LPARAM(HTCLIENT) | LPARAM(WM_MOUSEMOVE) << 16)
     }
@@ -1008,6 +1121,11 @@ final class NativeTerminal {
         onLaunched = nil
         nt_destroy(terminal)
         terminal = nil
+        if passive {
+            nt_hud_access_drop(UnsafeMutableRawPointer(window))
+            if let shown = labelPane?.terminal { nt_set_link_label(shown, nil) }
+            labelPane = nil
+        }
         if let window { terminals[window] = nil }
         window = nil
     }
@@ -1120,6 +1238,10 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         case UINT(WM_SETFOCUS), UINT(WM_KILLFOCUS):
             native.focus(message == UINT(WM_SETFOCUS))
             return 0
+        case UINT(WM_MOUSEWHEEL) where native.passive:
+            // the wheel is the pane's, even over a link Ctrl made the HUD's
+            if let pane = native.paneUnder(POINT(x: x, y: y)) { return SendMessageW(pane.window, message, wParam, lParam) }
+            return 0
         case UINT(WM_MOUSEWHEEL):
             var point = POINT(x: x, y: y)
             ScreenToClient(window, &point)
@@ -1136,6 +1258,16 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
             return 0
         case UINT(WM_DROPFILES):
             if let drop = HDROP(bitPattern: UInt(wParam)) { native.drop(drop) }
+            return 0
+        case UINT(WM_NCHITTEST) where native.passive:
+            return native.takesPointer(at: POINT(x: x, y: y)) ? LRESULT(HTCLIENT) : -1 // HTTRANSPARENT
+        case UINT(WM_MOUSEACTIVATE) where native.passive:
+            return LRESULT(MA_NOACTIVATE)
+        case UINT(WM_GETOBJECT) where native.passive:
+            let answer = nt_hud_access_object(UnsafeMutableRawPointer(window), UInt(wParam), Int(lParam))
+            return answer != 0 ? LRESULT(answer) : DefWindowProcW(window, message, wParam, lParam)
+        case UINT(NT_HUD_INVOKE) where native.passive:
+            native.invokeAccessLink(Int32(truncatingIfNeeded: wParam), generation: Int64(lParam))
             return 0
         case UINT(WM_NCHITTEST):
             if let parent = GetParent(window), SendMessageW(parent, UINT(NT_DIVIDER_HIT), 0, lParam) != 0 { return -1 } // HTTRANSPARENT

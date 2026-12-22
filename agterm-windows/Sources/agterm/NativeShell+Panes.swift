@@ -134,6 +134,39 @@ extension NativeShell {
         }
     }
 
+    /// openHudLink follows a Ctrl+click on a link a HUD shows, local or server, as a Mac's does from a HUD: a web link goes
+    /// to the browser whatever the link-open setting, a file found here is revealed, and a session link does nothing.
+    func openHudLink(_ raw: String, local: Bool) {
+        let link = TerminalLink.portable(raw), home = TerminalLink.portable(NSHomeDirectory())
+        // a server session's HUD names the server's files, never this PC's, however alike their paths
+        let locations = local ? LinkPolicy.locations(for: link, origin: .hud, cwd: nil, home: home) : []
+        if locations.isEmpty {
+            switch LinkPolicy.route(for: link, mode: .browser, origin: .hud, home: home) {
+            case .browser(let url): return NativeTerminal.openInBrowser(url.absoluteString)
+            case .reveal(let url) where local: return revealHudFile([TerminalLink.native(url.path)], raw: raw)
+            case .reveal:
+                MessageBeep(UINT(MB_OK))
+                return
+            default: return log("native shell: a HUD's link \(raw) opens nothing")
+            }
+        }
+        revealHudFile(locations.map { TerminalLink.native($0.path) }, raw: raw)
+    }
+
+    /// revealHudFile reveals the first of `paths` that exists; a server session's HUD names the server's files, which
+    /// are not here.
+    private func revealHudFile(_ paths: [String], raw: String) {
+        Task { @MainActor [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { paths.first { FileManager.default.fileExists(atPath: $0) } }.value
+            guard let found else {
+                log("native shell: a HUD's link \(raw) names no file here")
+                MessageBeep(UINT(MB_OK))
+                return
+            }
+            self?.revealFile(URL(fileURLWithPath: found))
+        }
+    }
+
     /// openRoute carries out a local pane's route; a keymap `open` rule taking the file runs instead of its page.
     private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?, line: Int? = nil) {
         if let file = LinkPolicy.openerFile(for: route, source: .detected, intent: browser ? .browser : .normal),

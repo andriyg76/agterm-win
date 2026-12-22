@@ -268,7 +268,9 @@ function Get-SessionArea([IntPtr]$Window) {
 
 # Get-HudPanel is the shown HUD: the one overlay frame that takes no input.
 function Get-HudPanel([IntPtr]$Window) {
-    [AgtermWin32]::VisibleChildren($Window, "agterm-overlay") | ? { -not [AgtermSettings]::IsWindowEnabled($_) } | Select-Object -First 1
+    # a HUD's frame lets the pointer through (HTTRANSPARENT); a program overlay's takes it
+    [AgtermWin32]::VisibleChildren($Window, "agterm-overlay") | ? { [long][AgtermWin32]::SendMessageW($_, 0x0084, [IntPtr]::Zero, [IntPtr]::Zero) -eq -1 } |
+        Select-Object -First 1
 }
 
 # Test-HudAnchor checks the panel keeps 10% of the area clear at its anchor's edges, within the area's padding.

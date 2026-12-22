@@ -4,6 +4,17 @@ public enum TerminalLink {
     /// row turns a row's cells into text: `runes` holds one value a cell, 0 for a blank cell and `wideTail` for the
     /// second cell of a wide character. It gives the text and the character index of cell `column`.
     public static let wideTail = UInt32.max
+    /// cut is the `…` a HUD ends a row it cut with.
+    public static let cut = UInt32(0x2026)
+
+    /// clipped is whether the word holding character `index` runs into a `…`, so a HUD cut it and does not show it whole.
+    public static func clipped(_ text: [Character], at index: Int) -> Bool {
+        guard text.indices.contains(index) else { return false }
+        var start = index, end = index
+        while start > 0, !text[start - 1].isWhitespace { start -= 1 }
+        while end + 1 < text.count, !text[end + 1].isWhitespace { end += 1 }
+        return text[start...end].contains("\u{2026}")
+    }
 
     public static func row(_ runes: [UInt32], column: Int) -> (text: [Character], index: Int) {
         var text: [Character] = []
