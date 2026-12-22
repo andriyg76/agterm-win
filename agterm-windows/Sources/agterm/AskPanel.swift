@@ -682,6 +682,39 @@ final class AskPanel {
         return (rect.right - rect.left, rect.bottom - rect.top)
     }
 
+    /// insert types `text` into the field holding the keyboard, as a paste would, and confirms the draft took it.
+    func insert(_ text: String) -> ControlResponse {
+        guard let focused = GetFocus(), focused == editor || focused == other else { return Self.refused(InsertRefusal.noFocus) }
+        if Self.composing(focused) { return Self.refused(InsertRefusal.composing) }
+        let multiline = focused == editor && editorKind == .input(.multiline)
+        if AskInputForm.hasForbiddenControls(text, mode: multiline ? .multiline : .line) {
+            return Self.refused(!multiline && text.contains(where: \.isNewline) ? InsertRefusal.oneLine : InsertRefusal.controlCharacters)
+        }
+        // a multiline EDIT breaks lines only at CR LF
+        let typed = multiline ? text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n") : text
+        var start: DWORD = 0, end: DWORD = 0
+        withUnsafeMutablePointer(to: &start) { from in
+            withUnsafeMutablePointer(to: &end) { to in
+                _ = SendMessageW(focused, 0x00B0, WPARAM(UInt(bitPattern: from)), LPARAM(Int(bitPattern: to))) // EM_GETSEL
+            }
+        }
+        let current = Array(Self.text(of: focused).utf16)
+        let lower = min(Int(start), current.count), upper = max(lower, min(Int(end), current.count))
+        let expected = String(decoding: current[..<lower] + Array(typed.utf16) + current[upper...], as: UTF16.self)
+        guard expected.utf8.count <= AskInputForm.maxTextBytes else { return Self.refused(InsertRefusal.tooLong) }
+        _ = withWide(typed) { SendMessageW(focused, 0x00C2, 1, LPARAM(Int(bitPattern: $0))) } // EM_REPLACESEL, undoable
+        guard Self.text(of: focused) == expected, slot.draft?.text == expected else { return InsertOutcome.unconfirmedResponse }
+        return ControlResponse(ok: true)
+    }
+
+    private static func composing(_ field: HWND) -> Bool {
+        guard let context = ImmGetContext(field) else { return false }
+        defer { ImmReleaseContext(field, context) }
+        return ImmGetCompositionStringW(context, DWORD(GCS_COMPSTR), nil, 0) > 0
+    }
+
+    private static func refused(_ error: String) -> ControlResponse { ControlResponse(ok: false, error: error) }
+
     private static func text(of field: HWND) -> String {
         let length = GetWindowTextLengthW(field)
         var buffer = [WCHAR](repeating: 0, count: Int(length) + 1)

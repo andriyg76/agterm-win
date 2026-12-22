@@ -147,7 +147,7 @@ final class HtmlOverlayRegistry {
     @discardableResult func focusCover(of session: Session) -> Bool {
         guard let overlay = session.topmostHtmlOverlay else { return false }
         if let view = pages[overlay.id]?.webView, let window = view.window, !view.holdsFocus,
-           !view.deferFocusToAsk(in: session) {
+           !GhosttySurfaceView.paletteOwnsFocus(in: window), !view.deferFocusToAsk(in: session) {
             window.makeFirstResponder(view)
         }
         return true
@@ -220,11 +220,11 @@ extension HtmlOverlayPage {
         }
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
-        webView.viewer = overlay.source.kind.isViewer
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
-        webView.onCancel = { [weak store, weak webView] in
-            guard let webView, webView.window?.firstResponder === webView else { return }
-            store?.closeViewerOnEscape(id)
+        webView.onCancel = overlay.escapeAction == nil ? nil : { [weak store, weak webView] in
+            guard let webView, webView.window?.firstResponder === webView,
+                  !GhosttySurfaceView.paletteOwnsFocus(in: webView.window) else { return }
+            store?.escapeHtmlOverlay(id)
         }
         webView.onUserInput = { [weak self, weak store] in
             self?.promptsSilenced = false

@@ -185,6 +185,12 @@ public protocol ControlActions {
     func listThemes() -> ControlResponse
     func setSidebarVisibility(_ mode: ControlToggleMode) -> ControlResponse
     func setSidebarViewMode(_ mode: ControlSidebarViewMode) -> ControlResponse
+    /// setSidebarViewMode with `window` sets that window's mode; the frontmost one's when nil.
+    func setSidebarViewMode(_ mode: ControlSidebarViewMode, window: String?) -> ControlResponse
+    /// setSidebarProjection stores `sessions`, session targets, as the window's projection `name` without showing it.
+    func setSidebarProjection(_ name: String, sessions: [String], window: String?) -> ControlResponse
+    func showSidebarProjection(_ name: String, window: String?) -> ControlResponse
+    func deleteSidebarProjection(_ name: String, window: String?) -> ControlResponse
     func setFlaggedViewLayout(_ mode: ControlFlaggedLayoutMode) -> ControlResponse
     func setSidebarDensity(_ mode: ControlSidebarDensityMode) -> ControlResponse
     /// `dialog.style` sets the host's dialog style, answering the style it set; only agterm-win serves it.
@@ -209,6 +215,9 @@ public protocol ControlActions {
     /// `paneID` resolves before `pane` as `session.type`'s does.
     func pasteSessionText(_ target: String?, window: String?, pane: StatusPane?, paneID: String?,
                           text: String) async -> ControlResponse
+    /// insertText types `text` into the focused field of the page or ask `target` names in `window`, only while
+    /// the user is looking at it.
+    func insertText(window: String, target: InsertTarget, text: String) async -> ControlResponse
     func selectAllSession(_ target: String?, window: String?) -> ControlResponse
     func searchSession(_ target: String?, window: String?,
                        text: String?, to: String?) async -> ControlResponse

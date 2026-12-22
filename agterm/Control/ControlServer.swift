@@ -830,7 +830,7 @@ final class ControlServer {
                 .configReload, .themeSet, .themeList,
                 .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand,
                 .sidebarCollapse, .sidebarWidth, .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload,
-                .sidebarPanelCollapse, .sidebarPanelExpand, .sessionType, .sessionCopy,
+                .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete, .sessionType, .sessionCopy,
                 .sessionPaste, .sessionPasteText, .sessionSelectAll,
                 .sessionSearch, .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize,
                 .sessionOverlayReload, .sessionOverlayNavigate,
@@ -846,7 +846,7 @@ final class ControlServer {
                 .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .zmxRelay,
                 .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence,
-                .workspaceDefaultDir, .windowTint, .dialogStyle, .appIcon:
+                .workspaceDefaultDir, .windowTint, .dialogStyle, .appIcon, .insert:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
             return debugAppearance()

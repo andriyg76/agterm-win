@@ -16,7 +16,7 @@ public enum NativeMenu {
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
              sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow,
-             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection
+             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection, reloadPage
 
         public var title: String {
             switch self {
@@ -54,6 +54,7 @@ public enum NativeMenu {
             case .focusRightPane: "Focus Right or Bottom Pane"
             case .toggleScratch: "Scratch"
             case .toggleOverlay: "Overlay"
+            case .reloadPage: "Reload Page"
             case .quickTerminal: "Quick Terminal"
             case .dashboard: "Dashboard"
             case .newWorkspace: "New Workspace"
@@ -617,6 +618,8 @@ public enum NativeMenu {
         public var dashboardOpen = false
         public var canToggleOverlay = false
         public var overlayShown = false
+        /// canReloadPage is a page in front of the selected session for reload_page (F5) to reload.
+        public var canReloadPage = false
         public var sidebarVisible = true
         public var fullscreen = false
         /// canZoom is a surface to zoom in view; zoomed is a zoom up.
@@ -669,6 +672,7 @@ public enum NativeMenu {
                 .command(.collapseWorkspaces, enabled: structure.workspaceRows, shortcuts), workspaceFold(structure, shortcuts), .separator,
                 .command(.toggleSplit, enabled: view.canSplit, shortcuts), .command(.toggleHorizontalSplit, enabled: view.canSplit, shortcuts),
                 .command(.swapPanes, enabled: view.hasSplit), .command(.closeSplit, enabled: view.hasSplit), scratch, overlay,
+                .command(.reloadPage, enabled: view.canReloadPage, shortcuts),
                 zoom, .separator, .command(.find, shortcuts), quick, fullscreen(view, shortcuts)]
     }
 

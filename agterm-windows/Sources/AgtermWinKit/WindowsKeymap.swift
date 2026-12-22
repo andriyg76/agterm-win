@@ -12,7 +12,7 @@ public struct WindowsKeymap: Sendable {
         (.find, .toggleSearch), (.fontBigger, .increaseFontSize), (.fontSmaller, .decreaseFontSize), (.fontReset, .resetFontSize),
         (.sessionPalette, .sessionPalette), (.commandPalette, .commandPalette), (.customCommandPalette, .customCommandPalette), (.attentionPalette, .showAttention), (.toggleSplit, .toggleSplit),
         (.toggleHorizontalSplit, .toggleHorizontalSplit), (.focusLeftPane, .focusLeftPane), (.focusRightPane, .focusRightPane),
-        (.toggleScratch, .toggleScratch), (.toggleOverlay, .toggleOverlay), (.quickTerminal, .quickTerminal), (.dashboard, .dashboard),
+        (.toggleScratch, .toggleScratch), (.toggleOverlay, .toggleOverlay), (.reloadPage, .reloadPage), (.quickTerminal, .quickTerminal), (.dashboard, .dashboard),
         (.toggleSidebar, .toggleSidebar), (.newWorkspace, .newWorkspace), (.renameWorkspace, .renameWorkspace), (.deleteWorkspace, .deleteWorkspace), (.toggleFlag, .toggleFlag),
         (.toggleFlaggedView, .toggleFlaggedView), (.editFlaggedSessions, .editFlaggedSessions), (.editFocusedWorkspaces, .editFocusedWorkspaces), (.focusWorkspace, .focusWorkspace), (.toggleWorkspaceFilter, .toggleWorkspaceFilter),
         (.previousWorkspace, .previousWorkspace), (.nextWorkspace, .nextWorkspace), (.newCompanion, .newCompanion),

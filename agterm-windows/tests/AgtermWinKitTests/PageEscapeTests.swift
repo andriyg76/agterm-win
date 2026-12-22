@@ -23,7 +23,7 @@ struct PageEscapeTests {
         let page = HtmlOverlay(source: source)
         #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
 
-        #expect(store.escapeClosesViewer(page.id) == closes)
+        #expect(store.escapeAction(page.id) == (closes ? .close : nil))
         #expect(store.htmlOverlaySlot(page.id) != nil)
     }
 
@@ -33,11 +33,20 @@ struct PageEscapeTests {
         #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
         store.closeHtmlOverlay(page.id)
 
-        #expect(!store.escapeClosesViewer(page.id))
+        #expect(store.escapeAction(page.id) == nil)
+    }
+
+    @Test(arguments: [PageEscape.close, .hide])
+    func aURLPageTakesItsEscOption(_ esc: PageEscape) throws {
+        let (store, session) = try store()
+        let page = HtmlOverlay(source: .url(URL(string: "http://localhost:5001/")!), esc: esc)
+        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
+
+        #expect(store.escapeAction(page.id) == esc)
     }
 
     @Test func theScriptPostsTheMessageTheFrameReads() {
-        #expect(PageEscape.script.contains("postMessage({agtermPageEscape: true})"))
-        #expect(PageEscape.message == #"{"agtermPageEscape":true}"#)
+        #expect(PageEscapeKeys.script.contains("postMessage({agtermPageEscape: true})"))
+        #expect(PageEscapeKeys.message == #"{"agtermPageEscape":true}"#)
     }
 }

@@ -797,7 +797,8 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     /// first responder, then marks it focused. Bounded; gives up if the view is torn down or moved windows
     /// (macterm's FocusRestoration pattern).
     private func restoreAutoFocus(in window: NSWindow, attempt: Int) {
-        guard autoFocus, deckActive, !didAutoFocus, !isDestroyed, !deferFocusToAsk() else {
+        guard autoFocus, deckActive, !didAutoFocus, !isDestroyed, !Self.paletteOwnsFocus(in: window),
+              !deferFocusToAsk() else {
             autoFocusInFlight = false
             return
         }
@@ -830,7 +831,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     }
 
     private func retryReparentFocus(attempt: Int, heldFor: Int) {
-        guard !isDestroyed, !deferFocusToAsk() else {
+        guard !isDestroyed, !hiddenInDeck, !Self.paletteOwnsFocus(in: window), !deferFocusToAsk() else {
             reparentFocusInFlight = false
             return
         }

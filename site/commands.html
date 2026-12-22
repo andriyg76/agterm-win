@@ -196,6 +196,7 @@
             <a href="#dashboard" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">dashboard</a>
             <a href="#pick" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">pick</a>
             <a href="#ask" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">ask</a>
+            <a href="#insert" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">insert</a>
             <a href="#quick" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">quick</a>
             <a href="#sidebar" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">sidebar</a>
             <a href="#notify" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">notify</a>
@@ -654,6 +655,10 @@
                 every open window; a Settings toggle with no command),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarVisible</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarMode</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">activeProjection</span> (the projection the sidebar shows, omitted when none; the read side of
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">sidebar projection show</span>),
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">projections</span> (each of the window's projections as <span style="font-family: &quot;Fragment Mono&quot;, monospace">name</span> and
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">sessions</span>, its live members in tree order, sorted by name; omitted when there are none),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">canGoBack</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">canGoForward</span> (whether
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">session go --to back|forward</span> has a session to go to; live, so
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>-only, and omitted by an agterm-server host),
@@ -4044,6 +4049,62 @@
             </div>
           </section>
 
+          <!-- INSERT -->
+          <section id="insert" style="scroll-margin-top: 88px; padding-top: 56px">
+            <h2
+              style="
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 500;
+                font-size: 32px;
+                letter-spacing: -0.015em;
+                margin: 0 0 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
+              "
+            >
+              insert
+            </h2>
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">insert</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Type TEXT, or the text read from stdin, into the focused text field of an HTML page or a question dialog, the
+                way typing does: it replaces the selection, and a page gets its <span style="font-family: &quot;Fragment Mono&quot;, monospace">beforeinput</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">input</span> events.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> is required and names a window by id or unique prefix, never <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--page</span> is an <span style="font-family: &quot;Fragment Mono&quot;, monospace">htmlOverlays[].id</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--ask</span> a session's <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask.id</span> or the window's
+                top-level <span style="font-family: &quot;Fragment Mono&quot;, monospace">askPending</span>, read from <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree --window W --json</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">W</span> from <span style="font-family: &quot;Fragment Mono&quot;, monospace">window list</span>.
+                Exactly one of them, and exactly one of non-empty TEXT and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--stdin</span>.
+              </p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                It types only while the window is in front and the Ctrl-Tab switcher is closed. For a page: no palette,
+                picker, question or dashboard covers it, the page is loaded and on top of the window's selected session, and
+                it has the keyboard; the focused element is a <span style="font-family: &quot;Fragment Mono&quot;, monospace">textarea</span> or a text input with a caret or selection, in
+                the page itself, not read-only or disabled. A one-line input refuses a line break, a <span style="font-family: &quot;Fragment Mono&quot;, monospace">maxlength</span> the
+                text would pass is refused rather than cut, and control characters other than newline and tab are refused.
+                For a question: it is the one shown in that window and its own field has the keyboard, within the field's
+                limits; an IME composition in progress is refused.
+              </p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Exits 0 when the field holds the text; 1 when refused with nothing typed; 2 when delivery could not be
+                confirmed (focus moved, the check after typing failed, or the reply was lost): the field may hold the text,
+                so check it before retrying. Never send the text to a terminal instead. 64 on a usage error.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                An unconfirmed reply is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unconfirmed</span>. Refusals name
+                the check: <span style="font-family: &quot;Fragment Mono&quot;, monospace">window is not the key window</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">session switcher is open</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">command palette is open</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">page is not on top</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask is not on top</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask is not pending in this window</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">field does not have focus</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">no text field is focused</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">field is read-only</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">field takes one line</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">text has control characters the field refuses</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">text exceeds the field's limit</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">field is in a frame</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">composition in progress</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">the page did not answer</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">page not loaded</span> and the page's load error. It adds no
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> field: the reply is the read-back. On Windows a page does not report an IME composition, so a
+                page insert is not refused for one. agterm-server and pages themselves refuse the command.
+              </p>
+            </div>
+          </section>
+
           <!-- QUICK -->
           <section id="quick" style="scroll-margin-top: 88px; padding-top: 56px">
             <h2
@@ -4151,11 +4212,12 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl sidebar mode [tree|flagged|toggle]
+                agtermctl sidebar mode [tree|flagged|toggle] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.mode</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Flip the sidebar view between the workspace tree and the flagged working set. In its default flat layout each row is labeled
+                Flip the sidebar view between the workspace tree and the flagged working set, in the frontmost window or
+                the one <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> names. In its default flat layout each row is labeled
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session : workspace</span> even across workspaces.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">toggle</span> is the default; idempotent; persisted
                 per-window. Read back via the tree's
@@ -4174,6 +4236,56 @@
                 session that was selected in the flagged view. The most recently used session still visible is selected
                 instead — read back as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span> on the session node.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Every mode leaves a shown projection: <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">toggle</span> return to the ordinary
+                tree with the workspace filter as it was, even with nothing flagged, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">flagged</span> goes to the
+                flagged view.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar projection set &lt;name&gt; [&lt;session&gt;...] [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.projection.set</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Store sessions as a named projection of a window: a list the sidebar can show in place of the ordinary
+                tree, under the sessions' workspace rows in tree order. Sessions are ids, unique prefixes or
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>, all of that window; none stores an empty projection. It replaces the projection's
+                sessions as a whole, does not show it, and refuses the whole call when one session is unknown. Replacing
+                the shown projection's sessions updates the sidebar in place and keeps the selected session selected.
+                Setting the same sessions again changes nothing. A name is 1 to 64 characters. Read back via the tree's
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">projections</span>.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Projections live in memory, per window: a restart or a closed window drops them. A server window keeps its
+                own projections, which its server never sees.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar projection show &lt;name&gt; [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.projection.show</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Show a projection in the sidebar as part of the tree. Workspaces with none of its sessions have no row, a
+                listed companion nests under its parent, which shows even when not listed, snoozed sessions stay hidden,
+                and the workspace filter does not apply. Navigation and close reselection stay inside it; a selection it
+                hides moves to the most recently used session it shows. Showing the projection already shown changes
+                nothing; an unknown name errors. Read back via the tree's <span style="font-family: &quot;Fragment Mono&quot;, monospace">activeProjection</span>;
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">sidebar mode</span> and the footer's flagged button leave it.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar projection delete &lt;name&gt; [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.projection.delete</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Forget a projection. Deleting the shown one returns the sidebar to the ordinary tree. An unknown name errors.
               </p>
             </div>
 

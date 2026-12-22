@@ -7,7 +7,7 @@ import agtermCore
 /// `HtmlOverlayRegistry` is (umputun/agterm fa66d85d), with the rules in agtermCore's `HtmlPageLocation`.
 extension NativeShell {
     /// shownPage is session `id`'s page with its frame: a local session's, or a server session's, replica or not.
-    private func shownPage(_ id: Foundation.UUID) -> (page: HtmlOverlay, frame: PageOverlayFrame)? {
+    func shownPage(_ id: Foundation.UUID) -> (page: HtmlOverlay, frame: PageOverlayFrame)? {
         if let slot = serverPageOverlays[id] { return (slot.page, slot.frame) }
         return local(id)?.pageOverlay.map { ($0.page, $0.frame) }
     }

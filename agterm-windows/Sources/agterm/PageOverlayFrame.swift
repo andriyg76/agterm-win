@@ -21,12 +21,14 @@ final class PageOverlayFrame {
     var onHide: (() -> Void)?
     /// onNavigate takes the strip's other buttons: history, Reload, Open in Browser, Show in Explorer and Copy Link.
     var onNavigate: ((PageStrip.Button) -> Void)?
-    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscape.message`.
+    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscapeKeys.message`.
     var onMessage: ((String) -> Void)?
     /// fileDrop takes an `--accept-files` page's drops and pastes; its messages never reach `onMessage`.
     var fileDrop: PageFileDrop?
-    /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
+    /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscapeKeys).
     var onEscape: (() -> Void)?
+    /// onReload takes F5 or Ctrl+R pressed in the page (`PageEscapeKeys.reloadMessage`).
+    var onReload: (() -> Void)?
     /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
     private var serve: ((String) async -> (mime: String, data: Data)?)?
     private var servedPage: Foundation.UUID?
@@ -124,7 +126,7 @@ final class PageOverlayFrame {
     }
 
     /// keysOff is upstream #1176's failed page: while the page's model reads failed, the app's chords work over it, a
-    /// bare Esc or Ctrl+. closes it as `PageEscape`, and its document under the error gets no keys.
+    /// bare Esc or Ctrl+. closes it as `PageEscapeKeys`, and its document under the error gets no keys.
     func keysOff(_ off: Bool) {
         if let page { nt_page_keys_off(page, off ? 1 : 0) }
     }
@@ -374,6 +376,29 @@ final class PageOverlayFrame {
         return timedOut.remove(token) != nil ? nil : .some(reply)
     }
 
+    /// webFocused is whether the page's document holds the keyboard and takes keys.
+    var webFocused: Bool { page.map { nt_page_web_focused($0) != 0 } ?? false }
+
+    /// devtools calls DevTools protocol `method` with the JSON `params`, given up on after `deadline` as `execute` is.
+    func devtools(_ method: String, params: String, within deadline: Duration) async -> String?? {
+        guard let page else { return .some(nil) }
+        let token = nextToken
+        nextToken += 1
+        let reply: String? = await withCheckedContinuation { continuation in
+            pending[token] = continuation
+            Self.nullTerminatedUTF16(method).withUnsafeBufferPointer { name in
+                Self.nullTerminatedUTF16(params).withUnsafeBufferPointer { nt_page_devtools(page, name.baseAddress, $0.baseAddress, token) }
+            }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: deadline)
+                guard let self, let continuation = pending.removeValue(forKey: token) else { return }
+                timedOut.insert(token)
+                continuation.resume(returning: nil)
+            }
+        }
+        return timedOut.remove(token) != nil ? nil : .some(reply)
+    }
+
     /// drain hands out what the page queued since the last NT_PAGE_STATE.
     func drain() {
         guard let page else { return }
@@ -387,8 +412,10 @@ final class PageOverlayFrame {
                 continue
             }
             let json = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
-            if token == 0, json == PageEscape.message {
+            if token == 0, json == PageEscapeKeys.message {
                 onEscape?()
+            } else if token == 0, json == PageEscapeKeys.reloadMessage {
+                onReload?()
             } else if token == 0 {
                 if fileDrop?.take(json) != true { onMessage?(json) }
             } else if token == PageNewWindow.token {
@@ -521,6 +548,7 @@ final class PageOverlayFrame {
         pending = [:]
         onMessage = nil
         onEscape = nil
+        onReload = nil
         onHide = nil
         onNavigate = nil
         strip = nil

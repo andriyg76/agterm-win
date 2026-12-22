@@ -54,9 +54,9 @@ public enum SidebarDrag {
     public static func plan(_ store: AppStore, dragging source: Row, over target: Row, zone: Zone) -> Plan? {
         guard source != target else { return nil }
         switch (source, target) {
-        case (.workspace(let id), .workspace(let over)): return store.sidebarMode == .tree ? workspace(store, id, over: over, zone: zone) : nil
+        case (.workspace(let id), .workspace(let over)): return store.showsOrdinaryTree ? workspace(store, id, over: over, zone: zone) : nil
         case (.workspace, .session): return nil
-        case (.session(let id), _) where store.sidebarMode == .flagged && store.flaggedLayout != .tree:
+        case (.session(let id), _) where store.activeProjection == nil && store.sidebarMode == .flagged && store.flaggedLayout != .tree:
             guard case .session(let over) = target else { return nil }
             return flagged(id, over: over, zone: zone)
         case (.session(let id), .workspace(let over)):
@@ -74,7 +74,7 @@ public enum SidebarDrag {
             return Plan(zone: .on, steps: [step])
         case (.session(let id), .session(let over)):
             guard let session = store.session(withID: id), let row = store.session(withID: over) else { return nil }
-            let nests = store.sidebarMode == .tree
+            let nests = store.showsOrdinaryTree
             return session.parentID == nil ? topLevel(store, session, over: row, zone: zone, nests: nests)
                 : companion(store, session, over: row, zone: zone, nests: nests)
         }
@@ -90,7 +90,7 @@ public enum SidebarDrag {
         let unique = Set(sessions)
         guard let first = sessions.first else { return nil }
         guard unique.count > 1 else { return plan(store, dragging: .session(first), over: target, zone: zone) }
-        guard store.sidebarMode == .tree else { return nil }
+        guard store.showsOrdinaryTree else { return nil }
         let ids = store.displayWorkspaces.flatMap(\.sessions).map(\.id).filter { unique.contains($0) }
         guard ids.count == unique.count else { return nil }
         let companions = ids.map { store.session(withID: $0)?.parentID != nil }

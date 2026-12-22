@@ -1524,7 +1524,7 @@ private final class EventReadScript: @unchecked Sendable {
 /// connection, reads the request line, records it, and writes back a canned `ControlResponse`.
 final class StubServer: @unchecked Sendable {
     let path: String
-    private let canned: Data
+    private let canned: Data?
     private var listenFD: Int32 = -1
     private let queue = DispatchQueue(label: "stub.server")
     private let finished = DispatchSemaphore(value: 0)
@@ -1540,6 +1540,11 @@ final class StubServer: @unchecked Sendable {
 
     convenience init(response: ControlResponse) {
         self.init(line: try! JSONEncoder().encode(response)) // swiftlint:disable:this force_try
+    }
+
+    init() {
+        self.canned = nil
+        self.path = NSTemporaryDirectory() + "agterm-stub-\(UUID().uuidString.prefix(8)).sock"
     }
 
     func start() throws {
@@ -1591,7 +1596,7 @@ final class StubServer: @unchecked Sendable {
         }
         received = try? JSONDecoder().decode(ControlRequest.self, from: buffer)
         // a request cut off before its newline means the client hung up, so nobody reads a reply
-        guard complete else { return }
+        guard complete, let canned else { return }
 
         var data = canned
         data.append(UInt8(ascii: "\n"))
