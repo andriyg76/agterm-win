@@ -36,5 +36,6 @@ paths:
   setting; the Settings window is the one exemption.
 - Every user-visible Windows feature ships an integration case that drives it on hosted CI and saves `Save-Snapshot`s of
   each step it shows, in every Dialog style it touches; a remote-capable feature drives a real server
-  (`Start-LocalServer`, the runner's sshd), not a test hook. The PR links the `integration-results-<arch>` snapshots,
+  (`Start-LocalServer`, the runner's sshd), not a test hook. The PR links the `integration-results-<arch>` snapshots
+  of a manual `windows.yml` run on its branch, as a pull request's own run skips the cases,
   and it merges only after the user has seen them.

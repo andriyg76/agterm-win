@@ -289,10 +289,12 @@ jobs:
           parallel-finished: true
           carryforward: core
 
-  # the cases run on the portable zip the app job packed, the build a release ships (#670)
+  # the cases run on the portable zip the app job packed, the build a release ships (#670). They never hold a merge: a
+  # pull request skips them, the push after it runs them, and a manual run covers a branch
   integration:
     name: integration (x64)
     needs: app
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/integration.yml
     with:
       arch: x64

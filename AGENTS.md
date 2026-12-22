@@ -50,6 +50,9 @@ Paths typed into a shell (drops, the `paste receive` reply) are keystrokes, not 
 
 An agent watching a CI run reads that run's test results, not only its check states.
 
+- Integration cases do not run on a pull request and do not hold its merge. They run on the push to `windows-port` or
+  `release/**` after it, or on a manual `windows.yml` run of the branch. Whoever merged reads the push run's results; a
+  case the change broke is fixed in a new PR.
 - When the run ends, download its results (`integration-results-x64`: `cases.json` and each case's folder) and read
   the job log of the unit tests, then pick the tests and integration cases the change touches.
 - Failures go on the PR: each failed test or case with its reason, the run id and the head commit. A passing run's
