@@ -13,6 +13,11 @@
 - **Hosts say which platform they run on** (#755). agterm for Windows and agterm-server answer `agtermctl version` with
   `kind`, `windows`, `linux` or `macos`, and the plain output prints it as `platform:`, so a phone or another host can
   name a host as Windows, Linux or Mac rather than by how it serves.
+- **Server windows reuse their shells** (#895). A WSL or docker server window runs its short commands (`session new`,
+  `session close`, `version` after the connect and the like) on a few shells it keeps open on that host, rather than
+  starting `wsl.exe` or `docker exec` for each one: connecting a WSL server and opening and closing six sessions started
+  `wsl.exe` 19 times instead of 37. A shell left idle closes after a minute; the connect's own handshake still runs on
+  its own, so Stop and Retry end it as before.
 
 ## Fixes
 

@@ -819,6 +819,7 @@ final class NativeShell {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         NativeApp.ensuring.remove(host.name)
+                        attempt.settle()
                         if server.attempt === attempt {
                             server.attempt = nil
                             server.overdue?.cancel()

@@ -39,7 +39,7 @@ final class RemoteTransport: RemotePresentationTransport {
     var runner: RemoteCatalogClient.Runner {
         let host = host, pause = pause
         return { argv in
-            // each command is a login of its own on Windows, with no master to share
+            // an ssh command is a login of its own on Windows, with no master to share; wsl and docker ones share warm shells
             if pause?.paused == true { return (-1, "") }
             let result: (status: Int32, stdout: String, stderr: String) = await withCheckedContinuation { continuation in
                 Thread {
