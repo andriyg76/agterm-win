@@ -245,7 +245,7 @@ final class NativeShell {
         let frame: OverlayFrame
         var spec: HudSpec
         /// body is what the panel last painted from, so a placement that changes nothing repaints nothing.
-        var body = ""
+        var body: HudPainter.Body?
         var tick = 0
         var hideTask: Task<Void, Never>?
         var spinTask: Task<Void, Never>?
@@ -3133,7 +3133,7 @@ final class NativeShell {
         }
         guard var hud = huds[sessionID] else { return }
         hud.spec = spec
-        hud.body = ""
+        hud.body = nil
         let terminal = hud.frame.terminal
         terminal.background = spec.backgroundColor.flatMap { UInt32($0.dropFirst(), radix: 16) }
         let points = Float(spec.fontSize ?? Double(terminalPoints))
@@ -3153,8 +3153,7 @@ final class NativeShell {
             store.setHudSize(sessionID, size: size, forcedWidthPercent: session.hudResizedWidthPercent)
         }
         hud.frame.place(HudPlacement.rect(for: hud.spec, size: size, in: area), border: hud.spec.frame ? scaled(1) : 0, shown: shown)
-        let body = HudLayout.renderedBody(for: hud.spec, grid: HudLayout.paintGrid(for: hud.spec, size: size, pane: metrics),
-                                          ownerPid: Int32(GetCurrentProcessId()))
+        let body = HudPainter.body(for: hud.spec, size: size, pane: metrics)
         guard body != hud.body else {
             if hud.frame.terminal.accessStale { hud.frame.terminal.publishAccess() }
             return
@@ -3167,8 +3166,8 @@ final class NativeShell {
 
     /// paintHud draws the current tick, and while a spinner shows, schedules the next one.
     private func paintHud(_ sessionID: Foundation.UUID) {
-        guard var hud = huds[sessionID] else { return }
-        let frame = HudPainter.frame(hud.body, tick: hud.tick)
+        guard var hud = huds[sessionID], let body = hud.body else { return }
+        let frame = HudPainter.frame(body, tick: hud.tick)
         hud.frame.terminal.paint(frame.output)
         hud.spinTask?.cancel()
         hud.spinTask = frame.spins ? Task { @MainActor [weak self] in

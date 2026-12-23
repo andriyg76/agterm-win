@@ -31,7 +31,7 @@ struct CatalogCommandsTests {
         #expect(plain.args?.attachPending == nil)
     }
 
-    @Test(arguments: [["session", "split", "on"], ["session", "convert", "--companion"], ["recent", "open"]])
+    @Test(arguments: [["session", "split", "on"], ["session", "convert", "--companion"]])
     func aCommandThatStartsOnlyAPlainShellRefusesTheIntent(argv: [String]) {
         #expect(throws: (any Error).self) { try request(argv + ["--attach-pending"]) }
     }

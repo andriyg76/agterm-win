@@ -2604,11 +2604,11 @@
             </div>
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
+                agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target T] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.overlay.open</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Show a web page by URL in the overlay slot, typically a dev server you are running or a docs page. Everything about <span style="font-family: &quot;Fragment Mono&quot;, monospace">--html</span> applies, except that URL must be an absolute http or https URL, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--block</span> are refused, and the page gets no bridge to agterm. With <span style="font-family: &quot;Fragment Mono&quot;, monospace">--browse</span> the page may leave
+                Show a web page by URL in the overlay slot, typically a dev server you are running or a docs page. Everything about <span style="font-family: &quot;Fragment Mono&quot;, monospace">--html</span> applies, except that URL must be an absolute http or https URL, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--block</span> are refused, and the page gets no bridge to agterm. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--file-drops</span>, with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--chromeless</span> on a loopback host, lets the page take dropped files as in a browser, their contents included; <span style="font-family: &quot;Fragment Mono&quot;, monospace">htmlOverlays[].fileDrops</span> reads it back. With <span style="font-family: &quot;Fragment Mono&quot;, monospace">--browse</span> the page may leave
                 the site it opened: links, redirects, forms and scripts can take it to any http or https address, so a redirect
                 login works, and the strip names the site of the document shown. Read it back as <span style="font-family: &quot;Fragment Mono&quot;, monospace">browse</span>.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--chromeless</span> is accepted only when the host is exactly 127.0.0.1, ::1 or localhost, so a dashboard served on this Mac can drop the strip; it is refused for any other host and with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--browse</span>, and such a page loads frames from its own origin only. With no bridge it closes with ⌘W, <span style="font-family: &quot;Fragment Mono&quot;, monospace">session overlay close</span>, or, with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span>, its own <span style="font-family: &quot;Fragment Mono&quot;, monospace">window.close()</span> where the web view accepts it. A loopback port can forward another machine's content, so open only a server you trust.
@@ -2795,9 +2795,9 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.overlay.expand</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Lay the records of the <span style="font-family: &quot;Fragment Mono&quot;, monospace">.jsonl</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">.ndjson</span> page in the slot out over indented rows, show
-                them as written, or toggle between the two, as its bar's Expand button and <span style="font-family: &quot;Fragment Mono&quot;, monospace">e</span> do. A page opens as
-                written and keeps its choice until it closes. It is refused <span style="font-family: &quot;Fragment Mono&quot;, monospace">no JSON Lines page</span> for any other page,
+                Lay the records of the <span style="font-family: &quot;Fragment Mono&quot;, monospace">.jsonl</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">.ndjson</span> page in the slot out over indented rows, or
+                line up the columns of a <span style="font-family: &quot;Fragment Mono&quot;, monospace">.csv</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">.tsv</span> page, show the file as written, or toggle between the two, as its bar's Expand or Columns button and <span style="font-family: &quot;Fragment Mono&quot;, monospace">e</span> do. A JSON Lines page opens as
+                written and a CSV or TSV page in columns; each keeps its choice until it closes. It is refused <span style="font-family: &quot;Fragment Mono&quot;, monospace">no JSON Lines, CSV or TSV page</span> for any other page,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">log page: expand works on a static page</span> for one opened with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--tail</span> or
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--follow-file</span>, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote page: expand it on the Mac that shows it</span> from a presenting
                 agterm too old for it. <strong style="color: #b5bbc6">Returns</strong>
@@ -5049,7 +5049,7 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl recent open [ID] [--window W]
+                agtermctl recent open [ID] [--window W] [--attach-pending]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">recent.open</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
@@ -5065,6 +5065,10 @@
                 An unknown or closed <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> fails before anything is restored. Without <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>, a server window frontmost refuses it with <span style="font-family: &quot;Fragment Mono&quot;, monospace">recent.open is not available in a remote window</span>. Errors:
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">no recently closed items</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">no such recent item: ID</span>,
                 and the ambiguous-prefix error.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                In Live sessions mode <span style="font-family: &quot;Fragment Mono&quot;, monospace">--attach-pending</span> also starts the shell of a split that comes back hidden, without showing it, so
+                another host can attach the session. Without it that shell starts when the split is first shown.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 A lone companion comes back under its parent, reopening the parent's entry (or the removed workspace holding

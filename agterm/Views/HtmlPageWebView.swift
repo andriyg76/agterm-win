@@ -119,7 +119,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // WKWebView has no public switch for a transparent canvas; this key lets an unstyled page show the
         // themed panel behind it while authored backgrounds still paint. A URL page takes the browser's
         // opaque canvas back once it has drawn, since a web app styled against it would lose its background here.
-        if Self.styled(overlay.source, linked: replica != nil) || overlay.source.kind == .image {
+        if overlay.source.themed(linked: replica != nil) || overlay.source.kind == .image {
             #if os(macOS)
             webView.setValue(false, forKey: "drawsBackground")
             #else

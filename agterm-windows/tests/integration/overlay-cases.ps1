@@ -514,6 +514,31 @@ $shellCases["overlay-local-text"] = {
     $failures
 }
 
+# A CSV file's columns line up on an expanded text page (upstream #1339), and go back to the file's own text.
+$shellCases["overlay-local-table"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    $csv = Join-Path (Split-Path $state) "agents.csv"
+    Set-Content $csv "agent,version,status`nClaude Code,2.1.354,completed`nCodex,0.179.0,active`nagy,1.6.1,`"blocked, waits`"" -Encoding utf8
+    $made = Invoke-Ctl $state @("session", "new", "--command", "cmd.exe /d /k")
+    $id = $made.result.id
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $csv, "--target", $id)
+    if (-not $open.ok) { return @("overlay open --text of a .csv replied $($open | ConvertTo-Json -Compress)") }
+    $failures = @()
+    $on = Wait-Until { $r = Invoke-Ctl $state @("session", "overlay", "expand", "on", "--target", $id); if ($r.ok) { $r } } 20
+    if (-not $on -or $on.result.text -ne "expanded") { $failures += "overlay expand on replied $($on | ConvertTo-Json -Compress)" }
+    Start-Sleep 1
+    Save-Snapshot $Shell "table-columns" $window
+    $off = Invoke-Ctl $state @("session", "overlay", "expand", "off", "--target", $id)
+    if (-not $off.ok -or $off.result.text -ne "collapsed") { $failures += "overlay expand off replied $($off | ConvertTo-Json -Compress)" }
+    Start-Sleep 1
+    Save-Snapshot $Shell "table-raw" $window
+    $refused = Invoke-Ctl $state @("session", "overlay", "open", "--html", $csv, "--file-drops", "--target", $id)
+    if ($refused.ok) { $failures += "--file-drops without --url, --js and --chromeless was taken" }
+    $failures
+}
+
 # a real key reaches a viewer page's own script: Esc clears a text page's search and leaves the page (#223)
 $shellCases["overlay-page-keys"] = {
     param($Shell)

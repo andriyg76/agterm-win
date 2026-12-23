@@ -752,12 +752,12 @@ final class RemoteCatalogActionsTests {
         let held: [RemoteOperation] = [
             .newSession(workspace: workspaceID, shell: program), .newSessionInNamedWorkspace(name: "w", create: true, shell: program),
             .newCompanion(parent: sessionID, shell: program), .setScratch(sessionID, shown: true, command: "top"),
-            .restart(sessionID, pane: .left, command: nil), .duplicateCompanion(sessionID),
+            .restart(sessionID, pane: .left, command: nil), .duplicateCompanion(sessionID), .reopenRecent(nil),
         ]
         let plain: [RemoteOperation] = [
             .newSession(workspace: workspaceID), .newSessionInNamedWorkspace(name: "w", create: true), .newCompanion(parent: sessionID),
             .setSplit(sessionID, shown: true, axis: nil), .setScratch(sessionID, shown: true), .convertCompanion(sessionID),
-            .reopenRecent(nil), .setSplit(sessionID, shown: false, axis: nil), .setScratch(sessionID, shown: false),
+            .setSplit(sessionID, shown: false, axis: nil), .setScratch(sessionID, shown: false),
             .closeSession(sessionID), .renameSession(sessionID, name: "n"), .killDaemon(sessionID, pane: .left),
         ]
 

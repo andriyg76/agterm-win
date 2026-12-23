@@ -49,13 +49,17 @@ extension NativeControl {
                         guard source.kind == .url else { return failure(OverlayHtmlError.escRequiresURL) }
                         guard esc != nil else { return failure(OverlayHtmlError.escValue) }
                     }
+                    if args?.fileDrops == true, args?.url == nil || args?.javascript != true || args?.chromeless != true {
+                        return failure(OverlayHtmlError.fileDropsRequires)
+                    }
                     if let path = source.pdfPath, case .failure(let refusal) = PdfPage.check(path: path) {
                         return failure("session.overlay.open: \(refusal)")
                     }
                     // a Mac's persistent page gets no store while it is cleared
                     if args?.persistent == true, case .url = source, host.browserClearing { return failure(BrowserClearError.clearing) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
-                                           acceptFiles: args?.acceptFiles ?? false, chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
+                                           acceptFiles: args?.acceptFiles ?? false, fileDrops: args?.fileDrops ?? false,
+                                           chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
                                            browse: args?.browse ?? false, esc: esc, textLog: source.textPath == nil ? nil : textLog(args))
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }

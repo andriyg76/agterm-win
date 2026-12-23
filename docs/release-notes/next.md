@@ -1,3 +1,11 @@
+## New features
+
+- **CSV and TSV files open in columns** (upstream #1339). A `.csv` or `.tsv` page, from a click or `session overlay open --text`,
+  lines its columns up; the Columns button, `e` or `session overlay expand off` shows the file as written.
+- **Links in a HUD open with Ctrl+click** (upstream #1307). A URL or a path in a HUD's text is a link, a cut one no longer
+  opens the wrong place.
+- **`session overlay open --file-drops`** lets a local web app you develop take dropped files, as in a browser.
+
 ## Fixes
 
 - **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes

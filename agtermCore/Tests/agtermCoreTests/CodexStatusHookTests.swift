@@ -56,7 +56,6 @@ struct CodexStatusHookTests {
         for (i, frame) in frames.enumerated() {
             try frame.writeAtomically(to: dir.appendingPathComponent("screen.\(i)"))
         }
-        try "token\n".writeAtomically(to: tokenFile)
 
         if let watchToken {
             try watchToken.write(to: tokenFile, atomically: true, encoding: .utf8)
