@@ -75,8 +75,8 @@ final class AppStoreRestoreTests {
     }
 
     @Test func setRestoreCommandNeverPopulatesThePendingSlots() {
-        // a write during this run must not execute during this run — only an app-bootstrap restore arms
-        // the pending slots the surface factories consume.
+        // a write during this run must not execute in the session it was made for — only a rebuild
+        // (launch, Recent Closed) arms the pending slots the surface factories consume.
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
@@ -90,7 +90,8 @@ final class AppStoreRestoreTests {
         #expect(session.takePendingRestoreOverride(pane: .right) == nil)
     }
 
-    @Test func setRestoreCommandDoesNotDisarmAnAlreadyArmedPayload() {
+    // a pane with no shell yet runs its new pin's plain shell, never the line the old pin armed
+    @Test func setRestoreCommandCancelsAnAlreadyArmedPayload() {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
@@ -100,7 +101,7 @@ final class AppStoreRestoreTests {
         store.setRestoreCommand("claude --resume new", pane: .left, forSession: session.id)
 
         #expect(session.restoreCommand == "claude --resume new")
-        #expect(session.pendingRestoreCommand == "claude --resume old")
+        #expect(session.pendingRestoreCommand == "")
     }
 
     @Test func setRestoreCommandIgnoresAnUnknownSession() {
