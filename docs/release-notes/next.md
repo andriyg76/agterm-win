@@ -60,6 +60,8 @@
 - **`agtermctl tree --json` says what each pane runs** (`foreground`, `splitForeground`, and `foregroundShell`,
   `splitForegroundShell` at a prompt), as on a Mac; it may be up to 2 seconds old. Recipes and the agent skill that look
   for a running program found none on Windows. WSL panes still report nothing.
+- **Install Agent Hooks says what it did.** It named no agent and, when one step was left, only "Agent hooks incomplete. Check
+  agterm-win.log". The dialog now lists the agents that have the hooks and each step left, with its reason.
 
 ## Infrastructure
 
