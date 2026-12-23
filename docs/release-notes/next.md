@@ -26,3 +26,21 @@
   pulse, about 20 a second, drew the whole sidebar again: with 15 sessions that took 40% of the main thread on a test
   VM and delayed keys and output. Now a frame draws only the blinking glyph, 8 times less work there. The performance
   counters also time the sidebar's paints and rebuilds and give the main thread's stalls per second in the timeline.
+
+## Infrastructure
+
+- **The release finishes on its own again.** The release workflow puts its own commits on protected branches through
+  pull requests, and a failure there no longer holds back winget and Chocolatey.
+
+## Store
+
+What's new since 0.49.1
+
+Fixes
+- The phone can close sessions of this PC.
+- Codex and Antigravity show their status correctly: code blocks no longer confuse it, and a waiting approval shows as blocked.
+- Long wrapped lines come back whole after a session is attached again.
+- A server over ssh asks an SSH agent for one login at a time.
+- Installing agterm-server on a busy Linux host waits long enough for it to start.
+- A split made on a server shows up in a window attached to it.
+- A blinking agent status no longer slows agterm down.
