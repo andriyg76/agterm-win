@@ -42,6 +42,9 @@
 - **Codex status follows the main turn** (upstream #1350, #1363). A Codex subagent's events no longer turn a finished or
   waiting session back to working, a compaction in the middle of a turn keeps it working, and an open approval or question
   stays shown as waiting while you scroll up in Codex, after a structured question, and near the end of a long watch.
+- **A server's HUD stays where it was posted** (#887, #888). A HUD an agent posts on agterm-server for its own pane
+  (`session hud … --pane left`) is drawn over that pane in a server window or an attached session, where it was not drawn
+  at all, and a HUD for a session you are not looking at no longer switches the window to that session.
 
 ## Infrastructure
 
@@ -60,3 +63,4 @@ Fixes
 - Installing agterm-server on a busy Linux host waits long enough for it to start.
 - A split made on a server shows up in a window attached to it.
 - A blinking agent status no longer slows agterm down.
+- A HUD from a server shows over its pane and no longer switches the session you are looking at.

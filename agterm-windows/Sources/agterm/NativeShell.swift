@@ -2881,7 +2881,7 @@ final class NativeShell {
             if let session = local(id) {
                 placeLocalHud(session, in: area)
             } else {
-                placeHud(id, in: area, under: remoteTerminal, shown: id == selected && running == id && dashboard == nil)
+                placeServerHud(id, in: area)
             }
         }
         if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden,
@@ -3038,7 +3038,6 @@ final class NativeShell {
     /// showReplicaHud shows, updates or clears the HUD the origin mirrors on a row of `store`.
     func showReplicaHud(in store: AppStore, sessionID: Foundation.UUID, hud: PresentationHud?) {
         guard let session = store.session(withID: sessionID) else { return }
-        if let hud, hud.pane != nil { return }
         guard let hud, hud.remaining != 0 else {
             clearBridgedHud(sessionID)
             return
@@ -3053,13 +3052,24 @@ final class NativeShell {
         let bridged = session.hudActive && session.remotePresentation?.hudBridged == true
         if !bridged && session.overlayActive && !session.hudActive { return }
         store.markViewerHud(forSession: sessionID, spec: spec)
+        session.hudPaneIdentity = Self.replicaHudPane(hud.pane, in: session)
         upsertHudPanel(sessionID, spec: spec)
         store.markHudBridged(forSession: sessionID)
         armHudHide(sessionID, seconds: hud.remaining ?? hud.spec.hideAfter)
-        if selected != sessionID { select(sessionID) }
+        // drawn over its session where that is on screen, as a local HUD: the origin's HUD selects nothing here (#888)
         placeOverlays()
         rebuild()
         log("native shell: replica HUD on [\(sessionID)]")
+    }
+
+    /// replicaHudPane is this window's identity for the pane an origin's HUD sits over (#887): an attached row maps the
+    /// origin's identity, a server row uses it as it is. Nil, session-wide, for the scratch or a pane not laid out here,
+    /// as a Mac's `showRemoteHud` resolves it.
+    static func replicaHudPane(_ pane: PresentationPane?, in session: Session) -> Foundation.UUID? {
+        guard case .identity(let remote)? = pane else { return nil }
+        let identity = session.remotePresentation?.binding.localPane(forRemote: remote) ?? remote
+        guard let role = session.paneRole(forIdentity: identity), session.rendersPane(role) else { return nil }
+        return identity
     }
 
     // MARK: HUDs
@@ -3119,6 +3129,18 @@ final class NativeShell {
         let covered = session.scratchShown && session.scratch != nil
         let shown = session.id == selected && dashboard == nil && zoomSurface(of: session.id) == nil && !covered && rect != nil
         placeHud(session.id, in: rect ?? area, under: terminal, shown: shown)
+    }
+
+    /// placeServerHud lays a server row's HUD over the row, or over the pane carrying its pane identity, and leaves it
+    /// unshown under the scratch, as `placeLocalHud` does for a local session.
+    private func placeServerHud(_ id: Foundation.UUID, in area: NativeOverlay.Rect) {
+        let shown = id == selected && running == id && dashboard == nil && !serverScratchShown(of: id)
+        guard let row = serverRow(id)?.row, let identity = row.hudPaneIdentity, let role = row.paneRole(forIdentity: identity) else {
+            return placeHud(id, in: area, under: remoteTerminal, shown: shown)
+        }
+        let layout = PaneLayout(area: area, split: serverSplit(of: id), divider: dividerThickness)
+        let rect = role == .right ? layout.split : layout.primary
+        placeHud(id, in: rect ?? area, under: role == .right ? remoteSplitTerminal : remoteTerminal, shown: shown && rect != nil)
     }
 
     private func upsertHudPanel(_ sessionID: Foundation.UUID, spec: HudSpec) {

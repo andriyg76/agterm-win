@@ -112,6 +112,8 @@ function Invoke-ServerAttach($Shell, $Backend) {
         if (-not (Wait-Until { (Get-Node $state $row).status -eq "blocked" } 15)) {
             $failures += "the server's blocked status reads '$((Get-Node $state $row).status)' on the attached row"
         }
+        # an origin's HUD selects nothing here (#888), as on a Mac, so the row is shown first
+        Invoke-Ctl $state @("session", "select", "--target", $row) | Out-Null
         $hud = & $Backend.Ctl @("session", "hud", "--markdown", "**attached:** 380", "--position", "top-right", "--target", $parent)
         if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
         elseif (-not (Wait-Until { (Get-Node $state $row).hud -and (Get-HudPanel $local) } 15)) {

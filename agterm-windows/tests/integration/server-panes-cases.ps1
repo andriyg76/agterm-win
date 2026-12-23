@@ -269,6 +269,36 @@ function Invoke-ServerPanes($Shell, $Backend) {
     elseif (-not (Wait-Until { Get-HudPanel $window } 10)) { $failures += "the timed HUD never showed" }
     elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "the timed HUD outlived its --hide-after" }
 
+    # a HUD the server anchors to a pane sits over that pane here (#887), and a HUD for a session not in view selects
+    # nothing (#888)
+    Note "server hud on a pane"
+    # the panes are read before the HUD, whose panel is a terminal window too
+    $panes = @(Wait-Until { $shown = @(Get-Panes $window | Sort-Object { (Get-Rect $_).Left }); if ($shown.Count -eq 2) { , $shown } } 15)
+    $hud = & $serverCtl @("session", "hud", "over the split", "--pane", "right", "--target", $id)
+    if ($panes.Count -ne 2) { $failures += "$(@(Get-Panes $window).Count) terminal(s) are visible before the pane HUD, not 2: split $((Get-Node $state $id).split)" }
+    elseif ($hud.Code -ne 0) { $failures += "the server refused the pane HUD: $($hud.Out)" }
+    elseif (-not ($panel = Wait-Until { Get-HudPanel $window } 15)) { $failures += "no HUD panel showed for the server's --pane right HUD: hud $((Get-Node $state $id).hud | ConvertTo-Json -Compress)" }
+    else {
+        $box = Get-Rect $panel; $right = Get-Rect $panes[1]
+        $x = ($box.Left + $box.Right) / 2; $y = ($box.Top + $box.Bottom) / 2
+        if ($x -lt $right.Left -or $x -gt $right.Right -or $y -lt $right.Top -or $y -gt $right.Bottom) {
+            $failures += "the --pane right HUD sits at $($box | ConvertTo-Json -Compress), outside the right pane $($right | ConvertTo-Json -Compress)"
+        } else { Save-Snapshot $Shell "server-hud-pane" $window }
+    }
+    & $serverCtl @("session", "hud", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the pane panel" }
+    $second = New-ServerSession $state $Backend
+    if ($second.Failure) { $failures += "a second server session: $($second.Failure)" }
+    else {
+        $other = $second.Id
+        Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+        & $serverCtl @("session", "hud", "elsewhere", "--target", $other) | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $other).hud } 15)) { $failures += "the HUD on the session not in view never reached its row" }
+        elseif (-not (Get-Node $state $id).active) { $failures += "the server's HUD on session $other moved the selection off $id" }
+        & $serverCtl @("session", "hud", "close", "--target", $other) | Out-Null
+        Invoke-Ctl $state @("session", "close", "--target", $other) | Out-Null
+    }
+
     # the server's status sounds play here, its own name as the Windows counterpart, else this window's Blocked sound (#157)
     Note "server status sound"
     $log = Join-Path $state "agterm-win.log"
