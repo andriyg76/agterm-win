@@ -13,3 +13,9 @@
 - **Hosts say which platform they run on** (#755). agterm for Windows and agterm-server answer `agtermctl version` with
   `kind`, `windows`, `linux` or `macos`, and the plain output prints it as `platform:`, so a phone or another host can
   name a host as Windows, Linux or Mac rather than by how it serves.
+
+## Fixes
+
+- **agtermctl and agent hooks answer faster** (#891). agterm for Windows opened its log again for every line, on the thread
+  that draws the window, and an antivirus scan held each opening for about a frame: a control request took ~20 ms where it
+  now takes ~2.

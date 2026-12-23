@@ -26,9 +26,11 @@ private let configDirectory = ConfigPaths.configDirectory(setting: nil, stateDir
                                                           home: FileManager.default.homeDirectoryForCurrentUser)
 private let logURL = stateDirectory.appendingPathComponent("agterm-win.log")
 
+private let logWriter = HostLog.Writer(logURL)
+
 /// log appends to agterm-win.log, which a phone's redeem also writes (`HostLog`).
 func log(_ message: String) {
-    HostLog.append(message, to: logURL)
+    logWriter.append(message)
 }
 // agterm.exe has no usable standard error, so agtermCore's diagnostics go to the log (#757)
 CoreLog.setSink { log($0) }
