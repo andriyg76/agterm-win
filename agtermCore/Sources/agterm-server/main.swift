@@ -116,6 +116,9 @@ guard let command = parsed as? Serve else { ServerCommand.exit(withError: CleanE
 signal(SIGPIPE, SIG_IGN)
 #endif
 
+// taken out before anything copies the environment, so the panes' programs never inherit it
+let perfCountersAtStart = AgtermServer.takePerfCountersVariable()
+
 let configuration: ServerConfiguration
 do {
     configuration = try ServerConfiguration.resolve(
@@ -139,6 +142,7 @@ do {
     exit(1)
 }
 ServerLog.report("serving \(configuration.socketPath)")
+if perfCountersAtStart { server.startPerfCounters() }
 
 #if os(Windows)
 let retiredSweep = WindowsInstaller.sweepRetired(every: 600)

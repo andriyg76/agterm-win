@@ -18,6 +18,15 @@
   starting `wsl.exe` or `docker exec` for each one: connecting a WSL server and opening and closing six sessions started
   `wsl.exe` 19 times instead of 37. A shell left idle closes after a minute; the connect's own handshake still runs on
   its own, so Stop and Retry end it as before.
+- **Performance counters** (#892). Start Performance Counters in the command palette, the `--perf-counters`
+  launch parameter or `agtermctl debug counters start` switches on counters of where agterm-win's time goes: key to
+  first output, parsing and painting, session switches, main-thread stalls over 50 ms, control requests (queued, run,
+  reply), server connects and child processes by kind. Stopping them, or quitting, writes one JSON file to the state
+  directory's `perf` folder, with kinds, counts and times only and nothing sent anywhere. agterm-server has its own:
+  `agtermctl debug counters start` on its socket or `AGTERM_PERF_COUNTERS=1` at its start. Off by default, they cost
+  nothing then. Windows troubleshooting tells how to read them for a bug report.
+- **Open Log moved to the command palette.** The Help menu now holds Developer Documentation…, Check for Updates… and
+  About; Open Log and the performance counters are rows of Ctrl+Shift+P. A notice bar's Open Log button is unchanged.
 
 ## Fixes
 

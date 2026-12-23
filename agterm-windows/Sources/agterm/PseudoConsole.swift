@@ -1,5 +1,6 @@
 import Foundation
 import WinSDK
+import agtermCore
 
 /// One program under a Windows pseudoconsole: bytes in through `write`, bytes out through `onOutput` on a reader
 /// thread, `onExit` once the program ends.
@@ -60,6 +61,7 @@ final class PseudoConsole {
             ClosePseudoConsole(console)
             throw Failure.win32("CreateProcessW(\(commandLine))", code)
         }
+        PerfCounters.childStarted(commandLine)
         CloseHandle(info.hThread)
 
         self.console = console

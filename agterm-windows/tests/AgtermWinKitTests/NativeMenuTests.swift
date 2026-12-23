@@ -77,8 +77,12 @@ struct NativeMenuTests {
         #expect(edit.compactMap(\.pick) == [.command(.copy), .command(.paste), .command(.selectAll), .command(.clearScrollback)])
         #expect(edit.last?.title == "Preferences" && edit.last?.children.first?.shortcut == "Ctrl+,")
         let help = NativeMenu.help().filter { $0.pick != nil }
-        #expect(help.compactMap(\.pick) == [.command(.developerDocumentation), .command(.checkForUpdates), .command(.openLog), .command(.about)])
-        #expect(help.map(\.enabled) == [true, false, true, true])
+        #expect(help.compactMap(\.pick) == [.command(.developerDocumentation), .command(.checkForUpdates), .command(.about)])
+        #expect(help.map(\.enabled) == [true, false, true])
+        // Open Log and the counters are palette rows only; the counters' row says what choosing it does (#892)
+        #expect(NativeMenu.diagnostics(perfCountersOn: false).map(\.title) == ["Open Log", "Start Performance Counters"])
+        #expect(NativeMenu.diagnostics(perfCountersOn: true).map(\.title) == ["Open Log", "Stop Performance Counters"])
+        #expect(NativeMenu.diagnostics().allSatisfy { $0.enabled })
         #expect(NativeMenu.help(canCheckForUpdates: true).first { $0.pick == .command(.checkForUpdates) }?.enabled == true)
     }
 
@@ -145,7 +149,8 @@ struct NativeMenuTests {
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
                                                                                       .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow,
                                                                                       .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
-                                                                                      .firstSession, .lastSession, .developerDocumentation, .retryConnection])
+                                                                                      .firstSession, .lastSession, .developerDocumentation, .retryConnection,
+                                                                                      .performanceCounters])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {

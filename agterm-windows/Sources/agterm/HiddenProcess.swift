@@ -1,5 +1,6 @@
 import Foundation
 import WinSDK
+import agtermCore
 
 /// A console program on pipes with no console window. Foundation's Process gives a console child of this GUI-subsystem
 /// app a console of its own, which Windows shows as a separate terminal window (Windows Terminal when it is the default).
@@ -132,6 +133,7 @@ final class HiddenProcess {
             parentEnds.forEach { CloseHandle($0) }
             throw PseudoConsole.Failure.win32("CreateProcessW(\(commandLine))", code)
         }
+        PerfCounters.childStarted(commandLine)
         CloseHandle(info.hThread)
         process = info.hProcess
         self.input = input

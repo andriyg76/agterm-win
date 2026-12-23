@@ -97,9 +97,15 @@ final class ControlSocket: @unchecked Sendable {
                 log("control: session.overlay.page.serve \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
+            PerfCounters.tally(.controlRequests)
+            let read = PerfCounters.now()
             let done = DispatchSemaphore(value: 0)
             Task { @MainActor in
-                reply.response = await box.handle(request)
+                PerfCounters.record(.controlQueued, since: read)
+                let began = PerfCounters.now()
+                // the counters answer for themselves, before the dispatcher, which knows nothing of them
+                reply.response = request.cmd == .debugCounters ? NativeApp.perfCounters(request) : await box.handle(request)
+                PerfCounters.record(.controlRun, since: began)
                 log("control: \(request.cmd.rawValue) \(reply.response.ok ? "ok" : reply.response.error ?? "failed")")
                 done.signal()
             }
@@ -110,7 +116,9 @@ final class ControlSocket: @unchecked Sendable {
         } catch {
             reply.response = ControlResponse(ok: false, error: "invalid request: \(error)")
         }
+        let replying = PerfCounters.now()
         _ = Self.send(reply.response, to: client)
+        PerfCounters.record(.controlReply, since: replying)
         return resetConfirmed ? .resetConfirmed : .answered
     }
 

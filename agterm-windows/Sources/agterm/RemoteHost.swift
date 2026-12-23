@@ -196,6 +196,8 @@ final class ConnectAttempt: @unchecked Sendable {
     private var stalled: String?
     private var output = ""
     private var settled = false
+    /// began is the performance counters' tick at the connect's start (#892), 0 while they are off.
+    private let began = PerfCounters.now()
 
     var reason: String? { lock.withLock { ended } }
 
@@ -205,7 +207,11 @@ final class ConnectAttempt: @unchecked Sendable {
 
     /// settle marks the connect finished; Stop, the probe's deadline and Retry no longer reach its window's commands.
     func settle() {
-        lock.withLock { settled = true }
+        let first = lock.withLock {
+            defer { settled = true }
+            return !settled && ended == nil
+        }
+        if first { PerfCounters.record(.connect, since: began) }
     }
 
     /// details are what the ended attempt was running and the last lines it printed on stderr, for the notice, the log

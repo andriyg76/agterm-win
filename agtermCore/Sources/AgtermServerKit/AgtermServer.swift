@@ -135,13 +135,17 @@ public final class AgtermServer {
 
     var zmx: any ZmxRunner { actions.panes.runner }
 
-    func handle(_ request: ControlRequest) async -> ControlResponse { await actions.serve(request) }
+    func handle(_ request: ControlRequest) async -> ControlResponse {
+        if request.cmd == .debugCounters { return perfCounters(request) }
+        return await actions.serve(request)
+    }
 
     /// stop closes the socket, makes every close still inside its grace final, saves the store and gives up the
     /// state directory.
     public func stop() {
         guard lock != nil else { return }
         observer.stop()
+        stopPerfCounters()
         socket?.stop()
         actions.streams.shutdown()
         socket = nil

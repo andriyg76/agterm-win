@@ -313,7 +313,8 @@ $shellCases["palettes"] = {
     if (-not $palette) { return $failures + @("Ctrl+Shift+P opened no palette") }
     Wait-Until { @(Get-Rows $palette).Count -gt 5 } 5 | Out-Null
     $rows = Get-Rows $palette
-    foreach ($title in @("View › Find…", "Quit", "Go to Session…", "New Session › Windows PowerShell")) {
+    # Open Log and Start Performance Counters are rows of the palette only, with no menu item (#892)
+    foreach ($title in @("View › Find…", "Quit", "Go to Session…", "New Session › Windows PowerShell", "Open Log", "Start Performance Counters")) {
         if ($rows -notcontains $title) { $failures += "Ctrl+Shift+P lacks '$title'" }
     }
     if ($rows -contains "Command Palette…") { $failures += "Ctrl+Shift+P lists itself" }

@@ -2565,6 +2565,7 @@ final class NativeShell {
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .recreateContainer: recreateContainerFromUI()
         case .openLog: openLog()
+        case .performanceCounters: NativeApp.togglePerfCounters(owner: self)
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -4162,6 +4163,7 @@ final class NativeShell {
         }
         let previous = selected
         selected = id
+        if previous != id { PerfCounters.sessionSwitched() }
         if records ?? (userMoves > 0) { navigationHistory.record(to: id, from: previous) }
         if localStore.session(withID: id) != nil, localStore.selectedSessionID != id { _ = localStore.selectSession(id, recordsHistory: false) }
         // an --auto-reset status ends on the session entered and the one left, as a Mac's selection does
@@ -4815,7 +4817,8 @@ final class NativeShell {
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
             return Palette.commandRows(windowEntries + NativeMenu.windowTints(NativeApp.tint(windowID))
-                                       + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
+                                       + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked)
+                                       + NativeMenu.diagnostics())
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
             return Palette.customCommandRows(Keys.keymap.keymap.commands, enabled: selected != nil)

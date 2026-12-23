@@ -539,6 +539,7 @@ enum NativeApp {
         UnregisterHotKey(messageWindow, NativeShell.quickHotkey)
         saveBook()
         finishLiveReset()
+        stopPerfCountersAtExit()
         PostQuitMessage(0)
     }
 

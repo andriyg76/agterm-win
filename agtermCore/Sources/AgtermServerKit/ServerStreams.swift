@@ -70,8 +70,10 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     }
 
     private func catalogSnapshot(activity: Bool) -> CatalogSnapshot {
-        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions,
-                        workspaces: catalogWorkspaces(activity), recent: catalogRecent())
+        let building = PerfCounters.now()
+        defer { PerfCounters.record(.catalogSnapshot, since: building) }
+        return CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions,
+                               workspaces: catalogWorkspaces(activity), recent: catalogRecent())
     }
 
     init(store: AppStore, catalogID: UUID, overlayJobs: OverlayJobs) {

@@ -123,6 +123,7 @@
               <tr><td><code>agterm-server update [--check]</code></td><td>Run on the host (Windows or Linux): updates its agterm-server to the latest release, downloaded with <code>curl</code> and checked against the release&rsquo;s sha256; live sessions keep running. <code>--check</code> only reports the versions.</td></tr>
               <tr><td><code>agtermctl phone pair|list|remove</code></td><td>Pairs, lists and removes the iPhones allowed to reach this PC over ssh.</td></tr>
               <tr><td><code>agtermctl keymap check FILE</code></td><td>Also reports what only agterm-win refuses: a chord Windows keeps, an action agterm-win lacks.</td></tr>
+              <tr><td><code>agtermctl debug counters [start|stop|status] [--socket PATH]</code></td><td>Switches agterm-win's performance counters, or agterm-server's with <code>--socket</code> naming its socket. <code>stop</code> prints the file they wrote. See <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/docs/windows-troubleshooting.md#performance-counters">performance counters</a>.</td></tr>
             </tbody>
           </table></div>
           <p>WSL and agterm-server commands: <a href="wsl#commands">WSL in agterm-win</a>.</p>

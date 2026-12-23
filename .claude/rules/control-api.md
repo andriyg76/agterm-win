@@ -3307,6 +3307,22 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
 - Washes blend toward the pane's own solid color (`Session.washColorHex(for:)`). The floating backdrop
   paints `backdropWashRegions` opaque and fades the group once, so no pane is muted twice.
 
+## Performance counters (agterm-win, agterm-server)
+
+- `debug.counters` (#892, `agtermctl debug counters start|stop|status`) switches the performance counters of the
+  program that answers it: agterm-win's `ControlSocket` and `AgtermServer.handle` take it before dispatch, so the
+  dispatcher, a Mac and an HTML page answer it unsupported. `target` is the action, status by default. start while on
+  changes and clears nothing (`text` "already on"); stop writes the file and answers its path in `text`, failing while
+  off; status answers `on since <ISO time>` or `off`. An older server refuses it as unknown, which breaks nothing.
+- `PerfCounters` (agtermCore) only records: no code reads it to decide anything. Off, a recording call is one flag
+  check and `now()` is 0, so a duration started while off records nothing. The main-thread watchdog runs only while on.
+- agterm-win also switches on with `--perf-counters` (no environment variable, which panes would inherit) and writes the
+  file when it quits with them on; agterm-server with `AGTERM_PERF_COUNTERS=1`, which `main` removes from the
+  environment before anything copies it, and writes the file in `stop` (SIGTERM, SIGINT, a Windows console stop).
+- The file (`<state dir>/perf/<side>-<yyyyMMdd-HHmmss>.json`, format 1) holds `PerfDuration` histograms and
+  `PerfTally` totals and a per-second timeline only: a child process counts by its program's file name class, never
+  its command line. A new kind is a new case, which an older reader ignores.
+
 ## Documentation mirrors
 
 - Keep the bundled skill synchronized with commands, arguments, results, keymap, and model.
