@@ -1,4 +1,5 @@
 import AgtermWinKit
+import agtermCore
 import Foundation
 import NativeShim
 import WinSDK
@@ -21,6 +22,33 @@ enum ForegroundCommand {
     static func command(shell: UInt32, in snapshot: [WindowsRestore.Process]) -> [String]? {
         guard let pid = WindowsRestore.foreground(of: shell, in: snapshot), let line = commandLine(of: pid), let argv = split(line) else { return nil }
         return WindowsRestore.capture(argv)
+    }
+
+    /// pane is what `tree` reports for a pane whose own process is `shell`: the innermost shell's name at its prompt,
+    /// following shells started with only switches, else the program's argv, its executable alone when its command line
+    /// cannot be read. A pane started with a program rather than a shell reports that program. Nil when `shell` is not
+    /// in the snapshot, and for WSL, whose programs run in its VM where no snapshot sees them.
+    static func pane(shell: UInt32, in snapshot: [WindowsRestore.Process]) -> CommandRestore.PaneForeground? {
+        guard var current = snapshot.first(where: { $0.pid == shell }), WindowsRestore.name(current.executable) != "wsl" else { return nil }
+        guard WindowsRestore.isShell(current.executable) else { return program(current) }
+        // a bound, since a reused pid can make the parent links cycle
+        for _ in 0..<8 {
+            guard let pid = WindowsRestore.foreground(of: current.pid, in: snapshot), let child = snapshot.first(where: { $0.pid == pid }) else {
+                return .foregroundShell(WindowsRestore.name(current.executable))
+            }
+            guard let argv = argv(of: pid), WindowsRestore.capture(argv) == nil else { return program(child) }
+            current = child
+        }
+        return nil
+    }
+
+    private static func program(_ process: WindowsRestore.Process) -> CommandRestore.PaneForeground {
+        .program(argv(of: process.pid) ?? [process.executable])
+    }
+
+    private static func argv(of pid: UInt32) -> [String]? {
+        guard let line = commandLine(of: pid), let argv = split(line), !argv.isEmpty else { return nil }
+        return argv
     }
 
     private static func commandLine(of pid: UInt32) -> String? {

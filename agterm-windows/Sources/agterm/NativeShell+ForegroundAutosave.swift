@@ -15,13 +15,13 @@ extension NativeShell {
     func startForegroundAutosave() {
         guard serverName == nil else { return }
         let seconds = Self.foregroundAutosaveSeconds
-        Task { @MainActor [weak self] in
-            while true {
+        windowLoops.append(Task { @MainActor [weak self] in
+            while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
-                guard let self, self.window != nil else { return }
+                guard !Task.isCancelled, let self else { return }
                 self.autosaveForegroundCommands()
             }
-        }
+        })
     }
 
     /// autosaveForegroundCommands records each local pane's running program in Re-run commands and Live sessions and

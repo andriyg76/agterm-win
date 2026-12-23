@@ -10,6 +10,8 @@ public protocol NativeControlHost: AnyObject {
     /// localStore is the local window's tree; localSessions are what runs in its sessions, by id.
     var localStore: AppStore { get }
     var localSessions: [NativeControl.Local] { get }
+    /// refreshForeground brings the panes' foreground sample `localSessions` reports up to date before a `tree` read.
+    func refreshForeground() async
     var selectedSession: UUID? { get }
     /// serverWorkspaces is the catalog's tree, empty while no server is connected.
     var serverWorkspaces: [ControlWorkspaceNode] { get }
@@ -318,6 +320,9 @@ public enum NativeControl {
         /// context is the title-bar context (`session.context`), info the sidebar info line (`session.info`).
         public var context: String?
         public var info: SessionInfo?
+        /// foreground and splitForeground are what each pane ran at the last foreground sample (`ForegroundSampler`).
+        public var foreground: CommandRestore.PaneForeground?
+        public var splitForeground: CommandRestore.PaneForeground?
 
         public init(id: UUID, name: String, commandLine: String, exited: Bool, attention: Bool, unseen: Int = 0, cwd: String = "",
                     title: String? = nil) {
@@ -390,7 +395,9 @@ public enum NativeControl {
         case .tree:
             switch window(request.args?.window, host: host) {
             case .failure(let refusal): return failure(refusal.message)
-            case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
+            case .success(nil):
+                await host.refreshForeground()
+                return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
                 // the density, dialog style, app icon and server updates are the app's, so a server window's tree reports them as the local one does;
@@ -938,8 +945,9 @@ public enum NativeControl {
     /// runs here. The store's selection is `active`, as a Mac window keeps its own while another is in front.
     public static func tree(_ host: NativeControlHost) -> ControlTree {
         let store = host.localStore
-        let shape = store.controlTree(paneForeground: { _ in nil }, flaggedLayout: host.flaggedLayout)
         let locals = Dictionary(host.localSessions.map { ($0.id.uuidString, $0) }) { first, _ in first }
+        let shape = store.controlTree(paneForeground: { locals[$0.id.uuidString]?.foreground },
+                                      splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout)
         let workspaces = shape.workspaces.map { workspace in
             ControlWorkspaceNode(id: workspace.id, name: workspace.name, active: workspace.active, focused: workspace.focused,
                                  collapsed: workspace.collapsed, tint: workspace.tint, tintOn: workspace.tintOn, root: workspace.root,
@@ -980,7 +988,9 @@ public enum NativeControl {
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
                            hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil,
-                           profile: shape.profile, restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
+                           profile: shape.profile, foreground: shape.foreground, splitForeground: shape.splitForeground,
+                           foregroundShell: shape.foregroundShell, splitForegroundShell: shape.splitForegroundShell,
+                           restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,
@@ -1009,6 +1019,7 @@ public enum NativeControl {
 
 extension NativeControlHost {
     public var windowID: UUID { LocalWindow.id }
+    public func refreshForeground() async {}
     public var dashboardStores: [AppStore] { [localStore] }
     public var dashboardSessions: [UUID] { localSessions.map(\.id) }
     public func dashboardHasSplit(_ id: UUID) -> Bool { localStore.session(withID: id)?.hasSplit == true }

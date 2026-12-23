@@ -57,6 +57,9 @@
   a file dragged from Explorer onto it was lost; it now goes to the pane, as on a Mac.
 - **`agtermctl tree --json` says since when a session has its status, and when it was last selected** (`statusSince`,
   `lastSelectedAt`), as on a Mac. Recipes that list recent or idle sessions, such as recent-projection, found none on Windows.
+- **`agtermctl tree --json` says what each pane runs** (`foreground`, `splitForeground`, and `foregroundShell`,
+  `splitForegroundShell` at a prompt), as on a Mac; it may be up to 2 seconds old. Recipes and the agent skill that look
+  for a running program found none on Windows. WSL panes still report nothing.
 
 ## Infrastructure
 

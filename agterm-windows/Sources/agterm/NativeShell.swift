@@ -231,6 +231,17 @@ final class NativeShell {
     /// parked are the soft-closed local sessions, their terminals hidden and running until Reopen Closed Item brings
     /// them back or the store's grace period ends them.
     private var parked: [Foundation.UUID: LocalSession] = [:]
+    /// foregroundSamples is each local session's last foreground pass and zmxLeaders the Live daemons' shells it found
+    /// (`NativeShell+ForegroundSample`).
+    var foregroundSamples: [Foundation.UUID: ForegroundSample] = [:]
+    var zmxLeaders: [String: UInt32?] = [:]
+    var zmxListedAt = Date.distantPast
+    /// foregroundSampledAt is when the last pass ended, foregroundPass the one running, foregroundPasses their count.
+    var foregroundSampledAt = Date.distantPast
+    var foregroundPass: Task<Void, Never>?
+    var foregroundPasses = 0
+    /// windowLoops are the foreground autosave, cancelled when the window closes.
+    var windowLoops: [Task<Void, Never>] = []
     /// browserClearing is true while `browser.clear` empties the saved WebView2 profile.
     private(set) var browserClearing = false
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
@@ -1410,6 +1421,7 @@ final class NativeShell {
     }
 
     fileprivate func closing() {
+        windowLoops.forEach { $0.cancel() }
         // read while the shells still run; the next launch replays what this saves, and the other modes keep nothing
         if [.rerun, .live].contains(settings.general.restoreMode) {
             captureForegroundCommands()
@@ -5652,6 +5664,8 @@ extension NativeShell: NativeControlHost {
             local.activePanes = $0.activePanes
             local.context = $0.context
             local.info = $0.info
+            local.foreground = foregroundSamples[$0.id]?.main
+            local.splitForeground = foregroundSamples[$0.id]?.split
             return local
         }
     }
