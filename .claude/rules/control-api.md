@@ -80,7 +80,7 @@ paths:
 - `agent-owner.sh` holds the worker walk the Claude, Codex, agy and Copilot adapters source
   (Codex after its watcher entry, before any token or status write); its `is_agent` list must keep every
   hook-driven agent and the `AGTERM_AGENT_RE` default.
-- agy (installed only when `~/.gemini/config` exists) maps PreInvocation to `active --blink`, PreToolUse on
+- agy (installed only when `~/.gemini/config` or `~/.gemini/antigravity-cli` exists) maps PreInvocation to `active --blink`, PreToolUse on
   `ask_question|ask_permission` to blocked, and Stop to completed, or `active --blink` while `fullyIdle` is false
   unless `AGTERM_AGY_IGNORE_BACKGROUND=1`. agy parses every hook's stdout as JSON, so the adapter prints its reply
   first. Measured on 1.5.16: PreToolUse's `allow` leaves the tool to agy's own permission prompt (the bundled hooks

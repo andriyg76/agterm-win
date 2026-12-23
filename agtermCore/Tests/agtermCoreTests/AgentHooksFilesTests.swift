@@ -222,6 +222,15 @@ struct AgentHooksFilesTests {
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".gemini").path))
     }
 
+    @Test func agyHooksAreInstalledForAnAgyThatMadeNoConfigDirectory() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".gemini/antigravity-cli"), withIntermediateDirectories: true)
+
+        #expect(try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install().agy == .merged)
+        #expect(try read(home, ".gemini/config/hooks.json").contains(AgentHooksInstall.Agy.wrapperName))
+    }
+
     #if !os(Windows) // POSIX file modes, symlinks and executable bits
     @Test func agyHooksAreWrittenThroughALinkedHooksFile() throws {
         let home = try makeHome()

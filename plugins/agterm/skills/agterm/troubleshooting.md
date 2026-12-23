@@ -324,7 +324,7 @@ Re-run it after switching major versions: v2 removes the marked v1 plugin in its
 User-owned or unreadable v1 files are preserved and reported in the install result.
 The v2 CLI plugin follows the selected session and its descendants, excluding background tabs and headless runs.
 For agy (Antigravity CLI), restart it to load the `agterm-status` hook in `~/.gemini/config/hooks.json`; it installs only
-after agy has created `~/.gemini/config`. Approval prompts show as blocked through agy's status line command in
+after agy has run once (`~/.gemini/config` or `~/.gemini/antigravity-cli` exists). Approval prompts show as blocked through agy's status line command in
 `~/.gemini/antigravity-cli/settings.json`, which wraps a status line command you already had; a disabled one or an
 edited agterm one is left alone, and those prompts then show as blocked only if it still runs agterm's command. A session held active by agy's background work releases when that work ends,
 but not when agy exits first: press Esc or Ctrl-C in that pane, or clear the status. Export

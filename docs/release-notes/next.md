@@ -34,6 +34,11 @@
   pulse, about 20 a second, drew the whole sidebar again: with 15 sessions that took 40% of the main thread on a test
   VM and delayed keys and output. Now a frame draws only the blinking glyph, 8 times less work there. The performance
   counters also time the sidebar's paints and rebuilds and give the main thread's stalls per second in the timeline.
+- **A new session finds a program installed after agterm started** (#885). agterm gave every session the environment it was
+  started with, so after installing Claude Code, say, `claude` was not found until agterm restarted. It now follows the
+  user's and the machine's environment variables as they change; sessions already open keep theirs.
+- **Install Agent Hooks sets up a CLI-only agy** (#884). agy creates no `~/.gemini/config`, so the installer took it for
+  not installed. It now also looks for `~/.gemini/antigravity-cli` and creates the folder.
 
 ## Infrastructure
 

@@ -5550,8 +5550,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.sweepSnoozes()
             return 0
         case UINT(WM_SETTINGCHANGE):
-            if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
-                shell.systemAppearanceChanged()
+            switch UnsafePointer<UInt16>(bitPattern: Int(lParam)).map({ String(decodingCString: $0, as: UTF16.self) }) {
+            case "ImmersiveColorSet": shell.systemAppearanceChanged()
+            case "Environment": SavedEnvironment.changed()
+            default: break
             }
             if wParam == WPARAM(SPI_SETHIGHCONTRAST) { shell.applyChrome() }
             return DefWindowProcW(window, message, wParam, lParam)

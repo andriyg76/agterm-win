@@ -124,6 +124,12 @@ public enum AgentHooksInstall {
             home + "/.gemini/config"
         }
 
+        /// installed is whether agy has run in this home. A CLI-only agy reads its config directory but never creates it: it
+        /// makes only `antigravity-cli`.
+        static func installed(home: String) -> Bool {
+            [configDirectory(home: home), home + "/.gemini/antigravity-cli"].contains { FileManager.default.fileExists(atPath: $0) }
+        }
+
         /// The named hook's value: PreInvocation is the turn's work (and the answer after a question), PreToolUse on
         /// a prompt tool its prompt, Stop its end.
         static func hookBlock(scriptDir: String) -> [String: Any] {

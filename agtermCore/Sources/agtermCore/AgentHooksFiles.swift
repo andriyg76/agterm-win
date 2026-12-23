@@ -302,11 +302,11 @@ public struct AgentHooksFiles {
         return .installed
     }
 
-    // only an existing agy config directory is touched, so a home without agy gets no ~/.gemini tree; a failed write is
+    // the config directory is made only where agy has run, so a home without agy gets no ~/.gemini tree; a failed write is
     // reported like Pi's, so the installer's later steps still run
     private func mergeAgyHooks() -> AgyResult {
         let configDir = URL(fileURLWithPath: AgentHooksInstall.Agy.configDirectory(home: home.path))
-        guard FileManager.default.fileExists(atPath: configDir.path) else { return .noAgy }
+        guard AgentHooksInstall.Agy.installed(home: home.path) else { return .noAgy }
         let hooks = configDir.appendingPathComponent("hooks.json")
         let existing: String?
         do { existing = try Self.readExisting(at: hooks) } catch { return .unreadable }
@@ -315,7 +315,12 @@ public struct AgentHooksFiles {
         case .userOwned: return .userOwned
         case .unparseable: return .unparseable
         case .merged(let contents):
-            do { try writeWithBackup(contents, to: hooks, replacing: existing) } catch { return .writeFailed }
+            do {
+                try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+                try writeWithBackup(contents, to: hooks, replacing: existing)
+            } catch {
+                return .writeFailed
+            }
             return .merged
         }
     }
@@ -570,7 +575,7 @@ extension AgentHooksFiles.AgyResult {
         case .writeFailed:
             return "agy hooks couldn't be written to ~/.gemini/config/hooks.json (check its permissions, or its link's target), so they were skipped."
         case .noAgy:
-            return "No ~/.gemini/config found, so agy hooks were skipped. Start agy once, then run this again."
+            return "No ~/.gemini/config or ~/.gemini/antigravity-cli found, so agy hooks were skipped. Start agy once, then run this again."
         }
     }
 }
