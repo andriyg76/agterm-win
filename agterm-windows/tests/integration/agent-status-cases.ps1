@@ -258,7 +258,10 @@ $shellCases["agent-hooks-agents"] = {
     $hello = -join [char[]] @(0x41F, 0x440, 0x438, 0x432, 0x456, 0x442)
     & $cursor "prompt" ('{"hook_event_name":"beforeSubmitPrompt","prompt":"' + $hello + ', fix the flaky\ntest"}') | Out-Null
     $name = (Get-Node $state $id).name
-    if ($name -ne "Cursor: $hello, fix the flaky test") { $failures += "a Cursor prompt named the session '$name'" }
+    # the adapter runs in this console, whatever its code page: a name that holds is one it never garbled
+    if ($name -cne "Cursor: $hello, fix the flaky test") {
+        $failures += "a Cursor prompt named the session '$name' (console code page $([Console]::OutputEncoding.CodePage))"
+    }
     & $cursor "thought" '{"hook_event_name":"afterAgentThought","text":"Reading\tthe log","duration_ms":12}' | Out-Null
     $info = (Get-Node $state $id).info
     if ($info -ne "Reading the log") { $failures += "a Cursor thought left the info line '$info'" }

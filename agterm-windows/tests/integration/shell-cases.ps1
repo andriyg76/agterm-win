@@ -66,7 +66,14 @@ function Invoke-Ctl([string]$State, [string[]]$Arguments) {
     # Windows PowerShell 5.1 turns a native program's redirected stderr into errors, which run.ps1's Stop would throw
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
-    try { $out = (& $ctl @Arguments --json 2>&1 | Out-String).Trim() } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    # agtermctl writes UTF-8, which PowerShell would decode in the console's code page: under a scheduled task that is
+    # the OEM one, and a non-ASCII name in the reply came back garbled
+    $encoding = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
+    try { $out = (& $ctl @Arguments --json 2>&1 | Out-String).Trim() } finally {
+        Remove-Item Env:AGTERM_STATE_DIR
+        try { [Console]::OutputEncoding = $encoding } catch { }
+    }
     $reply = try { $out | ConvertFrom-Json } catch { [pscustomobject]@{ ok = $false; error = $out } }
     $shell = $stepShells[$State]
     $first = [Array]::FindIndex([string[]]$Arguments, [Predicate[string]] { param($a) $a.StartsWith("-") })
