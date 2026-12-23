@@ -10,6 +10,10 @@ public enum PerfDuration: String, CaseIterable, Sendable {
     case parse = "parse output"
     /// one paint of a terminal
     case paint = "paint"
+    /// one paint of the drawn sidebar (agterm-win)
+    case sidebarPaint = "sidebar paint"
+    /// the drawn sidebar's entries laid out and handed to it (agterm-win)
+    case sidebarRebuild = "sidebar rebuild"
     /// a session selected until the next terminal paint
     case sessionSwitchToPaint = "session switch to next paint"
     /// the main thread did not run queued work for this long (only stalls over 50 ms are kept)
@@ -35,6 +39,9 @@ public enum PerfTally: String, CaseIterable, Sendable {
     case bytesRead = "bytes read"
     case keys
     case paints
+    case sidebarPaints = "sidebar paints"
+    /// the milliseconds of main thread stalls, in the second each one ended
+    case stallMilliseconds = "main thread stall ms"
     case controlRequests = "control requests"
     case zmxListed = "zmx daemons listed"
     case childWsl = "child wsl"
@@ -166,6 +173,13 @@ public final class PerfCounters: @unchecked Sendable {
     public static func childStarted(_ commandLine: String) {
         guard on else { return }
         shared.count(PerfTally.child(commandLine), 1)
+    }
+
+    /// record adds a duration timed elsewhere, such as in the native shim.
+    @inline(__always)
+    public static func record(_ kind: PerfDuration, nanoseconds: UInt64) {
+        guard on else { return }
+        shared.add(kind, nanoseconds)
     }
 
     /// sessionSwitched marks a session switch; the next `painted()` closes it.
@@ -303,7 +317,10 @@ public final class PerfCounters: @unchecked Sendable {
                 let answered = DispatchSemaphore(value: 0)
                 DispatchQueue.main.async {
                     let waited = DispatchTime.now().uptimeNanoseconds &- posted
-                    if waited > PerfCounters.stallThreshold { self.add(.mainThreadStall, waited) }
+                    if waited > PerfCounters.stallThreshold {
+                        self.add(.mainThreadStall, waited)
+                        self.count(.stallMilliseconds, waited / 1_000_000)
+                    }
                     answered.signal()
                 }
                 // a stalled main thread holds this one too, so a stall is timed once, when the main thread comes back

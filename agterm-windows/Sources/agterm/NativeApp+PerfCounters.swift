@@ -1,5 +1,6 @@
 import AgtermWinKit
 import Foundation
+import NativeShim
 import agtermCore
 
 /// agterm-win's performance counters (#892): Help ▸ Start/Stop Performance Counters and the command palette, the
@@ -10,6 +11,10 @@ extension NativeApp {
 
     /// startPerfCountersIfAsked switches the counters on at launch when the command line asks for them.
     static func startPerfCountersIfAsked(_ arguments: [String], version: String, directory: URL) {
+        nt_sidebar_observe_paint { nanoseconds in
+            PerfCounters.record(.sidebarPaint, nanoseconds: nanoseconds)
+            PerfCounters.tally(.sidebarPaints)
+        }
         guard arguments.contains(perfCountersArgument) else { return }
         PerfCounters.shared.start(side: "agterm-win", version: version, directory: directory)
         log("performance counters on (\(perfCountersArgument))")

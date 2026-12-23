@@ -63,12 +63,68 @@ $shellPreparations["live-undo-close"] = $shellPreparations["restore-live"]
 $shellPreparations["live-clipboard-set"] = $shellPreparations["restore-live"]
 $shellPreparations["live-restart-new"] = $shellPreparations["restore-live"]
 $shellPreparations["live-restore-completion"] = $shellPreparations["restore-live"]
-foreach ($name in @("live-reattach", "live-reap", "live-legacy-window", "live-undo-close", "live-clipboard-set", "live-restart-new", "live-restore-completion")) {
+$shellPreparations["live-soft-wrap"] = $shellPreparations["restore-live"]
+foreach ($name in @("live-soft-wrap", "live-reattach", "live-reap", "live-legacy-window", "live-undo-close", "live-clipboard-set", "live-restart-new", "live-restore-completion")) {
     $shellTeardowns[$name] = $shellTeardowns["live-reset"]
 }
 $shellCaseLimits["live-reap"] = 300
 $shellCaseLimits["live-restart-new"] = 300
 $shellCaseLimits["live-restore-completion"] = 300
+
+# Get-WrapRows counts the screen rows a line printed between `$Start` and `$End` takes in a pane, 0 when it is not there.
+function Get-WrapRows([string]$State, [string]$Id, [string]$Start, [string]$End) {
+    $rows = @((Get-PaneText $State $Id "left") -split "`r?`n")
+    $first = [array]::FindLastIndex($rows, [Predicate[string]] { param($r) $r.Contains($Start) })
+    if ($first -lt 0) { return 0 }
+    for ($i = $first; $i -lt $rows.Count; $i++) { if ($rows[$i].Contains($End)) { return $i - $first + 1 } }
+    0
+}
+
+# a soft-wrapped line comes back whole when the pane is reattached (zmx-win 1.0.1.7, upstream #1334): copying it gives the
+# URL in one piece, where a replay of one line per row breaks it at each row. Widening the pane cannot tell them apart
+# on Windows, since ConPTY repaints the screen at the new width.
+$shellCases["live-soft-wrap"] = {
+    param($Shell)
+    $state = $Shell.State
+    $refused = Start-LiveCase $Shell
+    if ($refused) { return @($refused) }
+    $windowID = (Invoke-Ctl $state @("window", "list")).result.windows[0].id
+    Invoke-Ctl $state @("window", "resize", $windowID, "--width", "1000", "--height", "560") | Out-Null
+    $id = New-ReadySession $state
+    if (-not $id) { return @("the session never reached its prompt") }
+    Invoke-Ctl $state @("session", "split", "on", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "PS " } 30)) { return @("the split never reached its prompt") }
+    $url = "https://example.com/" + ("a" * 200) + "/end"
+    # built from pieces so the typed command does not hold the URL whole
+    Invoke-Ctl $state @("session", "type", "'https://exa' + 'mple.com/' + ('a' * 200) + '/e' + 'nd'`r", "--target", $id, "--pane", "left") | Out-Null
+    if (-not (Wait-Until { (Get-WrapRows $state $id "https://example.com/" "/end") -gt 2 } 15)) {
+        return @("the long line never wrapped in the narrow pane: $(Get-PaneText $state $id 'left')")
+    }
+    Invoke-Ctl $state @("session", "focus", "left", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "select-all", "--target", $id) | Out-Null
+    $before = (Invoke-Ctl $state @("session", "copy", "--target", $id)).result.text
+    if (-not $before -or -not $before.Contains($url)) { return @("before the relaunch the copied text does not hold the URL whole: $before") }
+    Save-Snapshot $Shell "live-soft-wrap-before"
+
+    Note "quit cleanly, relaunch on the same state, copy the reattached line"
+    if (-not (Stop-Cleanly $Shell)) { return @("the app did not quit on WM_CLOSE") }
+    $again = Start-Again $Shell
+    if (-not $again) { return @("the relaunched app did not answer") }
+    $failures = @()
+    try {
+        if (-not (Wait-Until { (Get-WrapRows $state $id "https://example.com/" "/end") -gt 2 } 20)) {
+            return @("the reattached pane does not show the long line wrapped: $(Get-PaneText $state $id 'left')")
+        }
+        Invoke-Ctl $state @("session", "focus", "left", "--target", $id) | Out-Null
+        Invoke-Ctl $state @("session", "select-all", "--target", $id) | Out-Null
+        $after = (Invoke-Ctl $state @("session", "copy", "--target", $id)).result.text
+        Save-Snapshot $again "live-soft-wrap-after"
+        if (-not $after -or -not $after.Contains($url)) { $failures += "after the relaunch the copied text breaks the URL: $after" }
+    } finally {
+        Stop-Shell $again
+    }
+    $failures
+}
 
 $shellCases["live-reattach"] = {
     param($Shell)

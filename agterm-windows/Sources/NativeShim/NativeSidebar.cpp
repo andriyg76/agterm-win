@@ -265,6 +265,22 @@ void drawProgress(HDC dc, const RECT &track, const NtSidebarEntry &entry, int ph
     fillRect(dc, bar, color);
 }
 
+// statusSquare is the layout's statusSide square at the right of the glyph's rect `at`, where the symbol is drawn.
+RECT statusSquare(const Sidebar *sidebar, const RECT &at) {
+    const int side = MulDiv(18, static_cast<int>(sidebar->dpi), 96), middle = (at.top + at.bottom) / 2;
+    return RECT{at.right - side, middle - side / 2, at.right, middle - side / 2 + side};
+}
+
+// glyphBounds holds whatever drawStatus may draw for an entry, with a margin for antialiasing and an unclipped character.
+RECT glyphBounds(const Sidebar *sidebar, const NtSidebarEntry &source) {
+    RECT at = pixels(sidebar, source.glyph);
+    const RECT square = statusSquare(sidebar, at);
+    UnionRect(&at, &at, &square);
+    const int margin = MulDiv(2, static_cast<int>(sidebar->dpi), 96);
+    InflateRect(&at, margin, margin);
+    return at;
+}
+
 // drawStatus draws the status as the Mac's symbol, a shape without one as its character
 void drawStatus(Sidebar *sidebar, HDC dc, const Entry &entry, COLORREF behind) {
     const NtSidebarEntry &source = entry.source;
@@ -272,9 +288,7 @@ void drawStatus(Sidebar *sidebar, HDC dc, const Entry &entry, COLORREF behind) {
                                                           : colorOf(source.glyph_rgb);
     RECT at = pixels(sidebar, source.glyph);
     if (!entry.glyph[1]) {
-        // the layout's statusSide square
-        const int side = MulDiv(18, static_cast<int>(sidebar->dpi), 96), middle = (at.top + at.bottom) / 2;
-        const RECT square{at.right - side, middle - side / 2, at.right, middle - side / 2 + side};
+        const RECT square = statusSquare(sidebar, at);
         draw::Painter painter(dc, square);
         if (painter.symbol(entry.glyph[0], square, color, behind)) return;
     }
@@ -378,7 +392,11 @@ void paintDrop(Sidebar *sidebar, HDC dc, const RECT &client) {
     }
 }
 
+nt_sidebar_painted_fn paintObserver = nullptr;
+
 void paint(Sidebar *sidebar) {
+    LARGE_INTEGER began{};
+    if (paintObserver) QueryPerformanceCounter(&began);
     PAINTSTRUCT paint{};
     HDC target = BeginPaint(sidebar->window, &paint);
     RECT client{};
@@ -386,12 +404,23 @@ void paint(Sidebar *sidebar) {
     HDC dc = CreateCompatibleDC(target);
     HBITMAP bitmap = CreateCompatibleBitmap(target, client.right > 0 ? client.right : 1, client.bottom > 0 ? client.bottom : 1);
     const auto oldBitmap = SelectObject(dc, bitmap);
-    fillRect(dc, client, nt_chrome_sb_bg());
+    // only what was invalidated is drawn and copied: a blinking glyph invalidates its own square 20 times a second (#902)
+    fillRect(dc, paint.rcPaint, nt_chrome_sb_bg());
     const double top = sidebar->offset, bottom = sidebar->offset + client.bottom * 96.0 / sidebar->dpi;
     for (int index = 0; index < sidebar->count; ++index) {
-        const double *frame = sidebar->entries[index].source.frame;
+        const NtSidebarEntry &source = sidebar->entries[index].source;
+        const double *frame = source.frame;
         if (frame[1] + frame[3] < top) continue;
         if (frame[1] > bottom) break;
+        RECT bounds = pixels(sidebar, frame);
+        bounds.left = 0;
+        bounds.right = client.right;
+        if (has(source.glyph)) {
+            const RECT glyph = glyphBounds(sidebar, source);
+            UnionRect(&bounds, &bounds, &glyph);
+        }
+        // the update region, not rcPaint: rcPaint spans every row between two blinking glyphs far apart
+        if (!RectVisible(target, &bounds)) continue;
         paintEntry(sidebar, dc, sidebar->entries[index], client.right);
     }
     if (sidebar->dragging) paintDrop(sidebar, dc, client);
@@ -401,6 +430,12 @@ void paint(Sidebar *sidebar) {
     DeleteObject(bitmap);
     DeleteDC(dc);
     EndPaint(sidebar->window, &paint);
+    if (paintObserver) {
+        LARGE_INTEGER ended{}, frequency{};
+        QueryPerformanceCounter(&ended);
+        QueryPerformanceFrequency(&frequency);
+        paintObserver(static_cast<uint64_t>((ended.QuadPart - began.QuadPart) * 1000000000.0 / frequency.QuadPart));
+    }
 }
 
 void endEdit(Sidebar *sidebar, bool keep) {
@@ -1326,8 +1361,15 @@ extern "C" void nt_sidebar_blink(void *view, int32_t level) {
     Sidebar *sidebar = of(static_cast<HWND>(view));
     if (!sidebar) return;
     sidebar->blinkLevel = level;
-    InvalidateRect(sidebar->window, nullptr, FALSE);
+    for (int index = 0; index < sidebar->count; ++index) {
+        const Entry &entry = sidebar->entries[index];
+        if (!(entry.source.flags & NT_SIDEBAR_BLINK) || !has(entry.source.glyph) || !entry.glyph[0]) continue;
+        const RECT rect = glyphBounds(sidebar, entry.source);
+        InvalidateRect(sidebar->window, &rect, FALSE);
+    }
 }
+
+extern "C" void nt_sidebar_observe_paint(nt_sidebar_painted_fn observer) { paintObserver = observer; }
 
 extern "C" void nt_sidebar_measure(const uint16_t *text, double size, const uint32_t *runs, int32_t run_count, double *width,
                                    double *line_height) {
