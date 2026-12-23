@@ -55,6 +55,8 @@
   left no entry when that host's notice that the session ended arrived before the close, as it did in every test run on Windows.
 - **A file dropped on a HUD reaches the pane under it** (upstream 9da171275). A HUD lets clicks through to the pane, but
   a file dragged from Explorer onto it was lost; it now goes to the pane, as on a Mac.
+- **`agtermctl tree --json` says since when a session has its status, and when it was last selected** (`statusSince`,
+  `lastSelectedAt`), as on a Mac. Recipes that list recent or idle sessions, such as recent-projection, found none on Windows.
 
 ## Infrastructure
 
