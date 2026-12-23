@@ -117,3 +117,52 @@ extension AgentHooksSetup {
         return String(data: data, encoding: .utf8).map { $0 + "\n" }
     }
 }
+
+/// agy's status line, upstream's `AgentHooksInstall.Agy.mergeStatusLine` without its wrapping: agy runs one status line
+/// command and sends it `tool_confirmation_pending` while an approval dialog is open, the one sign of that dialog.
+extension AgentHooksSetup {
+    /// agySettings is the file agy keeps its own settings in, `statusLine` among them.
+    public static func agySettings(home: URL) -> URL { home.appendingPathComponent(".gemini/antigravity-cli/settings.json") }
+
+    /// agyStatusLine sets agy's `statusLine` to the adapter, keeping every other setting. A user's own status line is
+    /// left alone: a Windows command line cannot carry it through `-File` as the Mac's quoted argument does.
+    public static func agyStatusLine(existing: String?, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
+        let adapter = command(folder: folder, script: agyScript, arguments: "statusline")
+        var root: [String: Any] = [:]
+        if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let parsed = object(existing) else { return .failure(Refusal(message: "settings.json is not a JSON object")) }
+            root = parsed
+        }
+        var line: [String: Any] = ["type": "command", "command": adapter, "stack_with_default": true]
+        if let current = root["statusLine"] {
+            guard var mine = current as? [String: Any], let command = mine["command"] as? String,
+                  isAdapter(command, script: agyScript, actions: ["statusline"]) else {
+                return .failure(Refusal(message: "settings.json has its own status line, so approval prompts show as working"))
+            }
+            if command == adapter { return .success((existing ?? "", false)) }
+            mine["command"] = adapter
+            line = mine
+        }
+        root["statusLine"] = line
+        guard let text = json(root) else { return .failure(Refusal(message: "settings.json could not be written")) }
+        return .success((text, true))
+    }
+
+    // a user's own status line is reported, not retried: the install stays complete
+    static func agyStatusLineInstall(home: URL, scriptFolder: String, complete: inout Bool) -> String {
+        let file = agySettings(home: home)
+        let existing = try? String(contentsOf: file, encoding: .utf8)
+        if existing == nil, FileManager.default.fileExists(atPath: file.path) {
+            return "Antigravity CLI: settings.json is unreadable, so approval prompts show as working."
+        }
+        switch agyStatusLine(existing: existing, folder: scriptFolder) {
+        case .failure(let refusal): return "Antigravity CLI: \(refusal.message)."
+        case .success(let merged):
+            do { try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true) } catch {
+                complete = false
+                return "Antigravity CLI: \(file.deletingLastPathComponent().path) could not be made, left alone."
+            }
+            return write(merged, existing: existing, to: file, name: "Antigravity CLI status line", complete: &complete)
+        }
+    }
+}

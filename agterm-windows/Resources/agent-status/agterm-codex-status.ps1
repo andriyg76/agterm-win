@@ -12,10 +12,18 @@ try {
 
     function Test-Question([string] $Message) {
         $prose = New-Object System.Collections.Generic.List[string]
-        $fenced = $false
+        # a block ends only at a bare fence of its own character, at least as long as the opening one, and
+        # a line of inline ```code``` opens none
+        $fence = ""
         foreach ($line in $Message -split "`n") {
-            if ($line -match '^\s*```') { $fenced = -not $fenced; continue }
-            if (-not $fenced) { $prose.Add($line) }
+            $m = [regex]::Match($line, '^\s*(`{3,}|~{3,})(.*)$')
+            if ($m.Success) {
+                $mark = $m.Groups[1].Value; $rest = $m.Groups[2].Value
+                if (-not $fence) {
+                    if ($mark[0] -eq '~' -or $rest -notmatch '`') { $fence = $mark; continue }
+                } elseif ($mark.StartsWith($fence) -and $rest -notmatch '\S') { $fence = ""; continue }
+            }
+            if (-not $fence) { $prose.Add($line) }
         }
         $text = ($prose -join "`n") -replace '`[^`]*`', 'code'
         # a ? that opens quoted text ("? for shortcuts") ends no word; the openers include the curly quotes
