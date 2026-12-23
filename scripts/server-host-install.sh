@@ -43,7 +43,7 @@ start_detached() {
   fi
   mkdir -p "$state"
   setsid "$lib/agterm-server" </dev/null >>"$state/agterm-server.log" 2>&1 &
-  for _ in $(seq 50); do "$lib/agtermctl" version >/dev/null 2>&1 && break; sleep 0.2; done
+  for _ in $(seq 150); do "$lib/agtermctl" version >/dev/null 2>&1 && break; sleep 0.2; done
   "$lib/agtermctl" version || { echo "install-server: agterm-server is not answering; see $state/agterm-server.log" >&2; exit 1; }
   echo "no systemd user manager: started agterm-server as a detached process; nothing restarts it after the host or container restarts"
 }
@@ -136,7 +136,8 @@ for ((i = 1; i < ${#arguments[@]}; i++)); do
 done
 ctl+=("$lib/agtermctl" version)
 cd "/proc/$pid/cwd"
-for _ in $(seq 50); do "${ctl[@]}" >/dev/null 2>&1 && break; sleep 0.2; done
+# a busy host can take over ten seconds to bring the server up
+for _ in $(seq 150); do "${ctl[@]}" >/dev/null 2>&1 && break; sleep 0.2; done
 "${ctl[@]}" || { echo "install-server: agterm-server is not answering" >&2; exit 1; }
 cd "$HOME"
 ((start_only)) && exit 0

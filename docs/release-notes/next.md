@@ -15,3 +15,6 @@
   with an ssh login of its own at once, so an SSH agent that asks for each one (1Password, Windows' ssh-agent with confirm
   keys, Pageant) showed up to nine prompts over each other and refused some. They now log in one after another, and a
   refusal stops the rest. WSL and docker servers need no login and open as before.
+- **Installing agterm-server on a busy host no longer reports a false failure.** The installer gave the server ten seconds
+  to answer and then said "agterm-server is not answering", though the server came up a moment later. It now waits up to
+  thirty.
