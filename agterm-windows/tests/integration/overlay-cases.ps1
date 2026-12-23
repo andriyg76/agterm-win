@@ -79,6 +79,34 @@ $shellCases["hud-local"] = {
         $failures += "the terminal under the hud did not take typing"
     }
     Save-Snapshot $Shell "hud"
+    # a file dropped from another process on the HUD reaches the pane under it, as a click does (upstream 9da171275)
+    $panel = Wait-Until { Get-HudPanel $Shell.Process.MainWindowHandle } 10
+    if (-not $panel) { $failures += "no HUD panel to drop a file on" }
+    else {
+        $dropped = Join-Path $env:TEMP "hd-$([guid]::NewGuid().ToString("N").Substring(0, 6)).txt"
+        Set-Content $dropped "dropped" -Encoding ascii
+        $box = Get-Rect $panel
+        $out = "$dropped.out"
+        $dragger = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$(Join-Path $PSScriptRoot "drag-file.ps1")`"", "-Path", "`"$dropped`"",
+            "-X", [int](($box.Left + $box.Right) / 2), "-Y", [int](($box.Top + $box.Bottom) / 2))
+        $ended = $dragger.WaitForExit(40000)
+        if (-not $ended) {
+            $dragger.Kill()
+            Add-Type -Namespace DragFile -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);'
+            [DragFile.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        }
+        $drag = "$(Get-Content $out -Raw -ErrorAction SilentlyContinue)"
+        Remove-Item $out -ErrorAction SilentlyContinue
+        $name = Split-Path $dropped -Leaf
+        if (-not $ended -or $dragger.ExitCode -eq 3) {
+            # OLE's drag loop heard none of the injected mouse input on this desktop, so nothing was dropped: checked by hand
+            Skip-Step "hud drop: the drag never ended on this desktop, so a drop on the HUD is checked by hand ($($drag.Trim()))"
+        } elseif (-not (Wait-Until { (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -match [regex]::Escape($name) } 10)) {
+            $failures += "a file dropped on the HUD never reached the pane under it ($($drag.Trim()))"
+        } else { Save-Snapshot $Shell "hud-drop" }
+        Remove-Item $dropped -ErrorAction SilentlyContinue
+    }
     $update = Invoke-Ctl $state @("session", "hud", "update", "tests passed", "--target", $id)
     if (-not $update.ok -or (Get-Node $state $id).hud.message -ne "tests passed") { $failures += "hud update replied $($update | ConvertTo-Json -Compress)" }
     $overlay = Invoke-Ctl $state @("session", "overlay", "open", "echo replaced& pause", "--target", $id)

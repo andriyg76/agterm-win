@@ -389,6 +389,8 @@ $shellTeardowns = @{}
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }
+# Skip-Step leaves a step of a running case unrun, which the runner reports as a SKIP line beside the case's verdict
+function Skip-Step([string]$Reason) { $script:stepSkips += $Reason; Note "skipped: $Reason" }
 
 # A window that stops answering blocks SendMessage, PrintWindow and agtermctl for good, so a watchdog process stops
 # it after $ShellCaseSeconds: every blocked call then returns and the case fails instead of hanging the run.

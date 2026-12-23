@@ -53,6 +53,8 @@
   session has a hidden split asks that Mac to start the split, where the reopen waited 20 seconds and failed.
 - **A session you end from here stays in Recent Closed.** Terminating a session attached from another host or a server
   left no entry when that host's notice that the session ended arrived before the close, as it did in every test run on Windows.
+- **A file dropped on a HUD reaches the pane under it** (upstream 9da171275). A HUD lets clicks through to the pane, but
+  a file dragged from Explorer onto it was lost; it now goes to the pane, as on a Mac.
 
 ## Infrastructure
 
