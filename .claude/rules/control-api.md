@@ -2868,6 +2868,8 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   LOCAL line's source, markdown flag and configured `hideAfter` in the `info` frame and the snapshot. The
   viewer parses the source again and arms no timer: expiry is the origin's, and its clear reaches the
   viewer as a nil frame. Stream end clears only the mirror.
+  The phone's list gets it as `CatalogSessionFields.info`, with activity. It keeps its last catalog while disconnected,
+  so `SessionRow` hides the line there: an expiry would never reach it. `sessionInfoDisplay` is not applied.
 - The origin's manual name lands in `Session.mirroredName` (nil while no origin name is cached, `""` for none),
   which `displayName` reads after a local `customName`, terminal rows only (`mirrorsOriginName`). Unlike context
   it survives stream end and is saved for restore (`AttachedSessionSnapshot.originName`), since a row named
