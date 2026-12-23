@@ -2431,7 +2431,7 @@
                 session out of live mode. Deliberate pins bypass
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">restore-denylist.conf</span>,
                 since it names its command deliberately. A split hidden at quit keeps its identity and pin; showing it after
-                restart creates the pane and applies the saved policy. It exists for non-idempotent commands like
+                restart creates the pane and applies the saved policy. If the pin is changed before that pane's shell starts, the old line is cancelled and the pane opens a plain shell this time. It exists for non-idempotent commands like
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">claude --resume … --fork-session</span>:
                 a <span style="font-family: &quot;Fragment Mono&quot;, monospace">SessionStart</span> hook can rewrite it to the live
                 session id on every start so the next restart reattaches instead of forking.
