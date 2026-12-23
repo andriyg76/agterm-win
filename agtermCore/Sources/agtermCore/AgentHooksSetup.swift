@@ -300,8 +300,14 @@ extension AgentHooksSetup {
         lines.append(merge(into: copilot.appendingPathComponent("hooks/agterm-status.json"), when: copilot, name: "Copilot CLI",
                            complete: &complete) { copilotHooks(existing: $0, folder: scriptFolder) })
         let agy = agyFolder(home: home)
+        var agyComplete = true
         lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agy, name: "Antigravity CLI",
-                           complete: &complete) { agyHooks(existing: $0, folder: scriptFolder) })
+                           complete: &agyComplete) { agyHooks(existing: $0, folder: scriptFolder) })
+        complete = complete && agyComplete
+        // only agterm's Stop completes the turn after an approval, so the status line goes only beside its hooks
+        if agyComplete, FileManager.default.fileExists(atPath: agy.path) {
+            lines.append(agyStatusLineInstall(home: home, scriptFolder: scriptFolder, complete: &complete))
+        }
         lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, complete: &complete)
         if complete {
             complete = (try? stamp(version: version, tool: tool).writeAtomically(to: stampPath(home: home))) != nil

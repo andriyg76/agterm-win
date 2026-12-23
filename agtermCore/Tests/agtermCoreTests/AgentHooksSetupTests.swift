@@ -202,4 +202,15 @@ struct AgentHooksSetupTests {
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.agyHooks(existing: customized, folder: folder).get() }
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.agyHooks(existing: "[1]", folder: folder).get() }
     }
+
+    @Test func agyStatusLineKeepsTheUsersSettingsAndOwnStatusLine() throws {
+        let merged = try AgentHooksSetup.agyStatusLine(existing: #"{"theme":"dark"}"#, folder: folder).get()
+        let root = try #require(try JSONSerialization.jsonObject(with: Data(merged.text.utf8)) as? [String: Any])
+        #expect(root["theme"] as? String == "dark")
+        #expect((root["statusLine"] as? [String: Any])?["command"] as? String
+            == prefix + #"C:/Users/me/.config/agterm/agent-status/agterm-agy-status.ps1" statusline"#)
+        #expect(try AgentHooksSetup.agyStatusLine(existing: merged.text, folder: folder).get().changed == false)
+        let own = #"{"statusLine":{"type":"command","command":"my-line.cmd"}}"#
+        #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.agyStatusLine(existing: own, folder: folder).get() }
+    }
 }

@@ -32,6 +32,9 @@ A patch takes GitHub's Latest while its line is the newest released one, and goe
 shipped.
 Any other branch or kind/branch pairing fails before the build: `windows-port` releases no patch, and a `release/v*`
 branch releases nothing but its own line's patches.
+`windows-port` and `release/v*` take changes through a pull request only, so the workflow puts its own commits there with
+`scripts\merge-through-pr.ps1`: it opens a pull request from `release-bot/...` and merges it at once. If that fails after the
+release is out, the release, winget and Chocolatey are not affected: merge the pull request the `after` job names by hand.
 MSIX takes the version with a `.0` fourth part, as the Store requires.
 
 - **GitHub**: `-Publish` uploads the installer, the portable zip and their `.sha256` files to this fork's release

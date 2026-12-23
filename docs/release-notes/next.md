@@ -1,0 +1,46 @@
+## Fixes
+
+- **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes
+  sessions on request, as agterm-server already did, so the official app shows Close Session for this PC's sessions;
+  a server window it relays offers none, since closing there is refused.
+- **Codex and agy status** (upstream #1320, #1321). A Codex answer whose question sits after a nested or `~~~` code
+  block now shows as waiting for you rather than done, and an agy approval prompt shows as blocked rather than working:
+  Install Agent Hooks also sets agy's status line, unless `settings.json` already has one of your own.
+- **A long line stays whole when a session is shown again** (#883). Attaching to a running session, by reopening agterm
+  with Live sessions or from a server window or a phone, replayed a line wider than the pane as one line per screen row,
+  so the terminal could not reflow it and a long URL was cut at the wrap. zmx-win 1.0.1.7 (agterm's zmx patches 0014 and
+  0015, upstream #1334) sends it whole to a client of the same width; a client of another width still gets one line per
+  row. Sessions already running keep the old replay until they restart.
+- **One login at a time for a server over ssh** (#864, agterm #1299). A server window opened every pane, stream and command
+  with an ssh login of its own at once, so an SSH agent that asks for each one (1Password, Windows' ssh-agent with confirm
+  keys, Pageant) showed up to nine prompts over each other and refused some. They now log in one after another, and a
+  refusal stops the rest. WSL and docker servers need no login and open as before.
+- **Installing agterm-server on a busy host no longer reports a false failure.** The installer gave the server ten seconds
+  to answer and then said "agterm-server is not answering", though the server came up a moment later. It now waits up to
+  thirty.
+- **A split made on the server shows in an attached session** (attach-remote in CI). A split, or a session, that agterm-server
+  creates can be announced a moment before it accepts a connection; its pane in a server window or an attached session then
+  ended with "agterm: remote session is gone". It now connects again for up to about 10 seconds while the server still
+  lists it, without taking the lead from another viewer.
+- **A blinking agent status no longer slows agterm down** (#902). While a session's status blinked, every frame of the
+  pulse, about 20 a second, drew the whole sidebar again: with 15 sessions that took 40% of the main thread on a test
+  VM and delayed keys and output. Now a frame draws only the blinking glyph, 8 times less work there. The performance
+  counters also time the sidebar's paints and rebuilds and give the main thread's stalls per second in the timeline.
+
+## Infrastructure
+
+- **The release finishes on its own again.** The release workflow puts its own commits on protected branches through
+  pull requests, and a failure there no longer holds back winget and Chocolatey.
+
+## Store
+
+What's new since 0.49.1
+
+Fixes
+- The phone can close sessions of this PC.
+- Codex and Antigravity show their status correctly: code blocks no longer confuse it, and a waiting approval shows as blocked.
+- Long wrapped lines come back whole after a session is attached again.
+- A server over ssh asks an SSH agent for one login at a time.
+- Installing agterm-server on a busy Linux host waits long enough for it to start.
+- A split made on a server shows up in a window attached to it.
+- A blinking agent status no longer slows agterm down.

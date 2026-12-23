@@ -118,8 +118,14 @@ struct RemoteHost {
     /// attachCommandLine is the Windows command line that attaches a ConPTY to `daemon` for the pane's lifetime; the
     /// remote's command runs in that ConPTY, which is the pty the attach needs.
     func attachCommandLine(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment? = nil) throws -> String {
-        Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon, lead: lead))
+        let daemon = Self.testAttachesGone.take(daemon) ? ZmxSupport.daemonName(for: UUID()) : daemon
+        return Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon, lead: lead))
     }
+
+    /// testAttachesGone is `TestHook.attachesGone`: the first attach of each of the first n daemons finds none, which
+    /// reaches `AttachGoneRetry`; their retries find them.
+    private static let testAttachesGone = TestFirstAttaches(
+        TestHooks.enabled(.attachesGone) ? ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_ATTACHES_GONE"] : nil)
 
     static func commandLine(_ argv: [String]) -> String { argv.map(WindowsCommandLine.quoted).joined(separator: " ") }
 
@@ -250,5 +256,19 @@ final class ConnectAttempt: @unchecked Sendable {
             return running.map(\.process)
         }
         stopping.forEach { $0.terminate() }
+    }
+}
+
+private final class TestFirstAttaches: @unchecked Sendable {
+    private let lock = NSLock()
+    private var left: Int
+    private var seen: Set<String> = []
+    init(_ value: String?) { left = value.flatMap(Int.init) ?? 0 }
+    func take(_ daemon: String) -> Bool {
+        lock.withLock {
+            guard left > 0, seen.insert(daemon).inserted else { return false }
+            left -= 1
+            return true
+        }
     }
 }

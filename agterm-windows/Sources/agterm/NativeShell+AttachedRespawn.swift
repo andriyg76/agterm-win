@@ -101,4 +101,23 @@ extension NativeShell {
         syncLeadCover(terminal)
         localStore.leadRoleChanged()
     }
+
+    /// retryGoneAttach attaches a remote pane again when its attach did not get in while the server still lists the pane
+    /// (`AttachGoneRetry`), for an attached row and a server window alike; false to end it as before. The attach claims no
+    /// lead, so another client that took the new pane keeps it; `end` runs when the server stops listing it meanwhile.
+    func retryGoneAttach(_ terminal: NativeTerminal, code: Int, listed: @escaping () -> Bool, end: @escaping () -> Void) -> Bool {
+        guard terminal.reattach != nil, let delay = terminal.goneRetry.next(code: code, screen: terminal.exitScreen,
+                                                                             reportedLead: terminal.reportedLead, listed: listed(),
+                                                                             continuing: terminal.goneRetrying) else { return false }
+        log("native shell: pane \(terminal.paneToken) found no daemon on its origin yet; it attaches again in \(delay)")
+        let starts = terminal.starts
+        Task { @MainActor [weak terminal] in
+            try? await Task.sleep(for: delay)
+            guard let terminal, terminal.starts == starts, !terminal.running else { return }
+            guard listed() else { return end() }
+            terminal.reattach?(ZmxLeadAttachment(claim: false))
+            terminal.goneRetrying = true
+        }
+        return true
+    }
 }
