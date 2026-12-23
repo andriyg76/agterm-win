@@ -37,7 +37,7 @@ extension NativeShell {
 
     private func paneLostLink(_ terminal: NativeTerminal, of id: Foundation.UUID, code: Int) {
         guard let server = server(of: id), let pane = waitingPane(of: terminal, in: id) else { return }
-        log("native shell: server pane \(pane) of [\(id)] lost its link (exit \(code)); it attaches again once \(server.remote.host.name) answers")
+        log(.warn, "native shell: server pane \(pane) of [\(id)] lost its link (exit \(code)); it attaches again once \(server.remote.host.name) answers")
         // a scratch attaches with no lead; a pane takes back only the lead its dropped attach still holds
         let reclaim = terminal === serverDeck[id]?.scratch ? nil : ZmxLeadBook.shared.states[pane]?.reclaimAfterDrop
         RemoteReconnectBook.shared.wait(pane: pane, session: id, host: server.remote.host.name, cover: false, reclaim: reclaim, now: Date())

@@ -97,7 +97,7 @@ final class NativeUpdates {
             case .success:
                 flow.updateCycleEnded()
             case .failure(let error):
-                log("updates: scheduled check failed: \(error.text)")
+                log(.warn, "updates: scheduled check failed: \(error.text)")
                 flow.updateCycleEnded()
             }
         }
@@ -203,7 +203,7 @@ final class NativeUpdates {
                     NativeApp.saveSettings()
                     switch result {
                     case .success(let found): log("updates: \(channel.rawValue) check: \(found.map { "found \($0.version)" } ?? "up to date")")
-                    case .failure(let error): log("updates: \(channel.rawValue) check failed: \(error.text)")
+                    case .failure(let error): log(.warn, "updates: \(channel.rawValue) check failed: \(error.text)")
                     }
                     done(result)
                 }
@@ -282,7 +282,7 @@ final class NativeUpdates {
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    log("updates: install of \(version) \(failure.map { "failed: \($0)" } ?? "started \(file.path)")")
+                    log(.outcome(failure == nil), "updates: install of \(version) \(failure.map { "failed: \($0)" } ?? "started \(file.path)")")
                     self.notice = failure.map {
                         NoticeBar.Message(source: "updates", text: "agterm-win \(version) was not installed: \($0)", severity: .error, actions: [.openLog])
                     }

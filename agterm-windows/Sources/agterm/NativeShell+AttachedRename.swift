@@ -11,7 +11,7 @@ extension NativeShell {
     /// nothing changed. An unanswered rename is refused as unconfirmed: the origin may have applied it.
     func renameAttached(_ id: Foundation.UUID, to name: String) async -> String? {
         let reason = await localStore.renameSession(id, to: name, origin: attachedPresentations.clients[id])
-        log("native shell: rename attached [\(id)]: \(reason ?? "ok")")
+        log(.outcome(reason == nil), "native shell: rename attached [\(id)]: \(reason ?? "ok")")
         syncAttachedName(id)
         return reason
     }

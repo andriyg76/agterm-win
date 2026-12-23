@@ -198,6 +198,11 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case zmxScreen = "zmx.screen"
     /// zmxRelay is hidden: the host showing a relayed window answers its own agtermctl with the command to the window's host.
     case zmxRelay = "zmx.relay"
+    /// debugCounters switches the performance counters of the program that answers it: start, stop or status (#892).
+    case debugCounters = "debug.counters"
+    /// logLevel reads, or with a `target` sets, what the log of the program that answers it keeps; agterm-win and agterm-server
+    /// serve it.
+    case logLevel = "log.level"
     /// catalogSubscribe opens agterm-server's catalog stream; after an ok reply the connection carries catalog frames.
     case catalogSubscribe = "catalog.subscribe"
     /// catalogOp answers what became of an operation id, fencing one agterm-server has not seen.

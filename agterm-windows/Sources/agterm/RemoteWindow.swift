@@ -103,7 +103,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         let actionsMoved = mirror.onCatalogMoved
         mirror.onCatalogMoved = { [weak self] whole in
             actionsMoved?(whole)
-            log("catalog moved (snapshot: \(whole)), \(self?.store.workspaces.count ?? 0) workspace(s)")
+            log(.trace, "catalog moved (snapshot: \(whole)), \(self?.store.workspaces.count ?? 0) workspace(s)")
             if whole { self?.refreshProfiles() }
             self?.changed()
             // a viewer of this window shown to other hosts takes the revision too (#763)
@@ -258,7 +258,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         do {
             return try host.attachCommandLine(endpoint: pane.endpoint, daemon: pane.daemon, lead: lead)
         } catch {
-            log("attach command for \(pane.daemon) failed: \(error)")
+            log(.warn, "attach command for \(pane.daemon) failed: \(error)")
             return nil
         }
     }
@@ -300,7 +300,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         do {
             argv = try RemoteSession.presentCommand(host: host.name, session: binding.remoteSessionID)
         } catch {
-            log("presentation for \(id): \(error)")
+            log(.warn, "presentation for \(id): \(error)")
             return
         }
         var effects = RemotePresentationEffects(
@@ -422,7 +422,7 @@ final class RemoteWindow: RemoteCatalogEffects {
             },
             // a PC in use, or a viewer's Mac in use, defers the server's phone alerts, as an attached Mac's report does
             inUse: { NativeOrigin.pcInUse() || NativeOrigin.shared.presentationHub.viewerInUse() },
-            warn: { log("presentation for \(id): \($0)") })
+            warn: { log(.warn, "presentation for \(id): \($0)") })
         effects.relay = { [weak self] body in self?.relayFrame(body, session: id) }
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion, transport: transport,
                                               effects: effects, presents: true, acceptsFiles: true,
@@ -494,7 +494,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         onPaneNeedsAttach(identity, session)
     }
     func catalogBound(_ catalogID: UUID) -> Bool {
-        log("bound to catalog \(catalogID)")
+        log(.trace, "bound to catalog \(catalogID)")
         return true
     }
     func catalogViewStateChanged() {
@@ -512,7 +512,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         do {
             try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)
         } catch {
-            log("remote \(host.name): saving the view state failed: \(error)")
+            log(.error, "remote \(host.name): saving the view state failed: \(error)")
         }
     }
 

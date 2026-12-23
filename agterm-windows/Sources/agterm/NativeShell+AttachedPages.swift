@@ -118,13 +118,13 @@ extension NativeShell {
             guard let self else { return }
             let handed = await pageAttach(host, session: session)
             guard let page = handed.page else {
-                return log("native shell: attached page [\(id)] of \(host) not shown again: \(handed.error)")
+                return log(.warn, "native shell: attached page [\(id)] of \(host) not shown again: \(handed.error)")
             }
             let channel: ReplicaPageServeClient?
             do {
                 channel = try page.source.usesChannel ? ReplicaPageServeClient.start(host: RemoteHost(name: host), token: page.token) : nil
             } catch {
-                return log("native shell: attached page [\(id)] of \(host) cannot be reached")
+                return log(.warn, "native shell: attached page [\(id)] of \(host) cannot be reached")
             }
             guard case .success = localStore.fillReplicaPage(id, page: page) else {
                 channel?.close()

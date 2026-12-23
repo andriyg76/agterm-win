@@ -43,7 +43,7 @@ enum RemoteForwards {
             }.start()
         } catch {
             tunnels[name] = Tunnel(pairs: pairs, process: nil, reason: "\(error)")
-            log("remote \(name): forward could not start: \(error)")
+            log(.warn, "remote \(name): forward could not start: \(error)")
             NativeApp.serverShell(name)?.noticesChanged()
         }
     }
@@ -62,7 +62,7 @@ enum RemoteForwards {
     private static func ended(_ name: String, _ tunnel: Tunnel, status: Int32, errors: String) {
         guard tunnels[name] === tunnel else { return }
         tunnel.reason = errors.isEmpty ? "exited \(status)" : errors
-        log("remote \(name): forward exited \(status): \(errors)")
+        log(.warn, "remote \(name): forward exited \(status): \(errors)")
         NativeApp.serverShell(name)?.noticesChanged()
     }
 

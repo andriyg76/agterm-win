@@ -57,7 +57,7 @@ extension NativeShell {
         } catch {
             errors.map { try? FileManager.default.removeItem(at: $0) }
             let reason = "\(error)"
-            log("custom command \(command.name) did not start: \(reason)")
+            log(.warn, "custom command \(command.name) did not start: \(reason)")
             reportCommandFailure(command, reason: reason, detail: nil, sessionID: context.sessionID)
             return reason
         }

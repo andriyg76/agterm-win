@@ -60,7 +60,7 @@ final class PageFileDrop {
             return
         }
         guard let id = wait, !busy else {
-            log("page files: \(kind.rawValue) refused, wait \(wait.map(String.init) ?? "none"), busy \(busy)")
+            log(.warn, "page files: \(kind.rawValue) refused, wait \(wait.map(String.init) ?? "none"), busy \(busy)")
             return refuse(WindowsPageFiles.notReady)
         }
         log("page files: \(kind.rawValue) taken for wait \(id)")
@@ -76,7 +76,7 @@ final class PageFileDrop {
                 wait = nil
                 deliver(WindowsPageFiles.deliverScript(id: id, paths: paths, kind: kind, x: x, y: y))
             case .failure(let failure):
-                log("page files: \(kind.rawValue) failed: \(failure.reason)")
+                log(.warn, "page files: \(kind.rawValue) failed: \(failure.reason)")
                 refuse(failure.reason)
             }
         }

@@ -38,6 +38,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     /// workspaceRowClickExpands is macOS's Settings ▸ General ▸ Click a workspace row to expand or collapse; nil is on, as
     /// there. Off leaves folding to the chevron, the row's icon, a double click and the keyboard.
     public var workspaceRowClickExpands: Bool?
+    /// logLevel is a `LogLevel` as the user wrote it, read at launch (`LogLevel.starting`) and kept through saves; nil is `warn`.
+    public var logLevel: String?
 
     /// rowClickExpands reads `workspaceRowClickExpands`, on for nil.
     public var rowClickExpands: Bool { workspaceRowClickExpands ?? true }
@@ -73,6 +75,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
         serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
         workspaceRowClickExpands = try container.decodeIfPresent(Bool.self, forKey: .workspaceRowClickExpands)
+        logLevel = try? container.decodeIfPresent(String.self, forKey: .logLevel)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

@@ -23,7 +23,7 @@ extension NativeShell {
             }
         }
         let reply = await reattach(sessions, item: item)
-        log("native shell: reopen attached \(item.name) [\(item.originSessionID)] from \(item.host): \(reply.ok ? "ok" : reply.error ?? "failed")")
+        log(.outcome(reply.ok), "native shell: reopen attached \(item.name) [\(item.originSessionID)] from \(item.host): \(reply.ok ? "ok" : reply.error ?? "failed")")
         return reply
     }
 

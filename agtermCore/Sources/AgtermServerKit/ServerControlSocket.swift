@@ -81,8 +81,18 @@ public final class ServerControlSocket: @unchecked Sendable {
             _ = write(conn, ControlResponse(ok: false, error: ControlWire.invalidRequestMessage(error)))
             return
         }
-        let response = runBlocking { await handler(request) }
+        PerfCounters.tally(.controlRequests)
+        let read = PerfCounters.now()
+        let response = runBlocking {
+            PerfCounters.record(.controlQueued, since: read)
+            let began = PerfCounters.now()
+            let response = await handler(request)
+            PerfCounters.record(.controlRun, since: began)
+            return response
+        }
+        let replying = PerfCounters.now()
         let written = write(conn, response)
+        PerfCounters.record(.controlReply, since: replying)
         if streamingCommands.contains(request.cmd), let adopter { handedOff = adopter(conn, request, response, written) }
     }
 

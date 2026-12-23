@@ -32,6 +32,9 @@ extension NativeShell {
 
     /// openLog opens agterm-win.log with what Windows opens .log files with, else Open with.
     func openLog() {
-        Self.openInEditor(stateDirectory.appendingPathComponent("agterm-win.log"), owner: window)
+        let file = stateDirectory.appendingPathComponent("agterm-win.log")
+        // with no problem so far there is no file yet, and nothing opens a missing one
+        if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
+        Self.openInEditor(file, owner: window)
     }
 }

@@ -75,7 +75,8 @@ function Invoke-InDistribution([string]$Line) {
 $wslServerBackend = [pscustomobject]@{
     Name = $Distribution
     # session text comes trimmed, so the prompt's trailing space is gone
-    Prompt = 'agterm@\S+:\S*\$'
+    # any user: the gate's own distribution signs in as agterm, an existing one as its own user
+    Prompt = '[^\s@]+@\S+:\S*\$'
     Ctl = {
         param([string[]]$Arguments, [hashtable]$Environment = @{})
         $words = @($Arguments | % { "'" + ($_ -replace "'", "'\''") + "'" })

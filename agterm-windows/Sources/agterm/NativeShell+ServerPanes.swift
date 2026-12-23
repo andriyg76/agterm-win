@@ -120,7 +120,7 @@ extension NativeShell {
             }
             let click = RemoteLinkClick(raw: path, session: session, pane: identity, mode: mode)
             if let refusal = server.remote.forwardLinkClick(click, hidden: zoomed || row.hudActive) {
-                log("native shell: a click on server session [\(session)] was not forwarded: \(refusal.rawValue)")
+                log(.warn, "native shell: a click on server session [\(session)] was not forwarded: \(refusal.rawValue)")
                 MessageBeep(UINT(MB_OK))
             }
         case .selectSession(let session):

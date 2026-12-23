@@ -16,7 +16,8 @@ public enum NativeMenu {
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
              sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow,
-             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection, reloadPage
+             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection, reloadPage,
+             performanceCounters, logLevel
 
         public var title: String {
             switch self {
@@ -106,6 +107,8 @@ public enum NativeMenu {
             case .developerDocumentation: "Developer Documentation…"
             case .recreateContainer: "Recreate Container…"
             case .openLog: "Open Log"
+            case .performanceCounters: "Start Performance Counters"
+            case .logLevel: "Log Level…"
             case .newRootSession: "New Top-Level Session"
             case .reopenRecent: "Reopen Last Closed Item"
             case .undoClose: "Reopen Closed Item"
@@ -922,12 +925,18 @@ public enum NativeMenu {
         toggle(.toggleWorkspaceFilter, checked: structure.filtered, enabled: structure.canFilter, shortcuts)
     }
 
-    /// help is Developer Documentation…, then Check for Updates… and Open Log beside About; a build with no install channel
-    /// has no updater, so that item is disabled. Open Log is Windows-only: agterm-win logs to a file where macOS uses the
-    /// unified log.
+    /// help is Developer Documentation…, then Check for Updates… beside About; a build with no install channel has no
+    /// updater, so that item is disabled. Open Log and the performance counters are in the command palette only
+    /// (diagnostics).
     public static func help(canCheckForUpdates: Bool = false) -> [Entry] {
-        [.command(.developerDocumentation), .separator, .command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog),
-         .command(.about)]
+        [.command(.developerDocumentation), .separator, .command(.checkForUpdates, enabled: canCheckForUpdates), .command(.about)]
+    }
+
+    /// diagnostics are the palette's rows with no menu: Open Log (Windows-only: agterm-win logs to a file where macOS uses
+    /// the unified log) and Performance Counters, which reads Stop while they are on (#892).
+    public static func diagnostics(perfCountersOn: Bool = PerfCounters.on) -> [Entry] {
+        let counters = Entry.command(.performanceCounters)
+        return [.command(.openLog), perfCountersOn ? counters.titled("Stop Performance Counters", enabled: true) : counters]
     }
 
     /// developerDocumentation is what Help ▸ Developer Documentation… opens: agterm-win's command reference.

@@ -20,7 +20,7 @@ enum Keys {
     static func load(configDirectory: URL) {
         self.configDirectory = configDirectory
         keymap = WindowsKeymap.load(configDirectory: configDirectory)
-        log("keymap: \(keymap.path), \(keymap.diagnostics.count) diagnostic(s)")
+        log(.outcome(keymap.diagnostics.isEmpty), "keymap: \(keymap.path), \(keymap.diagnostics.count) diagnostic(s)")
     }
 
     /// directory is the folder `settings` name, resolved as macOS resolves it.
@@ -32,10 +32,10 @@ enum Keys {
     /// or macOS-format remotes.conf into it once.
     static func useRemoteCommands() {
         let notes = RemotesMigration.run(configDirectory: configDirectory)
-        for note in notes { log("remotes: \(note)") }
+        for note in notes { log(.warn, "remotes: \(note)") }
         if !notes.isEmpty { NativeApp.remotesNotice = NoticeBar.Message(source: "remotes", text: notes.joined(separator: "; "), severity: .info) }
         RemoteCommands.use(configDirectory: configDirectory) { diagnostics in
-            for diagnostic in diagnostics { log("\(RemoteCommands.fileName) line \(diagnostic.line): \(diagnostic.message)") }
+            for diagnostic in diagnostics { log(.warn, "\(RemoteCommands.fileName) line \(diagnostic.line): \(diagnostic.message)") }
         }
     }
 
@@ -95,7 +95,7 @@ enum WinKeyHook {
     static func update() {
         if Keys.keymap.usesWinKey, hook == nil {
             hook = SetWindowsHookExW(WH_KEYBOARD_LL, lowLevelKeyboard, GetModuleHandleW(nil), 0)
-            log("keymap: Win-key hook \(hook == nil ? "failed: \(GetLastError())" : "installed")")
+            log(.outcome(hook != nil), "keymap: Win-key hook \(hook == nil ? "failed: \(GetLastError())" : "installed")")
         } else if !Keys.keymap.usesWinKey, let installed = hook {
             UnhookWindowsHookEx(installed)
             hook = nil

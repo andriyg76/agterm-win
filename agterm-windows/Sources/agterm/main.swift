@@ -27,13 +27,20 @@ private let configDirectory = ConfigPaths.configDirectory(setting: nil, stateDir
 private let logURL = stateDirectory.appendingPathComponent("agterm-win.log")
 
 private let logWriter = HostLog.Writer(logURL)
+LogState.level = LogLevel.starting(arguments: CommandLine.arguments, environment: environment,
+                                   settings: try? Data(contentsOf: stateDirectory.appendingPathComponent("native.json")))
 
-/// log appends to agterm-win.log, which a phone's redeem also writes (`HostLog`).
-func log(_ message: String) {
-    logWriter.append(message)
+/// log appends to agterm-win.log, which a phone's redeem also writes (`HostLog`), when the launch logs at `level`; the line
+/// is not even built otherwise.
+func log(_ level: LogLevel, _ message: @autoclosure () -> String) {
+    guard level <= LogState.level else { return }
+    logWriter.append(level == .error || level == .warn ? "\(level.rawValue): \(message())" : message())
 }
+
+/// log without a level is what the app did, `debug`.
+func log(_ message: @autoclosure () -> String) { log(.debug, message()) }
 // agterm.exe has no usable standard error, so agtermCore's diagnostics go to the log (#757)
-CoreLog.setSink { log($0) }
+CoreLog.setSink { log($0.contains("] error: ") ? .error : .debug, $0) }
 
 // the module's own path: launched through an MSIX App Execution Alias, argv[0] is the alias in WindowsApps
 private let executableFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
@@ -121,7 +128,7 @@ func installAgentHooks(version: String, completion: (@MainActor @Sendable (Strin
         let report = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome, source: source,
                                              version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion(),
                                              shells: shells, shellSource: shellSource)
-        log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
+        log(.outcome(report.installed), "agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
         if let completion {
             let result = report.installed ? "Agent hooks installed." : "Agent hooks incomplete. Check agterm-win.log for details."
             DispatchQueue.main.async { completion(result) }
@@ -163,7 +170,7 @@ private func claimStateDirectory() {
     case .unavailable(let detail):
         reason = "agterm cannot claim its state directory: \(detail)"
     }
-    log("agterm-win not starting: \(reason)")
+    log(.error, "agterm-win not starting: \(reason)")
     Startup.abandon()
     _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
     exit(1)
@@ -213,13 +220,13 @@ MainActor.assumeIsolated {
     let migrated = StateMigration.run(from: legacyStateDirectory, state: stateDirectory, config: configDirectory)
     nt_install_crash_log(Array(stateDirectory.appendingPathComponent("crash.log").path.utf16) + [0])
     log("agterm-win starting on \(UpdateCheck.hostName)")
-    migrated.forEach(log)
+    migrated.forEach { log($0) }
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
     let locales = bundled("locales", source: "Resources/locales")
     if let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) {
         L10n.current = Localizer.load(tag: LocaleManifest.base, manifest: manifest, directory: locales)
     } else {
-        log("locales: no manifest in \(locales.path); the interface shows string keys")
+        log(.error, "locales: no manifest in \(locales.path); the interface shows string keys")
     }
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
@@ -229,7 +236,7 @@ MainActor.assumeIsolated {
     Keys.load(configDirectory: userConfig)
     TerminalAppearance.config = GhosttyConfig.load(configDirectory: userConfig, inheritGlobal: saved.general.inheritsGlobalGhosttyConfig,
                                                    home: Keys.home)
-    log("ghostty.conf: \(TerminalAppearance.config.diagnostics.count) diagnostic(s)")
+    log(.outcome(TerminalAppearance.config.diagnostics.isEmpty), "ghostty.conf: \(TerminalAppearance.config.diagnostics.count) diagnostic(s)")
     Keys.useRemoteCommands()
     InputLayoutLock.use(saved.keyMapping.terminalInputSource, mode: saved.keyMapping.effectiveInputSourceMode)
     TerminalAppearance.themes = TerminalThemes(userDirectory: userConfig.appendingPathComponent("themes"),
@@ -257,6 +264,8 @@ MainActor.assumeIsolated {
             .filter { arguments[$0] == "--profile" && $0 + 1 < arguments.count }
             .map { arguments[$0 + 1] }
         let version = (try? serverRelease().version) ?? "dev"
+        // before the launch, so the counters see its connects and first paints
+        NativeApp.startPerfCountersIfAsked(arguments, version: version, directory: stateDirectory)
         NativeApp.launch(settings: stateDirectory.appendingPathComponent("native.json"), profiles: profiles,
                          version: version, server: server, installServer: installServer)
         // posted after the launch's own first work, so the task finds the windows open; New Window is the launch itself,

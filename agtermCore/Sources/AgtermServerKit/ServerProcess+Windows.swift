@@ -1,6 +1,7 @@
 #if os(Windows)
 import Foundation
 import WinSDK
+import agtermCore
 
 extension ServerProcess {
     /// run starts the child with CREATE_NO_WINDOW. The server has no console, so Foundation's `Process` gave every zmx call
@@ -82,6 +83,7 @@ extension ServerProcess {
             }
         }
         guard started, let process = info.hProcess else { throw failed("CreateProcessW") }
+        PerfCounters.childStarted(argv[0])
         defer { CloseHandle(process) }
         CloseHandle(info.hThread)
         // the child's ends close here, not at return: a write end this process still holds keeps EOF from the readers

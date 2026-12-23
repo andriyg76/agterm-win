@@ -33,6 +33,10 @@ final class NativeTerminal {
     private var lastMotionCell = (column: Int32(0), row: Int32(0))
     // a generation per started program, so output or an exit still queued from the previous one is dropped
     private var generation = 0
+    /// perfKey and perfStart are performance counter ticks (#892): a key not yet followed by output, a program not yet
+    /// printing; 0 while the counters are off.
+    private var perfKey: UInt64 = 0
+    private var perfStart: UInt64 = 0
     private var lastMatch: ScrollbackSearch.Match?
     private let pendingLock = NSLock()
     nonisolated(unsafe) private var pending = Data()
@@ -170,7 +174,7 @@ final class NativeTerminal {
         let style = parent == nil ? DWORD(WS_OVERLAPPEDWINDOW) : DWORD(WS_CHILD) | DWORD(WS_VISIBLE) | DWORD(WS_CLIPSIBLINGS)
         guard let window = CreateWindowExW(DWORD(WS_EX_ACCEPTFILES), className, Array("agterm".utf16) + [0], style,
                                            CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, parent, nil, instance, nil) else {
-            log("native: CreateWindowExW failed: \(GetLastError())")
+            log(.error, "native: CreateWindowExW failed: \(GetLastError())")
             exit(1)
         }
         self.window = window
@@ -185,7 +189,7 @@ final class NativeTerminal {
         terminal = nt_create(UnsafeMutableRawPointer(window), Array((Self.fontFamily ?? "").utf16) + [0], points, &error, Int32(error.count))
         guard terminal != nil else {
             let reason = String(decodingCString: error, as: UTF16.self)
-            log("native: \(reason)")
+            log(.error, "native: \(reason)")
             nt_message_box(UnsafeMutableRawPointer(parent ?? window), Array(reason.utf16) + [0], Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
             exit(1)
         }
@@ -232,7 +236,7 @@ final class NativeTerminal {
                                  Float(mark?.opacity ?? 1), Int32(fit), Int32(position), mark?.repeats == true ? 1 : 0)
             }
         }
-        if drawn == 0 { log("native: session background \(mark?.kind.rawValue ?? "") could not be drawn: \(image ?? text ?? "")") }
+        if drawn == 0 { log(.warn, "native: session background \(mark?.kind.rawValue ?? "") could not be drawn: \(image ?? text ?? "")") }
     }
 
     /// applyFontFamily switches to `NativeTerminal.fontFamily` and refits the grid.
@@ -255,6 +259,7 @@ final class NativeTerminal {
         reset()
         started = true
         launching = true
+        perfStart = PerfCounters.now()
         paneToken = environment?["AGTERM_PANE_ID"] ?? ""
         runsInWSL = TerminalInput.runsInWSL(commandLine)
         let generation = generation, columns = Int16(clamping: grid.columns), rows = Int16(clamping: grid.rows)
@@ -302,7 +307,7 @@ final class NativeTerminal {
             notify?(nil)
             if let earlyExit { exited(earlyExit, generation: generation) }
         case .failure(let error):
-            log("native: start failed after \(Int(seconds * 1000)) ms: \(error)")
+            log(.error, "native: start failed after \(Int(seconds * 1000)) ms: \(error)")
             feed(Data("\u{1b}[31m\(error)\u{1b}[0m\r\n".utf8))
             notify?("\(error)")
         }
@@ -347,6 +352,7 @@ final class NativeTerminal {
         let first = pending.isEmpty
         pending.append(data)
         pendingLock.unlock()
+        PerfCounters.tally(.bytesRead, data.count)
         if first { PostMessageW(window, nativeOutputMessage, 0, 0) }
     }
 
@@ -355,11 +361,27 @@ final class NativeTerminal {
         let data = pending
         pending = Data()
         pendingLock.unlock()
+        if !data.isEmpty, perfKey != 0 || perfStart != 0 {
+            PerfCounters.record(.keyToFirstOutput, since: perfKey)
+            PerfCounters.record(.startToFirstOutput, since: perfStart)
+            perfKey = 0
+            perfStart = 0
+        }
         feed(data)
+    }
+
+    /// perfKeyPressed marks a key for the counters' key-to-output time; an earlier key still waiting keeps its tick.
+    fileprivate func perfKeyPressed(_ key: WPARAM) {
+        // a modifier alone writes nothing to the program
+        guard PerfCounters.on, ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_CAPITAL].contains(Int32(truncatingIfNeeded: key)) else { return }
+        PerfCounters.tally(.keys)
+        if perfKey == 0 { perfKey = PerfCounters.now() }
     }
 
     private func feed(_ data: Data) {
         guard let terminal, !data.isEmpty else { return }
+        let parsing = PerfCounters.now()
+        defer { PerfCounters.record(.parse, since: parsing) }
         data.withUnsafeBytes { raw in
             nt_feed(terminal, raw.bindMemory(to: UInt8.self).baseAddress, UInt32(raw.count), { context, bytes, length in
                 guard let context, let bytes else { return }
@@ -441,7 +463,10 @@ final class NativeTerminal {
     }
 
     fileprivate func paint() {
-        if let terminal { nt_paint(terminal) }
+        guard let terminal else { return }
+        let painting = PerfCounters.now()
+        nt_paint(terminal)
+        PerfCounters.painted(since: painting)
     }
 
     fileprivate func focus(_ focused: Bool) {
@@ -1293,6 +1318,7 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
             if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }
             native.restartBlink()
+            native.perfKeyPressed(wParam)
             let repeating = lParam & (1 << 30) != 0
             return native.key(Int32(truncatingIfNeeded: wParam), repeating: repeating) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_CHAR):

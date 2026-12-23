@@ -30,6 +30,13 @@ struct Serve: ParsableCommand {
     var resources: String?
     @Option(name: .long, help: "The catalog's name; defaults to the host name.")
     var name: String?
+    @Option(name: .long, help: "What the log keeps: off, error, warn (the default), debug or trace; else AGTERM_LOG_LEVEL.")
+    var logLevel: String?
+
+    func validate() throws {
+        guard let logLevel, LogLevel.named(logLevel) == nil else { return }
+        throw ValidationError("--log-level takes \(LogLevel.allCases.map(\.rawValue).joined(separator: ", "))")
+    }
 }
 
 struct InstallHooks: ParsableCommand {
@@ -88,7 +95,7 @@ func installHooks(_ command: InstallHooks) -> Never {
         print(report.lines.joined(separator: "\n"))
         exit(report.complete ? 0 : 1)
     } catch {
-        ServerLog.report("\(error)")
+        ServerLog.report("\(error)", .error)
         exit(1)
     }
     #endif
@@ -116,6 +123,11 @@ guard let command = parsed as? Serve else { ServerCommand.exit(withError: CleanE
 signal(SIGPIPE, SIG_IGN)
 #endif
 
+// taken out before anything copies the environment, so the panes' programs never inherit it
+let perfCountersAtStart = AgtermServer.takePerfCountersVariable()
+LogState.level = command.logLevel.flatMap(LogLevel.named)
+    ?? LogLevel.starting(arguments: [], environment: ProcessInfo.processInfo.environment, settings: nil)
+
 let configuration: ServerConfiguration
 do {
     configuration = try ServerConfiguration.resolve(
@@ -123,7 +135,7 @@ do {
         catalogName: command.name, environment: ProcessInfo.processInfo.environment,
         executableDirectory: executableDirectory())
 } catch {
-    ServerLog.report("\(error)")
+    ServerLog.report("\(error)", .error)
     exit(1)
 }
 
@@ -135,10 +147,11 @@ let server: AgtermServer
 do {
     server = try AgtermServer.start(configuration: configuration, identity: AppIdentity(version: ServerVersion.current))
 } catch {
-    ServerLog.report("\(error)")
+    ServerLog.report("\(error)", .error)
     exit(1)
 }
-ServerLog.report("serving \(configuration.socketPath)")
+ServerLog.report("serving \(configuration.socketPath)", .debug)
+if perfCountersAtStart { server.startPerfCounters() }
 
 #if os(Windows)
 let retiredSweep = WindowsInstaller.sweepRetired(every: 600)

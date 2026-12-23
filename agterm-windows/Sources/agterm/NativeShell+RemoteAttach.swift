@@ -112,7 +112,7 @@ extension NativeShell {
             guard let self else { return }
             let reply = await NativeControl.attachedForward(request, host: self) ?? ControlResponse(ok: false, error: "\(action) is not available here")
             recordVisit(from: before, records: records)
-            log("native shell: \(action) on attached [\(id)]: \(reply.ok ? "ok" : reply.error ?? "failed")")
+            log(.outcome(reply.ok), "native shell: \(action) on attached [\(id)]: \(reply.ok ? "ok" : reply.error ?? "failed")")
             if reply.ok { hud.close() } else { hud.fail(reply.error ?? "\(action) did not reach \(origin.host)") }
             settled?()
         }
@@ -221,7 +221,7 @@ extension NativeShell {
             hud.progress("listing sessions on \(name)…")
             let listing = await remoteTree(name)
             guard listing.ok, let tree = listing.result?.remote else {
-                log("native shell: attach remote: \(name) listed nothing: \(listing.error ?? "no answer")")
+                log(.warn, "native shell: attach remote: \(name) listed nothing: \(listing.error ?? "no answer")")
                 return hud.fail(listing.error ?? "\(name): no answer")
             }
             let attachable = NativeRemoteAttach.offered(tree)
@@ -240,7 +240,7 @@ extension NativeShell {
             guard let session = picked.id else { return hud.close() }
             let topLevel = sessions.first { $0.id == session }?.parent == nil
             let attached = await attachRemote(name, session: session, group: topLevel, workspace: nil)
-            log("native shell: attach remote \(session) from \(name): \(attached.ok ? "ok" : attached.error ?? "failed")")
+            log(.outcome(attached.ok), "native shell: attach remote \(session) from \(name): \(attached.ok ? "ok" : attached.error ?? "failed")")
             if attached.ok { return hud.close() }
             // a partial group attach selected its new parent row, so the report goes there
             if let parent = attached.result?.id.flatMap(Foundation.UUID.init(uuidString:)) { hud.move(to: parent) }

@@ -114,7 +114,7 @@ final class NativeCompanionFollower {
             return .handled
         }
         let attached = current.shell.attachRow(host, remote, tree: tree, parent: id, select: false, workspace: nil, claimLead: false)
-        log("native shell: follow companion \(remote.name) [\(child)] of \(host) under [\(id)]: \(attached.ok ? "ok" : attached.error ?? "refused")")
+        log(.outcome(attached.ok), "native shell: follow companion \(remote.name) [\(child)] of \(host) under [\(id)]: \(attached.ok ? "ok" : attached.error ?? "refused")")
         return .handled
     }
 
@@ -136,7 +136,7 @@ final class NativeCompanionFollower {
         let own = RemoteBinding(remoteSessionID: child, daemonsByLocalPane: [:], presentationVersion: binding.presentationVersion,
                                 origin: binding.origin, originHeadless: binding.originHeadless)
         let attached = current.shell.attachRemotePage(page, originSession: child, host: host, place: .companion(id), binding: own, select: false)
-        log("native shell: follow page companion [\(child)] of \(host) under [\(id)]: \(attached.ok ? "ok" : attached.error ?? "refused")")
+        log(.outcome(attached.ok), "native shell: follow page companion [\(child)] of \(host) under [\(id)]: \(attached.ok ? "ok" : attached.error ?? "refused")")
         return .handled
     }
 

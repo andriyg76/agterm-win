@@ -1,4 +1,5 @@
 import Foundation
+import agtermCore
 
 /// ServerProcess runs one short helper, zmx or systemd-run, and collects what it printed.
 ///
@@ -143,6 +144,7 @@ enum ServerProcess {
         var pid: pid_t = 0
         let code = posix_spawn(&pid, launched[0], &actions, &attributes, &arguments, &variables)
         guard code == 0 else { throw Failure.launch("\(argv[0]): \(String(cString: strerror(code)))") }
+        PerfCounters.childStarted(argv[0])
         return pid
     }
 

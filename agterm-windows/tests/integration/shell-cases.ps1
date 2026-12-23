@@ -3,6 +3,8 @@
 # which owns $exe, $Results and the verdict printing; each case returns its failures.
 
 $ctl = Join-Path (Split-Path $exe) "agtermctl.exe"
+# the cases read what the app did in its log, which keeps only problems by default
+$env:AGTERM_LOG_LEVEL = "trace"
 
 # Snapshots go beside a case's results, which CI uploads as the integration-results artifact; one that fails only logs.
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -114,14 +116,16 @@ function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
     Set-ReplaceServerUpdates $state
     $env:AGTERM_STATE_DIR = $state
     $environment = if ($Launch.Environment) { & $Launch.Environment $state } else { @{} }
-    foreach ($name in $environment.Keys) { Set-Item "Env:$name" $environment[$name] }
+    # what the run set (AGTERM_LOG_LEVEL=trace) comes back after the launch, so one case's launch never changes the next's
+    $saved = @{}
+    foreach ($name in $environment.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); Set-Item "Env:$name" $environment[$name] }
     try {
         $style = if ($Launch.Minimized) { "Minimized" } else { "Normal" }
         $process = if ($Launch.Arguments) { Start-Process -FilePath $exe -ArgumentList $Launch.Arguments -WindowStyle $style -PassThru }
                    else { Start-Process -FilePath $exe -WindowStyle $style -PassThru }
     } finally {
         Remove-Item Env:AGTERM_STATE_DIR
-        foreach ($name in $environment.Keys) { Remove-Item "Env:$name" }
+        foreach ($name in $environment.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     }
     $ready = if ($Launch.CaseWaits) { $true } else { Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30 }
     $shell = [pscustomobject]@{ Dir = $dir; State = $state; Process = $process; Ready = [bool]$ready; Step = 0 }
@@ -348,6 +352,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "session-history-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")
+. (Join-Path $PSScriptRoot "log-level-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "live-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
@@ -359,6 +364,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "browser-clear-cases.ps1")
 . (Join-Path $PSScriptRoot "progress-cases.ps1")
 . (Join-Path $PSScriptRoot "local-server-cases.ps1")
+. (Join-Path $PSScriptRoot "perf-counters-cases.ps1")
 . (Join-Path $PSScriptRoot "server-panes-cases.ps1")
 . (Join-Path $PSScriptRoot "server-twin-cases.ps1")
 . (Join-Path $PSScriptRoot "server-attach-cases.ps1")

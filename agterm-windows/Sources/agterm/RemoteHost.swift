@@ -69,7 +69,7 @@ struct RemoteHost {
             if let outcome { log("remote \(name): container \(outcome)") }
             return nil
         } catch {
-            log("remote \(name): container: \(error)")
+            log(.warn, "remote \(name): container: \(error)")
             return "\(error)"
         }
     }
@@ -142,7 +142,15 @@ struct RemoteHost {
 
     /// run runs `argv` to completion, with `input` on its stdin, and returns what it printed. Past `deadline` seconds the
     /// process is terminated and the run fails, as upstream's `remoteRunner.run(_:deadline:)` does.
+    /// A short command with nothing on its stdin goes to a warm shell of the host's pool when its shape allows one (#895).
     func run(_ argv: [String], input: URL? = nil, deadline: Double? = nil) throws -> (status: Int32, stdout: String, stderr: String) {
+        let started = Date()
+        if input == nil, case .ran(let status, let stdout, let stderr) = RemoteCommandPool.shared.run(host: self, argv: argv, deadline: deadline) {
+            return (status, stdout, stderr)
+        }
+        // what the pool spent before it gave the command back counts against the deadline
+        let deadline = deadline.map { $0 + started.timeIntervalSinceNow }
+        if let deadline, deadline <= 0 { return (-1, "", "\(name) did not answer within the command's deadline") }
         let process = try start(argv, input: input, captureErrors: true)
         defer { attempt?.remove(process) }
         process.closeInput()
@@ -187,8 +195,24 @@ final class ConnectAttempt: @unchecked Sendable {
     private var ended: String?
     private var stalled: String?
     private var output = ""
+    private var settled = false
+    /// began is the performance counters' tick at the connect's start (#892), 0 while they are off.
+    private let began = PerfCounters.now()
 
     var reason: String? { lock.withLock { ended } }
+
+    /// over is true once the connect finished without being ended: a command of the window it opened then no longer
+    /// belongs to it, and may run on a shell of the host's pool (#895).
+    var over: Bool { lock.withLock { settled && ended == nil } }
+
+    /// settle marks the connect finished; Stop, the probe's deadline and Retry no longer reach its window's commands.
+    func settle() {
+        let first = lock.withLock {
+            defer { settled = true }
+            return !settled && ended == nil
+        }
+        if first { PerfCounters.record(.connect, since: began) }
+    }
 
     /// details are what the ended attempt was running and the last lines it printed on stderr, for the notice, the log
     /// and `window list`'s reason.

@@ -8,7 +8,7 @@ Where agterm-win keeps its files, the common problems, and what to include in a 
 Every install type, the Microsoft Store app included, uses the same two folders:
 
 - **State**, `%USERPROFILE%\.local\state\agterm-win`: the log (`agterm-win.log`; a notice bar with an error offers
-  **Open Log**; it also holds a `phone redeem:` line for each use of a pairing code), agterm-server's `agterm-server.log`,
+  **Open Log**, and so does Open Log in the command palette, Ctrl+Shift+P; it also holds a `phone redeem:` line for each use of a pairing code), agterm-server's `agterm-server.log`,
   each kept across starts and moved to `.1` past 4 MB, `crash.log`, settings (`native.json`), the control socket `agterm-<hash>.sock`, where the hash comes
   from the state folder's path, and Live sessions' zmx sockets and logs in `z\<id>`. agterm-server keeps its state here
   too (#637), so whichever of the two starts first serves, and the other says so and does not start. A server installed
@@ -32,6 +32,28 @@ agterm-win 0.44.1.11 and earlier kept everything in `%LOCALAPPDATA%\agterm-win` 
 moves state there into the new state folder while that holds no `native.json` or `windows` folder, and config while the
 config folder holds none of the old files; otherwise it leaves the old folder alone. Live sessions an older version
 started end at that start, and their `zmx` folder is removed.
+
+## Log level
+
+`agterm-win.log` holds warnings and errors, each line marked `warn:` or `error:`. The other levels:
+
+| Level | Adds |
+|---|---|
+| `off` | nothing |
+| `error` | only what agterm failed at |
+| `warn` | the default: also refusals, lost links and lines of a config file it could not read |
+| `debug` | what agterm did: sessions, windows, connects, control commands that change something |
+| `trace` | what repeats: control commands that only read, catalog updates |
+
+**Log Level…** in the command palette shows the level in effect and lists them all; the one picked applies at once and holds
+until agterm restarts. `agtermctl log debug` does the same, and `agtermctl log` prints the level in effect.
+
+At launch the level comes from the first of these that names one: `agterm.exe --log-level debug`, the
+`AGTERM_LOG_LEVEL` environment variable, `"general": {"logLevel": "debug"}` in `native.json`. `phone redeem:` lines are
+written at every level.
+
+agterm-server's log has the same levels: `agterm-server --log-level debug` or `AGTERM_LOG_LEVEL` where it starts, and
+`agtermctl log debug` run on its host (or with `--socket` naming its socket) until it restarts.
 
 ## agtermctl cannot connect
 
@@ -93,6 +115,37 @@ distribution again.
 The GitHub installer and portable ZIP are not code-signed yet, so SmartScreen shows a warning the first time.
 Choose **More info ▸ Run anyway**, or install from the Microsoft Store, which signs its package.
 
+## Performance counters
+
+When something is slow, the performance counters say where the time goes, on agterm-win's side and on agterm-server's
+separately. They are off by default and cost nothing then; nothing is sent anywhere.
+
+- **agterm-win:** Start Performance Counters in the command palette (Ctrl+Shift+P), or start agterm with
+  `--perf-counters`. Do what is slow, then Stop Performance Counters in the palette: a notice names the file, which is also
+  written when agterm quits with them on. `agtermctl debug counters start|stop|status` does the same.
+- **agterm-server** (WSL, Linux or Windows): `agtermctl debug counters start` in one of the server's own sessions, which
+  reach its socket, or `--socket <server socket>` from elsewhere on that host; `stop` the same way. Or start the server with
+  `AGTERM_PERF_COUNTERS=1`, which it removes from its environment so the panes' programs do not inherit it. The server
+  writes the file when switched off and when it stops (SIGTERM, SIGINT, a Windows console stop); a killed server writes
+  none.
+
+The file is `perf\agterm-win-<time>.json` or `perf/agterm-server-<time>.json` in that program's state directory. It
+holds kinds, counts, times and sizes only: no titles, commands, paths, host names or terminal text. For each timed kind
+it gives the count, total, max and p50/p95/p99 from a histogram of ×1.25 steps from 0.1 ms, so a percentile is exact to
+within 25%; `timeline` is a per-second count of bytes read, keys, paints, control requests and child processes started
+by kind (wsl, ssh, docker, zmx, agtermctl, a shell, other), for the last 15 minutes.
+
+| kind | side | what is timed |
+|---|---|---|
+| key to first output after it | win | a key written to a pane until the pane's next output; in a busy pane that output may be something else, not the key's echo |
+| parse output, paint | win | one batch of output through the terminal parser; one paint |
+| session switch to next paint | win | a session selected until the next paint |
+| main thread stall | both | the main thread did not run queued work for over 50 ms (timed only while the counters are on) |
+| control request queued, run, reply | both | an `agtermctl` request waiting for the main thread, running, and its reply being written |
+| server connect | win | a server window's connect from its start until it settled |
+| pane start to first output | win | a pane's program started until its first output |
+| catalog snapshot, zmx list | server | one catalog built for its viewers; one `zmx list` (the count of daemons is in `totals`) |
+
 ## Reporting a bug
 
 Open an issue in the [agterm-win tracker](https://github.com/andriyg76/agterm-win/issues) with:
@@ -100,6 +153,9 @@ Open an issue in the [agterm-win tracker](https://github.com/andriyg76/agterm-wi
 - the agterm-win version and how you installed it (Store, installer or portable ZIP);
 - the Windows version and architecture (x64 or ARM64);
 - steps to reproduce;
-- the relevant lines of `agterm-win.log`, and `crash.log` after a crash.
+- the relevant lines of `agterm-win.log`, and `crash.log` after a crash. The log keeps only problems by default: for a
+  report, set **Log Level…** in the command palette
+  to Debug and repeat what went wrong ([Log level](#log-level));
+- for a slowdown, the performance counters' file (above) taken while it happened.
 
 Check the log for user names, host names and paths you do not want to publish before attaching it.

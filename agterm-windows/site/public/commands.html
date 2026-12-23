@@ -74,6 +74,7 @@
               <tr><td><code>agtermctl dialog style [classic|terminal|toggle]</code></td><td>How agterm-win's own confirmations and questions appear: <code>classic</code> cards or <code>terminal</code> dialogs drawn over the window. Read back as the tree's <code>dialogStyle</code>.</td></tr>
               <tr><td><code>agtermctl app icon &lt;indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime&gt;</code></td><td>The app icon's color in every title bar, taskbar button and Alt+Tab entry. Read back as the tree's <code>appIcon</code>.</td></tr>
               <tr><td><code>agtermctl server updates [ask|replace|older]</code></td><td>What agterm-win does when a remote's agterm-server is another version: <code>ask</code> (the default), <code>replace</code>, or <code>older</code> to replace only an older one. App-wide, no <code>--window</code>. Read back as the tree's <code>serverUpdates</code>.</td></tr>
+              <tr><td><code>agtermctl log [off|error|warn|debug|trace] [--socket PATH]</code></td><td>Prints or sets what agterm-win's log keeps, or agterm-server's with <code>--socket</code> naming its socket. <code>warn</code> is the default. A change holds until the program restarts; <code>--log-level</code> where it starts picks the level it starts at.</td></tr>
             </tbody>
           </table></div>
         </div>
@@ -123,6 +124,7 @@
               <tr><td><code>agterm-server update [--check]</code></td><td>Run on the host (Windows or Linux): updates its agterm-server to the latest release, downloaded with <code>curl</code> and checked against the release&rsquo;s sha256; live sessions keep running. <code>--check</code> only reports the versions.</td></tr>
               <tr><td><code>agtermctl phone pair|list|remove</code></td><td>Pairs, lists and removes the iPhones allowed to reach this PC over ssh.</td></tr>
               <tr><td><code>agtermctl keymap check FILE</code></td><td>Also reports what only agterm-win refuses: a chord Windows keeps, an action agterm-win lacks.</td></tr>
+              <tr><td><code>agtermctl debug counters [start|stop|status] [--socket PATH]</code></td><td>Switches agterm-win's performance counters, or agterm-server's with <code>--socket</code> naming its socket. <code>stop</code> prints the file they wrote. See <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/docs/windows-troubleshooting.md#performance-counters">performance counters</a>.</td></tr>
             </tbody>
           </table></div>
           <p>WSL and agterm-server commands: <a href="wsl#commands">WSL in agterm-win</a>.</p>

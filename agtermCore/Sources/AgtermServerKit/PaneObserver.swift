@@ -52,7 +52,10 @@ final class PaneObserver {
     func tick() async {
         let runner = panes.runner
         let began = Date()
+        let listing = PerfCounters.now()
         guard let records = await Task.detached(operation: { try? runner.list() }).value, !stopped else { return }
+        PerfCounters.record(.zmxList, since: listing)
+        PerfCounters.tally(.zmxListed, records.count)
         panes.listing = (records, began)
         apply(records, listedAt: began)
     }
