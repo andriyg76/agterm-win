@@ -760,7 +760,9 @@ public final class RemoteCatalogActions {
             return .notSent
         }
         let result = await (send ?? runner)(argv)
-        if result.status == 64, result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .refusedArguments }
+        if RemoteCommandResult.usageExits.contains(result.status), result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .refusedArguments
+        }
         guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else { return .lost }
         return .reply(reply)
     }

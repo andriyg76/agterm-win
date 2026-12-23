@@ -18,6 +18,7 @@ struct AttachedForwardTests {
         #expect(move.words == ["session", "move", "--target", "c1", "--parent", "p2"])
         #expect(move.command == .sessionCompanionMove)
         #expect(move.outcome(of: RemoteCommandResult(status: 64, stdout: "", stderr: "Error: Unknown option '--parent'"), host: "box") == tooOld)
+        #expect(move.outcome(of: RemoteCommandResult(status: 160, stdout: "", stderr: "Error: Unknown option '--parent'"), host: "box") == tooOld)
         #expect(move.outcome(of: try printed(unknown, status: 1), host: "box") == tooOld)
         #expect(move.outcome(of: RemoteCommandResult(status: 255, stdout: "", stderr: ""), host: "box")
             == .unknown("box gave no answer; whether the companion was moved there is unknown"))

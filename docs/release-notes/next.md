@@ -49,6 +49,8 @@
   second even with no window connected and no session, about 57 process starts a minute, each one scanned by Defender.
   Now it lists every second only while a window or a phone shows it, every 3 s while a paired phone may take an agent's
   questions, every 15 s otherwise, and not at all without sessions; a pane that exits is still noticed at once.
+- **Reopening a session from another host** (upstream d4f8e5954). Reopening a closed session attached from a Mac whose
+  session has a hidden split asks that Mac to start the split, where the reopen waited 20 seconds and failed.
 
 ## Infrastructure
 
@@ -68,3 +70,4 @@ Fixes
 - A split made on a server shows up in a window attached to it.
 - A blinking agent status no longer slows agterm down.
 - A HUD from a server shows over its pane and no longer switches the session you are looking at.
+- A session attached from another host reopens even with a hidden split.
