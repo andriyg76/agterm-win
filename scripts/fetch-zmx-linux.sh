@@ -6,12 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.0.1.6"
+VERSION="1.0.1.7"
 # bash 3.2, as release.sh runs it on macOS: no associative arrays
 pinned_sha256() {
   case "$1" in
-    x86_64) echo "2916682e36241f54ef263bac920bff70e43ed52d459e392d8f105011853dd143" ;;
-    aarch64) echo "919e8f4e7c74e019af41199682b73203aefa57152e9302893b6bcf070acf6ed8" ;;
+    x86_64) echo "ecad40fb5d5287faf6a98b39ac1d5c022c7923e32301be4b1a2d6b74dc2395f4" ;;
+    aarch64) echo "6cbd0b00a8fbfe3f77755a7fe507cd8b51a6128df009837fa75a70bb35060dc8" ;;
   esac
 }
 RELEASE="https://github.com/andriyg76/zmx-win/releases/download/v$VERSION"
