@@ -7,6 +7,11 @@ import agtermCore
 final class PaneObserver {
     static let interval: Duration = .seconds(1)
 
+    /// pacing is the wait after a listing before the next one, nil for none until `wake`. It is read once a second,
+    /// so a shorter answer takes effect within a second (#894).
+    var pacing: @MainActor () -> Duration? = { PaneObserver.interval }
+    private var woken = false
+
     let store: AppStore
     let panes: ServerPanes
     let cwd: (Int32) -> String?
@@ -42,9 +47,27 @@ final class PaneObserver {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.tick()
-                try? await Task.sleep(for: Self.interval)
+                let listed = ContinuousClock.now
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.interval)
+                    guard let self else { return }
+                    if self.due(since: listed, now: ContinuousClock.now) { break }
+                }
             }
         }
+    }
+
+    /// wake asks for a listing at the next second, whatever `pacing` says: a client came or asked.
+    func wake() { woken = true }
+
+    /// due says whether the listing taken at `listed` is due again at `now`, consuming a `wake`.
+    func due(since listed: ContinuousClock.Instant, now: ContinuousClock.Instant) -> Bool {
+        if woken {
+            woken = false
+            return true
+        }
+        guard let wait = pacing() else { return false }
+        return now - listed >= wait
     }
 
     /// tick lists the daemons off the main actor, since that waits on zmx, and applies the listing; a listing that

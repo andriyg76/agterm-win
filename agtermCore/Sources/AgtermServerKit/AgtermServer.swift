@@ -43,6 +43,17 @@ public final class AgtermServer {
         observer.onRespawn = { [weak actions] session, daemon in actions?.streams.noteRespawn(session: session, daemon: daemon) }
         observer.onApplied = { [weak actions] in actions?.streams.refreshCatalogs() }
         actions.paneExited = { [weak observer] session, identity in observer?.settleExited(session, identity: identity) }
+        #if os(Windows)
+        // each listing is a zmx.exe start and a Defender scan there (#894): every second while a viewer is connected,
+        // none with no live pane, and otherwise slowly, though inside `listingLife` while a phone may hold questions
+        observer.pacing = { [weak store, weak actions] in
+            guard let store, let actions else { return PaneObserver.interval }
+            if !actions.streams.catalogStreams.isEmpty || !actions.streams.presentationStreams.isEmpty { return PaneObserver.interval }
+            let live = store.workspaces.flatMap(\.sessions).contains { ($0.content == .terminal && !$0.ended) || $0.scratchDaemon != nil }
+            guard live else { return nil }
+            return actions.phonePaired() ? .seconds(3) : .seconds(15)
+        }
+        #endif
     }
 
     /// start takes the state directory, loads the catalog and the saved store and serves the control socket. A
@@ -136,10 +147,12 @@ public final class AgtermServer {
     var zmx: any ZmxRunner { actions.panes.runner }
 
     func handle(_ request: ControlRequest) async -> ControlResponse {
+        // a request may look at the panes, so the next listing is not held back
+        observer.wake()
         switch request.cmd {
-        case .debugCounters: perfCounters(request)
-        case .logLevel: LogState.answer(request)
-        default: await actions.serve(request)
+        case .debugCounters: return perfCounters(request)
+        case .logLevel: return LogState.answer(request)
+        default: return await actions.serve(request)
         }
     }
 

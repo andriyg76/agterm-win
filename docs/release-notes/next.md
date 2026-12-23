@@ -45,6 +45,10 @@
 - **A server's HUD stays where it was posted** (#887, #888). A HUD an agent posts on agterm-server for its own pane
   (`session hud … --pane left`) is drawn over that pane in a server window or an attached session, where it was not drawn
   at all, and a HUD for a session you are not looking at no longer switches the window to that session.
+- **An idle Windows agterm-server stops starting zmx every second** (#894). It listed its panes with `zmx list` once a
+  second even with no window connected and no session, about 57 process starts a minute, each one scanned by Defender.
+  Now it lists every second only while a window or a phone shows it, every 3 s while a paired phone may take an agent's
+  questions, every 15 s otherwise, and not at all without sessions; a pane that exits is still noticed at once.
 
 ## Infrastructure
 
