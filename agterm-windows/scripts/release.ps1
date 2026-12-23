@@ -59,8 +59,20 @@ if ($Step -ne "stage") { $iscc = Find-Tool $env:AGTERM_ISCC "${env:ProgramFiles(
 
 # ── dependencies and build ───────────────────────────────────────────────────
 if ($Step -ne "package") {
-    foreach ($fetch in "fetch-server", "fetch-zmx", "fetch-ghostty-vt", "fetch-webview2") {
-        if ($fetch -eq "fetch-server") { & (Join-Path $PSScriptRoot "$fetch.ps1") } else { & (Join-Path $PSScriptRoot "$fetch.ps1") -Arch $Arch }
+    foreach ($fetch in "fetch-zmx", "fetch-ghostty-vt", "fetch-webview2") { & (Join-Path $PSScriptRoot "$fetch.ps1") -Arch $Arch }
+    # the release carries the agterm-server it builds itself (#903): windows-release.yml puts it in place first, as
+    # own-server.ps1 -Version <version>-agw does by hand, so stage.ps1 keeps it
+    $serverLine = if (Test-Path (Join-Path $root "SERVER_RELEASE")) { (Get-Content (Join-Path $root "SERVER_RELEASE") -TotalCount 1).Trim() } else { "" }
+    if ($serverLine -notmatch " $([regex]::Escape($Version))-agw$") {
+        throw "SERVER_RELEASE names '$serverLine', not this release's server; run scripts\own-server.ps1 -Version $Version-agw -ServerAssets <the Linux tarballs and the other Windows zip> first"
+    }
+    # a client of this release installs the server on any host it reaches, so it needs every archive's sha256
+    $recordedSums = Get-Content (Join-Path $root "vendor\server\agterm-server.sha256") -ErrorAction SilentlyContinue
+    $missing = foreach ($name in "linux-x86_64.tar.gz", "linux-aarch64.tar.gz", "windows-x86_64.zip", "windows-aarch64.zip") {
+        if (-not ($recordedSums -match "  agterm-server-$([regex]::Escape($Version))-agw-$([regex]::Escape($name))$")) { "agterm-server-$Version-agw-$name" }
+    }
+    if ($missing) {
+        throw "vendor\server\agterm-server.sha256 lacks $($missing -join ', '); put them in -ServerAssets for scripts\own-server.ps1 -Version $Version-agw"
     }
 
     # the sha256 the Mac app of the same release seals in, so a tarball replaced on GitHub since cannot pass; a server of

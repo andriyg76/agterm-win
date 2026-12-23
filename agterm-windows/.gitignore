@@ -1,3 +1,5 @@
 .build/
 vendor/
 build/
+# written by scripts\own-server.ps1: the agterm-server this build carries (#903)
+SERVER_RELEASE

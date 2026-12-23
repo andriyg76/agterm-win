@@ -37,7 +37,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: "the server's x.y.z-agw, x.y.z-agw.preN or x.y.z-agw.N, stamped into agterm-server and its tarball names"
+        description: "the server's version: a release's x.y.z-agw or a development build's x.y.0-agw.g<commit>, stamped into agterm-server and its tarball names"
         required: true
         type: string
       ref:
@@ -94,12 +94,16 @@ jobs:
               - "scripts/terminfo/**"
               - ".github/workflows/server.yml"
       - id: version
-        # a pull request packages the unreleased line's version, as every unreleased build carries it
+        # run on its own, the server is a development build's x.y.0-agw.g<commit> (#903), as windows.yml names it
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           version="$INPUT_VERSION"
-          [[ -n "$version" ]] || version="$(tr -d '[:space:]' < agterm-windows/VERSION)-agw"
+          if [[ -z "$version" ]]; then
+            line="$(tr -d '[:space:]' < agterm-windows/VERSION)"
+            [[ "$line" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]] || { echo "VERSION is not x.y.z: $line" >&2; exit 1; }
+            version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0-agw.g$(git rev-parse HEAD | cut -c1-7)"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   tests:
@@ -186,14 +190,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      # the content of every file the package is built from, not a commit: ported commits carry other SHAs on each branch
+      # the content of every file the package is built from, not a commit: ported commits carry other SHAs on each branch.
+      # The Windows zip's inputs count too: windows.yml stamps the zip it builds with the version this returns, so a change
+      # to the Windows server alone must not get an older build's version (#903)
       - name: Hash the server's inputs
         id: inputs
         if: inputs.reuse
         run: |
           hash=$(git ls-tree -r HEAD -- agtermCore/Sources agtermCore/Package.swift agtermCore/Package.resolved \
             agterm/Resources/agent-status plugins/agterm/skills scripts/server-*.sh scripts/setup.sh scripts/setup-zmx-linux.sh \
-            scripts/fetch-zmx-linux.sh scripts/terminfo .github/workflows/server.yml agterm-windows/VERSION | sha256sum | cut -c1-32)
+            scripts/fetch-zmx-linux.sh scripts/terminfo .github/workflows/server.yml agterm-windows/VERSION \
+            agterm-windows/Resources/agent-status agterm-windows/agterm-sh agterm-windows/scripts/package-server.ps1 \
+            agterm-windows/scripts/swift-build-static.ps1 agterm-windows/scripts/build-agterm-sh.ps1 \
+            agterm-windows/scripts/fetch-zmx.ps1 | sha256sum | cut -c1-32)
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - name: Reuse a package of the same inputs
         id: reuse

@@ -37,8 +37,13 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      # a development build's x.y.0-agw.g<commit> (#903): a line's first release is x.y.1, so x.y.0 never names a release,
+      # and the commit keeps two builds from sharing a version; the commit is the one checked out, as stage.ps1 reads it
       - id: version
-        run: echo "version=$(tr -d '[:space:]' < agterm-windows/VERSION)-agw.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        run: |
+          line="$(tr -d '[:space:]' < agterm-windows/VERSION)"
+          [[ "$line" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]] || { echo "VERSION is not x.y.z: $line" >&2; exit 1; }
+          echo "version=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0-agw.g$(git rev-parse HEAD | cut -c1-7)" >> "$GITHUB_OUTPUT"
 
   # a pull request that leaves the core and the files its tests read alone skips the core tests: they spend ~6 min compiling,
   # and a push to the branch still runs them
@@ -118,9 +123,8 @@ jobs:
         with:
           # not .build: its debug link comes back from the cache unreadable, and stage.ps1 copies through it
           path: agterm-windows/vendor
-          # SERVER_RELEASE too: fetch-server.ps1 refetches when its stamp differs, and an exact hit never saves the result
-          key: app-vendor-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1', 'agterm-windows/SERVER_RELEASE') }}
-      - run: ./scripts/fetch-server.ps1; ./scripts/fetch-ghostty-vt.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-webview2.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
+          key: app-vendor-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1') }}
+      - run: ./scripts/fetch-ghostty-vt.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-webview2.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
       # the flag is on every debug build of the x64 job: a build without it would recompile the packages
       - run: swift build --build-tests ${{ matrix.tests && '--enable-code-coverage' || '' }}
         env:
@@ -176,32 +180,21 @@ jobs:
         with:
           name: server
           path: ${{ runner.temp }}/ci-server-linux
-      # the packages vouch for this build's servers instead of SERVER_RELEASE's release; the stamp makes fetch-server.ps1
-      # fetch the release's again on the next run, so a saved vendor cache never carries these sums
+      # the packages carry this build's own servers (#903): the tarballs the server job built, checked against the sha256 it
+      # reported so a swapped artifact fails here, and the Windows zip packed above
       - name: Use this build's agterm-server
         env:
           SERVER_VERSION: ${{ needs.server.outputs.version }}
           SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
           SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
         run: |
-          $sums = foreach ($arch in "aarch64", "x86_64") {
+          foreach ($arch in "aarch64", "x86_64") {
             $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
             if ((Get-FileHash -Algorithm SHA256 "$env:RUNNER_TEMP/ci-server-linux/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
-            "$sha  $name"
           }
           $zip = Get-Item "$env:RUNNER_TEMP/ci-server/agterm-server-$env:SERVER_VERSION-windows-*.zip"
-          $sums += "$((Get-FileHash -Algorithm SHA256 $zip.FullName).Hash.ToLowerInvariant())  $($zip.Name)"
-          $line = "$env:GITHUB_REPOSITORY $env:SERVER_VERSION"
-          [IO.File]::WriteAllText("$PWD/SERVER_RELEASE", "$line`n")
-          New-Item -ItemType Directory -Force vendor/server | Out-Null
-          [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
-          Set-Content vendor/server/.version $line
-          Get-Content vendor/server/agterm-server.sha256
-          # no release carries this version, so the packages carry its assets and server install takes them from there
-          Remove-Item -Recurse -Force vendor/server/assets -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force vendor/server/assets | Out-Null
-          Copy-Item "$env:RUNNER_TEMP/ci-server-linux/agterm-server-$env:SERVER_VERSION-linux-*.tar.gz", $zip.FullName vendor/server/assets
+          ./scripts/own-server.ps1 -Arch ${{ matrix.arch }} -Version $env:SERVER_VERSION -ServerAssets "$env:RUNNER_TEMP/ci-server-linux" -WindowsZip $zip.FullName
       - name: Package unsigned installer, portable zip and MSIX
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()

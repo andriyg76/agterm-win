@@ -19,7 +19,8 @@ struct ServerVersionDifferenceTests {
     }
 
     @Test(arguments: [("0.45.6-agw.1", "0.45.6-agw.2"), ("0.45.0-agw", "0.45.6-agw.pre1"), ("0.45.0", "0.45.0-agw"),
-                      ("0.44.0-agw.1", "0.45.0-agw.pre2"), ("0.45.0-agw.pre1", "0.45.0-agw.1"), ("dev", "0.45.0-agw")])
+                      ("0.44.0-agw.1", "0.45.0-agw.pre2"), ("0.45.0-agw.pre1", "0.45.0-agw.1"), ("dev", "0.45.0-agw"),
+                      ("0.50.0-agw.g1a2b3c4", "0.50.0-agw.g7654321"), ("0.49.1-agw", "0.50.0-agw.g1a2b3c4")])
     func aDifferentSuffixAlwaysAsksWithNoDefault(installed: String, shipped: String) {
         #expect(ServerVersionDifference.compare(installed: installed, shipped: shipped) == .ask(defaultUpdate: nil))
     }

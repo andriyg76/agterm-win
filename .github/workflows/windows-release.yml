@@ -180,7 +180,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: agterm-windows/vendor
-          key: app-vendor-release-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1', 'agterm-windows/SERVER_RELEASE') }}
+          key: app-vendor-release-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1') }}
       - uses: actions/download-artifact@v7
         with:
           name: server
@@ -224,7 +224,7 @@ jobs:
   # both architectures' stages and agterm-server zips go to SignPath in one request and the installers in a second, so a
   # release waits on two approvals; the installers, portable zips and MSIX are built from the signed stages, so every shipped
   # exe is signed. The signed zips' sha256 replace the unsigned ones in the stages' agterm-server.sha256 and the release's.
-  # server-release.yml's intermediate servers stay unsigned.
+  # A development build's own server (own-server.ps1) stays unsigned.
   # Without SIGNPATH_ORGANIZATION_ID both requests are skipped and the release ships unsigned. The artifact configurations:
   #   stages:     <zip-file>
   #                 <pe-file-set>
@@ -531,7 +531,7 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
-      - name: Open the line's branch and commit the server release and the notes
+      - name: Open the line's branch and commit the next version and the notes
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -539,9 +539,8 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           KIND: ${{ inputs.kind }}
           SHA: ${{ needs.version.outputs.sha }}
-          SERVER_VERSION: ${{ needs.server.outputs.version }}
         run: |
-          # development and CI builds install the server this release shipped from now on
+          # every build carries the agterm-server of its own commit (#903), so nothing names this release's server any more
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # the branches it switches between may not carry the script
@@ -565,8 +564,6 @@ jobs:
           foreach ($branch in $branches) {
             git fetch origin $branch
             git switch -C server-release "origin/$branch"
-            [IO.File]::WriteAllText("$PWD/agterm-windows/SERVER_RELEASE", "$env:GITHUB_REPOSITORY $env:SERVER_VERSION`n")
-            git add agterm-windows/SERVER_RELEASE
             # windows-port moves on to the next line once this one has its branch, so its builds and labels name that line
             if ($branch -eq 'windows-port' -and $env:KIND -ne 'incremental') {
               $parts = $env:VERSION -split '\.'
@@ -584,11 +581,11 @@ jobs:
             }
             git diff --cached --quiet
             if ($LASTEXITCODE) {
-              git commit -m "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes"
+              git commit -m "agterm-windows: File the release notes of $env:VERSION and open the next line"
               if ($LASTEXITCODE) { throw "committing the post-release files on $branch failed" }
               try {
                 & "$env:RUNNER_TEMP/merge-through-pr.ps1" -Branch $branch -Name "after-$env:VERSION-$($branch -replace '/', '-')" `
-                  -Title "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes" `
+                  -Title "agterm-windows: File the release notes of $env:VERSION and open the next line" `
                   -Body "Made by windows-release.yml after it published v$env:VERSION."
               } catch { $failed += "$_" }
             }

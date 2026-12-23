@@ -37,8 +37,21 @@ struct ServerInstallTests {
         #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.version == "0.44.1")
     }
 
+    @Test func aDevelopmentBuildNamesItsCommitAndHasNoRelease() {
+        #expect(ServerInstall.Release("andriyg76/agterm-win 0.50.0-agw.g1a2b3c4")?.version == "0.50.0-agw.g1a2b3c4")
+        #expect(ServerInstall.Release("andriyg76/agterm-win 0.50.0-agw.i903.g1a2b3c4")?.version == "0.50.0-agw.i903.g1a2b3c4")
+        #expect(ServerInstall.Release("andriyg76/agterm-win 0.50.0-agw.g1234567")?.version == "0.50.0-agw.g1234567")
+        #expect(ServerInstall.isDevelopment(version: "0.50.0-agw.g1a2b3c4"))
+        #expect(ServerInstall.isDevelopment(version: "0.49.0-agw.i489.g0123456789abcdef0123456789abcdef01234567"))
+        for released in ["0.49.1-agw", "0.45.6-agw.pre3", "0.44.0-agw.2", "0.44.1"] {
+            #expect(!ServerInstall.isDevelopment(version: released))
+        }
+    }
+
     @Test(arguments: ["0.44.1", "umputun 0.44.1", "umputun/agterm v0.44.1", "umputun/agterm 0.44", "a/b 1.2.3 extra", "",
-                      "a/b 1.2.3-agw.", "a/b 1.2.3-win", "a/b 1.2.3-agw.1x", "a/b 1.2.3-agw.pre", "a/b 1.2.3-agw.rc1"])
+                      "a/b 1.2.3-agw.", "a/b 1.2.3-win", "a/b 1.2.3-agw.1x", "a/b 1.2.3-agw.pre", "a/b 1.2.3-agw.rc1",
+                      "a/b 1.2.3-agw.g123456", "a/b 1.2.3-agw.gXYZ1234", "a/b 1.2.3-agw.i903", "a/b 1.2.3-agw.g1a2b3c4.i903",
+                      "a/b 1.2.3-agw.#489.g1a2b3c4", "a/b 1.2.3-agw.G1A2B3C4"])
     func anyOtherServerReleaseLineIsRefused(_ text: String) {
         #expect(ServerInstall.Release(text) == nil)
     }

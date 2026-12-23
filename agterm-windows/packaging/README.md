@@ -26,7 +26,7 @@ the next one, which every upstream sync and feature merged there ships in. A `mi
 `windows-port` to hold the line it opens; a `major` commits its own `<major>.1.0` over it first, as a major's first line is `.1`. Either then moves
 `windows-port` to the line after the one released; an `incremental` leaves `VERSION` alone. Locally, set it by hand before and after `release.ps1 -Publish` of a new line.
 A line's patches are released only from its `release/v<major>.<minor>` branch, which the line's first release creates
-at the commit it built, with the same `SERVER_RELEASE` and release-notes commit as `windows-port`. Fixes reach it as
+at the commit it built, with the same release-notes commit as `windows-port`. Fixes reach it as
 cherry-picks or PRs into that branch, and each patch needs its own `docs/release-notes/next.md` there.
 A patch takes GitHub's Latest while its line is the newest released one, and goes out without it once a newer line has
 shipped.
@@ -88,11 +88,19 @@ the server tests and builds the aarch64 and x86_64 tarballs on Linux (`scripts/s
 `agterm-server.sha256`. The installers are built with that file and `SERVER_RELEASE` naming this repository and
 version, so `--install-server` and `agtermctl server install` download from this release and check against it.
 The release's Windows server zips (`agterm-server-<version>-agw-windows-*.zip`) are signed in the stages' SignPath request,
-and `agterm-server.sha256` names the signed zips; `server-release.yml`'s intermediate servers stay unsigned.
-A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
-`scripts\fetch-server.ps1` hashes. `server-release.yml`, run by hand on a branch, publishes an intermediate server
-without the terminal: the pre-release `server-v<next patch>-agw.pre<N>` holding only the tarballs and `agterm-server.sha256`,
-then commits `SERVER_RELEASE` to that branch, so a pull request gates the server it changes before merge.
+and `agterm-server.sha256` names the signed zips.
+Every other build carries the agterm-server of its own commit too (#903), versioned `<major>.<minor>.0-agw.g<commit>`
+(`.i<task>` before the commit for `stage.ps1 -Task`): a line's first release is `.1`, so `.0` never names a release, and
+the commit keeps two builds from sharing a version. No release carries it: it exists only in its build, in
+`server-assets` beside agtermctl, from which `agtermctl server install` takes it. `scripts\own-server.ps1` puts it in
+`vendor\server` and writes `SERVER_RELEASE`, which is not committed: CI hands it the tarballs its server job built and the
+zip it packed; `stage.ps1` runs it for a local build whose server does not name its commit, building the Windows zip and
+taking the Linux tarballs from `-ServerAssets` (built on Linux with `scripts/server-package.sh <arch> <version>`), and
+without them the build carries the Windows zip only. The intermediate `server-v*-agw.pre<N>` releases of earlier lines
+stay published, and their servers are still read as versions. A release staged by hand with `release.ps1` needs its own
+server in place first: `scripts\own-server.ps1 -Version <version>-agw -ServerAssets <dir>`, the folder holding both Linux
+tarballs and the other architecture's Windows zip, since `release.ps1` refuses a release whose `agterm-server.sha256`
+lacks any of the four.
 `release.ps1` checks the sha256 against an upstream DMG only while `SERVER_RELEASE` names `umputun/agterm`.
 `server.yml` also gates pull requests into `windows-port` and `release/v*` that change `agtermCore`,
 the server's resources or its packaging: the server tests always, the packaging when a packaging script changed.

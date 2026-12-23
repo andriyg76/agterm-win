@@ -25,7 +25,9 @@ case "$arch" in
   *) die "usage: $0 aarch64|x86_64 [VERSION]" ;;
 esac
 version="${2:-0.0.0}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-agw(\.(pre)?[0-9]+)?)?$ ]] || die "VERSION must be x.y.z, x.y.z-agw, x.y.z-agw.N or x.y.z-agw.preN, got $version"
+# a development build's x.y.0-agw.g<commit> or x.y.0-agw.i<task>.g<commit> (#903); -agw.N and -agw.preN only for rebuilding an old one
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-agw(\.(pre)?[0-9]+|(\.i[0-9]+)?\.g[0-9a-f]{7,40})?)?$ ]] \
+  || die "VERSION must be x.y.z, x.y.z-agw, x.y.0-agw.g<commit>, x.y.0-agw.i<task>.g<commit>, x.y.z-agw.N or x.y.z-agw.preN, got $version"
 out="$ROOT/build/server/$arch"
 bundle="$ROOT/build/server/$SDK.artifactbundle.tar.gz"
 mkdir -p "$out"

@@ -2,15 +2,27 @@ import Foundation
 
 /// agterm-win's additions to `ServerInstall`: its own releases, `--if-different`, and `remotes.conf` remotes.
 extension ServerInstall {
-    /// releaseTag is the tag whose release carries `version`'s tarballs: agterm-win's intermediate server release
-    /// `x.y.z-agw.preN` (or an older `x.y.z-agw.N`) has its own `server-v` tag, and a full agterm-win release `vx.y.z` ships `x.y.z-agw`.
+    /// versionPattern is every server version a `SERVER_RELEASE` line may name: upstream's `x.y.z`, an agterm-win release's
+    /// `x.y.z-agw`, a development build's `x.y.0-agw.g<commit>` or `x.y.0-agw.i<task>.g<commit>` (#903), and the older
+    /// intermediate releases `x.y.z-agw.preN` and `x.y.z-agw.N`, which some installed servers still report.
+    static let versionPattern = #"^\d+\.\d+\.\d+(-agw(\.(pre)?\d+|(\.i\d+)?\.g[0-9a-f]{7,40})?)?$"#
+
+    /// isDevelopment is a development build's server, `x.y.0-agw[.i<task>].g<commit>`: no release carries it, so only the
+    /// build it came with can install it (#903).
+    public static func isDevelopment(version: String) -> Bool {
+        version.range(of: #"^\d+\.\d+\.\d+-agw(\.i\d+)?\.g[0-9a-f]{7,40}$"#, options: .regularExpression) != nil
+    }
+
+    /// releaseTag is the tag whose release carries `version`'s tarballs: an older intermediate server release
+    /// `x.y.z-agw.preN` (or `x.y.z-agw.N`) has its own `server-v` tag, and a full agterm-win release `vx.y.z` ships `x.y.z-agw`.
+    /// A development build's version has no release; see `isDevelopment`.
     public static func releaseTag(version: String) -> String {
         if version.range(of: #"^\d+\.\d+\.\d+-agw\.(pre)?\d+$"#, options: .regularExpression) != nil { return "server-v\(version)" }
         return "v" + (version.hasSuffix("-agw") ? String(version.dropLast(4)) : version)
     }
 
     /// Release is a `SERVER_RELEASE` line, `<owner>/<repo> <version>`: the release whose tarballs a build vouches for;
-    /// the version is upstream's `x.y.z` or agterm-win's `x.y.z-agw`, `x.y.z-agw.preN` and `x.y.z-agw.N`.
+    /// the version is one `versionPattern` takes.
     public struct Release: Equatable, Sendable {
         public let repository: String
         public let version: String
@@ -18,7 +30,7 @@ extension ServerInstall {
         public init?(_ text: String) {
             let fields = text.split(whereSeparator: \.isNewline).first?.split(separator: " ", omittingEmptySubsequences: true) ?? []
             guard fields.count == 2, fields[0].split(separator: "/").count == 2,
-                  fields[1].range(of: #"^\d+\.\d+\.\d+(-agw(\.(pre)?\d+)?)?$"#, options: .regularExpression) != nil else { return nil }
+                  fields[1].range(of: versionPattern, options: .regularExpression) != nil else { return nil }
             repository = String(fields[0])
             version = String(fields[1])
         }

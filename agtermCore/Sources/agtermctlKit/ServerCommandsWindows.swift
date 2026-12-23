@@ -170,6 +170,11 @@ enum RemoteServerInstaller {
         do {
             expected = try ServerInstall.checksum(for: asset, in: release.checksums)
         } catch {
+            // a development build carries only the servers it was staged with (stage.ps1 -ServerAssets for the Linux ones)
+            if ServerInstall.isDevelopment(version: release.version) {
+                throw SocketClientError("this development build of agterm-win carries no \(asset); stage it with that server "
+                    + "(scripts\\stage.ps1 -ServerAssets) to install it on this host")
+            }
             throw SocketClientError("this agterm-win's \(ServerInstall.checksumFile) has no usable entry for \(asset): \(error)")
         }
 
@@ -185,6 +190,9 @@ enum RemoteServerInstaller {
             // a CI build's own agterm-server: no release carries it, so the package does (stage.ps1)
             say("using \(asset) from this agterm-win")
             try snapshot(bundled.path, to: file)
+        } else if ServerInstall.isDevelopment(version: release.version) {
+            // no release carries a development build's server, so there is nothing to download
+            throw SocketClientError("this development build of agterm-win has \(asset)'s sha256 but not the file; stage it again")
         } else {
             let url = ServerInstall.downloadURL(version: release.version, architecture: architecture, repository: release.repository)
             say("downloading \(url.absoluteString)")

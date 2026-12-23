@@ -45,7 +45,7 @@ if ($Build) {
         # the build vouches for the agterm-server its run built, which no release carries: the cases install these tarballs
         $serverDir = Join-Path $work "server"
         gh run download $run -R $Repository -n server -D $serverDir
-        if ($LASTEXITCODE) { Write-Host "run $run has no server artifact; the cases install SERVER_RELEASE's release" }
+        if ($LASTEXITCODE) { Write-Host "run $run has no server artifact; the cases install the tarballs the build carries" }
         else { $env:AGTERM_WIN_SERVER_LINUX = $serverDir }
         $global:LASTEXITCODE = 0
         $label = "windows.yml run $run ($($info.head_branch) $($sha.Substring(0, 7)))"

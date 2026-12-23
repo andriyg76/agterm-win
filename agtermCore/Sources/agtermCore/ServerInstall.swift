@@ -27,7 +27,7 @@ public enum ServerInstall {
         "agterm-server-\(version)-linux-\(architecture).tar.gz"
     }
 
-    /// repository is the GitHub repository whose releases carry the tarballs; agterm-win names its own in `SERVER_RELEASE`.
+    /// repository is the GitHub repository whose releases carry the tarballs; agterm-win names its own in the `SERVER_RELEASE` its build writes.
     public static func downloadURL(version: String, architecture: String, repository: String = "umputun/agterm") -> URL {
         URL(string: "https://github.com/\(repository)/releases/download/\(releaseTag(version: version))/"
             + assetName(version: version, architecture: architecture))!
