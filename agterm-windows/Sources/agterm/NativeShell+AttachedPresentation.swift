@@ -42,7 +42,7 @@ extension NativeShell {
         do {
             argv = try RemoteSession.presentCommand(host: name, session: binding.remoteSessionID)
         } catch {
-            log("native shell: no presentation stream for attached [\(id)]: \(error)")
+            log(.warn, "native shell: no presentation stream for attached [\(id)]: \(error)")
             return
         }
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion,
@@ -200,7 +200,7 @@ extension NativeShell {
                 store.applyAcceptedRename(name, forSession: id)
                 self?.syncAttachedName(id)
             },
-            warn: { log("native shell: presentation for attached [\(id)]: \($0)") })
+            warn: { log(.warn, "native shell: presentation for attached [\(id)]: \($0)") })
     }
 }
 

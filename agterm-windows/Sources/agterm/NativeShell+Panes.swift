@@ -147,7 +147,7 @@ extension NativeShell {
             case .reveal:
                 MessageBeep(UINT(MB_OK))
                 return
-            default: return log("native shell: a HUD's link \(raw) opens nothing")
+            default: return log(.warn, "native shell: a HUD's link \(raw) opens nothing")
             }
         }
         revealHudFile(locations.map { TerminalLink.native($0.path) }, raw: raw)
@@ -159,7 +159,7 @@ extension NativeShell {
         Task { @MainActor [weak self] in
             let found = await Task.detached(priority: .userInitiated) { paths.first { FileManager.default.fileExists(atPath: $0) } }.value
             guard let found else {
-                log("native shell: a HUD's link \(raw) names no file here")
+                log(.warn, "native shell: a HUD's link \(raw) names no file here")
                 MessageBeep(UINT(MB_OK))
                 return
             }

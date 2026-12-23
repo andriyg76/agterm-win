@@ -64,7 +64,7 @@ final class RemoteCommandPool: @unchecked Sendable {
         case .lost(let reason):
             // the line went out, so it may have run: it is not sent again
             pooled.stop(); release(key)
-            log("remote pool: a shell on \(host.name) ended mid-command: \(reason)")
+            log(.warn, "remote pool: a shell on \(host.name) ended mid-command: \(reason)")
             return .ran(status: -1, stdout: "", stderr: "\(host.name): \(reason)")
         case .done(let status, let stdout, let stderr):
             give(key, pooled)
@@ -173,7 +173,7 @@ final class PooledShell: @unchecked Sendable {
         // the stderr file lives as long as the shell
         shell.send("E=$(mktemp 2>/dev/null) || E=/tmp/agterm-pool-$$; trap 'rm -f \"$E\"' EXIT; echo \(token)")
         guard case .some = shell.wait(for: Data("\(token)\n".utf8), seconds: wait) else {
-            log("remote pool: no shell on \(name)")
+            log(.warn, "remote pool: no shell on \(name)")
             shell.stop()
             return nil
         }

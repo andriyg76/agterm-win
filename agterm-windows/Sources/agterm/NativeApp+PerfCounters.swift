@@ -25,7 +25,7 @@ extension NativeApp {
             let url = PerfCounters.shared.stop()
             let text = url.map { "Performance counters written to\n\($0.path.replacingOccurrences(of: "/", with: "\\"))" }
                 ?? "The performance counters could not be written."
-            log("performance counters off: \(url?.path ?? "not written")")
+            if let url { log("performance counters written to \(url.path)") } else { log(.warn, "performance counters could not be written") }
             AppDialogs.present(AppDialog.notice(text, caption: "Performance Counters"), owner: owner?.window)
         } else {
             PerfCounters.shared.start(side: "agterm-win", version: version, directory: stateDirectory)
@@ -35,7 +35,8 @@ extension NativeApp {
 
     /// stopPerfCountersAtExit writes the counters' file when the app quits with them on.
     static func stopPerfCountersAtExit() {
-        guard let url = PerfCounters.shared.stop() else { return }
-        log("performance counters written to \(url.path) at exit")
+        guard PerfCounters.on else { return }
+        if let url = PerfCounters.shared.stop() { log("performance counters written to \(url.path) at exit") }
+        else { log(.warn, "performance counters could not be written at exit") }
     }
 }

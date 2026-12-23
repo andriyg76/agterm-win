@@ -29,7 +29,7 @@ public struct CoreLog: Sendable {
         #if canImport(os)
         logger.notice("\(message, privacy: .public)")
         #else
-        emit("[\(category)] \(message)")
+        emit("[\(category)] \(message)", .debug)
         #endif
     }
 
@@ -37,12 +37,13 @@ public struct CoreLog: Sendable {
         #if canImport(os)
         logger.error("\(message, privacy: .public)")
         #else
-        emit("[\(category)] error: \(message)")
+        emit("[\(category)] error: \(message)", .error)
         #endif
     }
 
     #if !canImport(os)
-    private func emit(_ line: String) {
+    private func emit(_ line: String, _ level: LogLevel) {
+        guard level <= LogState.level else { return }
         if let sink = Self.sink.withLock({ $0 }) { sink(line) } else { StandardError.line(line) }
     }
     #endif

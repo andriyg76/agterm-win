@@ -17,7 +17,7 @@ public enum NativeMenu {
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
              sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow,
              snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection, reloadPage,
-             performanceCounters
+             performanceCounters, logLevel
 
         public var title: String {
             switch self {
@@ -108,6 +108,7 @@ public enum NativeMenu {
             case .recreateContainer: "Recreate Container…"
             case .openLog: "Open Log"
             case .performanceCounters: "Start Performance Counters"
+            case .logLevel: "Log Level…"
             case .newRootSession: "New Top-Level Session"
             case .reopenRecent: "Reopen Last Closed Item"
             case .undoClose: "Reopen Closed Item"

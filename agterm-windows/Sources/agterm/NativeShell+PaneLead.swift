@@ -33,7 +33,7 @@ extension NativeShell {
         guard let notice = ZmxLeadNotice(title: title), let (pane, store) = leadPane(of: terminal),
               let role = ZmxLeadBook.shared.apply(notice, pane: pane) else { return }
         RemoteRespawnBook.shared.acknowledged(pane: pane)
-        log("native shell: pane \(pane) reports lead role \(role.rawValue)")
+        log(.trace, "native shell: pane \(pane) reports lead role \(role.rawValue)")
         syncLeadCover(terminal)
         // each attach reports its role, so a shown completion whose daemon this attach found replaced clears here
         store.leadRoleChanged(pane: pane)

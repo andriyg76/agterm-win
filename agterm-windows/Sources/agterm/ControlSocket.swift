@@ -24,7 +24,7 @@ final class ControlSocket: @unchecked Sendable {
         do {
             listener = try UnixSocket.listening(path: path)
         } catch {
-            log("control: cannot listen at \(path): \(error)")
+            log(.error, "control: cannot listen at \(path): \(error)")
             return nil
         }
         log("control: listening at \(path)")
@@ -46,7 +46,7 @@ final class ControlSocket: @unchecked Sendable {
         while true {
             let client = Int32(bitPattern: UInt32(truncatingIfNeeded: accept(SOCKET(UInt32(bitPattern: listener)), nil, nil)))
             guard client != -1 else {
-                log("control: accept failed: WSA error \(WSAGetLastError())")
+                log(.error, "control: accept failed: WSA error \(WSAGetLastError())")
                 return
             }
             // a client that connects and sends nothing would hold every later one
@@ -79,22 +79,22 @@ final class ControlSocket: @unchecked Sendable {
             let request = try JSONDecoder().decode(ControlRequest.self, from: line).localPaths
             if request.cmd == .catalogSubscribe {
                 let adopted = NativeOrigin.subscribe(client) { Self.send($0, to: client) }
-                log("control: catalog.subscribe \(adopted ? "streaming" : "refused")")
+                log(.outcome(adopted), "control: catalog.subscribe \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
             if request.cmd == .zmxPresent {
                 let adopted = NativeOrigin.present(client, target: request.target) { Self.send($0, to: client) }
-                log("control: zmx.present \(adopted ? "streaming" : "refused")")
+                log(.outcome(adopted), "control: zmx.present \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
             if request.cmd == .sessionOverlayJobRun {
                 let adopted = NativeOrigin.runJob(client, target: request.target, token: request.args?.token) { Self.send($0, to: client) }
-                log("control: session.overlay.job.run \(adopted ? "streaming" : "refused")")
+                log(.outcome(adopted), "control: session.overlay.job.run \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
             if request.cmd == .sessionOverlayPageServe {
                 let adopted = NativeOrigin.servePage(client, token: request.target) { Self.send($0, to: client) }
-                log("control: session.overlay.page.serve \(adopted ? "streaming" : "refused")")
+                log(.outcome(adopted), "control: session.overlay.page.serve \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
             PerfCounters.tally(.controlRequests)
@@ -103,10 +103,14 @@ final class ControlSocket: @unchecked Sendable {
             Task { @MainActor in
                 PerfCounters.record(.controlQueued, since: read)
                 let began = PerfCounters.now()
-                // the counters answer for themselves, before the dispatcher, which knows nothing of them
-                reply.response = request.cmd == .debugCounters ? NativeApp.perfCounters(request) : await box.handle(request)
+                // the counters and the log level answer for themselves, before the dispatcher, which knows nothing of them
+                switch request.cmd {
+                case .debugCounters: reply.response = NativeApp.perfCounters(request)
+                case .logLevel: reply.response = LogState.answer(request)
+                default: reply.response = await box.handle(request)
+                }
                 PerfCounters.record(.controlRun, since: began)
-                log("control: \(request.cmd.rawValue) \(reply.response.ok ? "ok" : reply.response.error ?? "failed")")
+                log(request.logLevel(reply.response), "control: \(request.cmd.rawValue) \(reply.response.ok ? "ok" : reply.response.error ?? "failed")")
                 done.signal()
             }
             done.wait()

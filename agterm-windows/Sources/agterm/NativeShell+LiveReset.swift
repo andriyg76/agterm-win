@@ -53,7 +53,7 @@ extension NativeApp {
         do {
             try LiveResetMarkerStore(directory: stateDirectory).write(LiveReset.Marker(targets: pending.targets))
         } catch {
-            log("live reset: writing the marker failed: \(error)")
+            log(.error, "live reset: writing the marker failed: \(error)")
             return
         }
         let exe = Bundle.main.executableURL?.path ?? CommandLine.arguments[0]
@@ -68,7 +68,7 @@ extension NativeApp {
         startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
         var info = PROCESS_INFORMATION()
         guard CreateProcessW(nil, &line, nil, nil, false, 0, nil, nil, &startup, &info) else {
-            log("live reset: relaunching failed: error \(GetLastError())")
+            log(.error, "live reset: relaunching failed: error \(GetLastError())")
             return
         }
         CloseHandle(info.hThread)

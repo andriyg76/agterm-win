@@ -1,5 +1,6 @@
 import Foundation
 import WinSDK
+import agtermCore
 
 @_silgen_name("_dispatch_get_main_queue_handle_4CF") private func mainQueueHandle() -> HANDLE?
 @_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ message: UnsafeMutableRawPointer?)
@@ -45,7 +46,7 @@ enum MainQueue {
         // HWND_MESSAGE: a window with no surface, which receives what is posted to it
         window = CreateWindowExW(0, className, nil, 0, 0, 0, 0, 0, HWND(bitPattern: -3), nil, instance, nil)
         guard let window, let handle = mainQueueHandle() else {
-            log("main queue: no drain window (\(GetLastError())); main-actor work stops")
+            log(.error, "main queue: no drain window (\(GetLastError())); main-actor work stops")
             return
         }
         Thread.detachNewThread {

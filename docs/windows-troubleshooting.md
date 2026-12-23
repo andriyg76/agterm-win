@@ -33,6 +33,28 @@ moves state there into the new state folder while that holds no `native.json` or
 config folder holds none of the old files; otherwise it leaves the old folder alone. Live sessions an older version
 started end at that start, and their `zmx` folder is removed.
 
+## Log level
+
+`agterm-win.log` holds warnings and errors, each line marked `warn:` or `error:`. The other levels:
+
+| Level | Adds |
+|---|---|
+| `off` | nothing |
+| `error` | only what agterm failed at |
+| `warn` | the default: also refusals, lost links and lines of a config file it could not read |
+| `debug` | what agterm did: sessions, windows, connects, control commands that change something |
+| `trace` | what repeats: control commands that only read, catalog updates |
+
+**Log Level…** in the command palette shows the level in effect and lists them all; the one picked applies at once and holds
+until agterm restarts. `agtermctl log debug` does the same, and `agtermctl log` prints the level in effect.
+
+At launch the level comes from the first of these that names one: `agterm.exe --log-level debug`, the
+`AGTERM_LOG_LEVEL` environment variable, `"general": {"logLevel": "debug"}` in `native.json`. `phone redeem:` lines are
+written at every level.
+
+agterm-server's log has the same levels: `agterm-server --log-level debug` or `AGTERM_LOG_LEVEL` where it starts, and
+`agtermctl log debug` run on its host (or with `--socket` naming its socket) until it restarts.
+
 ## agtermctl cannot connect
 
 `agtermctl` finds the running app's control socket from `AGTERM_STATE_DIR`, or from the default state folder when it is unset.
@@ -131,7 +153,9 @@ Open an issue in the [agterm-win tracker](https://github.com/andriyg76/agterm-wi
 - the agterm-win version and how you installed it (Store, installer or portable ZIP);
 - the Windows version and architecture (x64 or ARM64);
 - steps to reproduce;
-- the relevant lines of `agterm-win.log`, and `crash.log` after a crash;
+- the relevant lines of `agterm-win.log`, and `crash.log` after a crash. The log keeps only problems by default: for a
+  report, set **Log Level…** in the command palette
+  to Debug and repeat what went wrong ([Log level](#log-level));
 - for a slowdown, the performance counters' file (above) taken while it happened.
 
 Check the log for user names, host names and paths you do not want to publish before attaching it.

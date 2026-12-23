@@ -3328,3 +3328,14 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
 - Keep the bundled skill synchronized with commands, arguments, results, keymap, and model.
 - `site/commands.html` documents every command, invocation, arguments, and read-back; `site/docs.html`,
   README and the skill link to it rather than restating the catalog.
+
+## Log level (agterm-win, agterm-server)
+
+- `log.level` (`agtermctl log [LEVEL]`) reads, or with `target` naming a level sets, what the log of the program that answers
+  keeps; `text` is the level in effect. agterm-win's `ControlSocket` and `AgtermServer.handle` answer it before dispatch
+  (`LogState.answer`), so the dispatcher, a Mac and an HTML page answer it unsupported.
+- Levels are `off`, `error`, `warn` (the default), `debug`, `trace`. A set level holds until the
+  program restarts and is saved nowhere, from the palette's Log Level… too. A launch takes `--log-level`, then
+  `AGTERM_LOG_LEVEL`, then agterm-win's hand-written `general.logLevel` in native.json.
+- agterm-win's `log(...)` without a level is `debug`; a failure needs `log(.warn, ...)` or `log(.error, ...)`, an outcome
+  `log(.outcome(ok), ...)`. `ServerLog.report` is `warn` by default. HostLog's `phone redeem:` lines ignore the level.

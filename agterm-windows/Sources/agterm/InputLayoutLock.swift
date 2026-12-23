@@ -34,10 +34,10 @@ enum InputLayoutLock {
             return
         }
         locked = wanted
-        if let id, locked == nil { log("keyboard layout \(id) is not installed; Layout in agterm is off") }
+        if let id, locked == nil { log(.warn, "keyboard layout \(id) is not installed; Layout in agterm is off") }
         if locked != nil, hook == nil {
             hook = SetWindowsHookExW(WH_CALLWNDPROC, windowMessages, nil, GetCurrentThreadId())
-            if hook == nil { log("keyboard layout: hook failed: \(GetLastError())") }
+            if hook == nil { log(.warn, "keyboard layout: hook failed: \(GetLastError())") }
         } else if locked == nil, let installed = hook {
             UnhookWindowsHookEx(installed)
             hook = nil

@@ -79,7 +79,7 @@ final class AddPhoneWindow {
         let y = owner == nil ? CW_USEDEFAULT : ownerFrame.top + (ownerFrame.bottom - ownerFrame.top - height) / 2
         guard let window = CreateWindowExW(DWORD(WS_EX_DLGMODALFRAME) | DWORD(WS_EX_CONTROLPARENT), className,
                                            Array("Add Phone".utf16) + [0], style, x, y, width, height, owner, nil, instance, nil) else {
-            log("add phone: CreateWindowExW failed: \(GetLastError())")
+            log(.error, "add phone: CreateWindowExW failed: \(GetLastError())")
             Self.current = nil
             return
         }

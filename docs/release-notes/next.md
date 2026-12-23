@@ -1,6 +1,10 @@
 ## New features
 
 <!-- pending -->
+- **A quieter log**. `agterm-win.log` keeps only warnings and errors. For a bug report, set
+  **Log Level…** in the command palette to Debug or Trace, run `agtermctl log debug`, or start agterm with
+  `--log-level debug`; agterm-server takes the same command and option. See
+  [Log level](https://github.com/andriyg76/agterm-win/blob/windows-port/docs/windows-troubleshooting.md#log-level).
 - **`agterm-server update`** (#609). An agterm-server installed with the one-line installer or `agterm-server install`
   updates itself, on Windows and Linux: `agterm-server update --check` says whether a newer release is out, and
   `agterm-server update` downloads it, checks its checksum and installs it over the running server, whose sessions

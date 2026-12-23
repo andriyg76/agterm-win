@@ -513,7 +513,7 @@ extension NativeOrigin: PresentationStreamHost {
         case .overlayRejected(let change): store.rejectRemoteOverlay(change.job, forSession: id, from: sender)
         case .overlayClosed(let change): store.remoteOverlaySurfaceClosed(change.job, forSession: id, from: sender)
         case .pageState, .pageResult, .pageRejected, .pageClosed:
-            if case .pageRejected(let change) = body { log("origin: presenter refused page \(change.page): \(change.reason ?? "no reason")") }
+            if case .pageRejected(let change) = body { log(.warn, "origin: presenter refused page \(change.page): \(change.reason ?? "no reason")") }
             store.receiveRemotePageFrame(body, forSession: id, from: sender)
         default: return
         }

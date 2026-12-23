@@ -174,7 +174,7 @@ final class NativeTerminal {
         let style = parent == nil ? DWORD(WS_OVERLAPPEDWINDOW) : DWORD(WS_CHILD) | DWORD(WS_VISIBLE) | DWORD(WS_CLIPSIBLINGS)
         guard let window = CreateWindowExW(DWORD(WS_EX_ACCEPTFILES), className, Array("agterm".utf16) + [0], style,
                                            CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, parent, nil, instance, nil) else {
-            log("native: CreateWindowExW failed: \(GetLastError())")
+            log(.error, "native: CreateWindowExW failed: \(GetLastError())")
             exit(1)
         }
         self.window = window
@@ -189,7 +189,7 @@ final class NativeTerminal {
         terminal = nt_create(UnsafeMutableRawPointer(window), Array((Self.fontFamily ?? "").utf16) + [0], points, &error, Int32(error.count))
         guard terminal != nil else {
             let reason = String(decodingCString: error, as: UTF16.self)
-            log("native: \(reason)")
+            log(.error, "native: \(reason)")
             nt_message_box(UnsafeMutableRawPointer(parent ?? window), Array(reason.utf16) + [0], Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
             exit(1)
         }
@@ -236,7 +236,7 @@ final class NativeTerminal {
                                  Float(mark?.opacity ?? 1), Int32(fit), Int32(position), mark?.repeats == true ? 1 : 0)
             }
         }
-        if drawn == 0 { log("native: session background \(mark?.kind.rawValue ?? "") could not be drawn: \(image ?? text ?? "")") }
+        if drawn == 0 { log(.warn, "native: session background \(mark?.kind.rawValue ?? "") could not be drawn: \(image ?? text ?? "")") }
     }
 
     /// applyFontFamily switches to `NativeTerminal.fontFamily` and refits the grid.
@@ -307,7 +307,7 @@ final class NativeTerminal {
             notify?(nil)
             if let earlyExit { exited(earlyExit, generation: generation) }
         case .failure(let error):
-            log("native: start failed after \(Int(seconds * 1000)) ms: \(error)")
+            log(.error, "native: start failed after \(Int(seconds * 1000)) ms: \(error)")
             feed(Data("\u{1b}[31m\(error)\u{1b}[0m\r\n".utf8))
             notify?("\(error)")
         }

@@ -32,7 +32,7 @@ extension NativeOrigin {
     func makePhonePush() -> PhonePush {
         let push = PhonePush(book: .standard(), phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile),
                              hostName: ProcessInfo.processInfo.hostName,
-                             send: PhonePushRelay.sender { message in Task { @MainActor in log("phone: alert not sent: \(message)") } })
+                             send: PhonePushRelay.sender { message in Task { @MainActor in log(.warn, "phone: alert not sent: \(message)") } })
         push.held = heldBook
         // nothing goes out while this PC or a Mac attached to its sessions is in use
         push.away = { [weak self] in self?.pcsAway() ?? true }

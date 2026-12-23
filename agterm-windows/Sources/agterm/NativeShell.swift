@@ -444,7 +444,7 @@ final class NativeShell {
         guard let window = CreateWindowExW(0, className, Array("agterm".utf16) + [0],
                                            DWORD(WS_OVERLAPPEDWINDOW) | DWORD(WS_CLIPCHILDREN), CW_USEDEFAULT, CW_USEDEFAULT, 1300, 760,
                                            nil, nil, instance, nil) else {
-            log("native shell: CreateWindowExW failed: \(GetLastError())")
+            log(.error, "native shell: CreateWindowExW failed: \(GetLastError())")
             exit(1)
         }
         self.window = window
@@ -725,7 +725,7 @@ final class NativeShell {
             self.applyReplicaPageCommand(on: started, sessionID: id, command: command)
         }
         started.remote.onLinkRefused = { id, refusal in
-            log("native shell: the server refused a click on session [\(id)]: \(refusal.rawValue)")
+            log(.warn, "native shell: the server refused a click on session [\(id)]: \(refusal.rawValue)")
             MessageBeep(UINT(MB_OK))
         }
         started.remote.store.onReplicaPageChanged = { [weak self] pageID in
@@ -826,7 +826,7 @@ final class NativeShell {
                         }
                         let owner = NativeApp.serverShell(host.name)
                         if let ended = attempt.reason {
-                            log("remote ensure \(host.name): ended, \(ended)\(attempt.details)")
+                            log(.warn, "remote ensure \(host.name): ended, \(ended)\(attempt.details)")
                             server.bootstrapNotice = NoticeBar.Message(source: host.name, text: "\(label): \(ended)\(attempt.details)",
                                                                        severity: .error, actions: [.retry, .editRemotes, .openLog])
                             owner?.layout()
@@ -847,7 +847,7 @@ final class NativeShell {
             do {
                 release = try serverRelease()
             } catch {
-                log("server release info unavailable: \(error)")
+                log(.warn, "server release info unavailable: \(error)")
                 finish(NoticeBar.Message(source: host.name, text: "\(label): this build cannot download agterm-server (\(error)). "
                                          + "Install from a release build or run install.sh there.", severity: .error, actions: [.openLog]))
                 return
@@ -881,7 +881,7 @@ final class NativeShell {
                 guard let server, server.attempt === attempt, attempt.reason == nil else { return }
                 guard giveUpAfter == nil else { return attempt.end("did not answer within \(Int(seconds)) s") }
                 server.waited += seconds
-                log("remote ensure \(server.name): no answer for \(Int(server.waited)) s")
+                log(.warn, "remote ensure \(server.name): no answer for \(Int(server.waited)) s")
                 server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label) has not answered for \(Int(server.waited)) s",
                                                            severity: .progress, actions: [.keepWaiting, .stop, .openLog])
                 NativeApp.serverShell(server.name)?.layout()
@@ -915,7 +915,7 @@ final class NativeShell {
             if start.ok {
                 finish(nil)
             } else {
-                log("remote start service failed: \(start.message)")
+                log(.warn, "remote start service failed: \(start.message)")
                 carryOut(.askInstall(ServerInstallQuestion(found: "agterm-server did not start (\(start.message))", expected: shipped)),
                          host: host, label: label, shipped: shipped, finish: finish)
             }
@@ -945,7 +945,7 @@ final class NativeShell {
                     guard let owner = NativeApp.serverShell(host.name) else { return answered(nil) }
                     owner.present(TerminalQuestion.dialog(label: label)) { answer in
                         let start = TerminalQuestion.start(answer)
-                        log("native shell: agterm-linux stopped on \(host.name): " + (start.map { $0 ? "start agterm-server" : "wait" } ?? "no answer"))
+                        log(.warn, "native shell: agterm-linux stopped on \(host.name): " + (start.map { $0 ? "start agterm-server" : "wait" } ?? "no answer"))
                         answered(start)
                     }
                 }
@@ -1035,13 +1035,13 @@ final class NativeShell {
             notice = runServerInstall(host: host, label: label, preamble: attempt == 1 ? preamble : WSLServerEnsure.retryText(attempt: attempt))
             guard WSLServerEnsure.retriesInstall(notice, manager: manager) else { break }
             if WSLServerEnsure.installedDespiteFailure(host.inspect().health, installing: shipped) {
-                log("server install on \(host.name): exited with a failure, but agterm-server \(shipped) answers")
+                log(.warn, "server install on \(host.name): exited with a failure, but agterm-server \(shipped) answers")
                 return nil
             }
             if manager == .busHidden {
                 return WSLServerEnsure.installNotice(exitCode: 4, error: nil, label: label, source: host.name)
             }
-            log("server install on \(host.name): attempt \(attempt) failed")
+            log(.warn, "server install on \(host.name): attempt \(attempt) failed")
         }
         return notice
     }
@@ -1058,7 +1058,7 @@ final class NativeShell {
             install = try HiddenProcess(commandLine: RemoteHost.commandLine([ctl, "server", "install", host.name, "--if-different", "replace"]),
                                         captureErrors: true)
         } catch {
-            log("server install failed: \(error)")
+            log(.warn, "server install failed: \(error)")
             return WSLServerEnsure.installNotice(exitCode: 1, error: String(describing: error), label: label, source: host.name)
         }
         if let attempt = host.attempt, !attempt.add(install, command: "agtermctl server install \(host.name)") { install.terminate() }
@@ -1080,7 +1080,7 @@ final class NativeShell {
         install.waitUntilExit()
         let code = install.terminationStatus
         let installed = code == 0 || code == 3 || code == 4
-        log(installed ? "server install exited \(code)" : "server install failed (exit \(code)): \(errors)")
+        log(.outcome(installed), installed ? "server install exited \(code)" : "server install failed (exit \(code)): \(errors)")
         // ArgumentParser prefixes a thrown error; the notice names the failure itself
         let reason = errors.hasPrefix("Error: ") ? String(errors.dropFirst("Error: ".count)) : errors
         return WSLServerEnsure.installNotice(exitCode: code, error: installed || reason.isEmpty ? nil : reason, label: label,
@@ -1148,7 +1148,7 @@ final class NativeShell {
         TerminalAppearance.config = GhosttyConfig.load(configDirectory: Keys.configDirectory,
                                                        inheritGlobal: settings.general.inheritsGlobalGhosttyConfig, home: Keys.home)
         let diagnostics = TerminalAppearance.config.diagnostics
-        log("ghostty.conf: \(diagnostics.count) diagnostic(s)")
+        log(.outcome(diagnostics.isEmpty), "ghostty.conf: \(diagnostics.count) diagnostic(s)")
         var values = shown
         values.points = terminalPoints
         let refit = TerminalAppearance.use(values.appearance)
@@ -1193,7 +1193,7 @@ final class NativeShell {
     /// reloadHooks reads hooks.conf again and says what it found wrong, as Reload Config does.
     private func reloadHooks() {
         let count = hooks.reload()
-        log("hooks: \(count) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
+        log(.outcome(count == 0), "hooks: \(count) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
         let diagnostics = hooks.diagnostics
         guard !diagnostics.isEmpty else { return }
         let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
@@ -1930,7 +1930,7 @@ final class NativeShell {
         let shell = shell ?? RemoteShellOptions(profile: chosenProfile(on: server))
         Task { @MainActor in
             let response = await newSession(on: server, workspace: workspace, shell: shell)
-            log("native shell: new session on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+            log(.outcome(response.ok), "native shell: new session on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
             if !response.ok {
                 present(.notice("New session on \(server.label) failed: \(response.error ?? "")"))
             }
@@ -2062,7 +2062,7 @@ final class NativeShell {
     func perform(_ operation: RemoteOperation, on id: Foundation.UUID) async -> ControlResponse {
         guard let server = server(of: id) else { return ControlResponse(ok: false, error: "no session \(id.uuidString) on a server") }
         let response = await server.remote.perform(operation)
-        log("native shell: \(operation) on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+        log(.outcome(response.ok), "native shell: \(operation) on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
         return response
     }
 
@@ -2090,7 +2090,7 @@ final class NativeShell {
     private func detachServerRow(_ command: Command, _ id: Foundation.UUID) {
         Task { @MainActor in
             let reply = await NativeControl.handle(ControlRequest(cmd: command, target: id.uuidString), host: self, version: "")
-            log("native shell: \(command.rawValue) \(id): \(reply.ok ? "ok" : reply.error ?? "failed")")
+            log(.outcome(reply.ok), "native shell: \(command.rawValue) \(id): \(reply.ok ? "ok" : reply.error ?? "failed")")
         }
     }
 
@@ -2164,7 +2164,7 @@ final class NativeShell {
             guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window"),
                   let key = await serverKey(name, action: "Open Remote Window") else { return }
             let refusal = NativeApp.openServerWindow(key, asking: false)
-            log("native shell: open remote window \(name): \(refusal ?? "ok")")
+            log(.outcome(refusal == nil), "native shell: open remote window \(name): \(refusal ?? "ok")")
             if let refusal { present(.notice("Open Remote Window: \(refusal)")) }
         }
     }
@@ -2208,7 +2208,7 @@ final class NativeShell {
             if let origin = NativeControl.serverParts(key).origin {
                 args.originWindow = origin.uuidString
                 let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: self, version: "")
-                log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+                log(.outcome(reply.ok), "native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
                 if !reply.ok { present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
                 return
             }
@@ -2217,7 +2217,7 @@ final class NativeShell {
                 return present(.notice("New Remote Session: no connection to \(name)"))
             }
             let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
-            log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+            log(.outcome(reply.ok), "native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { owner.present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
         }
     }
@@ -2383,7 +2383,7 @@ final class NativeShell {
         let items = recent.list
         guard let item = index.map({ items.indices.contains($0) ? items[$0] : nil }) ?? items.first else { return }
         let reopened = recent.reopen(item.id)
-        log("native shell: reopen \(item.kind.rawValue) \(item.title) [\(item.id)]: \(reopened ? "ok" : "failed")")
+        log(.outcome(reopened), "native shell: reopen \(item.kind.rawValue) \(item.title) [\(item.id)]: \(reopened ? "ok" : "failed")")
         if reopened { localsChanged(selectionMoved: true) }
     }
 
@@ -2396,7 +2396,7 @@ final class NativeShell {
               let undo = server.remote.actions.takeUndo() else { return }
         Task { @MainActor in
             let response = await server.remote.perform(.undoClose(undo))
-            log("native shell: undo close on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+            log(.outcome(response.ok), "native shell: undo close on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
         }
     }
 
@@ -2468,6 +2468,7 @@ final class NativeShell {
         defer { userMoves -= 1 }
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
         if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .openLog, .commandPalette, .toggleSidebar,
+              .logLevel,
               .toggleFullscreen, .checkForUpdates].contains(command) {
             closeDashboard()
         }
@@ -2566,6 +2567,7 @@ final class NativeShell {
         case .recreateContainer: recreateContainerFromUI()
         case .openLog: openLog()
         case .performanceCounters: NativeApp.togglePerfCounters(owner: self)
+        case .logLevel: pickLogLevel()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -2728,7 +2730,7 @@ final class NativeShell {
         let request = ControlRequest(cmd: .workspaceDefaultDir, target: workspace.uuidString, args: args)
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
-            log("native shell: workspace.default-dir \(workspace): \(response.ok ? "ok" : response.error ?? "failed")")
+            log(.outcome(response.ok), "native shell: workspace.default-dir \(workspace): \(response.ok ? "ok" : response.error ?? "failed")")
             if !response.ok { present(.notice(response.error ?? "The default folder could not be set.")) }
         }
     }
@@ -3213,7 +3215,7 @@ final class NativeShell {
         do {
             command = RemoteHost.commandLine(try RemoteSession.runJobCommand(host: server.remote.host.name, job: overlay.job, token: overlay.token))
         } catch {
-            log("native shell: replica overlay for [\(sessionID)]: \(error)")
+            log(.warn, "native shell: replica overlay for [\(sessionID)]: \(error)")
             return false
         }
         let job = overlay.job
@@ -3766,7 +3768,7 @@ final class NativeShell {
             DispatchQueue.global().async {
                 let line = "wsl.exe --terminate " + WindowsCommandLine.quoted(distribution)
                 let status = (try? HiddenProcess(commandLine: line, captureErrors: false)).map { $0.closeInput(); $0.waitUntilExit(); return $0.terminationStatus }
-                log("native shell: \(line) exited \(status.map(String.init) ?? "before start")")
+                log(.warn, "native shell: \(line) exited \(status.map(String.init) ?? "before start")")
                 DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.serverShell(server.name)?.prepareAndConnect(server, forceInstall: false) } }
             }
         }
@@ -3798,7 +3800,7 @@ final class NativeShell {
             hidden.formUnion(store.snoozeHiddenIDs().subtracting([store.selectedSessionID].compactMap { $0 }))
         }
         let next = SessionSidebar.selection(current: selected, in: workspaces, hidden: serverHidden)
-        log("native shell: \(workspaces.lazy.flatMap(\.sessions).count) session(s), selecting \(next?.uuidString ?? "none")")
+        log(.trace, "native shell: \(workspaces.lazy.flatMap(\.sessions).count) session(s), selecting \(next?.uuidString ?? "none")")
         let hidden = localStore.snoozeHiddenIDs()
         if let next { select(next) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
     }
@@ -4076,7 +4078,7 @@ final class NativeShell {
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
             self.recordVisit(from: origin, records: records)
-            log("native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
+            log(.outcome(response.ok), "native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
             if response.ok { done?(response.result?.id.flatMap(Foundation.UUID.init(uuidString:))) }
             settled?()
         }
@@ -4750,7 +4752,7 @@ final class NativeShell {
             let id = windowID
             Task { @MainActor in
                 let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
-                log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
+                log(.outcome(response.ok), "native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
                 if !response.ok { self.present(.notice("The window could not be tinted: \(response.error ?? "")")) }
             }
         case .recent(let index)?: reopenRecent(index)
@@ -4818,7 +4820,7 @@ final class NativeShell {
         case .commands:
             return Palette.commandRows(windowEntries + NativeMenu.windowTints(NativeApp.tint(windowID))
                                        + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked)
-                                       + NativeMenu.diagnostics())
+                                       + NativeMenu.logLevel(LogState.level) + NativeMenu.diagnostics())
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
             return Palette.customCommandRows(Keys.keymap.keymap.commands, enabled: selected != nil)
@@ -4899,7 +4901,7 @@ final class NativeShell {
         }
         guard let mode = paletteMode else { return }
         guard let live = rows(for: mode).first(where: { $0.target == row.target }), live.enabled else {
-            log("native shell: palette row \(row.title) cannot run now")
+            log(.warn, "native shell: palette row \(row.title) cannot run now")
             return
         }
         if case .flag(let id) = row.target {
@@ -5604,7 +5606,7 @@ extension NativeShell: NativeControlHost {
                                   try NativeApp.settings.save(to: NativeApp.settingsURL)
                                   return true
                               } catch {
-                                  log("native shell: saving \(NativeApp.settingsURL.path) failed: \(error)")
+                                  log(.error, "native shell: saving \(NativeApp.settingsURL.path) failed: \(error)")
                                   return false
                               }
                           },
@@ -5763,7 +5765,7 @@ extension NativeShell: NativeControlHost {
             return ControlResponse(ok: false, error: "remote window is not connected")
         }
         let response = await server.remote.perform(operation)
-        log("native shell: \(operation) on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+        log(.outcome(response.ok), "native shell: \(operation) on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
         if select, response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
             pendingCreatedSession = (server.group, created, false)
             selectCreatedSession()
@@ -6055,7 +6057,7 @@ extension NativeShell: NativeControlHost {
                 }, context)
             }
         }
-        log("native shell: browser.clear on \(folder.path), result \(String(UInt32(bitPattern: result), radix: 16))")
+        log(.outcome(result >= 0), "native shell: browser.clear on \(folder.path), result \(String(UInt32(bitPattern: result), radix: 16))")
         return result == 0 ? nil : "WebView2 could not clear the saved data (0x\(String(UInt32(bitPattern: result), radix: 16)))"
     }
 

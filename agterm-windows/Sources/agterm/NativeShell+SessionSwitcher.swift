@@ -52,7 +52,7 @@ extension NativeShell {
     private func beginSessionSwitch() {
         switcher.begin(SessionSwitcher.candidates(recent: recentSessions, navigable: tagged))
         guard switcher.isActive else { return }
-        log("native shell: session switch over \(switcher.ordered.count) session(s)")
+        log(.trace, "native shell: session switch over \(switcher.ordered.count) session(s)")
         showSessionSwitch()
     }
 

@@ -84,7 +84,7 @@ enum NativeApp {
         let loaded = NativeSettings.loadChecked(from: url)
         settings = loaded.settings
         settingsUnreadable = !loaded.restoreModeKnown
-        if settingsUnreadable { log("native shell: \(url.path) could not be read; no settings are saved until a restore mode is picked") }
+        if settingsUnreadable { log(.error, "native shell: \(url.path) could not be read; no settings are saved until a restore mode is picked") }
         let directory = stateDirectory
         let isolated = Keys.isolatedState != nil
         let prior = FileManager.default.fileExists(atPath: url.path) || FirstRunWelcome.hasPriorState(in: directory)
@@ -146,7 +146,7 @@ enum NativeApp {
         makeMessageWindow()
         try? FileManager.default.createDirectory(atPath: ControlResolve.windowsSocketRoot, withIntermediateDirectories: true)
         hooks.scheduler.onFailure = { entry, detail in
-            log("hooks: on \(entry.kind.rawValue) \(entry.command) failed: \(detail)")
+            log(.warn, "hooks: on \(entry.kind.rawValue) \(entry.command) failed: \(detail)")
             front?.reportHookFailure(entry, detail: detail)
         }
         events.onEvent = { hooks.scheduler.dispatch($0) }
@@ -208,7 +208,7 @@ enum NativeApp {
         let background = ZmxBackground(executablePath: client.executablePath, socketDirectory: client.socketDirectory,
                                        runner: NativeShell.runZmxInBackground, log: { log($0) })
         if decision.requested == .live, saved == nil {
-            log("zmx: skipping the live reap because the saved pane inventory is incomplete")
+            log(.warn, "zmx: skipping the live reap because the saved pane inventory is incomplete")
             return done()
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -248,7 +248,7 @@ enum NativeApp {
                 if let profile = LaunchProfiles.named(name, in: profiles) {
                     front?.newSession(profile)
                 } else {
-                    log("native shell: no launch profile named \(name)")
+                    log(.warn, "native shell: no launch profile named \(name)")
                 }
             }
         }
@@ -325,12 +325,12 @@ enum NativeApp {
 
     static func saveSettings() {
         if settingsUnreadable {
-            log("native shell: not saving \(settingsURL.path), which could not be read")
+            log(.error, "native shell: not saving \(settingsURL.path), which could not be read")
         } else {
             do {
                 try settings.save(to: settingsURL)
             } catch {
-                log("native shell: saving \(settingsURL.path) failed: \(error)")
+                log(.error, "native shell: saving \(settingsURL.path) failed: \(error)")
             }
         }
         NativeOrigin.shared.settingsChanged()
@@ -346,11 +346,11 @@ enum NativeApp {
         guard settingsUnreadable else { return true }
         do {
             let copy = try NativeSettings.backUp(settingsURL)
-            log("native shell: kept the unreadable \(settingsURL.path) as \(copy.path)")
+            log(.warn, "native shell: kept the unreadable \(settingsURL.path) as \(copy.path)")
             settingsUnreadable = false
             return true
         } catch {
-            log("native shell: backing up \(settingsURL.path) failed: \(error)")
+            log(.error, "native shell: backing up \(settingsURL.path) failed: \(error)")
             return false
         }
     }
@@ -366,7 +366,7 @@ enum NativeApp {
         do {
             try book.save(stateDirectory: stateDirectory)
         } catch {
-            log("native shell: saving the window library failed: \(error)")
+            log(.error, "native shell: saving the window library failed: \(error)")
         }
         NativeOrigin.shared.windowsMayHaveChanged()
     }
@@ -663,7 +663,7 @@ enum NativeApp {
         let ask: @Sendable ([String]) -> ControlResponse? = { arguments in
             guard let argv = try? RemoteSession.controlCommand(host: name, arguments: arguments),
                   let ran = try? RemoteHost(name: name).run(argv, deadline: timeout ?? probeDeadline) else { return nil }
-            if ran.status != 0 { log("remote probe \(arguments.joined(separator: " ")) on \(name) exited \(ran.status): \(RemoteLink.lastLines(ran.stderr))") }
+            if ran.status != 0 { log(.warn, "remote probe \(arguments.joined(separator: " ")) on \(name) exited \(ran.status): \(RemoteLink.lastLines(ran.stderr))") }
             return try? JSONDecoder().decode(ControlResponse.self, from: Data(ran.stdout.utf8))
         }
         let version = await Task.detached { ask(["version"]) }.value
@@ -701,9 +701,9 @@ enum NativeApp {
         }
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let (overrides, diagnostics) = LaunchProfiles.overrides(fromProperties: text)
-        for diagnostic in diagnostics { log("profiles: line \(diagnostic.line): \(diagnostic.message)") }
+        for diagnostic in diagnostics { log(.warn, "profiles: line \(diagnostic.line): \(diagnostic.message)") }
         let resolved = LaunchProfiles.resolvingRemotes(LaunchProfiles.applying(overrides, to: detectedProfiles), conf: RemoteCommands.current.conf)
-        for problem in resolved.problems { log("profiles: \(problem)") }
+        for problem in resolved.problems { log(.warn, "profiles: \(problem)") }
         profiles = resolved.profiles
         log("native shell: \(profiles.count) launch profile(s): \(profiles.map(\.name).joined(separator: ", "))")
         shells.forEach { $0.profilesChanged() }
@@ -758,7 +758,7 @@ enum NativeApp {
             try Data(text.utf8).write(to: url, options: .withoutOverwriting)
             log("native shell: wrote \(url.path) with \(distributions.count) WSL distribution(s)")
         } catch {
-            log("native shell: could not write \(url.path): \(error)")
+            log(.error, "native shell: could not write \(url.path): \(error)")
         }
         for shell in shells { shell.rebuild() }
     }
@@ -787,7 +787,7 @@ enum NativeApp {
         // named for the state directory, so a Jump List task's process finds the agterm serving its state (#833)
         let name = Array(JumpListTask.windowName(stateDirectory: stateDirectory.path).utf16) + [0]
         messageWindow = CreateWindowExW(0, className, name, 0, 0, 0, 0, 0, HWND(bitPattern: -3), nil, instance, nil)
-        if messageWindow == nil { log("native shell: the app message window failed: \(GetLastError())") }
+        if messageWindow == nil { log(.error, "native shell: the app message window failed: \(GetLastError())") }
         // an elevated agterm still takes a task a non-elevated taskbar started
         ChangeWindowMessageFilterEx(messageWindow, UINT(WM_COPYDATA), DWORD(MSGFLT_ALLOW), nil)
     }
@@ -837,7 +837,7 @@ enum NativeApp {
         UnregisterHotKey(messageWindow, NativeShell.quickHotkey)
         guard let hotkey = Keys.keymap.globalHotkey else { return }
         if !RegisterHotKey(messageWindow, NativeShell.quickHotkey, UINT(hotkey.modifiers), UINT(hotkey.key)) {
-            log("native shell: global-hotkey is taken by another application (\(GetLastError()))")
+            log(.warn, "native shell: global-hotkey is taken by another application (\(GetLastError()))")
         }
     }
 

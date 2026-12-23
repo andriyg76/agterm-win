@@ -29,11 +29,12 @@ extension AgtermServer {
 
     public func startPerfCounters() {
         PerfCounters.shared.start(side: "agterm-server", version: ServerVersion.current, directory: perfCountersDirectory)
-        ServerLog.report("performance counters on")
+        ServerLog.report("performance counters on", .debug)
     }
 
     func stopPerfCounters() {
-        guard let url = PerfCounters.shared.stop() else { return }
-        ServerLog.report("performance counters written to \(url.path)")
+        guard PerfCounters.on else { return }
+        if let url = PerfCounters.shared.stop() { ServerLog.report("performance counters written to \(url.path)", .debug) }
+        else { ServerLog.report("performance counters could not be written") }
     }
 }

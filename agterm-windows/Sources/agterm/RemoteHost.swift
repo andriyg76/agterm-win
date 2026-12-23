@@ -69,7 +69,7 @@ struct RemoteHost {
             if let outcome { log("remote \(name): container \(outcome)") }
             return nil
         } catch {
-            log("remote \(name): container: \(error)")
+            log(.warn, "remote \(name): container: \(error)")
             return "\(error)"
         }
     }

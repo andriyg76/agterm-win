@@ -81,7 +81,7 @@ extension NativeShell {
         guard let stored = localStore.session(withID: id), let binding = stored.remotePresentation?.binding,
               let origin = binding.origin, let daemon = binding.daemon(forLocalPane: pane),
               let line = try? RemoteHost(name: origin.host).attachCommandLine(endpoint: origin.endpoint, daemon: daemon, lead: lead) else {
-            log("native shell: attached [\(id)] pane \(pane) has no origin daemon to attach")
+            log(.warn, "native shell: attached [\(id)] pane \(pane) has no origin daemon to attach")
             return
         }
         let role: StatusPane = stored.splitPaneIdentity == pane ? .right : .left

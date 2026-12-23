@@ -45,7 +45,7 @@ final class RemoteTransport: RemotePresentationTransport {
                 Thread {
                     let result = (try? host.run(argv)) ?? (status: -1, stdout: "", stderr: "")
                     if result.status != 0 {
-                        log("remote command \(argv.first ?? "") on \(host.name) exited \(result.status): \(RemoteLink.lastLines(result.stderr))")
+                        log(.warn, "remote command \(argv.first ?? "") on \(host.name) exited \(result.status): \(RemoteLink.lastLines(result.stderr))")
                     }
                     continuation.resume(returning: result)
                 }.start()
@@ -67,7 +67,7 @@ final class LoginPause {
     func hold() {
         guard !paused else { return }
         paused = true
-        log("remote logins paused: the SSH agent refused one")
+        log(.warn, "remote logins paused: the SSH agent refused one")
         onChange()
     }
 
@@ -136,7 +136,7 @@ final class RemoteLink: RemotePresentationLink {
                 // a grandchild still holding stderr open must not hold the close
                 let drained = errors.done.wait(timeout: .now() + 2) == .success
                 let text = drained ? RemoteCommands.outputText(errors.data) : ""
-                log("remote stream: \(exited): \(drained ? Self.lastLines(text) : "(stderr still open)")")
+                log(.warn, "remote stream: \(exited): \(drained ? Self.lastLines(text) : "(stderr still open)")")
                 refused = Self.refusedByAgent(status: process.terminationStatus, stderr: text)
             }
             let reason = refused ? RemotePresentationConnection.agentRefusedReason : exited

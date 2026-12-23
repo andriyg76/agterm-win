@@ -17,7 +17,7 @@ extension NativeShell {
     func readPage(_ id: Foundation.UUID, visibleText: Bool) async -> OverlayPageRead.Outcome? {
         guard let (page, frame) = shownPage(id) else { return nil }
         guard let json = await frame.execute(WindowsPageRead.script(visibleText: visibleText), within: WindowsPageRead.deadline) else {
-            log("native shell: page read on session \(id) got no answer")
+            log(.warn, "native shell: page read on session \(id) got no answer")
             return .noAnswer
         }
         return WindowsPageRead.outcome(json: json, overlay: page, visibleText: visibleText, address: frame.address(of:))
@@ -29,7 +29,7 @@ extension NativeShell {
         let history = frame.history
         if let refusal = HtmlPageLocation.navigationRefusal(navigation, overlay: page, canGoBack: history.back,
                                                             canGoForward: history.forward) {
-            log("native shell: page navigate \(navigation.rawValue) on session \(id) refused: \(refusal)")
+            log(.warn, "native shell: page navigate \(navigation.rawValue) on session \(id) refused: \(refusal)")
             return refusal
         }
         switch navigation {
