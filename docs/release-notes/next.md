@@ -39,6 +39,9 @@
   user's and the machine's environment variables as they change; sessions already open keep theirs.
 - **Install Agent Hooks sets up a CLI-only agy** (#884). agy creates no `~/.gemini/config`, so the installer took it for
   not installed. It now also looks for `~/.gemini/antigravity-cli` and creates the folder.
+- **Codex status follows the main turn** (upstream #1350, #1363). A Codex subagent's events no longer turn a finished or
+  waiting session back to working, a compaction in the middle of a turn keeps it working, and an open approval or question
+  stays shown as waiting while you scroll up in Codex, after a structured question, and near the end of a long watch.
 
 ## Infrastructure
 

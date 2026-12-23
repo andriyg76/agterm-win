@@ -147,6 +147,13 @@ $shellCases["agent-hooks"] = {
     if (-not (Wait-Until { (& $status) -eq "active" } 15)) { $failures += "the watcher never reported work after the prompt went: '$(& $status)'" }
     Invoke-Adapter $state $id "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}' | Out-Null
     if ((& $status) -ne "completed") { $failures += "the last Stop left '$(& $status)'" }
+    # upstream #1350: a subagent's events leave a settled turn alone, and a compaction keeps a working one working
+    Invoke-Adapter $state $id "agterm-codex-status.ps1" @("post-tool-use") '{"transcript_path":"t.jsonl","agent_id":"sub-1"}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "a subagent's post-tool-use replaced completed with '$(& $status)'" }
+    Invoke-Adapter $state $id "agterm-codex-status.ps1" @("pre-tool-use") '{"transcript_path":"t.jsonl"}' | Out-Null
+    Invoke-Adapter $state $id "agterm-codex-status.ps1" @("session-start") '{"transcript_path":"t.jsonl","source":"compact"}' | Out-Null
+    if ((& $status) -ne "active") { $failures += "a compaction's session-start left '$(& $status)', not active" }
+    Invoke-Adapter $state $id "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}' | Out-Null
     $failures
 }
 
