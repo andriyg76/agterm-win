@@ -250,6 +250,9 @@ int32_t nt_sidebar_editing(void *view);
 int32_t nt_sidebar_has_focus(void *view);
 double nt_sidebar_viewport(void *view);
 void nt_sidebar_blink(void *view, int32_t level);
+// nt_sidebar_observe_paint hands each sidebar paint's length in nanoseconds to `observer` (the performance counters); null stops it.
+typedef void (*nt_sidebar_painted_fn)(uint64_t nanoseconds);
+void nt_sidebar_observe_paint(nt_sidebar_painted_fn observer);
 // nt_sidebar_progress_frame moves the indeterminate bars' segment to `phase` (0-999 along the slide, -1 held in the
 // middle) and repaints them; 1 while any entry shows one.
 int32_t nt_sidebar_progress_frame(void *view, int32_t phase);

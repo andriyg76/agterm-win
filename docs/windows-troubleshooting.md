@@ -132,14 +132,16 @@ separately. They are off by default and cost nothing then; nothing is sent anywh
 The file is `perf\agterm-win-<time>.json` or `perf/agterm-server-<time>.json` in that program's state directory. It
 holds kinds, counts, times and sizes only: no titles, commands, paths, host names or terminal text. For each timed kind
 it gives the count, total, max and p50/p95/p99 from a histogram of ×1.25 steps from 0.1 ms, so a percentile is exact to
-within 25%; `timeline` is a per-second count of bytes read, keys, paints, control requests and child processes started
-by kind (wsl, ssh, docker, zmx, agtermctl, a shell, other), for the last 15 minutes.
+within 25%; `timeline` is a per-second count of bytes read, keys, paints, sidebar paints, milliseconds of main thread
+stalls, control requests and child processes started by kind (wsl, ssh, docker, zmx, agtermctl, a shell, other), for the
+last 15 minutes.
 
 | kind | side | what is timed |
 |---|---|---|
 | key to first output after it | win | a key written to a pane until the pane's next output; in a busy pane that output may be something else, not the key's echo |
 | parse output, paint | win | one batch of output through the terminal parser; one paint |
 | session switch to next paint | win | a session selected until the next paint |
+| sidebar paint, sidebar rebuild | win | one paint of the sidebar; the sidebar brought to the model after a change |
 | main thread stall | both | the main thread did not run queued work for over 50 ms (timed only while the counters are on) |
 | control request queued, run, reply | both | an `agtermctl` request waiting for the main thread, running, and its reply being written |
 | server connect | win | a server window's connect from its start until it settled |

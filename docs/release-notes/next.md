@@ -22,3 +22,7 @@
   creates can be announced a moment before it accepts a connection; its pane in a server window or an attached session then
   ended with "agterm: remote session is gone". It now connects again for up to about 10 seconds while the server still
   lists it, without taking the lead from another viewer.
+- **A blinking agent status no longer slows agterm down** (#902). While a session's status blinked, every frame of the
+  pulse, about 20 a second, drew the whole sidebar again: with 15 sessions that took 40% of the main thread on a test
+  VM and delayed keys and output. Now a frame draws only the blinking glyph, 8 times less work there. The performance
+  counters also time the sidebar's paints and rebuilds and give the main thread's stalls per second in the timeline.
