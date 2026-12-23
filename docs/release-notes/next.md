@@ -18,3 +18,7 @@
 - **Installing agterm-server on a busy host no longer reports a false failure.** The installer gave the server ten seconds
   to answer and then said "agterm-server is not answering", though the server came up a moment later. It now waits up to
   thirty.
+- **A split made on the server shows in an attached session** (attach-remote in CI). A split, or a session, that agterm-server
+  creates can be announced a moment before it accepts a connection; its pane in a server window or an attached session then
+  ended with "agterm: remote session is gone". It now connects again for up to about 10 seconds while the server still
+  lists it, without taking the lead from another viewer.

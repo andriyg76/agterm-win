@@ -145,6 +145,16 @@ final class NativeTerminal {
     var pasteCopying = false
     /// reattach starts a fresh attach of this pane's daemon with `lead`; nil for a pane not under zmx.
     var reattach: ((ZmxLeadAttachment) -> Void)?
+    /// goneRetry is this pane's attach run against a daemon the server announced but does not serve yet; goneRetrying is
+    /// set while the running attach is that run's own, and any other start clears it. starts counts every start, so a
+    /// retry waiting out its delay knows another start came first.
+    var goneRetry = AttachGoneRetry()
+    var goneRetrying = false
+    private(set) var starts = 0
+    /// reportedLead is whether the running attach reported its role, which an attach that got in always does.
+    private(set) var reportedLead = false
+    /// exitScreen is the screen as the program left it at its last exit, before the exit's own notes.
+    private(set) var exitScreen = ""
     /// leadCover covers the pane while another client leads its daemon, as a Mac's PaneLeadCover; keys and clicks then
     /// take the lead instead of reaching the program.
     var leadCover: (title: String, hint: String?)? {
@@ -266,6 +276,9 @@ final class NativeTerminal {
     func start(_ commandLine: String, directory: String? = nil, environment: [String: String]? = nil) {
         let directory = directory.map(Self.nativeFolder)
         reset()
+        goneRetrying = false
+        reportedLead = false
+        starts += 1
         started = true
         launching = true
         perfStart = PerfCounters.now()
@@ -439,6 +452,7 @@ final class NativeTerminal {
         if let text = takeClipboard() { ClipboardWrites.shared.request(text, from: self) }
         if nt_take_naming(terminal) != 0 { onNaming?() }
         if let report = takeLeadReport() {
+            reportedLead = true
             passLoginTurn()
             onLeadReport?(report)
         }
@@ -461,6 +475,7 @@ final class NativeTerminal {
             return
         }
         flush()
+        exitScreen = screenText()
         log("native: program exited \(code)")
         // refused by the SSH agent before it was in: the panes still waiting would only ask that agent again
         if loginTurn != nil, let gate = loginGate?(),
@@ -471,13 +486,19 @@ final class NativeTerminal {
         console?.close()
         console = nil
         onExit?(Int(Int32(bitPattern: code)))
-        if let testScreen, let terminal {
-            let length = nt_screen_text(terminal, nil, 0)
-            var text = [UInt16](repeating: 0, count: Int(length))
-            nt_screen_text(terminal, &text, length)
-            try? Data(String(decoding: text, as: UTF16.self).utf8).write(to: URL(fileURLWithPath: testScreen))
+        if let testScreen, terminal != nil {
+            try? Data(screenText().utf8).write(to: URL(fileURLWithPath: testScreen))
             DestroyWindow(GetAncestor(window, UINT(GA_ROOT)))
         }
+    }
+
+    /// screenText is the visible screen, a line per row.
+    func screenText() -> String {
+        guard let terminal else { return "" }
+        let length = nt_screen_text(terminal, nil, 0)
+        var text = [UInt16](repeating: 0, count: Int(length))
+        nt_screen_text(terminal, &text, length)
+        return String(decoding: text, as: UTF16.self)
     }
 
     func move(x: Int32, y: Int32, width: Int32, height: Int32) {

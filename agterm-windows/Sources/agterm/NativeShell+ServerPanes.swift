@@ -86,7 +86,13 @@ extension NativeShell {
             terminal.reattach = { [unowned self, unowned terminal] lead in reattachServerPane(terminal, of: id, lead: lead) }
             // a clean attach exit is the daemon ending, which a restart on the server follows with a respawn
             terminal.onExit = { [unowned self, unowned terminal] code in
-                guard code == 0 else { return serverPaneEnded(terminal, of: id, code: code) }
+                let listed = { [weak self, weak terminal] in
+                    guard let self, let terminal else { return false }
+                    return leadPane(of: terminal).flatMap { self.server(of: id)?.remote.listedPane($0.pane, of: id) } != nil
+                }
+                let end = { [weak self, weak terminal] in if let terminal { self?.serverPaneEnded(terminal, of: id, code: code) } }
+                if retryGoneAttach(terminal, code: code, listed: listed, end: end) { return }
+                guard code == 0 else { return end() }
                 guard let (pane, _) = leadPane(of: terminal), RemoteRespawnBook.shared.held(pane: pane, session: id) else { return }
                 log("native shell: server pane \(pane) of [\(id)] attaches its respawned shell")
                 terminal.reattach?(ZmxLeadAttachment(claim: false))
