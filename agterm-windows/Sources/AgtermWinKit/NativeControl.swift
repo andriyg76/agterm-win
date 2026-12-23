@@ -323,6 +323,8 @@ public enum NativeControl {
         /// foreground and splitForeground are what each pane ran at the last foreground sample (`ForegroundSampler`).
         public var foreground: CommandRestore.PaneForeground?
         public var splitForeground: CommandRestore.PaneForeground?
+        /// splitRealized is whether the right pane's terminal exists, which `splitFontSize` reports.
+        public var splitRealized = false
 
         public init(id: UUID, name: String, commandLine: String, exited: Bool, attention: Bool, unseen: Int = 0, cwd: String = "",
                     title: String? = nil) {
@@ -988,6 +990,7 @@ public enum NativeControl {
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
                            hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil,
+                           interactions: shape.interactions, commandWait: shape.commandWait, splitCommandWait: shape.splitCommandWait,
                            profile: shape.profile, foreground: shape.foreground, splitForeground: shape.splitForeground,
                            foregroundShell: shape.foregroundShell, splitForegroundShell: shape.splitForegroundShell,
                            restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
@@ -998,12 +1001,17 @@ public enum NativeControl {
                            activePanes: local.activePanes,
                            background: shape.background, paneBackgrounds: shape.paneBackgrounds,
                            unseen: local.unseen > 0 ? local.unseen : local.attention ? 1 : nil, fontSize: Double(host.fontPoints),
+                           // one font per window, so a split pane has the window's size
+                           splitFontSize: local.splitRealized ? Double(host.fontPoints) : nil,
                            surfaces: shape.surfaces, realized: shape.realized, context: local.context, remoteHost: shape.remoteHost,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd, presentation: shape.presentation,
+                           presenters: shape.presenters, remoteOverlays: shape.remoteOverlays,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays, lastSelectedAt: shape.lastSelectedAt,
                            tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info,
-                           remoteSessionID: shape.remoteSessionID, progress: shape.progress, snoozedUntil: shape.snoozedUntil,
-                           snoozeEffectiveUntil: shape.snoozeEffectiveUntil, snoozeWake: shape.snoozeWake, snoozeShowing: shape.snoozeShowing)
+                           remoteSessionID: shape.remoteSessionID, followsCompanions: shape.followsCompanions, progress: shape.progress,
+                           snoozedUntil: shape.snoozedUntil, snoozeEffectiveUntil: shape.snoozeEffectiveUntil, snoozeWake: shape.snoozeWake,
+                           snoozeShowing: shape.snoozeShowing,
+                           relayed: shape.host.flatMap { host in shape.via.map { RelayedChain(host: host, via: $0) } })
     }
 
     /// text is what `session.text` reads: the screen by default, every line with `all`, or the last `last` lines once

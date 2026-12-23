@@ -5666,6 +5666,7 @@ extension NativeShell: NativeControlHost {
             local.info = $0.info
             local.foreground = foregroundSamples[$0.id]?.main
             local.splitForeground = foregroundSamples[$0.id]?.split
+            local.splitRealized = $0.splitTerminal != nil
             return local
         }
     }
