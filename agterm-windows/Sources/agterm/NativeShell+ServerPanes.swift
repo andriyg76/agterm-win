@@ -58,6 +58,8 @@ extension NativeShell {
     private func makeServerTerminal(_ pane: StatusPane?, of id: Foundation.UUID?) -> NativeTerminal {
         let terminal = makeTerminal()
         guard let id else { return terminal }
+        terminal.loginGate = { [unowned self] in server(of: id)?.remote.logins }
+        terminal.loginReportsRole = pane != nil
         // OSC 9/777 of the pane it attaches; the server sends only `notify` through its stream
         terminal.onNotification = { [unowned self] title, body in deliver(id, title: title, body: body, source: .terminal) }
         terminal.onProgress = { [unowned self] in serverProgress($0, pane: pane, of: id) }

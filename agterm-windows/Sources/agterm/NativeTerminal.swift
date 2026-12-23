@@ -25,6 +25,15 @@ final class NativeTerminal {
     private var launchExit: DWORD?
     /// onLaunched runs once, when the started program is running or failed to start (its reason).
     var onLaunched: ((String?) -> Void)?
+    /// loginGate is a server pane's window's turn for ssh logins (#864): its program starts when its turn comes, and the
+    /// turn passes on once the attach reports its role (the login got through), or at its exit.
+    var loginGate: (() -> LoginPause?)?
+    /// loginReportsRole is false for an attach without leadership (a scratch), which reports none: its turn passes on
+    /// `loginTextDelay` after it first shows text. The console's own start-up sequences show none.
+    var loginReportsRole = true
+    private var loginTurn: LoginPause.Login?
+    private var loginShowedText = false
+    private static let loginTextDelay: Duration = .seconds(3)
     private var grid = (columns: Int32(0), rows: Int32(0))
     private var highSurrogate: UInt16?
     private(set) var points = NativeMenu.defaultPoints
@@ -285,7 +294,29 @@ final class NativeTerminal {
                 }
             }
         }
-        Thread(block: worker).start()
+        guard let gate = loginGate?() else { return Thread(block: worker).start() }
+        Task { @MainActor [weak self] in
+            // a held window's panes wait for its notice's Retry: starting them would ask the agent that just refused again
+            let login = await gate.takeOnceAllowed()
+            guard let self, self.terminal != nil, generation == self.generation else { return login.done() }
+            self.loginTurn = login
+            self.loginShowedText = false
+            Thread(block: worker).start()
+        }
+    }
+
+    /// screenLine is the visible screen as one line, so a message wrapped at the pane's edge reads whole.
+    private func screenLine() -> String {
+        guard let terminal else { return "" }
+        let length = nt_screen_text(terminal, nil, 0)
+        var text = [UInt16](repeating: 0, count: Int(length))
+        nt_screen_text(terminal, &text, length)
+        return String(String(decoding: text, as: UTF16.self).filter { !$0.isNewline })
+    }
+
+    private func passLoginTurn() {
+        loginTurn?.done()
+        loginTurn = nil
     }
 
     /// launched takes the worker's console, catching up on the input, resize and exit that came while it started.
@@ -308,6 +339,7 @@ final class NativeTerminal {
             if let earlyExit { exited(earlyExit, generation: generation) }
         case .failure(let error):
             log(.error, "native: start failed after \(Int(seconds * 1000)) ms: \(error)")
+            passLoginTurn()
             feed(Data("\u{1b}[31m\(error)\u{1b}[0m\r\n".utf8))
             notify?("\(error)")
         }
@@ -331,6 +363,7 @@ final class NativeTerminal {
     private func reset() {
         console?.close()
         console = nil
+        passLoginTurn()
         launching = false
         launchInput = Data()
         launchExit = nil
@@ -389,6 +422,15 @@ final class NativeTerminal {
                 MainActor.assumeIsolated { Unmanaged<NativeTerminal>.fromOpaque(context).takeUnretainedValue().write(reply) }
             }, Unmanaged.passUnretained(self).toOpaque())
         }
+        if let login = loginTurn, !loginReportsRole, !loginShowedText, screenLine().contains(where: { !$0.isWhitespace && $0 != "\0" }) {
+            // the delay leaves time to answer the agent when the text is only a warning ssh prints first, and for a refusal
+            loginShowedText = true
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: Self.loginTextDelay)
+                login.done()
+                if let self, self.loginTurn === login { self.loginTurn = nil }
+            }
+        }
         if nt_take_attention(terminal) != 0 { onAttention?() }
         if let notification = takeNotification() { onNotification?(notification.title, notification.body) }
         var progressState: Int32 = 0, percent: Int32 = 0
@@ -396,7 +438,10 @@ final class NativeTerminal {
            let report = ProgressReport(state: Int(progressState), progress: Int(percent)) { onProgress?(report) }
         if let text = takeClipboard() { ClipboardWrites.shared.request(text, from: self) }
         if nt_take_naming(terminal) != 0 { onNaming?() }
-        if let report = takeLeadReport() { onLeadReport?(report) }
+        if let report = takeLeadReport() {
+            passLoginTurn()
+            onLeadReport?(report)
+        }
     }
 
     private func takeLeadReport() -> String? {
@@ -417,6 +462,10 @@ final class NativeTerminal {
         }
         flush()
         log("native: program exited \(code)")
+        // refused by the SSH agent before it was in: the panes still waiting would only ask that agent again
+        if loginTurn != nil, let gate = loginGate?(),
+           RemotePresentationConnection.refusedByAgent(exitStatus: Int32(bitPattern: code), stderr: [screenLine()]) { gate.hold() }
+        passLoginTurn()
         feed(Data("\r\n\u{1b}[2m[process exited with code \(code)]\u{1b}[0m\r\n".utf8))
         if onCloseKey != nil { feed(Data("\u{1b}[2mPress any key to close.\u{1b}[0m\r\n".utf8)) }
         console?.close()

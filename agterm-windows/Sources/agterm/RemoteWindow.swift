@@ -77,7 +77,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         let host = RemoteHost(name: parts.name)
         self.host = host
         self.key = key
-        let logins = LoginPause()
+        let name = host.name
+        let logins = LoginPause { RemoteLogin.needed(program: RemoteCommands.current.invocation(for: name, ["true"])?.first) }
         self.logins = logins
         transport = RemoteTransport(host: host, pause: logins)
         let windows = stateDirectory.appendingPathComponent("windows")

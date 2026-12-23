@@ -11,3 +11,7 @@
   so the terminal could not reflow it and a long URL was cut at the wrap. zmx-win 1.0.1.7 (agterm's zmx patches 0014 and
   0015, upstream #1334) sends it whole to a client of the same width; a client of another width still gets one line per
   row. Sessions already running keep the old replay until they restart.
+- **One login at a time for a server over ssh** (#864, agterm #1299). A server window opened every pane, stream and command
+  with an ssh login of its own at once, so an SSH agent that asks for each one (1Password, Windows' ssh-agent with confirm
+  keys, Pageant) showed up to nine prompts over each other and refused some. They now log in one after another, and a
+  refusal stops the rest. WSL and docker servers need no login and open as before.

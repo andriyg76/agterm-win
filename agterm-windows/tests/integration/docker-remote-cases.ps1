@@ -48,6 +48,8 @@ function Wait-ContainerBooted {
 # Start-DockerRemote builds the image, starts the container and installs agterm-server before the window starts, as a
 # user would; a failure is the case's first finding. The container lives until Stop-DockerRemote, which runs either way.
 function Start-DockerRemote([string]$state, [switch]$Ssh, [switch]$NoInstall) {
+    # a failure of an earlier case's preparation is not this one's
+    $dockerRemote.Failure = $null
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
@@ -515,4 +517,132 @@ $shellCases["docker-remote-tint-ui"] = {
         Save-Snapshot $again "server-window-tint-restored" $window
     } finally { Stop-Shell $again }
     $failures
+}
+# Get-SshLogins reads the container's sshd journal since `$Since` (VERBOSE): each login's connect and accept time by
+# client port, and the most logins that were connected but not yet authenticated at once, which is how many signing
+# requests a confirming agent (1Password, Secretive, Pageant with confirm) would see together (upstream #1299).
+function Get-SshLogins([string]$Since) {
+    $journal = (Invoke-Docker @("exec", $dockerRemote.Container, "journalctl", "-u", "ssh", "--since", $Since, "-o", "short-iso-precise", "--no-pager")).Out
+    $logins = @{}
+    foreach ($line in $journal -split "`n") {
+        if ($line -notmatch '^(\S+)\s.*?(Connection from \S+ port (\d+)|Accepted publickey for \S+ from \S+ port (\d+))') { continue }
+        $at = [DateTimeOffset]::Parse($Matches[1])
+        if ($Matches[3]) { $logins[$Matches[3]] = @{ Start = $at; Auth = $null } }
+        elseif ($logins.ContainsKey($Matches[4])) { $logins[$Matches[4]].Auth = $at }
+    }
+    $events = foreach ($l in $logins.Values) { if ($l.Auth) { @{ At = $l.Start; D = 1 }; @{ At = $l.Auth; D = -1 } } }
+    $now = 0; $peak = 0
+    foreach ($e in @($events | Sort-Object { $_.At }, { $_.D })) { $now += $e.D; if ($now -gt $peak) { $peak = $now } }
+    $spans = @($logins.Values | ? { $_.Auth } | % { ($_.Auth - $_.Start).TotalMilliseconds })
+    [pscustomobject]@{ Logins = $logins.Count; Authenticated = $spans.Count; PeakPreAuth = $peak
+                       Journal = $journal }
+}
+
+# #864 (upstream #1299): a server window over Windows OpenSSH logs in one login at a time, on open and on Retry after
+# every connection dropped, so a confirming agent never sees two signing requests together. The counts go to the notes.
+$shellCaseLimits["docker-ssh-logins"] = 480
+$shellTeardowns["docker-ssh-logins"] = { param($Shell) Remove-SshDestination; Stop-DockerRemote $Shell }
+$shellPreparations["docker-ssh-logins"] = { param($state) Start-DockerSshRemote $state }
+$shellCases["docker-ssh-logins"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $verbose = Invoke-InContainer "printf 'LogLevel VERBOSE\n' | sudo tee /etc/ssh/sshd_config.d/zz-verbose.conf >/dev/null && sudo systemctl restart ssh"
+    if ($verbose.Code -ne 0) {
+        $verbose = Invoke-Docker @("exec", $dockerRemote.Container, "/bin/sh", "-c", "printf 'LogLevel VERBOSE\n' > /etc/ssh/sshd_config.d/zz-verbose.conf && systemctl restart ssh")
+        if ($verbose.Code -ne 0) { return @("could not set sshd LogLevel VERBOSE: $($verbose.Out)") }
+    }
+    foreach ($n in 1..4) {
+        $made = Invoke-InContainer "`$HOME/.local/bin/agtermctl session new --workspace-name logins --create-workspace --name pane-$n --json"
+        if ($made.Code -ne 0) { return @("session new pane-$n on the server replied: $($made.Out)") }
+    }
+    $failures = @()
+    $report = @()
+    $since = (Invoke-Docker @("exec", $dockerRemote.Container, "date", "+%Y-%m-%d %H:%M:%S.%N")).Out.Trim()
+    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerSshName)
+    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
+    $window = $opened.result.id
+    $state1 = { ((Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window } | Select-Object -First 1).remote.state }
+    foreach ($round in @("open", "reconnect")) {
+        if ($round -eq "reconnect") {
+            # every login of the window dropped at once, as a network change or a sleep does, then Retry
+            $since = (Invoke-Docker @("exec", $dockerRemote.Container, "date", "+%Y-%m-%d %H:%M:%S.%N")).Out.Trim()
+            Invoke-Docker @("exec", $dockerRemote.Container, "pkill", "-f", "sshd: agterm") | Out-Null
+            Wait-Until { (& $state1) -ne "connected" } 30 | Out-Null
+            Note "after the drop the window reads '$(& $state1)'"
+            Start-Sleep 3
+            $retry = Invoke-Ctl $state @("window", "remote", "reconnect", $window)
+            Note "window remote reconnect replied $($retry | ConvertTo-Json -Compress)"
+        }
+        if (-not (Wait-Until { (& $state1) -eq "connected" } 90)) { $failures += "the server window did not connect on $round (state '$(& $state1)')"; continue }
+        # the panes attach after the catalog; let every stream of the window log in
+        Start-Sleep 15
+        $server = Get-ServerShellWindow $Shell
+        if ($server) { Save-Snapshot $Shell "logins-$round" $server }
+        $logins = Get-SshLogins $since
+        $line = "${round}: $($logins.Logins) ssh logins, $($logins.Authenticated) authenticated, at most $($logins.PeakPreAuth) authenticating at once"
+        Note $line
+        $report += $line
+        Set-Content (Join-Path (Split-Path $state) "ssh-journal-$round.txt") $logins.Journal
+        if ($logins.PeakPreAuth -gt 1) { $failures += "$round started $($logins.PeakPreAuth) logins at once; a confirming agent would see them together (#864)" }
+    }
+    Set-Content (Join-Path (Split-Path $state) "ssh-logins.txt") $report
+    $failures
+}
+
+# Measure-ServerOpen opens remote `$Name`'s window over the server's t-* sessions and times it: to connected, to every
+# pane at its prompt, and to every pane printing the same load at once. A measurement for #864; it fails only on no answer.
+$loadSessions = 8
+$loadBytes = 6MB
+function Measure-ServerOpen($Shell, [string]$Name) {
+    $state = $Shell.State
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $opened = Invoke-Ctl $state @("window", "remote", "open", $Name)
+    if (-not $opened.ok) { return @("window remote open $Name replied $($opened | ConvertTo-Json -Compress)") }
+    $window = $opened.result.id
+    if (-not (Wait-Until { ((Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window }).remote.state -eq "connected" } 90)) {
+        return @("$Name did not connect")
+    }
+    $connected = $clock.Elapsed.TotalSeconds
+    $tree = Invoke-Ctl $state @("tree", "--window", $window)
+    $ids = @($tree.result.tree.workspaces | % { $_.sessions } | ? { $_.name -like "t-*" -and $_.remoteHost -eq $Name } | % { $_.id })
+    if ($ids.Count -lt $loadSessions) { return @("$Name lists $($ids.Count) t-* sessions") }
+    foreach ($id in $ids) { Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null }
+    $ready = Wait-Until {
+        $all = $true
+        foreach ($id in $ids) { if ((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -notmatch $dockerPrompt) { $all = $false; break } }
+        if ($all) { $true }
+    } 120
+    if (-not $ready) { foreach ($id in $ids) { Note "$id`: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)" } }
+    # load: every session's pane prints the same output at once, each over its own ssh/exec stream; the time to the
+    # last marker is the window's throughput with that many connections busy
+    $load = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($id in $ids) {
+        Invoke-Ctl $state @("session", "type", "--target", $id, "head -c $loadBytes /dev/urandom | base64 -w 200; echo load-`$((40+2))-done`r") | Out-Null
+    }
+    $loaded = Wait-Until {
+        $all = $true
+        foreach ($id in $ids) { if ((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -notmatch "load-42-done") { $all = $false; break } }
+        if ($all) { $true }
+    } 200
+    $mb = [math]::Round($ids.Count * $loadBytes * 4 / 3 / 1MB, 1)
+    $loadLine = "$($ids.Count) panes printed $mb MB in $([math]::Round($load.Elapsed.TotalSeconds, 1)) s$(if (-not $loaded) { ' (not all)' })"
+    $line = "${Name}: $loadLine; connected in $([math]::Round($connected, 1)) s; $($ids.Count) sessions' panes at their prompt in $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s$(if (-not $ready) { ' (not all)' })"
+    Note $line
+    Add-Content (Join-Path (Split-Path $state) "open-timing.txt") $line
+    @()
+}
+$shellCaseLimits["docker-open-timing"] = 600
+$shellTeardowns["docker-open-timing"] = { param($Shell) Remove-SshDestination; Stop-DockerRemote $Shell }
+$shellPreparations["docker-open-timing"] = { param($state) Start-DockerSshRemote $state }
+$shellCases["docker-open-timing"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    # docker exec first, a transport with no login to confirm; then Windows OpenSSH
+    foreach ($n in 1..$loadSessions) {
+        $made = Invoke-InContainer "`$HOME/.local/bin/agtermctl session new --workspace-name timing --create-workspace --name t-$n --json"
+        if ($made.Code -ne 0) { return @("session new t-$n on the server replied: $($made.Out)") }
+    }
+    $failures = @(Measure-ServerOpen $Shell $dockerRemoteName)
+    $failures + @(Measure-ServerOpen $Shell $dockerSshName)
 }
