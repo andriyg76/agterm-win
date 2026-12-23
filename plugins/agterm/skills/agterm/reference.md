@@ -1175,8 +1175,8 @@ error keeps those names for compatibility.
   On agterm-win the line is in the pane's shell's own syntax, PowerShell, Git Bash or cmd; a session of
   any other shell (a WSL profile) is refused when it is set.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
-  the saved rerun policy. Changing the pin before that pane's shell starts, after a launch or a reopen, cancels the
-  old line, and the pane opens a plain shell this time; a hidden split whose shell already runs keeps running. On a session attached from another Mac or agterm-server, or in a server's window, the
+  the saved rerun policy. Changing the pin before that pane's shell starts, after a launch or a reopen, opens a
+  plain shell there this time: neither the old line nor its captured or creation command runs. A hidden split whose shell already runs keeps running. On a session attached from another Mac or agterm-server, or in a server's window, the
   pin is set on the origin's pane.
   On agterm-server a lost daemon (a host reboot, `wsl --shutdown`) leaves the session Ended with its context kept;
   `session restart` without `--command` (the sidebar's Restart) brings back each pane in its directory running its
