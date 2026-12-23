@@ -21,7 +21,7 @@ paths:
   darker than `#182234`); keep every icon, accent highlight, status dot and window chrome;
   glow and gradients stay subtle, and headline text is solid colour, never a gradient.
 - The landing page has no eyebrow label above a heading and no pill above the H1. A keycap
-  (`<kbd class="key">`) shows only a real default shortcut, checked against `BuiltinAction.defaultChord`;
+  (`<kbd class="key">`) shows only a real default shortcut, checked against `Action.defaultChord`;
   a descriptive symbol is a `.glyph` icon, never a keycap.
 - Browsers cache `style.css` for 4 hours, so a page change that depends on a `style.css` change bumps the
   `?v=` on its `<link>` in every page, or cached visitors get new HTML with old CSS.

@@ -28,7 +28,7 @@ public struct PaletteRowModel: Equatable, Sendable {
 
     /// A catalog command as the current state presents it; the context flips titles such as `Unflag Session`.
     /// A server window offers Reopen Closed from its origin's history, which the shared catalog disables.
-    public static func action(_ command: PaletteCommand, in context: PaletteContext, chord: Chord?) -> PaletteRowModel {
+    public static func action(_ command: Action, in context: ActionContext, chord: Chord?) -> PaletteRowModel {
         let enabled = if command == .reopenRecent, context.remoteWindow {
             context.remoteConnected && context.hasRecentClosed && !context.modalActive
         } else {
