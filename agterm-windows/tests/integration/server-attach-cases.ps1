@@ -80,10 +80,11 @@ function Invoke-ServerAttach($Shell, $Backend) {
     $opened = & $Backend.Ctl @("session", "overlay", "open", "--html", $html, "--companion", "--target", $parent, "--json")
     if ($opened.Code -ne 0) { $failures += "the server did not open the page companion: $($opened.Out)" }
     else {
+        # the first web view after a fresh stage started 17 and 28 s before it asked for the page on win11, later ones 1 to 3 s
         $pageRow = Wait-Until {
             Get-SessionNodes $state | ? { $_.parent -eq $row -and $_.content -eq "page" -and $_.htmlOverlays -and $_.htmlOverlays[0].state -eq "loaded" } |
                 Select-Object -First 1
-        } 30
+        } 60
         if (-not $pageRow) {
             $failures += "the page companion did not show under the row: $(@(Get-SessionNodes $state | ? { $_.parent -eq $row }) | ConvertTo-Json -Compress -Depth 4)"
         } else {
