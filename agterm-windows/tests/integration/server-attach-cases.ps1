@@ -178,6 +178,30 @@ function Invoke-ServerAttach($Shell, $Backend) {
         }
     }
 
+    # a session terminated from here keeps a Recent Closed entry, though the server's ended frame may close its row first;
+    # once the server reopened and closed it again, the reopen from here finds the server's newer entry
+    if ($doomedRow -and $ended.ok) {
+        Note "a session terminated here and closed again on the server reopens from Recent Closed"
+        $mine = Wait-Until { @((Invoke-Ctl $state @("recent", "list")).result.recent | ? { $_.host -eq $Backend.Name -and $_.sessionIDs -contains $doomed })[0] } 10
+        $theirs = try { @(((& $Backend.Ctl @("recent", "list", "--json")).Out | ConvertFrom-Json).result.recent | ? { $_.sessionIDs -contains $doomed })[0] } catch { $null }
+        if (-not $mine -or -not $theirs) { $failures += "no Recent Closed entry for the terminated session here ($([bool]$mine)) or on the server ($([bool]$theirs))" }
+        else {
+            & $Backend.Ctl @("recent", "open", $theirs.id) | Out-Null
+            $back = Wait-Until { @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30
+            if ($back) { & $Backend.Ctl @("session", "close", "--target", $doomed) | Out-Null }
+            if (-not $back -or -not (Wait-Until { -not @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }) } 20)) {
+                $failures += "the server did not reopen and close the session again"
+            } else {
+                $reopened = Invoke-Ctl $state @("recent", "open", $mine.id)
+                $again = if ($reopened.ok) { Wait-Until { Get-Node $state $reopened.result.id } 30 }
+                if (-not $again -or -not (Wait-SessionText $state $again.id $Backend.Prompt)) {
+                    $failures += "reopening the terminated session replied $($reopened | ConvertTo-Json -Compress -Depth 5)"
+                } else { Save-Snapshot $Shell "attached-terminated-reopened" $local }
+                if ($again) { Invoke-Ctl $state @("session", "close", "--terminate", "--target", $again.id) | Out-Null }
+            }
+        }
+    }
+
     Note "closing the rows leaves the server's sessions running"
     Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }

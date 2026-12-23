@@ -51,6 +51,8 @@
   questions, every 15 s otherwise, and not at all without sessions; a pane that exits is still noticed at once.
 - **Reopening a session from another host** (upstream d4f8e5954). Reopening a closed session attached from a Mac whose
   session has a hidden split asks that Mac to start the split, where the reopen waited 20 seconds and failed.
+- **A session you end from here stays in Recent Closed.** Terminating a session attached from another host or a server
+  left no entry when that host's notice that the session ended arrived before the close, as it did in every test run on Windows.
 
 ## Infrastructure
 
@@ -71,3 +73,4 @@ Fixes
 - A blinking agent status no longer slows agterm down.
 - A HUD from a server shows over its pane and no longer switches the session you are looking at.
 - A session attached from another host reopens even with a hidden split.
+- A session attached from another host and ended from here can be reopened from Recent Closed.
