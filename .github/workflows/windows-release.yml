@@ -33,6 +33,7 @@ jobs:
   version:
     permissions:
       contents: write
+      pull-requests: write
       actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -50,6 +51,7 @@ jobs:
       - id: next
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           KIND: ${{ inputs.kind }}
           BRANCH: ${{ github.ref_name }}
         run: |
@@ -68,8 +70,12 @@ jobs:
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -am "agterm-windows: version $line.0 for the $($next.Version) release"
             if ($LASTEXITCODE) { throw "committing VERSION $line.0 failed" }
-            git push origin "HEAD:$env:BRANCH"
-            if ($LASTEXITCODE) { throw "pushing the VERSION bump to $env:BRANCH failed" }
+            ./agterm-windows/scripts/merge-through-pr.ps1 -Branch $env:BRANCH -Name "version-$($next.Version)" `
+              -Title "agterm-windows: version $line.0 for the $($next.Version) release" -Body 'Made by windows-release.yml before it builds.'
+            # the release builds the branch as merged
+            git fetch origin $env:BRANCH
+            git switch --detach FETCH_HEAD
+            if ($LASTEXITCODE) { throw "checking out the merged $env:BRANCH failed" }
           }
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           "releasing $($next.Version) ($env:KIND after $($next.Base))"
@@ -511,9 +517,36 @@ jobs:
           gh release create "v$env:VERSION" --target $env:SHA @assets --title "agterm-win $env:VERSION (agterm $agterm)" `
             --notes-file $notesPath $latest
           if ($LASTEXITCODE) { throw 'gh release create failed' }
+
+  # after the release is out, and apart from it: a failure here holds back neither winget nor Chocolatey
+  after:
+    permissions:
+      contents: write
+      pull-requests: write
+    needs: [version, server, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+      - name: Open the line's branch and commit the server release and the notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          BRANCH: ${{ github.ref_name }}
+          KIND: ${{ inputs.kind }}
+          SHA: ${{ needs.version.outputs.sha }}
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
+        run: |
           # development and CI builds install the server this release shipped from now on
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # the branches it switches between may not carry the script
+          Copy-Item agterm-windows/scripts/merge-through-pr.ps1 $env:RUNNER_TEMP
+          $agterm = Get-Content agterm-windows/AGTERM_VERSION -TotalCount 1
           $branches = @($env:BRANCH)
           # a minor or major opens a new line: release/v<major>.<minor> starts at its first release's commit, and the
           # line's patches are released from there
@@ -528,6 +561,7 @@ jobs:
               $branches += $lineBranch
             }
           }
+          $failed = @()
           foreach ($branch in $branches) {
             git fetch origin $branch
             git switch -C server-release "origin/$branch"
@@ -552,10 +586,14 @@ jobs:
             if ($LASTEXITCODE) {
               git commit -m "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes"
               if ($LASTEXITCODE) { throw "committing the post-release files on $branch failed" }
-              git push origin "HEAD:$branch"
-              if ($LASTEXITCODE) { throw "pushing SERVER_RELEASE and the release notes to $branch failed; commit them by hand" }
+              try {
+                & "$env:RUNNER_TEMP/merge-through-pr.ps1" -Branch $branch -Name "after-$env:VERSION-$($branch -replace '/', '-')" `
+                  -Title "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes" `
+                  -Body "Made by windows-release.yml after it published v$env:VERSION."
+              } catch { $failed += "$_" }
             }
           }
+          if ($failed) { throw ($failed -join '; ') }
 
   winget:
     needs: [version, publish]

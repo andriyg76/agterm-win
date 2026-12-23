@@ -50,9 +50,20 @@ final class NativeOrigin: CatalogStreamHost {
     /// servedWindows is the list all-windows viewers were last sent; nil until the first such hello.
     private var servedWindows: [CatalogWindowEntry]?
 
+    /// versions is the catalog hello `version` carries as `macCatalog`; `checkedClose` because `session.close.checked`
+    /// is served (NativeStructure+CheckedClose), without which the phone offers no Close Session.
     var versions: CatalogVersions {
         CatalogVersions(server: NativeApp.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
-                        live: NativeApp.zmx.decision.active == .live, statusSince: true, windows: true)
+                        live: NativeApp.zmx.decision.active == .live, statusSince: true, windows: true, checkedClose: true)
+    }
+
+    /// relayVersions is what a relayed server window's catalog carries: no `checkedClose`, since checked close serves only
+    /// this PC's own windows and refuses a server window's sessions (NativeStructure+CheckedClose), so the phone offers
+    /// no Close Session there rather than one that always fails.
+    var relayVersions: CatalogVersions {
+        var relayed = versions
+        relayed.checkedClose = nil
+        return relayed
     }
 
     var hostName: String { ProcessInfo.processInfo.hostName }
@@ -101,7 +112,7 @@ final class NativeOrigin: CatalogStreamHost {
             return .serve(hello.activity == true ? catalog.activityHub : catalog.hub, versions)
         case .success(.relay(let key)):
             guard let relay = self.relay(key) else { return .refuse(reason: OriginCatalogRefusal.notOffered(host: hostName), final: false) }
-            return .serve(hello.activity == true ? relay.activityHub : relay.hub, versions)
+            return .serve(hello.activity == true ? relay.activityHub : relay.hub, relayVersions)
         }
     }
 
@@ -168,7 +179,7 @@ final class NativeOrigin: CatalogStreamHost {
         guard let mirror = NativeApp.serverShell(key)?.serverRemote?.mirror else { return nil }
         let id = NativeControl.remoteWindowID(key)
         let relay = relays[id] ?? {
-            let created = RelayCatalog(window: id, agtermctl: SettingsWindow.phoneRedeemer ?? "agtermctl.exe", epoch: epoch + ".relay", staleTimeout: 30, shape: self.shape, versions: versions)
+            let created = RelayCatalog(window: id, agtermctl: SettingsWindow.phoneRedeemer ?? "agtermctl.exe", epoch: epoch + ".relay", staleTimeout: 30, shape: self.shape, versions: relayVersions)
             relays[id] = created
             return created
         }()

@@ -3849,6 +3849,8 @@ final class NativeShell {
     /// each changed row in place (SidebarReconcile). True when the tree was built again.
     @discardableResult
     func rebuild() -> Bool {
+        let rebuilding = PerfCounters.now()
+        defer { PerfCounters.record(.sidebarRebuild, since: rebuilding) }
         syncEvents()
         refreshIdleNotice()
         dashboardStatusChanged()

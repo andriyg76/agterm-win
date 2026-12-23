@@ -237,6 +237,59 @@ function Invoke-ServerAttach($Shell, $Backend) {
     $failures
 }
 
+# attach-gone: a pane the server announces before its daemon takes attaches (a split, a new session) attaches again
+# instead of ending on "remote session is gone", in the server window and in an attached row alike;
+# the attaches-gone test hook fails the first attach of each of the first AGTERM_WIN_TEST_ATTACHES_GONE daemons
+$attachesGone = 4
+function Invoke-AttachGone($Shell, $Backend) {
+    $state = $Shell.State
+    $env:AGTERM_TEST_HOOKS = "attaches-gone"
+    try {
+        if ((& $ctl test-hooks | ConvertFrom-Json).enabled -notcontains "attaches-gone") { return @("this build has no attaches-gone test hook") }
+    } finally { Remove-Item Env:AGTERM_TEST_HOOKS }
+    $failures = @()
+    $up = { param([string]$Id, [string]$Pane) Wait-Until { (Get-PaneText $state $Id $Pane) -match $Backend.Prompt } 30 }
+
+    # the hook fails the first attach of each of the first $attachesGone daemons: the attached row goes first, while no
+    # server window attaches anything, so its two panes take two of them and the server window's new session the rest
+    Note "an attached row and a split made on the server"
+    $made = & $Backend.Ctl @("session", "new", "--workspace-name", "attach-gone", "--create-workspace", "--name", "gone-attach", "--json")
+    $parent = try { ($made.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $parent) { return $failures + "session new on the server replied: $($made.Out)" }
+    $attached = Invoke-Ctl $state @("zmx", "attach", $Backend.Name, $parent)
+    if (-not $attached.ok) { return $failures + "zmx attach replied $($attached | ConvertTo-Json -Compress -Depth 5)" }
+    $row = $attached.result.id
+    if (-not (& $up $row "left")) { $failures += "the attached row never showed a prompt: $(Get-PaneText $state $row "left")" }
+    & $Backend.Ctl @("session", "split", "on", "--target", $parent) | Out-Null
+    if (-not (Wait-Until { $n = Get-Node $state $row; $n.split -and $n.hasSplit } 30)) { $failures += "the server's split never showed on the attached row" }
+    elseif (-not (& $up $row "right")) { $failures += "the attached row's split never showed a prompt: $(Get-PaneText $state $row "right")" }
+    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
+    if ($local) { Save-Snapshot $Shell "attached-split" $local }
+    $rowRetries = @(Get-Content (Join-Path $state "agterm-win.log") | Select-String "found no daemon on its origin yet").Count
+    if ($rowRetries -lt 2) { $failures += "the attached row's panes were retried $rowRetries time(s), not 2" }
+
+    Note "a server window's new session and its split"
+    $open = Open-ServerWindow $Shell $Backend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $Backend
+    if ($session.Failure) { return @($session.Failure) }
+    $split = Invoke-Ctl $state @("session", "split", "on", "--target", $session.Id)
+    if (-not $split.ok) { $failures += "session split in the server window replied $($split | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { $n = Get-Node $state $session.Id; $n.split -and $n.hasSplit } 30)) { $failures += "the server window's split never showed" }
+    elseif (-not (& $up $session.Id "right")) { $failures += "the server window's split never showed a prompt: $(Get-PaneText $state $session.Id "right")" }
+    else { Save-Snapshot $Shell "server-window-split" $open.Window }
+
+    $retried = @(Get-Content (Join-Path $state "agterm-win.log") | Select-String "found no daemon on its origin yet").Count
+    if ($retried - $rowRetries -lt $attachesGone - 2) { $failures += "the server window's panes were retried $($retried - $rowRetries) time(s), not $($attachesGone - 2)" }
+    $failures
+}
+
+$shellPreparations["attach-gone"] = { param($state) Start-LocalServer $state }
+$shellLaunches["attach-gone"] = @{ Environment = { param($state) @{ AGTERM_SERVER_HOME = (LocalServerHome $state); AGTERM_TEST_HOOKS = "attaches-gone"; AGTERM_WIN_TEST_ATTACHES_GONE = "$attachesGone" } } }
+$shellCaseLimits["attach-gone"] = 300
+$shellTeardowns["attach-gone"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["attach-gone"] = { param($Shell) if ($localServer.Failure) { return @($localServer.Failure) }; Invoke-AttachGone $Shell $localServerBackend }
+
 foreach ($name in @("attach-remote")) {
     $shellPreparations[$name] = { param($state) Start-LocalServer $state }
     $shellLaunches[$name] = $localServerLaunch

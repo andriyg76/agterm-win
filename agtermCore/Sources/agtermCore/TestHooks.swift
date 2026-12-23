@@ -12,6 +12,8 @@ public enum TestHook: String, CaseIterable, Sendable {
     case shortDeadlines = "short-deadlines"
     /// an isolated Windows test instance writes the taskbar Jump List too, which only the user's own agterm does otherwise
     case jumpList = "jump-list"
+    /// `AGTERM_WIN_TEST_ATTACHES_GONE` remote pane attaches find no daemon, as a pane the server announced too early does
+    case attachesGone = "attaches-gone"
 }
 
 /// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names, in every build.

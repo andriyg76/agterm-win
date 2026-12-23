@@ -124,6 +124,15 @@ $shellCases["agent-hooks"] = {
     if ((& $status) -ne "blocked") { $failures += "a Stop asking a question left '$(& $status)'" }
     Invoke-Adapter $state $id "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done. Press `?` for help."}' | Out-Null
     if ((& $status) -ne "completed") { $failures += "a Stop with a ? in code left '$(& $status)'" }
+    # upstream #1320: only a bare fence of the opening's character, at least as long, closes a block
+    foreach ($fenced in @(
+            @('Done.\n````md\n```\nContinue?\n```\n````\nAll set.', "completed"),
+            @('Done.\n~~~\nContinue?\n~~~\nAll set.', "completed"),
+            @('Done.\n````md\n```\nx\n```\n````\nContinue?', "blocked"),
+            @('Pick:\n```make a```\n```make b```\nWhich one?', "blocked"))) {
+        Invoke-Adapter $state $id "agterm-codex-status.ps1" @("stop") ('{"last_assistant_message":"' + $fenced[0] + '"}') | Out-Null
+        if ((& $status) -ne $fenced[1]) { $failures += "a Stop with '$($fenced[0])' left '$(& $status)', not $($fenced[1])" }
+    }
 
     $env:AGTERM_CODEX_WATCH_INTERVAL = "0.5"
     $env:AGTERM_CODEX_WATCH_MAX_CHECKS = "60"
@@ -195,6 +204,19 @@ $shellCases["agent-hooks-agents"] = {
     if ((& $status) -ne "blocked") { $failures += "an agy subagent's background-held stop replaced blocked with '$(& $status)'" }
     & $agy "invocation" '{"lastUserInput":"go on"}' | Out-Null
     if ((& $status) -ne "active") { $failures += "an agy root invocation after a question left '$(& $status)'" }
+    # upstream #1321: agy's status line samples show an approval dialog as blocked, its approval as work, a denial as idle
+    $out = & $agy "statusline" '{"agent_state":"tool_use","tool_confirmation_pending":true}'
+    if ($out) { $failures += "agy statusline printed '$out'" }
+    if ((& $status) -ne "blocked") { $failures += "an agy approval dialog left '$(& $status)'" }
+    & $agy "statusline" '{"agent_state":"working"}' | Out-Null
+    if ((& $status) -ne "active") { $failures += "an approved agy dialog left '$(& $status)'" }
+    & $agy "statusline" '{"agent_state":"idle"}' | Out-Null
+    if (& $status) { $failures += "a denied agy dialog left '$(& $status)'" }
+    & $agy "statusline" '{"agent_state":"tool_use","tool_confirmation_pending":true}' | Out-Null
+    & $agy "statusline" '{"agent_state":"working"}' | Out-Null
+    & $agy "stop" '{}' | Out-Null
+    & $agy "statusline" '{"agent_state":"idle"}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "an idle sample after an approved turn's Stop replaced completed with '$(& $status)'" }
 
     # Grok Build's terminal UI also runs Claude Code's and Cursor's hook files: each adapter answers only its own payload
     $grok = { param($action, $payload) Invoke-Adapter $state $id "agterm-grok-status.ps1" @($action) $payload }

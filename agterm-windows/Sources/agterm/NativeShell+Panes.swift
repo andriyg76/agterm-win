@@ -415,6 +415,16 @@ extension NativeShell {
     private func paneExited(_ id: Foundation.UUID, _ terminal: NativeTerminal, code: Int) {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         localStore.clearProgress(token: terminal.progressToken, reason: .exited)
+        if terminal !== locals[index].scratch, let pane = UUID(uuidString: terminal.paneToken) {
+            let listed = { [weak self] in
+                guard let store = self?.localStore else { return false }
+                return store.session(withID: id)?.remotePresentation?.binding.daemon(forLocalPane: pane) != nil
+                    && !store.canCloseRemovedRemotePane(pane, forSession: id)
+            }
+            if retryGoneAttach(terminal, code: code, listed: listed, end: { [weak self, weak terminal] in
+                if let terminal { self?.closeExitedPane(id, terminal) }
+            }) { return }
+        }
         // a clean attach exit is the origin's daemon ending, which a respawn there brings back
         if code == 0, terminal !== locals[index].scratch, attachedPaneHeld(terminal, of: id) { return }
         closeExitedPane(id, terminal)

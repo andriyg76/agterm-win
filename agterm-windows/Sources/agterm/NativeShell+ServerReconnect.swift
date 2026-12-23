@@ -66,8 +66,20 @@ extension NativeShell {
                 continue
             }
             let host = RemoteHost(name: entry.host), probe = entry.probe
+            // a probe is a login of its own, so it takes the window's turn (#864); a held window probes no more
+            let logins = NativeApp.shells.lazy.compactMap { $0.server(of: entry.session) }.first?.remote.logins
             Task { @MainActor in
+                var login: LoginPause.Login?
+                if let logins {
+                    // held while it waited: this probe counts as failed, and the hold keeps the next one off
+                    guard let taken = await logins.take() else {
+                        _ = book.finished(pane: pane, probe: probe, ok: false, now: Date())
+                        return
+                    }
+                    login = taken
+                }
                 let ran = await Task.detached { (try? host.run(argv, deadline: Self.reconnectProbeDeadline)) ?? (status: -1, stdout: "", stderr: "") }.value
+                login?.done()
                 // a probe the SSH agent refused pauses the window's logins, as a refused catalog or stream login does; one
                 // whose wait ended meanwhile says nothing about the window any more
                 let current = book.probing(pane: pane) && book.entries[pane]?.probe == probe
