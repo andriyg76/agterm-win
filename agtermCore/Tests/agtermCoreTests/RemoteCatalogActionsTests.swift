@@ -1212,6 +1212,17 @@ final class RemoteCatalogActionsTests {
         #expect(store.session(withID: sessionID)?.splitInitialCommand == "attach box agterm-\(panes[1].uuidString)")
     }
 
+
+    // a reopened hidden split showed "Ended on HOST" in a remote window until it was shown there
+    @Test func aReopenAsksTheOriginToStartEveryPane() async {
+        installMac(snapshot(sessions: []))
+        reopenReply()
+
+        _ = await send(.reopenRecent(nil))
+
+        #expect(script.commandCalls.first?.contains("--attach-pending") == true)
+    }
+
     @Test func aNewStreamDropsTheClaimOfAPaneStillHeld() async throws {
         installMac(snapshot(sessions: []))
         reopenReply()
