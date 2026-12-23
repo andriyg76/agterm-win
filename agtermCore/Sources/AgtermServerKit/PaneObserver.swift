@@ -11,6 +11,7 @@ final class PaneObserver {
     /// so a shorter answer takes effect within a second (#894).
     var pacing: @MainActor () -> Duration? = { PaneObserver.interval }
     private var woken = false
+    private var failed = false
 
     let store: AppStore
     let panes: ServerPanes
@@ -62,7 +63,8 @@ final class PaneObserver {
 
     /// due says whether the listing taken at `listed` is due again at `now`, consuming a `wake`.
     func due(since listed: ContinuousClock.Instant, now: ContinuousClock.Instant) -> Bool {
-        if woken {
+        // a failed listing is retried every second, or a start's survivors would wait for the next request
+        if woken || failed {
             woken = false
             return true
         }
@@ -76,7 +78,10 @@ final class PaneObserver {
         let runner = panes.runner
         let began = Date()
         let listing = PerfCounters.now()
-        guard let records = await Task.detached(operation: { try? runner.list() }).value, !stopped else { return }
+        let result = await Task.detached(operation: { try? runner.list() }).value
+        guard !stopped else { return }
+        failed = result == nil
+        guard let records = result else { return }
         PerfCounters.record(.zmxList, since: listing)
         PerfCounters.tally(.zmxListed, records.count)
         panes.listing = (records, began)

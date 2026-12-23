@@ -44,13 +44,14 @@ public final class AgtermServer {
         observer.onApplied = { [weak actions] in actions?.streams.refreshCatalogs() }
         actions.paneExited = { [weak observer] session, identity in observer?.settleExited(session, identity: identity) }
         #if os(Windows)
-        // each listing is a zmx.exe start and a Defender scan there (#894): every second while a viewer is connected,
-        // none with no live pane, and otherwise slowly, though inside `listingLife` while a phone may hold questions
+        // each listing is a zmx.exe start and a Defender scan there (#894): none with no live pane, since a new one comes
+        // with a request that wakes the observer; every second while a viewer is connected; otherwise slowly, though
+        // inside `listingLife` while a phone may hold questions
         observer.pacing = { [weak store, weak actions] in
             guard let store, let actions else { return PaneObserver.interval }
-            if !actions.streams.catalogStreams.isEmpty || !actions.streams.presentationStreams.isEmpty { return PaneObserver.interval }
             let live = store.workspaces.flatMap(\.sessions).contains { ($0.content == .terminal && !$0.ended) || $0.scratchDaemon != nil }
             guard live else { return nil }
+            if !actions.streams.catalogStreams.isEmpty || !actions.streams.presentationStreams.isEmpty { return PaneObserver.interval }
             return actions.phonePaired() ? .seconds(3) : .seconds(15)
         }
         #endif
