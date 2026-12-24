@@ -7,7 +7,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 [ -n "${AGTERM_SESSION_ID:-}" ] && [ -n "${AGTERM_PANE_ID:-}" ] || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 agtermctl=${AGTERMCTL:-agtermctl}
-agents=${END_OF_TASK_AGENTS:-'(^|/)(claude|codex)$'}
+agents=${END_OF_TASK_AGENTS:-'(^|[/\\])(claude|codex)(\.exe)?$'}
 # keyed by pane, not session: the agent in the other pane of a split ends its own turns
 marker="${TMPDIR:-/tmp}/agterm-end-of-task/$AGTERM_PANE_ID"
 
@@ -34,7 +34,8 @@ clear_pane() {
     fi
     # codex buffers a fast burst as a paste and reads an Enter inside it as a newline, so the
     # submit goes as its own write after a pause
-    ctl session type "/clear" --target "$AGTERM_SESSION_ID" --pane "$1" >/dev/null || return 0
+    # Git Bash (MSYS) rewrites a leading-slash argument to a Windows path before agtermctl.exe sees it
+    MSYS_NO_PATHCONV=1 ctl session type "/clear" --target "$AGTERM_SESSION_ID" --pane "$1" >/dev/null || return 0
     sleep 0.15
     ctl session type $'\n' --target "$AGTERM_SESSION_ID" --pane "$1" >/dev/null
 }

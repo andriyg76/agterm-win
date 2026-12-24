@@ -50,6 +50,10 @@
 - **A server's HUD stays where it was posted** (#887, #888). A HUD an agent posts on agterm-server for its own pane
   (`session hud … --pane left`) is drawn over that pane in a server window or an attached session, where it was not drawn
   at all, and a HUD for a session you are not looking at no longer switches the window to that session.
+- **The end-of-task-offer recipe's Clear works on Windows** (#849). Its agent pattern did not take `C:\…\claude.exe`,
+  so Clear skipped the pane, and Git Bash turned the `/clear` it types into a Windows path. The pattern now also takes a
+  backslash path and `.exe`, as do agent-reset's, backlog-picker's and claude-conversation-picker's, and the `/clear` call
+  goes out with `MSYS_NO_PATHCONV=1`.
 - **An idle Windows agterm-server stops starting zmx every second** (#894). It listed its panes with `zmx list` once a
   second even with no window connected and no session, about 57 process starts a minute, each one scanned by Defender.
   Now it lists every second only while a window or a phone shows it, every 3 s while a paired phone may take an agent's
