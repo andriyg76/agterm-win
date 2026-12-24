@@ -20,6 +20,17 @@ struct OnboardingStepTests {
         #expect(OnboardingStep.next(after: Int.max) == nil)
     }
 
+    @Test func aProfileThatSkippedTheHooksIsOfferedThemOnceMore() {
+        let migrated = OnboardingStep.progress(saved: nil, welcomeShown: true, hasPriorState: true)
+        #expect(OnboardingStep.next(after: migrated) == .agents)
+        #expect(OnboardingStep.next(after: 0) == .agents)
+        #expect(OnboardingStep.next(after: 1) == .agents)
+        #expect(OnboardingStep.next(after: 2) == nil)
+        // hooks agterm keeps up to date leave nothing to ask
+        #expect(OnboardingStep.next(after: 1, hooksOn: true) == nil)
+        #expect(OnboardingStep.allCases.map(\.rawValue) == OnboardingStep.allCases.map(\.rawValue).sorted())
+    }
+
     @Test func hookInstallRespectsWelcomeAndRetriesMigratedProfiles() {
         #expect(OnboardingStep.shouldInstallHooks(progress: 1, choice: nil))
         #expect(OnboardingStep.shouldInstallHooks(progress: nil, choice: nil))
