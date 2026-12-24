@@ -135,5 +135,8 @@ try {
     $decision = @{ hookSpecificOutput = [ordered]@{ hookEventName = 'PreToolUse'; permissionDecision = 'allow'; updatedInput = $updated } }
     $bytes = (New-Object Text.UTF8Encoding $false).GetBytes(($decision | ConvertTo-Json -Depth 12 -Compress))
     $stdout = [Console]::OpenStandardOutput(); $stdout.Write($bytes, 0, $bytes.Length); $stdout.Flush()
-} catch { }
+} catch {
+    # any failure leaves the question to Claude, which asks it in the terminal
+    exit 0
+}
 exit 0
