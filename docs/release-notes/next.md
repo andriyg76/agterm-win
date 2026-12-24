@@ -8,6 +8,8 @@
 
 ## Fixes
 
+- **`agtermctl session restore` no longer closes agterm for Windows** (it did in every version so far), so
+  session-resume recipes work in PowerShell.
 - **Agent status hooks no longer time out on Windows** (#893). Each hook ran a PowerShell script that took one to three
   seconds, so Claude Code waited on them, and Codex, Copilot and Grok cut them off at 5 seconds and lost the status.
   The hooks now run `agtermctl agent-hook`, which only passes the event to agterm, and agterm decides the status;
@@ -18,6 +20,7 @@
   a request to run a command, so agterm shows no status for it. Before going back to an older agterm, remove agterm's
   new hook entries from the files
   [Windows troubleshooting](https://github.com/andriyg76/agterm-win/blob/v0.49.2/docs/windows-troubleshooting.md#agent-status) lists.
+  If you skipped the agent hooks before, agterm offers them once more after the update.
 - **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes
   sessions on request, as agterm-server already did, so the official app shows Close Session for this PC's sessions;
   a server window it relays offers none, since closing there is refused.
@@ -100,6 +103,7 @@ New
 - Links in a HUD open with Ctrl+click.
 
 Fixes
+- agtermctl session restore no longer closes agterm; session-resume recipes work in PowerShell.
 - Agent status on Windows is quick and no longer gets lost (Claude Code, Codex, Copilot, Grok, Antigravity).
 - The phone can close sessions of this PC.
 - Codex and Antigravity show their status correctly: code blocks no longer confuse it, and a waiting approval shows as blocked.
