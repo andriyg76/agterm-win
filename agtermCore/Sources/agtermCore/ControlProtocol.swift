@@ -173,6 +173,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case askCancel = "ask.cancel"
     /// askAgent is `ask.open` for an agent's own question, its own verb so a host predating it opens nothing.
     case askAgent = "ask.agent"
+    /// agentHook is one agent hook event `agtermctl agent-hook` forwards; the host decides what it sets (`AgentHookEngine`).
+    case agentHook = "agent.hook"
     case msgSend = "msg.send"
     case msgRead = "msg.read"
     case msgAck = "msg.ack"
@@ -632,6 +634,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var ask: String?
     /// sessions are the session targets `sidebar.projection.set` stores, in any order; empty is a valid set.
     public var sessions: [String]?
+    /// agentHook is `agent.hook`'s event.
+    public var agentHook: ControlAgentHook?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,
@@ -1026,5 +1030,23 @@ public struct ControlResult: Codable, Sendable, Equatable {
         self.ask = ask
         self.cursor = cursor
         self.app = app
+    }
+}
+
+/// ControlAgentHook is what `agtermctl agent-hook` forwards untouched: its two words, its parent's pid, the raw stdin, and the
+/// `AGTERM_*` variables of the agent's environment, which the host cannot read otherwise.
+public struct ControlAgentHook: Codable, Sendable, Equatable {
+    public var agent: String
+    public var event: String
+    public var ppid: Int?
+    public var payload: String?
+    public var env: [String: String]?
+
+    public init(agent: String, event: String, ppid: Int? = nil, payload: String? = nil, env: [String: String]? = nil) {
+        self.agent = agent
+        self.event = event
+        self.ppid = ppid
+        self.payload = payload
+        self.env = env
     }
 }
