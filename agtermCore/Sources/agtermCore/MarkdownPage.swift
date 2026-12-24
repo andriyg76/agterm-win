@@ -164,20 +164,23 @@ public enum MarkdownPage {
         """
     }
 
-    /// escaped walks scalars, not Characters: a quote fused with a combining mark is one Character
-    /// that would match no case and pass through.
+    /// escaped walks UTF-8 bytes, not Characters: a quote fused with a combining mark is one Character that would match
+    /// no case and pass through. The five escaped characters are ASCII and every byte of a longer scalar is 0x80 or
+    /// above, so bytes match exactly the scalars a scalar walk would. `String.UnicodeScalarView.append(contentsOf:)`
+    /// rebuilds the whole string on each call, so escaping through it was quadratic; a reserved byte buffer stays linear.
     static func escaped(_ text: String) -> String {
-        var out = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "&": out.append(contentsOf: "&amp;".unicodeScalars)
-            case "<": out.append(contentsOf: "&lt;".unicodeScalars)
-            case ">": out.append(contentsOf: "&gt;".unicodeScalars)
-            case "\"": out.append(contentsOf: "&quot;".unicodeScalars)
-            case "'": out.append(contentsOf: "&#39;".unicodeScalars)
-            default: out.append(scalar)
+        var out: [UInt8] = []
+        out.reserveCapacity(text.utf8.count)
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "&"): out.append(contentsOf: "&amp;".utf8)
+            case UInt8(ascii: "<"): out.append(contentsOf: "&lt;".utf8)
+            case UInt8(ascii: ">"): out.append(contentsOf: "&gt;".utf8)
+            case UInt8(ascii: "\""): out.append(contentsOf: "&quot;".utf8)
+            case UInt8(ascii: "'"): out.append(contentsOf: "&#39;".utf8)
+            default: out.append(byte)
             }
         }
-        return String(out)
+        return String(decoding: out, as: UTF8.self)
     }
 }

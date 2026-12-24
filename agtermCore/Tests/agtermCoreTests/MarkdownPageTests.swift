@@ -100,3 +100,59 @@ struct MarkdownPageTests {
         }
     }
 }
+
+/// EscapedTests guard the escape every generated page puts a file's or another program's text through: the byte walk
+/// must give the scalar walk's output exactly, and stay linear on a page-sized text.
+struct EscapedTests {
+    /// scalarWalk is the implementation escaped replaced, quadratic in the number of escapes, kept as the reference.
+    private func scalarWalk(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "&": out.append(contentsOf: "&amp;".unicodeScalars)
+            case "<": out.append(contentsOf: "&lt;".unicodeScalars)
+            case ">": out.append(contentsOf: "&gt;".unicodeScalars)
+            case "\"": out.append(contentsOf: "&quot;".unicodeScalars)
+            case "'": out.append(contentsOf: "&#39;".unicodeScalars)
+            default: out.append(scalar)
+            }
+        }
+        return String(out)
+    }
+
+    @Test func matchesTheScalarWalk() {
+        let ascii = String(String.UnicodeScalarView((0..<128).compactMap(Unicode.Scalar.init)))
+        let lone: [UInt16] = [0x3C, 0xD800, 0x22, 0xDC00, 0x27]
+        var samples = [
+            "", ascii, "a\u{0}<b>\u{0}", "line\r\nnext\rlast\n", "\u{2028}<\u{2029}>", "👍🏽&👨‍👩‍👧<\"'>🇺🇦",
+            "\"\u{301}'\u{308}<\u{20DD}&\u{0}", "</div><script>alert('x')</script>", "&amp;&lt;already&gt;",
+            NSString(string: "bridged <\"&'>").description, String(decoding: [0x3C, 0xFF, 0xC3, 0x28, 0x26, 0xE2, 0x82], as: UTF8.self),
+            String(data: Data([0x3C, 0xE9, 0x22, 0xFC, 0x26]), encoding: .isoLatin1) ?? "", String(decoding: lone, as: UTF16.self),
+            NSString(characters: lone, length: lone.count) as String,
+        ]
+        var generator = SystemRandomNumberGenerator()
+        let palette: [Unicode.Scalar] = ["&", "<", ">", "\"", "'", "a", "\u{0}", "\r", "\n", "\u{7F}", "\u{80}", "é",
+                                         "\u{301}", "\u{2028}", "\u{FEFF}", "\u{FFFD}", "中", "😀", "\u{1F3FD}", "\u{200D}"]
+        for _ in 0..<500 {
+            samples.append(String(String.UnicodeScalarView((0..<Int.random(in: 0...40, using: &generator)).map { _ in
+                palette.randomElement(using: &generator)!
+            })))
+        }
+        for sample in samples {
+            #expect(Array(MarkdownPage.escaped(sample).utf8) == Array(scalarWalk(sample).utf8), "\(Array(sample.unicodeScalars))")
+        }
+    }
+
+    /// Four times the text takes about four times as long; the scalar walk copied the whole output per escape, so its
+    /// time grew sixteenfold (1.6 s on 512 KB in a debug build). A ratio, not a deadline, so a slow or busy runner
+    /// neither fails it nor hides a regression; the fastest of three runs drops a descheduled one.
+    @Test func staysLinearOnAPageSizedText() {
+        let line = "let x = a < b && c > \"d\" // naïve 👍\n"
+        func fastest(_ bytes: Int) -> Duration {
+            let text = String(repeating: line, count: bytes / 40)
+            return (0..<3).map { _ in ContinuousClock().measure { _ = MarkdownPage.escaped(text) } }.min()!
+        }
+        let small = fastest(1 << 17), large = fastest(1 << 19)
+        #expect(large < small * 10, "128 KB took \(small), 512 KB took \(large)")
+    }
+}
