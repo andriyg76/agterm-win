@@ -107,7 +107,7 @@ New
 - Links in a HUD open with Ctrl+click.
 
 Fixes
-- agtermctl session restore no longer crashes agterm; session-resume recipes work in PowerShell.
+- agtermctl session restore no longer closes agterm; the session-resume recipes for PowerShell use it.
 - Large text, log and diff pages open in seconds, not minutes.
 - Agent status on Windows is quick and no longer gets lost (Claude Code, Codex, Copilot, Grok, Antigravity).
 - The phone can close sessions of this PC.
