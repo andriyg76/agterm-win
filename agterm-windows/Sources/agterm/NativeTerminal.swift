@@ -153,6 +153,7 @@ final class NativeTerminal {
     private(set) var starts = 0
     /// reportedLead is whether the running attach reported its role, which an attach that got in always does.
     private(set) var reportedLead = false
+    private(set) var startedAt = Date.distantPast
     /// exitScreen is the screen as the program left it at its last exit, before the exit's own notes.
     private(set) var exitScreen = ""
     /// leadCover covers the pane while another client leads its daemon, as a Mac's PaneLeadCover; keys and clicks then
@@ -278,6 +279,7 @@ final class NativeTerminal {
         reset()
         goneRetrying = false
         reportedLead = false
+        startedAt = Date()
         starts += 1
         started = true
         launching = true
@@ -1114,6 +1116,14 @@ final class NativeTerminal {
     /// drop pastes the paths of files dropped from Explorer, so a shell does not run them, copied first to the host a
     /// remote pane's program runs on.
     fileprivate func drop(_ drop: HDROP) {
+        // a HUD passes a drop to the pane under it, as it does a click: its HTTRANSPARENT hit test holds only for this
+        // thread, so a drag from Explorer finds the panel (upstream 9da171275)
+        if passive {
+            var point = POINT()
+            DragQueryPoint(drop, &point)
+            ClientToScreen(window, &point)
+            if let under = paneUnder(point) { return under.drop(drop) }
+        }
         let paths = NativePasteOffer.paths(drop)
         DragFinish(drop)
         guard terminal != nil, running, !paths.isEmpty else { return }

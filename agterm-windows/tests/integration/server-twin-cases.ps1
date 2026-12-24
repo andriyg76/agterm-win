@@ -120,5 +120,5 @@ $shellCases["local-server-overlay-program"] = { param($Shell) Invoke-OnLocalServ
 $shellCases["local-server-overlay-html"] = { param($Shell) Invoke-OnLocalServerSession $Shell { param($id) Test-ServerOverlayHtml $Shell $id } }
 $shellCases["local-server-status"] = {
     param($Shell)
-    Invoke-OnLocalServerSession $Shell { param($id) Test-ServerStatusSet $Shell $id { (& $localServerBackend.Ctl @("tree", "--json")).Out } }
+    Invoke-OnLocalServerSession $Shell { param($id) Test-ServerStatusSet $Shell $id { (& $localServerBackend.Ctl @("tree", "--json")).Out } { param($a) & $localServerBackend.Ctl $a } }
 }

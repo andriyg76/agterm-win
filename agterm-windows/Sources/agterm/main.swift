@@ -130,7 +130,7 @@ func installAgentHooks(version: String, completion: (@MainActor @Sendable (Strin
                                              shells: shells, shellSource: shellSource)
         log(.outcome(report.installed), "agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
         if let completion {
-            let result = report.installed ? "Agent hooks installed." : "Agent hooks incomplete. Check agterm-win.log for details."
+            let result = AgentHooksSummary.text(report)
             DispatchQueue.main.async { completion(result) }
         }
     }
@@ -265,6 +265,7 @@ MainActor.assumeIsolated {
             .map { arguments[$0 + 1] }
         let version = (try? serverRelease().version) ?? "dev"
         // before the launch, so the counters see its connects and first paints
+        SavedEnvironment.begin()
         NativeApp.startPerfCountersIfAsked(arguments, version: version, directory: stateDirectory)
         NativeApp.launch(settings: stateDirectory.appendingPathComponent("native.json"), profiles: profiles,
                          version: version, server: server, installServer: installServer)

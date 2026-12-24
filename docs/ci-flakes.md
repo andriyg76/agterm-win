@@ -267,6 +267,20 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   reproduces the message locally.
 - **Fix.** `LogClient` waits 60 s, as `Viewer` and `eventually` do; the same 11 s hold then passes.
 
+### `ServerStreamsTests.aSessionClosedForGoodEndsItsViewersWithEndedThenEndOfStream`
+
+- **Symptom.** `snapshot != nil` fails inside `connect`, then `ended == .ended`, and `missed` is
+  `undecodable frame` where `end of stream` was expected: the viewer read a whole line that
+  `PresentationCodec.decode` rejected while waiting for the snapshot. No wait timed out; the test took 14 s.
+- **Runs.** Job 156981666905 (run 50860709862, Linux, PR #1319); the rerun of the same head passed, and so did
+  the same patch on two earlier bases.
+- **Cause unresolved.** `ControlStreamOwner` writes each line whole from one thread and shuts the stream on a
+  failed or timed-out write, so the server cannot interleave its own lines. The three `control stream:` log
+  lines in that job come from `ControlStreamFramingTests`, not this stream. The viewer discarded the bad line.
+- **Change.** `Viewer.readFrames` records the decode error, the line's length and first 160 bytes, how many
+  frames decoded before it and whether `hello` was among them, and `connect` prints `missed` when the
+  snapshot never arrives, so a recurrence names the line.
+
 ### `ServerControlSocketTests`: every case reads its reply one step late
 
 - **Symptom.** All four cases fail together: `reply.contains(...)` sees `""` and the next read gets that reply
@@ -507,6 +521,17 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Cause, demonstrated.** The probe declares `<title>W</title>` just before the inline script that sends the
   request, and the request can reach the held dispatcher before WebKit publishes the page title.
 - **Fix.** The test waits for `W` before releasing the reply; it then passed 80 of 80 alone.
+
+### `HtmlOverlayFileDropTests.testAPageShownForAnotherMacCopiesThroughItsOrigin`
+
+- **Symptom.** `XCTAssertTrue failed` on `performDragOperation`, then `delivered not reached within 10.0s` and
+  `XCTAssertEqual failed: ("[]") is not equal to ("[true]")`.
+- **Runs.** CI run 51331512061 (PR #1343) on 2026-12-23; its author also reproduced it locally on master.
+- **Cause, demonstrated.** A page from another host refuses drops until its first load finishes (9da17127), but the
+  test waited only for the page's file listener, which arms at `DOMContentLoaded`, before the load finishes.
+  A page whose image arrived 1 s late failed the old wait and passed the new one.
+- **Fix.** The test waits for the listener and for `awaitsFirstContent` to clear (#1357); it then passed 100 of 100
+  alone.
 
 ### `PickFocusGuardTests.testSearchClosePreservesLiveSidebarRenameAfterPendingTimeout`
 

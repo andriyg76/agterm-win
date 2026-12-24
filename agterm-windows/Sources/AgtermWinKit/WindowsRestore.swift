@@ -24,6 +24,8 @@ public enum WindowsRestore {
     /// shells at their prompt are not a command to re-run.
     static let shells: Set<String> = ["cmd", "powershell", "pwsh", "bash", "sh", "zsh", "fish", "nu", "wsl"]
 
+    public static func isShell(_ path: String) -> Bool { shells.contains(name(path)) }
+
     /// foreground is the newest child of `shell`, nil when the shell runs nothing. It is the command typed at the prompt,
     /// not what that command started: `git log` replays as itself rather than as the `less` it pages through. A child of
     /// the shell's own name is a launcher's real shell (Git Bash's `bin\bash.exe` starts `usr\bin\bash.exe`), so the

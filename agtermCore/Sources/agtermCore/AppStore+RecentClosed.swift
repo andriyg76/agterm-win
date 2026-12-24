@@ -293,6 +293,25 @@ extension AppStore {
         recentClosedDidChange?()
     }
 
+    /// terminatedRemoteEntry is the remote entry attached row `id` leaves when this window ends its session on the origin.
+    /// It is taken before the terminate: the origin's ended frame can close the row first, and that close records nothing.
+    public func terminatedRemoteEntry(forSession id: UUID) -> RemoteRecentClosedItem? {
+        guard recentClosedStore != nil, let session = session(withID: id), let origin = session.attachedOrigin,
+              let location = location(ofSession: id) else { return nil }
+        let workspace = workspaces[location.workspaceIndex]
+        let placement = RemoteRecentClosedItem.Placement(workspaceID: workspace.id, workspaceName: workspace.name,
+                                                         workspaceIndex: location.workspaceIndex, sessionIndex: location.sessionIndex,
+                                                         parentID: session.parentID).marking(root: rootWorkspace?.id == workspace.id)
+        return RemoteRecentClosedItem(host: origin.host, originSessionID: origin.sessionID, name: session.displayName, placement: placement)
+    }
+
+    /// recordTerminatedRemote keeps `entry` once its origin ended the session.
+    public func recordTerminatedRemote(_ entry: RemoteRecentClosedItem) {
+        guard let recentClosedStore else { return }
+        recentClosedStore.recordRemote(entry)
+        recentClosedDidChange?()
+    }
+
     @discardableResult
     func recordRecentClosedSession(_ session: Session,
                                    workspaceID: UUID,

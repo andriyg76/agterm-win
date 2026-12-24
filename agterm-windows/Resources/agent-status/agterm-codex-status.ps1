@@ -39,39 +39,70 @@ try {
         return Join-Path ([IO.Path]::GetTempPath()) "agterm-codex-watch-$key"
     }
 
+    # the watch file is missing when no main turn is recorded, empty when one has no watcher, and otherwise holds the
+    # watcher's token: completed-* clears an answered prompt to completed, any other token to active
     function Get-Token([string] $File) {
         try { return [IO.File]::ReadAllText($File).Trim() } catch { return $null }
     }
 
-    function Invoke-Watch([string] $Token, [string] $File, [int] $MaxChecks, [double] $Interval, [string[]] $Target) {
+    # Read-Footer is the last 12 lines of the pane in lower case, $null when they cannot be read
+    function Read-Footer([string[]] $Target, [string[]] $Extra = @()) {
+        $screen = Get-AgtermScreen -Target $Target -Extra $Extra
+        if ($null -eq $screen) { return $null }
+        return ((@($screen -split "`n") | Select-Object -Last 12) -join "`n").ToLowerInvariant()
+    }
+
+    function Test-Prompt([string] $Footer) {
+        foreach ($phrase in 'press enter to confirm', 'enter to submit answer', 'enter to submit all', 'allow command?') {
+            if ($Footer.Contains($phrase)) { return $true }
+        }
+        return $false
+    }
+
+    function Invoke-Watch([string] $Token, [string] $File, [int] $MaxChecks, [double] $Interval, [string] $ClearMode,
+                          [string[]] $Target) {
         $visible = $false
-        for ($check = 0; $check -lt $MaxChecks; $check++) {
+        $check = 0
+        while ($check -lt $MaxChecks) {
             if ((Get-Token $File) -ne $Token) { return }
-            $screen = Get-AgtermScreen -Target $Target
-            if ($null -eq $screen) { return }
-            $footer = ((@($screen -split "`n") | Select-Object -Last 12) -join "`n").ToLowerInvariant()
-            $prompt = $false
-            foreach ($phrase in 'press enter to confirm', 'enter to submit answer', 'enter to submit all', 'allow command?') {
-                if ($footer.Contains($phrase)) { $prompt = $true }
-            }
-            if ($prompt) {
-                # a later lifecycle event may have replaced this watcher while the screen was read
+            $footer = Read-Footer $Target
+            if ($null -eq $footer) { break }
+            # a newer event may have replaced the token during the read, and its status must not be overwritten
+            if ((Get-Token $File) -ne $Token) { return }
+            if (Test-Prompt $footer) {
                 if (-not $visible) {
-                    if ((Get-Token $File) -ne $Token) { return }
                     Send-AgtermStatus -StatusArgs @('blocked') -Target $Target
+                    $visible = $true
+                    # a prompt that opens near the end of the watch gets a full one, or it would stay blocked once answered
+                    $check = 0
                 }
-                $visible = $true
-            } else {
-                # the dialog closed: a denied request fires no later hook, so working again is this watcher's to say
-                if ($visible) { Send-AgtermStatus -StatusArgs @('active', '--blink') -Target $Target }
-                $visible = $false
+            } elseif ($visible) {
+                # a scrolled pane hides an open prompt, so confirm on the end of the buffer; only then, since that
+                # read copies the whole scrollback, and a failed one is tried again on the next check
+                $tail = Read-Footer $Target @('--lines', '12')
+                if ($null -ne $tail) {
+                    if ((Get-Token $File) -ne $Token) { return }
+                    if (-not (Test-Prompt $tail)) {
+                        # a denied request fires no later hook, so working again is this watcher's to say
+                        if ($ClearMode -eq 'completed') { Send-AgtermStatus -StatusArgs @('completed', '--auto-reset') -Target $Target }
+                        else { Send-AgtermStatus -StatusArgs @('active', '--blink') -Target $Target }
+                        $visible = $false
+                    }
+                }
             }
+            $check++
+            if ($check -ge $MaxChecks) { break }
             if ($Interval -gt 0) { Start-Sleep -Milliseconds ([int] ($Interval * 1000)) }
+        }
+        if ((Get-Token $File) -eq $Token) {
+            if ($ClearMode -eq 'completed') { Remove-Item -LiteralPath $File -ErrorAction SilentlyContinue }
+            else { try { [IO.File]::WriteAllText($File, '') } catch { } }
         }
     }
 
-    function Start-Watcher([string] $File) {
+    function Start-Watcher([string] $File, [string] $ClearMode = 'active') {
         $token = "$PID-$(Get-Random)"
+        if ($ClearMode -eq 'completed') { $token = "completed-$token" }
         [IO.File]::WriteAllText($File, $token)
         $maxChecks = 5400
         if ($env:AGTERM_CODEX_WATCH_MAX_CHECKS -match '^\d+$') { $maxChecks = [int] $env:AGTERM_CODEX_WATCH_MAX_CHECKS }
@@ -80,7 +111,7 @@ try {
         # the watcher inherits no environment through WMI, so it gets the state folder agtermctl resolves the socket from
         $target = Get-AgtermTarget
         $argv = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
-                  '__watch-blocked', $token, $File, $maxChecks, $interval, $AgtermCtl, [string] $env:AGTERM_STATE_DIR) + $target
+                  '__watch-blocked', $token, $File, $maxChecks, $interval, $AgtermCtl, [string] $env:AGTERM_STATE_DIR, $ClearMode) + $target
         $line = 'powershell.exe ' + (($argv | ForEach-Object { '"' + ([string] $_ -replace '"', '\"') + '"' }) -join ' ')
         # created by WMI, outside any job the agent runs its hooks in and closes when the hook returns
         try {
@@ -95,10 +126,11 @@ try {
 
     $action = [string] $args[0]
     if ($action -eq '__watch-blocked') {
-        if ($args.Count -ge 7) {
+        if ($args.Count -ge 8) {
             $AgtermCtl = [string] $args[5]
             if ($args[6]) { $env:AGTERM_STATE_DIR = [string] $args[6] }
-            Invoke-Watch -Token $args[1] -File $args[2] -MaxChecks $args[3] -Interval $args[4] -Target @($args | Select-Object -Skip 7)
+            Invoke-Watch -Token $args[1] -File $args[2] -MaxChecks $args[3] -Interval $args[4] -ClearMode $args[7] `
+                -Target @($args | Select-Object -Skip 8)
         }
         exit 0
     }
@@ -109,6 +141,16 @@ try {
 
     $file = Get-WatchFile $env:AGTERM_SESSION_ID $(if ($env:AGTERM_PANE) { $env:AGTERM_PANE } else { 'left' })
     $payload = Read-HookPayload
+    # a subagent's events never set the pane's status, or one would overwrite a settled turn (upstream #1350); its
+    # approval prompt is still watched for, cleared to completed when no main turn is recorded
+    if ((Test-HookField $payload 'agent_id') -and [string] $payload.agent_id) {
+        if ($action -eq 'permission-request') {
+            $current = Get-Token $file
+            if ($null -eq $current) { Start-Watcher $file 'completed' }
+            elseif (-not $current) { Start-Watcher $file }
+        }
+        exit 0
+    }
     # Codex's memory consolidation thread reaches the working hooks but never a user Stop, so its events would leave the
     # pane active and replace the foreground watcher; it is ephemeral, so its transcript_path is null
     if (@('session-start', 'user-prompt-submit', 'pre-tool-use', 'post-tool-use') -contains $action -and
@@ -116,14 +158,21 @@ try {
 
     switch ($action) {
         'session-start' {
+            # a compaction in the middle of a turn keeps its status and watcher
+            if ((Test-HookField $payload 'source') -and $payload.source -eq 'compact') { exit 0 }
             Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
             Send-AgtermStatus -StatusArgs @('idle')
         }
         'user-prompt-submit' {
-            Send-AgtermStatus -StatusArgs @('active', '--blink')
             Start-Watcher $file
+            Send-AgtermStatus -StatusArgs @('active', '--blink')
         }
-        { $_ -eq 'pre-tool-use' -or $_ -eq 'post-tool-use' } { Send-AgtermStatus -StatusArgs @('active', '--blink') }
+        { $_ -eq 'pre-tool-use' -or $_ -eq 'post-tool-use' } {
+            # a structured question fires no permission request, so a turn that lost its watcher gets one here
+            $current = Get-Token $file
+            if (-not $current -or $current.StartsWith('completed-')) { Start-Watcher $file }
+            Send-AgtermStatus -StatusArgs @('active', '--blink')
+        }
         # a candidate only: the watcher reports blocked if Codex then leaves an approval prompt on screen
         'permission-request' { Start-Watcher $file }
         'stop' {

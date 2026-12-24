@@ -39,7 +39,7 @@ Any free chord works, and leaving the chord out makes the entry palette-only.
 If you start Claude Code through an alias or a wrapper script rather than by running `claude` directly, name it in `CLAUDE_FG_MATCH` as well, or the recipe will not recognize a pane that is already running it:
 
 ```
-command "Claude Resume" ctrl+a>r CLAUDE_FG_MATCH='(^|/)(claude|mywrapper)$' ~/bin/claude-pick-conversation.py
+command "Claude Resume" ctrl+a>r CLAUDE_FG_MATCH='(^|[/\\])(claude|mywrapper)(\.exe)?$' ~/bin/claude-pick-conversation.py
 ```
 
 `mywrapper` stands for whatever you call yours; add as many as you have, and keep `claude` in the list so a direct run still matches. Getting this wrong is not fatal but it is visible: a pane running Claude Code through an unlisted wrapper reads as a bare shell, so the pick types `claude --resume <id>` and starts a second process beside the one already there, instead of sending `/resume <id>` into the one in front of you.
@@ -50,7 +50,7 @@ Everything else is optional, set as prefix assignments in the keymap line since 
 
 - `AGTERMCTL` — the CLI's full path, when yours sits somewhere unusual.
 - `CLAUDE_BIN` — the Claude Code binary's full path.
-- `CLAUDE_FG_MATCH` — the pattern deciding whether a pane runs Claude Code, as described above. The default, `(^|/)claude$`, matches a direct run only. It is anchored to a whole path component, so a wrapper of your own is not matched by accident and neither is a neighbour like `claude-helper`.
+- `CLAUDE_FG_MATCH` — the pattern deciding whether a pane runs Claude Code, as described above. The default, `(^|[/\\])claude(\.exe)?$`, matches a direct run only. It is anchored to a whole path component, so a wrapper of your own is not matched by accident and neither is a neighbour like `claude-helper`.
 - `CLAUDE_RESUME_CMD` — what to type at a shell prompt, when `claude` is not the command you start it with.
 - `CLAUDE_RESUME_MAX` — how many conversations the picker lists at all, newest first (default 80). Every one below the cap costs a file read on each press.
 - `CLAUDE_RESUME_NAME_MAX` — how many of those newest conversations get a name (default 20). The rest are listed under their opening prompt. The digests go to the naming model as a single argument, so raising this several-fold eventually runs into the system's argument-size limit rather than into a slow press.

@@ -27,6 +27,11 @@ struct AttachGoneRetryTests {
     @Test func retriesAnAttachThatFailedBeforeItGotIn() {
         var retry = AttachGoneRetry()
         #expect(retry.next(code: 1, screen: "", reportedLead: false, listed: true, continuing: false) != nil)
+        let start = Date(timeIntervalSince1970: 1000)
+        #expect(retry.next(code: 0, screen: "\n\0\n", reportedLead: false, startedAt: start, listed: true, continuing: false,
+                           now: start.addingTimeInterval(2)) != nil)
+        #expect(retry.next(code: 0, screen: "", reportedLead: false, startedAt: start, listed: true, continuing: false,
+                           now: start.addingTimeInterval(AttachGoneRetry.blankWindow)) == nil)
     }
 
     @Test func readsTheGuardWrappedAtASpace() {
@@ -41,5 +46,7 @@ struct AttachGoneRetryTests {
         #expect(retry.next(code: 1, screen: "\(AttachGoneRetry.goneLine)\n$ false\n", reportedLead: true, listed: true, continuing: false) == nil)
         #expect(retry.next(code: 255, screen: "ssh: connection refused", reportedLead: false, listed: true, continuing: false) == nil)
         #expect(retry.next(code: 0, screen: gone, reportedLead: true, listed: true, continuing: false) != nil)
+        #expect(retry.next(code: 0, screen: "$ exit\n", reportedLead: false, listed: true, continuing: false) == nil)
+        #expect(retry.next(code: 0, screen: "", reportedLead: true, listed: true, continuing: false) == nil)
     }
 }

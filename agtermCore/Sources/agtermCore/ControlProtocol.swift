@@ -252,7 +252,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// scratch is the target session's scratch identity, or `none`, when a scratch operation was decided.
     public var scratch: String?
     /// attachPending says the caller attaches a pane this command creates, so agterm-server holds its command until
-    /// that attach; a Mac ignores it, its own surfaces attaching at once.
+    /// that attach. A Mac's own surfaces attach at once, so there it only makes `recent.open` start a hidden split.
     public var attachPending: Bool?
     public var relay: ControlRelayRequest?
     /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it, and on
@@ -336,15 +336,14 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// mode-`color` solid background (required, no opacity — it honors the Settings window translucency).
     /// Also `session.overlay.open`'s own background, independent of the session's (nil = the default theme
     /// background, same translucency), `session.hud.open`'s panel background (same rules; `session.hud.update`
-    /// cannot change it — the surface reads it once at creation, so an update IGNORES this field and the live
+    /// cannot change it, so an update ignores this field and the live
     /// panel's color survives into the read-back), and `session.status`'s per-call glyph tint,
     /// lasting until the next `session.status` without a color
     /// (nil = the Settings color).
     public var color: String?
     /// The `#rrggbb` color of the HUD panel's TEXT for `session.hud.open`/`.update`; nil = the terminal
     /// foreground. Separate from `color` because a HUD sets both halves independently, and unlike `color` an
-    /// UPDATE honors it: it rides the body file's header the helper re-reads, so the live panel recolors in
-    /// place.
+    /// update can change the foreground in place.
     public var textColor: String?
     /// The per-call glyph-SILHOUETTE override for `session.status`: a `StatusShape` raw value
     /// (`StatusShape.validNamesList`), dispatcher-validated. Rides the indicator,
@@ -572,6 +571,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`); on
     /// `session.companion.page.attach` it says the asking Mac shows such a page.
     public var acceptFiles: Bool?
+    /// fileDrops lets a loopback `--url --js --chromeless` page take dropped files as ordinary drops, contents
+    /// included (`--file-drops`).
+    public var fileDrops: Bool?
     /// chromeless opens an `--html` page, or a `--url` page on a loopback host, with no identity strip (`--chromeless`).
     public var chromeless: Bool?
     /// persistent opens a `--url` page on the saved browser store (`--persistent`) instead of an in-memory one.
@@ -657,7 +659,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 light: String? = nil, dark: String? = nil, alwaysDark: Bool? = nil,
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
-                javascript: Bool? = nil, acceptFiles: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
+                javascript: Bool? = nil, acceptFiles: Bool? = nil, fileDrops: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
                 persistent: Bool? = nil, browse: Bool? = nil, esc: String? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil,
                 line: Int? = nil,
                 tail: Int? = nil, followFile: Bool? = nil,
@@ -753,6 +755,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.url = url
         self.javascript = javascript
         self.acceptFiles = acceptFiles
+        self.fileDrops = fileDrops
         self.value = value
         self.page = page
         self.chromeless = chromeless

@@ -752,12 +752,12 @@ final class RemoteCatalogActionsTests {
         let held: [RemoteOperation] = [
             .newSession(workspace: workspaceID, shell: program), .newSessionInNamedWorkspace(name: "w", create: true, shell: program),
             .newCompanion(parent: sessionID, shell: program), .setScratch(sessionID, shown: true, command: "top"),
-            .restart(sessionID, pane: .left, command: nil), .duplicateCompanion(sessionID),
+            .restart(sessionID, pane: .left, command: nil), .duplicateCompanion(sessionID), .reopenRecent(nil),
         ]
         let plain: [RemoteOperation] = [
             .newSession(workspace: workspaceID), .newSessionInNamedWorkspace(name: "w", create: true), .newCompanion(parent: sessionID),
             .setSplit(sessionID, shown: true, axis: nil), .setScratch(sessionID, shown: true), .convertCompanion(sessionID),
-            .reopenRecent(nil), .setSplit(sessionID, shown: false, axis: nil), .setScratch(sessionID, shown: false),
+            .setSplit(sessionID, shown: false, axis: nil), .setScratch(sessionID, shown: false),
             .closeSession(sessionID), .renameSession(sessionID, name: "n"), .killDaemon(sessionID, pane: .left),
         ]
 
@@ -1210,6 +1210,17 @@ final class RemoteCatalogActionsTests {
         _ = mirror.receive(.delta(epoch: "e1", rev: 2, change: .paneChanged(splitPane(held: false), session: sessionID)))
 
         #expect(store.session(withID: sessionID)?.splitInitialCommand == "attach box agterm-\(panes[1].uuidString)")
+    }
+
+
+    // a reopened hidden split showed "Ended on HOST" in a remote window until it was shown there
+    @Test func aReopenAsksTheOriginToStartEveryPane() async {
+        installMac(snapshot(sessions: []))
+        reopenReply()
+
+        _ = await send(.reopenRecent(nil))
+
+        #expect(script.commandCalls.first?.contains("--attach-pending") == true)
     }
 
     @Test func aNewStreamDropsTheClaimOfAPaneStillHeld() async throws {

@@ -66,7 +66,14 @@ function Invoke-Ctl([string]$State, [string[]]$Arguments) {
     # Windows PowerShell 5.1 turns a native program's redirected stderr into errors, which run.ps1's Stop would throw
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
-    try { $out = (& $ctl @Arguments --json 2>&1 | Out-String).Trim() } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    # agtermctl writes UTF-8, which PowerShell would decode in the console's code page: under a scheduled task that is
+    # the OEM one, and a non-ASCII name in the reply came back garbled
+    $encoding = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
+    try { $out = (& $ctl @Arguments --json 2>&1 | Out-String).Trim() } finally {
+        Remove-Item Env:AGTERM_STATE_DIR
+        try { [Console]::OutputEncoding = $encoding } catch { }
+    }
     $reply = try { $out | ConvertFrom-Json } catch { [pscustomobject]@{ ok = $false; error = $out } }
     $shell = $stepShells[$State]
     $first = [Array]::FindIndex([string[]]$Arguments, [Predicate[string]] { param($a) $a.StartsWith("-") })
@@ -353,6 +360,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")
 . (Join-Path $PSScriptRoot "log-level-cases.ps1")
+. (Join-Path $PSScriptRoot "saved-environment-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "live-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
@@ -381,6 +389,8 @@ $shellTeardowns = @{}
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }
+# Skip-Step leaves a step of a running case unrun, which the runner reports as a SKIP line beside the case's verdict
+function Skip-Step([string]$Reason) { $script:stepSkips += $Reason; Note "skipped: $Reason" }
 
 # A window that stops answering blocks SendMessage, PrintWindow and agtermctl for good, so a watchdog process stops
 # it after $ShellCaseSeconds: every blocked call then returns and the case fails instead of hanging the run.
