@@ -107,7 +107,7 @@ extension NativeShell {
     /// lead, so another client that took the new pane keeps it; `end` runs when the server stops listing it meanwhile.
     func retryGoneAttach(_ terminal: NativeTerminal, code: Int, listed: @escaping () -> Bool, end: @escaping () -> Void) -> Bool {
         guard terminal.reattach != nil, let delay = terminal.goneRetry.next(code: code, screen: terminal.exitScreen,
-                                                                             reportedLead: terminal.reportedLead, listed: listed(),
+                                                                             reportedLead: terminal.reportedLead, startedAt: terminal.startedAt, listed: listed(),
                                                                              continuing: terminal.goneRetrying) else { return false }
         log("native shell: pane \(terminal.paneToken) found no daemon on its origin yet; it attaches again in \(delay)")
         let starts = terminal.starts

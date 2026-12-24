@@ -98,6 +98,10 @@
 
 What's new since 0.49.1
 
+New
+- CSV and TSV files open in lined-up columns.
+- Links in a HUD open with Ctrl+click.
+
 Fixes
 - The phone can close sessions of this PC.
 - Codex and Antigravity show their status correctly: code blocks no longer confuse it, and a waiting approval shows as blocked.
@@ -109,3 +113,6 @@ Fixes
 - A HUD from a server shows over its pane and no longer switches the session you are looking at.
 - A session attached from another host reopens even with a hidden split.
 - A session attached from another host and ended from here can be reopened from Recent Closed.
+- A new session finds a program installed while agterm was running.
+- A completed agent in a server window keeps its mark until you leave the session.
+- An idle Windows server no longer starts a process every second.

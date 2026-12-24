@@ -153,6 +153,7 @@ final class NativeTerminal {
     private(set) var starts = 0
     /// reportedLead is whether the running attach reported its role, which an attach that got in always does.
     private(set) var reportedLead = false
+    private(set) var startedAt = Date.distantPast
     /// exitScreen is the screen as the program left it at its last exit, before the exit's own notes.
     private(set) var exitScreen = ""
     /// leadCover covers the pane while another client leads its daemon, as a Mac's PaneLeadCover; keys and clicks then
@@ -278,6 +279,7 @@ final class NativeTerminal {
         reset()
         goneRetrying = false
         reportedLead = false
+        startedAt = Date()
         starts += 1
         started = true
         launching = true

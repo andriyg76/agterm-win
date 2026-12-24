@@ -149,6 +149,14 @@ public enum HudMarkdown {
         return !head.dropFirst().contains("/") && !head.contains(".")
     }
 
+    /// detectionHome stands in for the home folder while a `~/` path is only told apart from plain text: a Windows home is
+    /// no rooted path, and whoever opens the link resolves `~` for its own host.
+    #if os(Windows)
+    private static let detectionHome = "/home"
+    #else
+    private static let detectionHome = NSHomeDirectory()
+    #endif
+
     static func detectingLinks(_ run: Run) -> [Run] {
         guard run.link == nil, let linkPattern else { return [run] }
         let text = run.text
@@ -159,7 +167,7 @@ public enum HudMarkdown {
             let candidate = destination(text[range])
             let raw = String(candidate)
             if isSlashCommand(raw) { continue }
-            guard LinkPolicy.disposition(for: raw) != .ignore else { continue }
+            guard LinkPolicy.disposition(for: raw, home: detectionHome) != .ignore else { continue }
             if start < range.lowerBound {
                 result.append(Run(text: String(text[start..<range.lowerBound]), style: run.style))
             }
@@ -174,7 +182,7 @@ public enum HudMarkdown {
     /// Keep explicit targets printable and restrict their schemes through the normal link policy.
     static func linkTarget(_ url: URL) -> String? {
         let raw = url.absoluteString
-        guard LinkPolicy.disposition(for: raw) != .ignore,
+        guard LinkPolicy.disposition(for: raw, home: detectionHome) != .ignore,
               raw.unicodeScalars.allSatisfy({ (0x21...0x7e).contains($0.value) }) else { return nil }
         return raw
     }
