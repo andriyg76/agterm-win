@@ -315,6 +315,8 @@ $shellCases["dashboard-cards"] = {
     if (-not (Wait-Until { (Get-OrangeCount $window 0 $middleY $middleX $client.Bottom) -ge 10 } 5)) { $failures += "the chip did not take a status set while the grid was open" }
 
     Note "click"
+    # a tree read whose sample of the panes' programs is over 2 s old takes a new one first, longer than the ring shows
+    Invoke-Ctl $state @("tree") | Out-Null
     Send-Click $window ([int]($client.Right / 4)) ([int](($middleY + $client.Bottom) / 2))
     Start-Sleep -Milliseconds 60
     if ("$((Invoke-Ctl $state @("tree")).result.tree.dashboardHighlighted)" -ne "$($b):left") { $failures += "a click did not ring the blocked session's card first" }
