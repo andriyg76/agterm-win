@@ -22,6 +22,13 @@ public enum WindowsProcessList {
         return records
     }
 
+    /// workerRefusal answers an `ask.agent` whose client runs under a worker agent, as `agent.hook` drops a worker's
+    /// event: its question stays in its agent, where nobody watching the pane sees it held.
+    public static func workerRefusal(_ request: ControlRequest, client fd: Int32) -> ControlResponse? {
+        guard request.cmd == .askAgent, let pid = UnixSocket.peerProcess(fd), lineage(from: pid)?.isWorker == true else { return nil }
+        return ControlResponse(ok: false, error: "a worker agent's question stays in that agent")
+    }
+
     /// lineage is the agent-hook worker check over a fresh snapshot.
     public static func lineage(from ppid: Int) -> AgentHookLineage? {
         guard let processes = snapshot() else { return nil }

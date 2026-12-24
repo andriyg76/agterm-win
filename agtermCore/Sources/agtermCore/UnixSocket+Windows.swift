@@ -93,6 +93,15 @@ public enum UnixSocket {
     }
 
     /// setTimeouts bounds each receive and send on `fd`, in seconds; 0 waits forever.
+    /// peerProcess is the pid of the process at the other end of connection `fd`, SIO_AF_UNIX_GETPEERPID's answer.
+    public static func peerProcess(_ fd: Int32) -> Int? {
+        let getPeerPID: DWORD = 0x5800_0100 // _WSAIOR(IOC_VENDOR, 256)
+        var pid: ULONG = 0
+        var size: DWORD = 0
+        let failed = WSAIoctl(SOCKET(UInt32(bitPattern: fd)), getPeerPID, nil, 0, &pid, DWORD(MemoryLayout<ULONG>.size), &size, nil, nil)
+        return failed == 0 && pid != 0 ? Int(pid) : nil
+    }
+
     public static func setTimeouts(_ fd: Int32, read: Int, write: Int) {
         for (option, seconds) in [(SO_RCVTIMEO, read), (SO_SNDTIMEO, write)] {
             var milliseconds = DWORD(seconds * 1000)
