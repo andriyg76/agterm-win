@@ -97,6 +97,11 @@ final class ControlSocket: @unchecked Sendable {
                 log(.outcome(adopted), "control: session.overlay.page.serve \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
+            if let refusal = WindowsProcessList.workerRefusal(request, client: client) {
+                reply.response = refusal
+                _ = Self.send(reply.response, to: client)
+                return .answered
+            }
             PerfCounters.tally(.controlRequests)
             let read = PerfCounters.now()
             let done = DispatchSemaphore(value: 0)

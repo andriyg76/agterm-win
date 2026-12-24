@@ -214,3 +214,96 @@ struct AgentHooksSetupTests {
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.agyStatusLine(existing: own, folder: folder).get() }
     }
 }
+
+struct AgentHooksSetupHookTests {
+    private let folder = #"C:\Users\me\.config\agterm\agent-status"#
+    private let tool = #"C:\Users\me\AppData\Local\Microsoft\WindowsApps\agtermctl.exe"#
+    private let invoked = "C:/Users/me/AppData/Local/Microsoft/WindowsApps/agtermctl.exe agent-hook"
+    private var hook: AgentHooksSetup.Form { .hook(tool: tool) }
+
+    private typealias Merge = (String?, AgentHooksSetup.Form) -> Result<(text: String, changed: Bool), AgentHooksSetup.Refusal>
+
+    // a file 0.49 wrote with the PowerShell adapters becomes the hook form in place, and a second run writes nothing
+    @Test func eachAgentsFileMovesFromTheAdaptersToTheHook() throws {
+        let merges: [(String, Merge)] = [
+            ("claude", { AgentHooksSetup.claudeSettings(existing: $0, folder: folder, writesInterrupt: true, form: $1) }),
+            ("codex", { AgentHooksSetup.codexConfig(existing: $0 ?? "", folder: folder, form: $1) }),
+            ("copilot", { AgentHooksSetup.copilotHooks(existing: $0, folder: folder, form: $1) }),
+            ("agy", { AgentHooksSetup.agyHooks(existing: $0, folder: folder, form: $1) }),
+            ("agy", { AgentHooksSetup.agyStatusLine(existing: $0, folder: folder, form: $1) }),
+            ("grok", { AgentHooksSetup.grokHooks(existing: $0, folder: folder, form: $1) }),
+            ("cursor", { AgentHooksSetup.cursorHooks(existing: $0, folder: folder, form: $1) }),
+        ]
+        for (agent, merge) in merges {
+            let old = try merge(nil, .adapter).get().text
+            let moved = try merge(old, hook).get()
+            #expect(moved.changed, "\(agent)")
+            #expect(!moved.text.contains("powershell.exe"), "\(agent)")
+            #expect(moved.text.contains(invoked + " " + agent + " "), "\(agent)")
+            #expect(try merge(moved.text, hook).get().changed == false, "\(agent)")
+        }
+    }
+
+    @Test func theUsersOwnEntriesStayAndTheQuestionCallsAgtermctl() throws {
+        let existing = #"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}],"PreToolUse":[{"matcher":"AskUserQuestion","hooks":"#
+            + #"[{"type":"command","command":"powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:/old/agterm-claude-question.ps1\"","#
+            + #""timeout":3600}]}]}}"#
+        let merged = try AgentHooksSetup.claudeSettings(existing: existing, folder: folder, form: hook).get().text
+        #expect(merged.contains("say done"))
+        #expect(merged.contains("C:/Users/me/AppData/Local/Microsoft/WindowsApps/agtermctl.exe agent-question"))
+        #expect(!merged.contains("agterm-claude-question.ps1"))
+        let cursor = #"{"version":1,"hooks":{"stop":[{"command":"notify-send done"}]}}"#
+        #expect(try AgentHooksSetup.cursorHooks(existing: cursor, folder: folder, form: hook).get().text.contains("notify-send done"))
+    }
+
+    @Test func theEntryCarriesTheOlderAgtermsStatusAndAgysReply() {
+        #expect(AgentHooksSetup.hookCommand(tool: tool, agent: "claude", event: "stop")
+            == invoked + " claude stop --fallback completed+auto-reset")
+        #expect(AgentHooksSetup.hookCommand(tool: tool, agent: "agy", event: "pre-tool-use")
+            == invoked + " agy pre-tool-use --fallback blocked --print eyJkZWNpc2lvbiI6ImFsbG93In0=")
+        #expect(AgentHooksSetup.event("userPromptSubmitted") == "user-prompt-submitted")
+    }
+
+    // Git Bash, cmd and PowerShell each run some agent's hooks, and a quoted path breaks one of them
+    @Test func aPathWithASpaceTakesItsShortNameElseThePowerShellQuote() {
+        let spaced = #"C:\Program Files\agterm\agtermctl.exe"#
+        #expect(AgentHooksSetup.hookCommand(tool: spaced, agent: "codex", event: "stop", powerShell: true, shortName: { _ in #"C:\PROGRA~1\agterm\AGTERM~1.EXE"# })
+            == "C:/PROGRA~1/agterm/AGTERM~1.EXE agent-hook codex stop --fallback completed+auto-reset")
+        #expect(AgentHooksSetup.hookCommand(tool: spaced, agent: "codex", event: "stop", powerShell: true, shortName: { _ in nil })
+            == #"& "C:/Program Files/agterm/agtermctl.exe" agent-hook codex stop --fallback completed+auto-reset"#)
+        #expect(AgentHooksSetup.isHook("C:/PROGRA~1/agterm/AGTERM~1.EXE agent-hook codex stop", agent: "codex"))
+    }
+}
+
+struct AgentHooksSetupSharedProfileTests {
+    private let folder = #"C:\Users\me\.config\agterm\agent-status"#
+    private let app = #"C:\Users\me\AppData\Local\Microsoft\WindowsApps\agtermctl.exe"#
+    private let server = #"C:\Users\me\.local\bin\agtermctl.exe"#
+
+    // agterm-server 0.49.1 knows only the adapters, so its install adds its own Stop and question entries beside ours
+    @Test func entriesAnOlderServerAddedBesideOursAreDroppedAtTheNextInstall() throws {
+        let ours = try AgentHooksSetup.claudeSettings(existing: nil, folder: folder, form: .hook(tool: app)).get().text
+        var root = try #require(AgentHooksSetup.object(ours))
+        var hooks = try #require(root["hooks"] as? [String: Any])
+        let adapter = AgentHooksSetup.command(folder: folder, script: AgentHooksSetup.claudeScript, arguments: "completed --auto-reset")
+        let question = AgentHooksSetup.command(folder: folder, script: AgentHooksSetup.claudeQuestionScript, arguments: "")
+        hooks["Stop"] = (hooks["Stop"] as? [[String: Any]] ?? []) + [["hooks": [["type": "command", "command": adapter]]]]
+        hooks["PreToolUse"] = (hooks["PreToolUse"] as? [[String: Any]] ?? [])
+            + [["matcher": "AskUserQuestion", "hooks": [["type": "command", "command": question]]]]
+        root["hooks"] = hooks
+        let merged = try AgentHooksSetup.claudeSettings(existing: AgentHooksSetup.json(root), folder: folder, form: .hook(tool: app)).get().text
+        #expect(merged.components(separatedBy: "agent-hook claude stop").count == 2)
+        #expect(merged.components(separatedBy: "agent-question").count == 2)
+        #expect(!merged.contains("powershell.exe"))
+    }
+
+    // the app and a Windows agterm-server each install with their own agtermctl; rewriting the other's would make Codex ask
+    // for /hooks approval again after each of them
+    @Test func anInstallKeepsTheAgtermctlAnotherInstallWroteWhileItExists() throws {
+        let theirs = try AgentHooksSetup.codexConfig(existing: "", folder: folder, form: .hook(tool: app)).get().text
+        #expect(AgentHooksSetup.hookTool(server, existing: [nil, theirs], works: { _ in true }) == app.replacingOccurrences(of: "\\", with: "/"))
+        #expect(AgentHooksSetup.hookTool(server, existing: [nil, theirs], works: { _ in false }) == server)
+        let spaced = try AgentHooksSetup.claudeSettings(existing: nil, folder: folder, form: .hook(tool: #"C:\Program Files\agterm\agtermctl.exe"#)).get().text
+        #expect(AgentHooksSetup.hookTool(server, existing: [spaced], works: { _ in true }) == "C:/Program Files/agterm/agtermctl.exe")
+    }
+}

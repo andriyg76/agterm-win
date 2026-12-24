@@ -45,6 +45,15 @@ CoreLog.setSink { log($0.contains("] error: ") ? .error : .debug, $0) }
 // the module's own path: launched through an MSIX App Execution Alias, argv[0] is the alias in WindowsApps
 private let executableFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
 
+/// installedFolder is the folder the agents' hooks name: Scoop's `current` junction for a Scoop install, which runs from
+/// a folder per version, so an update leaves the hooks, and Codex's approval of them, as they were.
+private let installedFolder: URL = {
+    let current = executableFolder.deletingLastPathComponent().appendingPathComponent("current")
+    let same = current.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+        == executableFolder.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
+    return same && FileManager.default.fileExists(atPath: current.path) ? current : executableFolder
+}()
+
 /// bundled is `name` beside agterm.exe, as stage.ps1 lays a package out, else `source` in the source tree.
 private func bundled(_ name: String, source: String) -> URL {
     let beside = executableFolder.appendingPathComponent(name)
@@ -110,7 +119,7 @@ func installAgentHooks(version: String, completion: (@MainActor @Sendable (Strin
     let home = FileManager.default.homeDirectoryForCurrentUser
     // a packaged install's own folder is not on PATH and not readable by the agents' shells; its alias is
     let alias = URL(fileURLWithPath: environment["LOCALAPPDATA"] ?? "").appendingPathComponent("Microsoft/WindowsApps/agtermctl.exe")
-    let tool = executableFolder.path.contains("WindowsApps") ? alias.path : executableFolder.appendingPathComponent("agtermctl.exe").path
+    let tool = executableFolder.path.contains("WindowsApps") ? alias.path : installedFolder.appendingPathComponent("agtermctl.exe").path
     guard completion != nil || AgentHooksSetup.needsInstall(home: home, version: version, tool: tool) else { return }
     let source = bundled("agent-status", source: "Resources/agent-status")
     let codexHome = environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }

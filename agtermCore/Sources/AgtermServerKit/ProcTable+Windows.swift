@@ -6,21 +6,10 @@ import agtermCore
 extension ProcProcessTable {
     /// windowsSnapshot is the Toolhelp32 process list.
     static func windowsSnapshot() -> [ProcessRecord]? {
-        let snapshot = CreateToolhelp32Snapshot(DWORD(TH32CS_SNAPPROCESS), 0)
-        guard let snapshot, snapshot != INVALID_HANDLE_VALUE else { return nil }
-        defer { CloseHandle(snapshot) }
-        var entry = PROCESSENTRY32W()
-        entry.dwSize = DWORD(MemoryLayout<PROCESSENTRY32W>.size)
-        var records: [ProcessRecord] = []
-        var more = Process32FirstW(snapshot, &entry)
-        while more {
-            let pid = Int32(bitPattern: entry.th32ProcessID)
-            let executable = withUnsafeBytes(of: entry.szExeFile) { String(decodingCString: $0.bindMemory(to: UInt16.self).baseAddress!, as: UTF16.self) }
-            records.append(ProcessRecord(pid: pid, started: Self.started(entry.th32ProcessID), parent: Int32(bitPattern: entry.th32ParentProcessID),
-                                         executable: executable))
-            more = Process32NextW(snapshot, &entry)
+        WindowsProcessList.snapshot()?.map { process in
+            ProcessRecord(pid: Int32(truncatingIfNeeded: process.pid), started: Self.started(DWORD(truncatingIfNeeded: process.pid)),
+                          parent: Int32(truncatingIfNeeded: process.parent), executable: process.executable)
         }
-        return records
     }
 
     /// started is the creation time in microseconds since the epoch, 0 for a process this account cannot open.

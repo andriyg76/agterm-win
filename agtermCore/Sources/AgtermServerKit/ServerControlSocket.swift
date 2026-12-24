@@ -81,6 +81,12 @@ public final class ServerControlSocket: @unchecked Sendable {
             _ = write(conn, ControlResponse(ok: false, error: ControlWire.invalidRequestMessage(error)))
             return
         }
+        #if os(Windows)
+        if let refusal = WindowsProcessList.workerRefusal(request, client: conn) {
+            _ = write(conn, refusal)
+            return
+        }
+        #endif
         PerfCounters.tally(.controlRequests)
         let read = PerfCounters.now()
         let response = runBlocking {

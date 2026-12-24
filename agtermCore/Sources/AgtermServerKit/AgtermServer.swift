@@ -28,6 +28,8 @@ public final class AgtermServer {
     let observer: PaneObserver
     private var lock: StateDirectoryLock?
     private var socket: ServerControlSocket?
+    /// agentHooks serves `agent.hook`, with `agent_hooks.conf` and the worker check on Windows only.
+    var agentHooks = AgentHookEngine(configFile: nil, lineage: nil)
 
     private init(configuration: ServerConfiguration, store: AppStore, catalog: CatalogRoot, identity: AppIdentity,
                  panes: ServerPanes, events: ServerEvents, lock: StateDirectoryLock) {
@@ -114,6 +116,12 @@ public final class AgtermServer {
         server.actions.pendingCloses = pendingCloses
         #if os(Windows)
         ServerProfiles.detect(into: server.actions, environment: environment)
+        if let home = ServerWindowsInstall.home(environment) {
+            let file = ConfigPaths.agentHooksPath(configDirectory: ConfigPaths.configDirectory(setting: nil, stateDir: nil,
+                                                                                               home: URL(fileURLWithPath: home)))
+            AgentHooksConf.ensure(at: file)
+            server.agentHooks = AgentHookEngine(configFile: { file }, lineage: WindowsProcessList.lineage)
+        }
         #endif
         // an operation that committed in an earlier run is answered at a revision this run's viewers can reach
         store.catalogOperations?.adopt(epoch: server.actions.streams.catalogHub.epoch, rev: server.actions.streams.catalogHub.rev)
@@ -153,6 +161,13 @@ public final class AgtermServer {
         switch request.cmd {
         case .debugCounters: return perfCounters(request)
         case .logLevel: return LogState.answer(request)
+        #if os(Windows)
+        // its rules and worker check are Windows'; elsewhere the dispatcher refuses it, so the hook sets its fallback status
+        case .agentHook:
+            return await agentHooks.handle(request) { [weak self] in
+                await self?.actions.serve($0) ?? ControlResponse(ok: false, error: "agterm-server is stopping")
+            }
+        #endif
         default: return await actions.serve(request)
         }
     }
