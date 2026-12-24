@@ -1600,11 +1600,11 @@
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Move the selection relative to the current one — there is no
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--target</span>. It operates over the visible,
-                filtered set: the flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is
-                applied, else all.
+                filtered set: the shown projection's sessions, else the flagged sessions in flagged mode, the marked workspaces'
+                sessions while the focus filter is applied, or all. Sessions hidden by a snooze are left out of every set.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">next</span>/<span style="font-family: &quot;Fragment Mono&quot;, monospace">prev</span>
                 wrap at the ends. <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-visible</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">prev-visible</span> also wrap but skip sessions in collapsed
-                workspaces and companions under folded parents. With the sidebar visible, steps follow the rows open on screen. The
+                workspaces and companions under folded parents. With the sidebar visible, steps follow the groups open on screen. The
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> reports the saved fold, so a step can enter a workspace marked
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span>. With the sidebar hidden, steps use saved folds but count the only focused workspace as open in
                 the ordinary tree. In Flagged, only the tree layout has workspace folds and companions never nest.
