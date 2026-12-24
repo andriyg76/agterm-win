@@ -100,6 +100,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
         store.relayedHost = NativeApp.relayedHost(key)
+        // a clear made here reaches the server, whose status would otherwise stay on its phone and other viewers
+        store.onOriginFrame = { [weak self] id, body in MainActor.assumeIsolated { self?.sendToOrigin(id, body) ?? false } }
         // RemoteCatalogActions installs its own hook; chain it, or deltas never redraw the sidebar
         let actionsMoved = mirror.onCatalogMoved
         mirror.onCatalogMoved = { [weak self] whole in
@@ -159,6 +161,13 @@ final class RemoteWindow: RemoteCatalogEffects {
     func answerPresentation(_ id: UUID, _ body: PresentationFrame.Body) {
         NativeOrigin.shared.relayedWork.answeredHere(body, session: id)
         presenters[id]?.answer(body)
+    }
+
+    /// sendToOrigin hands a `status.clear` or `status.seen` to a server that agreed the kind, as a Mac's presenter does.
+    private func sendToOrigin(_ id: UUID, _ body: PresentationFrame.Body) -> Bool {
+        guard let client = presenters[id], client.originSupports(PresentationHub.statusClearKind) else { return false }
+        answerPresentation(id, body)
+        return true
     }
 
     /// relayedSnapshot is what a viewer of server session `id` on another host starts from, as the server last said it.

@@ -49,6 +49,14 @@ extension NativeShell {
                                               transport: RemoteTransport(host: RemoteHost(name: name)),
                                               effects: attachedEffects(for: id), presents: true, kinds: WindowsPresentation.attachedKinds)
         attachedPresentations.clients[id] = client
+        // a clear made here reaches the origin, as a server window's does
+        localStore.onOriginFrame = { [weak self] id, body in
+            MainActor.assumeIsolated {
+                guard let client = self?.attachedPresentations.clients[id], client.originSupports(PresentationHub.statusClearKind) else { return false }
+                client.answer(body)
+                return true
+            }
+        }
         client.start()
         startAttachedTicking()
         adoptOriginCwdIfHome(session, host: name, origin: binding.remoteSessionID)

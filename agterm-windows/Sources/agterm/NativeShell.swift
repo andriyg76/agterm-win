@@ -3835,7 +3835,8 @@ final class NativeShell {
         let next = SessionSidebar.selection(current: selected, in: workspaces, hidden: serverHidden)
         log(.trace, "native shell: \(workspaces.lazy.flatMap(\.sessions).count) session(s), selecting \(next?.uuidString ?? "none")")
         let hidden = localStore.snoozeHiddenIDs()
-        if let next { select(next) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
+        // re-selecting the row already shown is no visit: a status arriving on it stays until the user moves or types
+        if let next { select(next, visits: next != selected) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
     }
 
     /// setNeedsCatalogChanged takes a burst of a server's stream frames as one catalog change, once the current message is done.
@@ -4191,8 +4192,9 @@ final class NativeShell {
         focus()
     }
 
-    /// select shows session `id`; `records` (by default, whether a user's command is running) records the move as a visit.
-    func select(_ id: Foundation.UUID, records: Bool? = nil) {
+    /// select shows session `id`; `records` (by default, whether a user's command is running) records the move as a visit,
+    /// and `visits` false keeps the --auto-reset statuses of the rows entered and left.
+    func select(_ id: Foundation.UUID, records: Bool? = nil, visits: Bool = true) {
         if dashboard != nil { closeDashboard(refocus: false) }
         if zoomed, zoomSurface(of: id) == nil {
             zoom.clear()
@@ -4204,7 +4206,7 @@ final class NativeShell {
         if records ?? (userMoves > 0) { navigationHistory.record(to: id, from: previous) }
         if localStore.session(withID: id) != nil, localStore.selectedSessionID != id { _ = localStore.selectSession(id, recordsHistory: false) }
         // an --auto-reset status ends on the session entered and the one left, as a Mac's selection does
-        for visited in Set([previous, id].compactMap { $0 }) { statusVisited(visited) }
+        if visits { for visited in Set([previous, id].compactMap { $0 }) { statusVisited(visited) } }
         recentSessions.removeAll { $0 == id }
         recentSessions.insert(id, at: 0)
         if let index = locals.firstIndex(where: { $0.id == id }), locals[index].attention || locals[index].unseen > 0 {

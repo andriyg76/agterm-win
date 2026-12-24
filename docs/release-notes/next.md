@@ -11,6 +11,11 @@
 - **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes
   sessions on request, as agterm-server already did, so the official app shows Close Session for this PC's sessions;
   a server window it relays offers none, since closing there is refused.
+- **A finished agent's status on a server session stays until you leave it.** An agent's "done" mark reaching the
+  session you had selected in an agterm-server window was cleared at once, even with the window minimized; it now stays
+  until you move to another session, as on a local session. Clearing it here, by leaving the session or by typing, now
+  clears it on the server as well, so the phone and other viewers stop showing it too. The same goes for a session
+  attached from another PC.
 - **Codex and agy status** (upstream #1320, #1321). A Codex answer whose question sits after a nested or `~~~` code
   block now shows as waiting for you rather than done, and an agy approval prompt shows as blocked rather than working:
   Install Agent Hooks also sets agy's status line, unless `settings.json` already has one of your own.

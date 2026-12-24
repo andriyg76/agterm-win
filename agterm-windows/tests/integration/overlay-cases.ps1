@@ -779,8 +779,10 @@ $shellCases["server-status"] = {
 }
 
 # Test-ServerStatusSet sets server session `$id`'s status from Windows and reads it back from the server's own tree, which
-# `$TreeJson` prints; local-server-status shares it (#428).
-function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
+# `$TreeJson` prints; local-server-status shares it (#428). With `$ServerCtl`, which runs the server's agtermctl, it also
+# checks that a completed --auto-reset the server sets on the selected row stays until the row is left, and that leaving
+# it clears the server's status too.
+function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson, [scriptblock]$ServerCtl) {
     $state = $Shell.State
     $serverNode = {
         ((& $TreeJson) | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | ? { $_.id -eq $id } | Select-Object -First 1
@@ -797,6 +799,31 @@ function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
     # the tree leaves out an idle session's status
     if (-not (Wait-Until { $n = & $serverNode; if ($n -and $n.status -in @($null, "idle")) { $n } } 10)) {
         $failures += "idle did not reach the server: it shows '$((& $serverNode).status)'"
+    }
+    if ($ServerCtl) {
+        Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+        & $ServerCtl @("session", "status", "completed", "--auto-reset", "--target", $id) | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $id).status -eq "completed" } 10)) {
+            $failures += "a completed --auto-reset set on the server never showed on the selected row ('$((Get-Node $state $id).status)')"
+        } else {
+            # it was cleared within milliseconds of arriving, as if the row had been visited
+            Start-Sleep -Seconds 2
+            $shown = (Get-Node $state $id).status
+            if ($shown -ne "completed") { $failures += "the selected row's completed --auto-reset ended by itself: it shows '$shown'" }
+            Save-Snapshot $Shell "server-completed-selected"
+            $other = New-PowerShellSession $state
+            if (-not $other) { $failures += "could not open a local session to leave the server row for" }
+            else {
+                Invoke-Ctl $state @("session", "select", "--target", $other) | Out-Null
+                if (-not (Wait-Until { (Get-Node $state $id).status -in @($null, "idle") } 10)) {
+                    $failures += "leaving the row did not clear its completed status ('$((Get-Node $state $id).status)')"
+                }
+                if (-not (Wait-Until { $n = & $serverNode; if ($n -and $n.status -in @($null, "idle")) { $n } } 10)) {
+                    $failures += "leaving the row did not clear the server's status: it shows '$((& $serverNode).status)'"
+                }
+                Invoke-Ctl $state @("session", "close", "--target", $other) | Out-Null
+            }
+        }
     }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     $failures
