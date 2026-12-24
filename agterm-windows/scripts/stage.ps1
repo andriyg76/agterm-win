@@ -1,5 +1,5 @@
 # Stages a self-contained agterm-win folder: the built exe and agtermctl, agterm-sh (built here for -Arch), the native terminal core, the agterm version
-# it is locked to, the agterm-server release it installs (SERVER_RELEASE) with its tarballs' sha256, zmx, and the runtime DLLs it loads, so it runs on a machine
+# it is locked to, the agterm-server built from this tree (SERVER_RELEASE, the archives and their sha256, own-server.ps1), zmx, and the runtime DLLs it loads, so it runs on a machine
 # with no Swift toolchain (Windows Sandbox, a package). A release build links the Swift runtime and vcruntime into the exes
 # (scripts\swift-build-static.ps1) and needs only msvcp140.dll and the vcruntime DLLs it imports; a debug build loads the whole Swift and MSVC runtime.
 param(
@@ -7,6 +7,10 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [string]$SwiftRuntime,
     [string]$Version,
+    # the Linux agterm-server tarballs of this commit, for own-server.ps1; without them the build carries the Windows zip only
+    [string]$ServerAssets,
+    # a task number for the development server's version, x.y.0-agw.i<task>.g<commit>
+    [string]$Task,
     [ValidateSet("x64", "arm64")][string]$Arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" })
 )
 $ErrorActionPreference = "Stop"
@@ -29,8 +33,52 @@ if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
 New-Item -ItemType Directory $Output | Out-Null
 Copy-Item (Join-Path $build "agterm.exe"), (Join-Path $build "agtermctl.exe") $Output
 & (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $Output -Arch $Arch
-Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "SERVER_RELEASE"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
-# a CI build's own agterm-server, which no release carries (windows.yml puts it there)
+# the build carries the agterm-server of its own commit (#903). CI and the release put theirs in place before this runs; a
+# local build makes it here unless the one in place names this commit, or is the release's own and the stage was asked
+# for that release (release.ps1 passes -Version), or the stage was asked for other assets or a task
+$release = Join-Path $root "SERVER_RELEASE"
+$carried = if (Test-Path $release) { (Get-Content $release -TotalCount 1).Trim() } else { "" }
+$commit = "$(git -C $root rev-parse HEAD 2>$null)".Trim()
+$commit = if ($commit -match '^[0-9a-f]{40}$') { $commit.Substring(0, 7) } else { "" }
+$keepLinux = $false
+$askedRelease = $PSBoundParameters.ContainsKey("Version") -and $carried.EndsWith(" $Version-agw")
+$current = $carried -and ($env:GITHUB_ACTIONS -eq "true" -or ($commit -and $carried -match "\.g$commit$") -or $askedRelease)
+if ($current -and $env:GITHUB_ACTIONS -ne "true") {
+    # own-server.ps1 packs one Windows architecture: a stage for the other one builds its own
+    # and only the zip of the version SERVER_RELEASE names: an older commit's zip may still lie there
+    $windowsAsset = @{ x64 = "x86_64"; arm64 = "aarch64" }[$Arch]
+    $carriedVersion = ($carried -split ' ')[-1]
+    if (-not (Test-Path (Join-Path $root "vendor\server\assets\agterm-server-$carriedVersion-windows-$windowsAsset.zip"))) {
+        $current = $false
+        # the Linux tarballs of this version stay right for the other architecture
+        $keepLinux = $true
+    }
+    # the commit names the server only when the files it is built from are committed: an edit to them builds it again
+    $inputs = @(":/agtermCore", ":/scripts", ":/agterm/Resources/agent-status", ":/plugins/agterm/skills", ":/agterm-windows/agterm-sh",
+        ":/agterm-windows/Resources/agent-status", ":/agterm-windows/scripts/package-server.ps1",
+        ":/agterm-windows/scripts/swift-build-static.ps1", ":/agterm-windows/scripts/build-agterm-sh.ps1", ":/agterm-windows/scripts/fetch-zmx.ps1")
+    if (git -C $root status --porcelain -- @inputs 2>$null) {
+        # the version format has no mark for an uncommitted tree: a host already running this version keeps its server
+        Write-Warning ("the agterm-server sources have uncommitted changes; building the server again, still named after $commit, " +
+            "so a host already running that version keeps its server: commit, or pass -Task, for a version of its own")
+        $current = $false
+        # the Linux tarballs in place were built before the edit
+        $keepLinux = $false
+    }
+    # a release's stage carries the server the release built, never a development one made in its place
+    if (-not $current -and $askedRelease) {
+        throw "SERVER_RELEASE names this release's server, but it is not usable for $Arch or its sources changed; put it in place again with scripts\own-server.ps1 -Version $Version-agw"
+    }
+}
+if (-not $current -or $ServerAssets -or $Task) {
+    $own = @{ Arch = $Arch }
+    if ($ServerAssets) { $own.ServerAssets = $ServerAssets }
+    if ($Task) { $own.Task = $Task }
+    if ($keepLinux) { $own.KeepLinux = $true }
+    & (Join-Path $PSScriptRoot "own-server.ps1") @own
+}
+Copy-Item (Join-Path $root "AGTERM_VERSION"), $release, (Join-Path $root "vendor\server\agterm-server.sha256") $Output
+# the build's own agterm-server, which no release carries
 $assets = Join-Path $root "vendor\server\assets"
 if (Test-Path $assets) { Copy-Item -Recurse $assets (Join-Path $Output "server-assets") }
 $identity = [ordered]@{

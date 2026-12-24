@@ -1,14 +1,16 @@
 ﻿# agterm-win integration tests
 
 The cases launch the real window and read the terminal's text back, so they need an interactive desktop.
-Build, fetch, and stage a self-contained app folder first (`stage.ps1` builds agterm-sh, which needs Go):
+Build, fetch, and stage a self-contained app folder first (`stage.ps1` builds agterm-sh, which needs Go, and the
+Windows agterm-server of this commit; the Linux one comes from `-ServerAssets`, built on Linux with
+`scripts/server-package.sh <arch> <version>`, and the cases that install it on a Linux host need it):
 
 ```powershell
 cd agterm-windows
-powershell -ExecutionPolicy Bypass -File scripts\fetch-server.ps1
 powershell -ExecutionPolicy Bypass -File scripts\fetch-ghostty-vt.ps1
+powershell -ExecutionPolicy Bypass -File scripts\fetch-zmx.ps1
 swift build
-powershell -ExecutionPolicy Bypass -File scripts\stage.ps1 -Output $env:TEMP\agterm-win-stage
+powershell -ExecutionPolicy Bypass -File scripts\stage.ps1 -Output $env:TEMP\agterm-win-stage -ServerAssets <the Linux tarballs>
 ```
 
 Run on the current desktop (windows open and close on their own; leave them be):

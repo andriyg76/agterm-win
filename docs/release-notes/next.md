@@ -31,6 +31,9 @@
 
 - **The release finishes on its own again.** The release workflow puts its own commits on protected branches through
   pull requests, and a failure there no longer holds back winget and Chocolatey.
+- **Every build carries its own agterm-server** (#903). A build between releases installs the agterm-server built from
+  its own commit, versioned `<line>.0-agw.g<commit>`, instead of the last release's; no intermediate server releases are
+  published any more.
 
 ## Store
 

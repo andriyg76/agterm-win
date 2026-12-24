@@ -10,6 +10,14 @@ struct ServerUpdateTests {
         #expect(ServerUpdate.decide(installed: "0.49.0-agw.pre1", release: "0.48.0", channel: nil) == .upToDate(installed: "0.49.0-agw.pre1", latest: "0.48.0-agw"))
     }
 
+    // a development build's server is the line's x.y.0, which no release takes, so the line's first release replaces it
+    @Test func aReleaseReplacesADevelopmentServerOfItsLine() {
+        #expect(ServerUpdate.decide(installed: "0.50.0-agw.g1a2b3c4", release: "0.50.1", channel: nil)
+            == .update(from: "0.50.0-agw.g1a2b3c4", to: "0.50.1-agw"))
+        #expect(ServerUpdate.decide(installed: "0.50.0-agw.i903.g1a2b3c4", release: "0.49.2", channel: nil)
+            == .upToDate(installed: "0.50.0-agw.i903.g1a2b3c4", latest: "0.49.2-agw"))
+    }
+
     @Test func aDevelopmentBuildAndAPackagedCopyRefuse() {
         guard case .refused = ServerUpdate.decide(installed: "0.0.0", release: "0.48.0", channel: nil) else { Issue.record("0.0.0 updated"); return }
         guard case .refused(let reason) = ServerUpdate.decide(installed: "0.47.2-agw", release: "0.48.0", channel: "winget\n") else {
