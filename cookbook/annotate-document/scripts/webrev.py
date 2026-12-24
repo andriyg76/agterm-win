@@ -985,7 +985,10 @@ def codex_thread() -> str:
 
 def on_shared_codex() -> bool:
     """Report whether Codex's shared server runs this command; its AGTERM_* variables name the pane that started it."""
-    res = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, errors="replace", check=False)
+    try:
+        res = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, errors="replace", check=False)
+    except OSError:
+        return False  # no ps (a native Windows shell): nothing to tell the shared server by, so the review goes on
     rows = (line.split(None, 2) for line in res.stdout.splitlines())
     parents = {row[0]: row[1:] for row in rows if len(row) == 3}
     pid = str(os.getppid())

@@ -718,6 +718,8 @@ class TestCodexWake(unittest.TestCase):
             table = f"{os.getppid()} 50 /bin/zsh -lc webrev.py\n   50     1 {command}\n    1     0 /sbin/launchd\n"
             with self.subTest(command), mock.patch.object(webrev.subprocess, "run", return_value=done(0, table)):
                 self.assertEqual(webrev.on_shared_codex(), shared)
+        with mock.patch.object(webrev.subprocess, "run", side_effect=FileNotFoundError("ps")):
+            self.assertFalse(webrev.on_shared_codex())
         env = {"AGTERM_SESSION_ID": "S", "CODEX_THREAD_ID": "T"}
         with mock.patch.dict(os.environ, env), mock.patch.object(webrev, "on_shared_codex", return_value=True), \
                 mock.patch.object(webrev, "read_outcome", return_value=("pending", "")), mock.patch("sys.stderr"), \
