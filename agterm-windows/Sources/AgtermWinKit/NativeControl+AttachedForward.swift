@@ -145,6 +145,7 @@ extension NativeControl {
             if handled.contains(where: { $0.shares(origin) }) { continue }
             handled.append(origin)
             let sessions = rows.compactMap { $0.1 }.filter { $0.shares(origin) }.map(\.session)
+            let entries = rows.filter { $0.1?.shares(origin) == true }.compactMap { store.terminatedRemoteEntry(forSession: $0.0) }
             switch await host.runAttached(.terminate(sessions: sessions, undoable: false), origin: origin, attaching: false) {
             case .refused(let reason), .unknown(let reason): failures.append(reason)
             case .done(let reply):
@@ -157,6 +158,9 @@ extension NativeControl {
                     let response = await host.closeSession(id, undoable: false)
                     closed += response.result?.closed ?? [id.uuidString]
                 }
+                // without the origin's entry id a reopen looks the session up in the origin's list, so a later reopen and
+                // close there (upstream 54d56a58f) leaves nothing stale here
+                for entry in entries where ended.contains(entry.originSessionID) { store.recordTerminatedRemote(entry) }
             }
         }
         return ControlResponse(ok: failures.isEmpty, result: ControlResult(affected: closed.count, closed: closed),

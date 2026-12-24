@@ -79,6 +79,34 @@ $shellCases["hud-local"] = {
         $failures += "the terminal under the hud did not take typing"
     }
     Save-Snapshot $Shell "hud"
+    # a file dropped from another process on the HUD reaches the pane under it, as a click does (upstream 9da171275)
+    $panel = Wait-Until { Get-HudPanel $Shell.Process.MainWindowHandle } 10
+    if (-not $panel) { $failures += "no HUD panel to drop a file on" }
+    else {
+        $dropped = Join-Path $env:TEMP "hd-$([guid]::NewGuid().ToString("N").Substring(0, 6)).txt"
+        Set-Content $dropped "dropped" -Encoding ascii
+        $box = Get-Rect $panel
+        $out = "$dropped.out"
+        $dragger = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$(Join-Path $PSScriptRoot "drag-file.ps1")`"", "-Path", "`"$dropped`"",
+            "-X", [int](($box.Left + $box.Right) / 2), "-Y", [int](($box.Top + $box.Bottom) / 2))
+        $ended = $dragger.WaitForExit(40000)
+        if (-not $ended) {
+            $dragger.Kill()
+            Add-Type -Namespace DragFile -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);'
+            [DragFile.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        }
+        $drag = "$(Get-Content $out -Raw -ErrorAction SilentlyContinue)"
+        Remove-Item $out -ErrorAction SilentlyContinue
+        $name = Split-Path $dropped -Leaf
+        if (-not $ended -or $dragger.ExitCode -eq 3) {
+            # OLE's drag loop heard none of the injected mouse input on this desktop, so nothing was dropped: checked by hand
+            Skip-Step "hud drop: the drag never ended on this desktop, so a drop on the HUD is checked by hand ($($drag.Trim()))"
+        } elseif (-not (Wait-Until { (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -match [regex]::Escape($name) } 10)) {
+            $failures += "a file dropped on the HUD never reached the pane under it ($($drag.Trim()))"
+        } else { Save-Snapshot $Shell "hud-drop" }
+        Remove-Item $dropped -ErrorAction SilentlyContinue
+    }
     $update = Invoke-Ctl $state @("session", "hud", "update", "tests passed", "--target", $id)
     if (-not $update.ok -or (Get-Node $state $id).hud.message -ne "tests passed") { $failures += "hud update replied $($update | ConvertTo-Json -Compress)" }
     $overlay = Invoke-Ctl $state @("session", "overlay", "open", "echo replaced& pause", "--target", $id)
@@ -514,6 +542,31 @@ $shellCases["overlay-local-text"] = {
     $failures
 }
 
+# A CSV file's columns line up on an expanded text page (upstream #1339), and go back to the file's own text.
+$shellCases["overlay-local-table"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    $csv = Join-Path (Split-Path $state) "agents.csv"
+    Set-Content $csv "agent,version,status`nClaude Code,2.1.354,completed`nCodex,0.179.0,active`nagy,1.6.1,`"blocked, waits`"" -Encoding utf8
+    $made = Invoke-Ctl $state @("session", "new", "--command", "cmd.exe /d /k")
+    $id = $made.result.id
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $csv, "--target", $id)
+    if (-not $open.ok) { return @("overlay open --text of a .csv replied $($open | ConvertTo-Json -Compress)") }
+    $failures = @()
+    $on = Wait-Until { $r = Invoke-Ctl $state @("session", "overlay", "expand", "on", "--target", $id); if ($r.ok) { $r } } 20
+    if (-not $on -or $on.result.text -ne "expanded") { $failures += "overlay expand on replied $($on | ConvertTo-Json -Compress)" }
+    Start-Sleep 1
+    Save-Snapshot $Shell "table-columns" $window
+    $off = Invoke-Ctl $state @("session", "overlay", "expand", "off", "--target", $id)
+    if (-not $off.ok -or $off.result.text -ne "collapsed") { $failures += "overlay expand off replied $($off | ConvertTo-Json -Compress)" }
+    Start-Sleep 1
+    Save-Snapshot $Shell "table-raw" $window
+    $refused = Invoke-Ctl $state @("session", "overlay", "open", "--html", $csv, "--file-drops", "--target", $id)
+    if ($refused.ok) { $failures += "--file-drops without --url, --js and --chromeless was taken" }
+    $failures
+}
+
 # a real key reaches a viewer page's own script: Esc clears a text page's search and leaves the page (#223)
 $shellCases["overlay-page-keys"] = {
     param($Shell)
@@ -726,8 +779,10 @@ $shellCases["server-status"] = {
 }
 
 # Test-ServerStatusSet sets server session `$id`'s status from Windows and reads it back from the server's own tree, which
-# `$TreeJson` prints; local-server-status shares it (#428).
-function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
+# `$TreeJson` prints; local-server-status shares it (#428). With `$ServerCtl`, which runs the server's agtermctl, it also
+# checks that a completed --auto-reset the server sets on the selected row stays until the row is left, and that leaving
+# it clears the server's status too.
+function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson, [scriptblock]$ServerCtl) {
     $state = $Shell.State
     $serverNode = {
         ((& $TreeJson) | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | ? { $_.id -eq $id } | Select-Object -First 1
@@ -744,6 +799,31 @@ function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
     # the tree leaves out an idle session's status
     if (-not (Wait-Until { $n = & $serverNode; if ($n -and $n.status -in @($null, "idle")) { $n } } 10)) {
         $failures += "idle did not reach the server: it shows '$((& $serverNode).status)'"
+    }
+    if ($ServerCtl) {
+        Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+        & $ServerCtl @("session", "status", "completed", "--auto-reset", "--target", $id) | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $id).status -eq "completed" } 10)) {
+            $failures += "a completed --auto-reset set on the server never showed on the selected row ('$((Get-Node $state $id).status)')"
+        } else {
+            # it was cleared within milliseconds of arriving, as if the row had been visited
+            Start-Sleep -Seconds 2
+            $shown = (Get-Node $state $id).status
+            if ($shown -ne "completed") { $failures += "the selected row's completed --auto-reset ended by itself: it shows '$shown'" }
+            Save-Snapshot $Shell "server-completed-selected"
+            $other = New-PowerShellSession $state
+            if (-not $other) { $failures += "could not open a local session to leave the server row for" }
+            else {
+                Invoke-Ctl $state @("session", "select", "--target", $other) | Out-Null
+                if (-not (Wait-Until { (Get-Node $state $id).status -in @($null, "idle") } 10)) {
+                    $failures += "leaving the row did not clear its completed status ('$((Get-Node $state $id).status)')"
+                }
+                if (-not (Wait-Until { $n = & $serverNode; if ($n -and $n.status -in @($null, "idle")) { $n } } 10)) {
+                    $failures += "leaving the row did not clear the server's status: it shows '$((& $serverNode).status)'"
+                }
+                Invoke-Ctl $state @("session", "close", "--target", $other) | Out-Null
+            }
+        }
     }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     $failures

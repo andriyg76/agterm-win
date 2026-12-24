@@ -1114,6 +1114,14 @@ final class NativeTerminal {
     /// drop pastes the paths of files dropped from Explorer, so a shell does not run them, copied first to the host a
     /// remote pane's program runs on.
     fileprivate func drop(_ drop: HDROP) {
+        // a HUD passes a drop to the pane under it, as it does a click: its HTTRANSPARENT hit test holds only for this
+        // thread, so a drag from Explorer finds the panel (upstream 9da171275)
+        if passive {
+            var point = POINT()
+            DragQueryPoint(drop, &point)
+            ClientToScreen(window, &point)
+            if let under = paneUnder(point) { return under.drop(drop) }
+        }
         let paths = NativePasteOffer.paths(drop)
         DragFinish(drop)
         guard terminal != nil, running, !paths.isEmpty else { return }

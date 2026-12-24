@@ -301,7 +301,9 @@ extension AgentHooksSetup {
                            complete: &complete) { copilotHooks(existing: $0, folder: scriptFolder) })
         let agy = agyFolder(home: home)
         var agyComplete = true
-        lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agy, name: "Antigravity CLI",
+        // a CLI-only agy reads its config folder but never makes it (#884); the write does
+        let agyHome = FileManager.default.fileExists(atPath: agy.path) ? agy : agySettings(home: home).deletingLastPathComponent()
+        lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agyHome, name: "Antigravity CLI",
                            complete: &agyComplete) { agyHooks(existing: $0, folder: scriptFolder) })
         complete = complete && agyComplete
         // only agterm's Stop completes the turn after an approval, so the status line goes only beside its hooks

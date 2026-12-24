@@ -23,6 +23,12 @@ paths:
   `scripts/fetch-zmx-linux.sh` and `agterm-windows/scripts/fetch-zmx.ps1` pin one release version and each
   binary's sha256; a patch change reaches them as a zmx-win commit, a release and a pin bump in both scripts.
   The macOS app still builds the plain pin with the series here.
+
+- A change to the attach replay is compared with the previous serializer on thousands of random screens, before review:
+  include erases, autowrap toggles, wide characters and emoji, and clients that cluster graphemes (mode 2027) or
+  have another width.
+  Run a known-bad version through it as a control.
+  The upstream tests passed while 308 of 4,000 such screens came back wrong.
 - Zig 0.17 can print zmx test warnings alongside `failed command:` and still exit 0.
   When the same `setup.sh` run prints `testing the zmx patches...` and then `setup complete`, the test command
   succeeded.

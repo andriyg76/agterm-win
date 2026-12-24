@@ -1137,4 +1137,34 @@ struct AgentHooksInstallTests {
         }
         #expect(!AgentHooksInstall.Copilot.isCookbookFile(recipe.replacingCharacters(in: range, with: change.1)))
     }
+
+
+    @Test func agyStatusLineWrapsTheUsersCommandOnce() throws {
+        let user = #"~/.gemini/config/statusline.sh | sed 's/a/b/'"#
+        let existing = #"{"model": "neon", "statusLine": {"type": "command", "command": "\#(user)", "padding": 1}}"#
+        guard case .wrapped(let wrapped) = AgentHooksInstall.Agy.mergeStatusLine(existing: existing, scriptDir: scriptDir) else {
+            Issue.record("expected the user's command to be wrapped")
+            return
+        }
+        let line = try #require(object(wrapped)["statusLine"] as? [String: Any])
+        let command = try #require(line["command"] as? String)
+        #expect(AgentHooksInstall.Agy.wrappedOriginal(command) == user)
+        #expect(line["padding"] as? Int == 1)
+        #expect(object(wrapped)["model"] as? String == "neon")
+        #expect(AgentHooksInstall.Agy.mergeStatusLine(existing: wrapped, scriptDir: scriptDir) == .unchanged)
+
+        guard case .merged(let moved) = AgentHooksInstall.Agy.mergeStatusLine(existing: wrapped, scriptDir: "/opt/agent-status") else {
+            Issue.record("expected the moved adapter to be regenerated")
+            return
+        }
+        let movedLine = try #require(object(moved)["statusLine"] as? [String: Any])
+        let movedCommand = try #require(movedLine["command"] as? String)
+        #expect(movedCommand.hasPrefix("'/opt/agent-status/"))
+        #expect(AgentHooksInstall.Agy.wrappedOriginal(movedCommand) == user)
+
+        let edited = #"{"statusLine": {"command": "\"$HOME/agterm-agy-status.sh\" statusline 'x'"}}"#
+        #expect(AgentHooksInstall.Agy.mergeStatusLine(existing: edited, scriptDir: scriptDir) == .userOwned)
+        let disabled = #"{"statusLine": {"command": "~/line.sh", "enabled": false}}"#
+        #expect(AgentHooksInstall.Agy.mergeStatusLine(existing: disabled, scriptDir: scriptDir) == .userOwned)
+    }
 }

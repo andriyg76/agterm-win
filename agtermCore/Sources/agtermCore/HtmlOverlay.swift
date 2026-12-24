@@ -110,6 +110,11 @@ public enum HtmlSource: Equatable, Sendable {
         return ["127.0.0.1", "::1", "localhost"].contains(host)
     }
 
+    var isLoopbackURL: Bool {
+        if case .url(let url) = self { return Self.isLoopback(url.absoluteString) }
+        return false
+    }
+
     /// isLocalhostName says whether `text` is a web URL whose host is a name under `localhost`, such as `app.localhost`.
     public static func isLocalhostName(_ text: String) -> Bool {
         guard let url = webURL(text), let host = HtmlOrigin(url)?.host else { return false }
@@ -217,7 +222,8 @@ public struct TextChanges: Codable, Equatable, Sendable {
     }
 }
 
-/// TextFiles is a diff page's count of files and the one in view, from 1, with the path the page shows for it.
+/// TextFiles is a diff page's count of files and the one in view, from 1, with the path the page shows for it; on a
+/// markdown page, its headings.
 public struct TextFiles: Codable, Equatable, Sendable {
     /// maxPath bounds a path sent between Macs, which a hostile patch could make as long as the file.
     public static let maxPath = 4096
@@ -232,7 +238,7 @@ public struct TextFiles: Codable, Equatable, Sendable {
     }
 }
 
-/// TextSearch is a text page's search: the query and the page's last report on it, `current` counted from 1 and 0
+/// TextSearch is a text or markdown page's search: the query and the page's last report on it, `current` counted from 1 and 0
 /// with no match.
 public struct TextSearch: Equatable, Sendable {
     /// maxQuery bounds a query in characters; `setTextSearch` cuts a longer one, so the page searches what is stored.
@@ -288,6 +294,9 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let javascript: Bool
     /// acceptFiles takes a `--js` file page's file drops and pastes from WebKit and hands the page their paths.
     public let acceptFiles: Bool
+    /// fileDrops leaves file drops to WebKit, so the page gets their contents. Set only on a loopback URL page held to
+    /// its own origin and running its own scripts, whatever the opener or another Mac asked for.
+    public let fileDrops: Bool
     /// chromeless drops the identity strip: a file page, or a URL page on a loopback host whose frames stay on
     /// its origin, since nothing else names whose content it shows.
     public let chromeless: Bool
@@ -307,17 +316,22 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// textLog makes a text page a log page; logState is that page's live state, set exactly when textLog is.
     public let textLog: TextLog?
     public var logState: TextLogState?
-    /// textSearch is a text page's search, nil with none; searchRevision changes with every query set or closed, and a
+    /// textSearch is a text or markdown page's search, nil with none; searchRevision changes with every query set or closed, and a
     /// page report naming another revision is dropped.
     public internal(set) var textSearch: TextSearch?
     public internal(set) var searchRevision = 0
+    /// presenterSearches is false on an origin's record of a markdown page whose presenter neither searches it nor lists
+    /// its headings, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
+    public internal(set) var presenterSearches = true
     /// textChanges is a diff page's last report on its changes, nil until it reports and on any other page.
     public internal(set) var textChanges: TextChanges?
-    /// textFiles is a diff page's last report on the file in view, nil until it reports and on any other page.
+    /// textFiles is a diff page's last report on the file in view or a markdown page's on its heading, nil until it
+    /// reports and on any other page.
     public internal(set) var textFiles: TextFiles?
     /// textWrap is whether a text page wraps long lines.
     public internal(set) var textWrap = false
-    /// textExpand is whether a JSON Lines page lays each record out over indented rows.
+    /// textExpand is whether a JSON Lines page lays each record out over indented rows, or a CSV or TSV page lines its
+    /// columns up, as it opens.
     public internal(set) var textExpand = false
     /// imagePixels is an image page's probed size, which it needs to be handed to another Mac.
     public let imagePixels: ImagePixels?
@@ -347,9 +361,9 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and
     /// Forward its links cannot use.
-    public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, chromeless: Bool = false,
-                persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, clicked: Bool = false, id: UUID = UUID(),
-                replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
+    public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, fileDrops: Bool = false,
+                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, clicked: Bool = false,
+                id: UUID = UUID(), replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
                 imagePixels: ImagePixels? = nil) {
         self.id = id
         self.imagePixels = imagePixels
@@ -363,10 +377,12 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.navigation = navigation && (source.kind != .markdown || links != nil)
         self.javascript = javascript
         self.acceptFiles = acceptFiles
+        self.fileDrops = fileDrops && javascript && chromeless && !browse && source.isLoopbackURL
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
+        textExpand = isTable
     }
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.
@@ -379,6 +395,7 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// following, the query, the wrap or the expand changed.
     mutating func mirror(_ text: PresentationTextState) -> Bool {
         let before = (logState?.following, textSearch?.query, textWrap, textExpand)
+        presenterSearches = true
         if let following = text.following { logState?.following = following }
         if let log = text.log { logState?.report = log }
         searchRevision = text.revision
@@ -390,6 +407,15 @@ public struct HtmlOverlay: Equatable, Sendable {
         textChanges = text.changes
         textFiles = text.files
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
+    }
+
+    /// dropMarkdownReports marks a markdown page whose presenter reports no text state, so read-back never keeps what
+    /// the previous presenter found. Never a transition, like counts in `mirror`.
+    mutating func dropMarkdownReports() -> Bool {
+        guard source.kind == .markdown else { return false }
+        presenterSearches = false
+        textFiles = nil
+        return false
     }
 
     /// grantError says why `file` cannot be opened under `grantRoot`, nil when it can. Both must be absolute, and the file

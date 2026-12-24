@@ -14,10 +14,13 @@ public struct RemoteCommandResult: Sendable, Equatable {
     }
 
     /// refusedArguments is the far `agtermctl` rejecting its own command line before sending anything: ArgumentParser's
-    /// usage exit, 64, with nothing on stdout, which is what a CLI older than an option or subcommand answers.
+    /// usage exit with nothing on stdout, which is what a CLI older than an option or subcommand answers. That exit is 64
+    /// on a POSIX host and ERROR_BAD_ARGUMENTS, 160, on a Windows one.
     public var refusedArguments: Bool {
-        status == 64 && stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        Self.usageExits.contains(status) && stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+
+    static let usageExits: Set<Int32> = [64, 160]
 }
 
 /// Runs an ssh invocation somewhere that is not the main actor. The app supplies a `Process`-backed

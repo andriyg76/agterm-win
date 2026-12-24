@@ -22,7 +22,7 @@ It works with Claude Code and codex. In a split the dialog comes from the main p
 - [session-context-nudge](../session-context-nudge/) installed, since it is what asks the agent to clear the line
 - Claude Code, codex, or both
 - `jq`
-- bash, which macOS ships as `/bin/bash`
+- bash, which macOS ships as `/bin/bash`; verified on Windows, Git Bash
 
 ## Setup
 
@@ -79,10 +79,10 @@ codex runs a new or changed hook only after you approve it: start codex and revi
 Two settings, both optional:
 
 - `AGTERMCTL`: the CLI's full path, if yours sits somewhere unusual.
-- `END_OF_TASK_AGENTS`: the regular expression that decides whether a pane runs an agent Clear may reset, matched against each element of the pane's running command. The default, `(^|/)(claude|codex)$`, matches the binaries themselves. If you start an agent through a wrapper script, add its name, and set it on the `offer` hook, since that is where the dialog starts:
+- `END_OF_TASK_AGENTS`: the regular expression that decides whether a pane runs an agent Clear may reset, matched against each element of the pane's running command. The default, `(^|[/\\])(claude|codex)(\.exe)?$`, matches the binaries themselves, `claude.exe` on Windows included. If you start an agent through a wrapper script, add its name, and set it on the `offer` hook, since that is where the dialog starts:
 
   ```json
-  "command": "END_OF_TASK_AGENTS='(^|/)(claude|codex|mywrapper)$' ~/bin/end-of-task-offer.sh offer"
+  "command": "END_OF_TASK_AGENTS='(^|[/\\\\])(claude|codex|mywrapper)(\\.exe)?$' ~/bin/end-of-task-offer.sh offer"
   ```
 
 ## Usage

@@ -58,7 +58,7 @@ The name ends in `›` so the palette shows it opens something rather than doing
 If your Claude Code launcher is a wrapper rather than `claude` itself, it takes two variables, and both matter. `BACKLOG_FG_MATCH` is how the script recognises the wrapper already running in the pane, without which every pick types a shell command into a live agent; `BACKLOG_CLAUDE_CMD` is what it types at a bare prompt, without which it starts plain `claude` rather than your wrapper:
 
 ```
-command "Backlog ›" ctrl+a>b BACKLOG_FG_MATCH='(^|/)(claude|mywrapper)$' BACKLOG_CLAUDE_CMD=mywrapper ~/bin/backlog-picker.py
+command "Backlog ›" ctrl+a>b BACKLOG_FG_MATCH='(^|[/\\])(claude|mywrapper)(\.exe)?$' BACKLOG_CLAUDE_CMD=mywrapper ~/bin/backlog-picker.py
 ```
 
 `BACKLOG_DIR` moves the item directory, relative to the repo root, if yours is not `docs/backlog`.

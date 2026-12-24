@@ -41,13 +41,13 @@ Fired from a chord or the palette, the script runs under the app's `PATH` rather
 Three settings, all read from the environment, all optional:
 
 - `AGTERMCTL` — the CLI's full path, if yours sits somewhere unusual.
-- `CLAUDE_FG_MATCH` — the regular expression that decides whether a pane's foreground process is Claude Code. The default, `(^|/)claude$`, matches the binary itself. If you launch it through a wrapper script, add the wrapper's name: `CLAUDE_FG_MATCH='(^|/)(claude|mywrapper)$'`.
-- `CODEX_FG_MATCH` — the same for codex, defaulting to `(^|/)codex$`.
+- `CLAUDE_FG_MATCH` — the regular expression that decides whether a pane's foreground process is Claude Code. The default, `(^|[/\\])claude(\.exe)?$`, matches the binary itself. If you launch it through a wrapper script, add the wrapper's name: `CLAUDE_FG_MATCH='(^|[/\\])(claude|mywrapper)(\.exe)?$'`.
+- `CODEX_FG_MATCH` — the same for codex, defaulting to `(^|[/\\])codex(\.exe)?$`.
 
 Set either match in the keymap line as a prefix assignment, since the script is run by `/bin/sh -c`:
 
 ```
-command "Agent Reset" ctrl+a>x CLAUDE_FG_MATCH='(^|/)(claude|mywrapper)$' ~/bin/agent-reset.py
+command "Agent Reset" ctrl+a>x CLAUDE_FG_MATCH='(^|[/\\])(claude|mywrapper)(\.exe)?$' ~/bin/agent-reset.py
 ```
 
 ## Usage

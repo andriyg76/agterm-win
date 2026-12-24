@@ -495,8 +495,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
         }
 
         /// Updates only the rows whose visible content changed, a badge roll-up's workspace row included. A label alone
-        /// is relabeled in place; any other delta takes a per-row `reloadItem` at the
-        /// row's stable frame, so the tree never re-lays-out. Skipped mid-rename so it can't drop an in-progress edit.
+        /// is relabeled in place; any other delta takes a per-row `reloadItem`, and only an info line change also
+        /// resizes the row. Skipped mid-rename so it can't drop an in-progress edit.
         private func reloadChangedContentRows() {
             guard let outline = outlineView, !renameController.isRenameInFlight else { return }
             func reloadIfChanged(_ id: UUID, _ content: RowContent) {
@@ -506,8 +506,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 guard let node = nodeCache[id] else { return }
                 if node.kind == .session, previous?.differsOnlyInLabel(from: content) == true, relabel(node, content.label) { return }
                 outline.reloadItem(node)
-                let row = outline.row(forItem: node)
-                if content.info != previous?.info, row >= 0 { outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row)) }
+                if content.info != previous?.info { updateRowHeight(of: node, in: outline) }
             }
             let (shows, projected) = (rowFilter(), store.projectedSessionIDs)
             for workspace in store.workspaces {
@@ -899,7 +898,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func focusActiveTerminal(attempt: Int = 0) {
             if renameController.isRenameInFlight { return }
             let window = outlineView?.window
-            if let window, window.firstResponder is NSText { return }
+            if GhosttySurfaceView.editsText(window?.firstResponder) || GhosttySurfaceView.paletteOwnsFocus(in: window) { return }
             if let session = store.activeSession, HtmlOverlayRegistry.shared.focusCover(of: session) { return }
             if let window, let surface = store.activeSession?.topmostSurface as? GhosttySurfaceView, surface.window === window {
                 guard !surface.deferFocusToAsk() else { return }

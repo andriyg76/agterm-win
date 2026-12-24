@@ -1931,7 +1931,7 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionStatus, target: id.uuidString, args: set), host).ok)
         var node = NativeControl.tree(host).workspaces[0].sessions[0]
         #expect(node.status == "blocked" && node.statusBlink == true && node.statusColor == "#112233" && node.statusShape == "star")
-        #expect(node.statusPane == "left" && node.statusChangedAt != nil)
+        #expect(node.statusPane == "left" && node.statusChangedAt != nil && node.statusSince != nil)
         #expect(await handle(ControlRequest(cmd: .sessionStatus, target: id.uuidString, args: ControlArgs(status: "idle")), host).ok)
         node = NativeControl.tree(host).workspaces[0].sessions[0]
         #expect(node.status == nil && node.statusBlink == nil && node.statusColor == nil && node.statusPane == nil)
