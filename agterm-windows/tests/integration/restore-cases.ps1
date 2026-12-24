@@ -133,6 +133,9 @@ $shellCases["restore-autosave"] = {
     Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.1`r", "--target", $kept) | Out-Null
     Invoke-Ctl $state @("session", "type", "ping.exe -n 601 127.0.0.1`r", "--target", $moved) | Out-Null
     if (-not (Test-Pinging $state $kept 15) -or -not (Test-Pinging $state $moved 15)) { return @("ping never answered in the first launch") }
+    # recipes and the skill read what a pane runs from `tree`, which reports the last sample of at most a few seconds ago
+    $running = Wait-Until { $node = Get-Node $state $kept; if (($node.foreground -join " ") -match "ping.*600") { $node } } 10
+    if (-not $running) { return @("tree never reported the running ping: foreground '$((Get-Node $state $kept).foreground -join " ")'") }
 
     Note "wait for the autosave to write both pings, with no restore capture and no quit"
     $saved = Wait-Until { $text = Get-Content (Join-Path $state "windows\*.json") -Raw; if ($text -match "(?s)-n.{0,40}600" -and $text -match "(?s)-n.{0,40}601") { $text } } 20

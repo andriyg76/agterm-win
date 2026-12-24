@@ -42,7 +42,7 @@ public struct ServerHookInstall {
         let skill = try SkillInstall.install(source: resources.appendingPathComponent("skill/\(SkillInstall.skillName)"), home: home,
                                              codexHome: codexRoot)
         var lines = ["Scripts installed to \(files.destination.path).", outcome.claudeText, outcome.codex.text(codexHome: codexHome),
-                     outcome.pi.text, outcome.agy.text, outcome.copilot.text(copilotHome: copilotHome), openCodeResult.text]
+                     outcome.pi.text, outcome.agyText, outcome.copilot.text(copilotHome: copilotHome), openCodeResult.text]
         var grokComplete = true
         lines += AgentHooksSetup.grokBuildHooks(home: home, scriptFolder: files.destination.path, posix: true, complete: &grokComplete)
         lines += skill.installed.map { "agterm skill installed for \($0.agent) at \($0.skillDirectory)." }

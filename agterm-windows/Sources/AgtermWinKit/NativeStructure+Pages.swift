@@ -30,7 +30,7 @@ extension NativeStructure {
         guard let source = options.page else { return failure(needsPage) }
         guard NativeControl.pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
         let overlay = HtmlOverlay(source: source, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                                  chromeless: options.chromeless,
+                                  fileDrops: options.fileDrops, chromeless: options.chromeless,
                                   persistent: options.persistent, browse: options.browse, textLog: options.textLog)
         return withSession(target) { body($0, overlay) }
     }

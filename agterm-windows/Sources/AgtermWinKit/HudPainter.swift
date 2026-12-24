@@ -1,10 +1,22 @@
 import Foundation
+import agtermCore
 
-/// HudPainter is macOS's `hud.sh` in Swift: it turns the body `HudLayout.renderedBody` writes into the bytes one paint
-/// of the panel's terminal takes. agterm-win has no POSIX shell to run the script, so it feeds these bytes itself.
+/// HudPainter turns the rows agtermCore lays a HUD out in into the bytes one paint of the panel's terminal takes, with the
+/// alignment, the spinner and the styling a Mac's native panel (`HudPanelContent`) shows.
 public enum HudPainter {
+    /// Body is what a panel paints from: it changes only when the panel has to be painted again.
+    public struct Body: Equatable, Sendable {
+        let columns: Int, rows: Int
+        let lines: [[HudMarkdown.Run]]
+        let spinner: HudSpinner?
+        let foreground: String?
+        /// shared puts every row at one offset, as markdown needs; else each row centers by itself.
+        let shared: Bool
+        let leading: Bool
+    }
+
     public struct Frame: Equatable, Sendable {
-        /// output clears the panel and draws the whole frame in one write, as the script's tick does.
+        /// output clears the panel and draws the whole frame in one write.
         public let output: String
         /// interval is the seconds until the next tick; it matters only while `spins`.
         public let interval: Double
@@ -15,51 +27,58 @@ public enum HudPainter {
     /// hideCursor is written once, before the first frame.
     public static let hideCursor = csi + "?25l"
 
-    /// frame is the paint for `tick` (the script's `frame` counter) of `body`.
-    public static func frame(_ body: String, tick: Int) -> Frame {
-        var lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let header = lines.isEmpty ? [] : lines.removeFirst().split(separator: " ").map(String.init)
-        if lines.last == "" { lines.removeLast() }
-        func field(_ index: Int) -> String? { header.indices.contains(index) ? header[index] : nil }
-        func whole(_ index: Int) -> Int? {
-            guard let text = field(index), !text.isEmpty, text.allSatisfy(\.isASCII), text.allSatisfy(\.isNumber) else { return nil }
-            return Int(text)
-        }
-        let columns = whole(0) ?? 40, rows = whole(1) ?? 5
-        let interval = field(4).flatMap { $0.allSatisfy { $0.isNumber || $0 == "." } ? Double($0) : nil } ?? 0.5
-        let foreground = field(5).flatMap { $0.allSatisfy { $0.isNumber || $0 == ";" } && !$0.isEmpty ? csi + $0 + "m" : nil } ?? ""
-        let blockWidth = whole(6) ?? 0
-        let frames = Array(header.dropFirst(7))
-        let spins = field(2) == "1" && !frames.isEmpty
-        let glyph = spins ? frames[tick % frames.count] : ""
-
-        let down = csi + "E"
-        var block = "", separator = "", attribute = "", count = 0, first = true
-        for line in lines {
-            count += 1
-            block += separator
-            separator = down
-            if blockWidth > 0 {
-                let prefix = spins && first ? glyph + " " : ""
-                first = false
-                guard !(prefix + line).isEmpty else { continue }
-                let left = (columns - blockWidth) / 2
-                if left > 0 { block += "\(csi)\(left)C" }
-                block += prefix + line
-                continue
-            }
-            if line.isEmpty {
-                attribute = csi + "2m"
-                continue
-            }
-            let prefix = spins && first ? glyph + " " : ""
-            first = false
-            let left = (columns - line.unicodeScalars.count - prefix.unicodeScalars.count) / 2
-            if left > 0 { block += "\(csi)\(left)C" }
-            block += attribute + prefix + line
-        }
-        let top = max((rows - count) / 2, 0)
-        let output = csi + "0m" + csi + "H" + csi + "J" + foreground + String(repeating: down, count: top) + block + csi + "0m"
-        return Frame(output: output, interval: interval, spins: spins)
+    /// body lays `spec` out in the panel `size` it took in `pane`.
+    public static func body(for spec: HudSpec, size: HudPanelSize, pane: PaneMetrics) -> Body {
+        let grid = HudLayout.panelGrid(size: size, pane: pane) ?? HudLayout.box(for: spec)
+        return body(for: spec, grid: grid, rows: HudLayout.nativeLayout(for: spec, pane: pane).rows)
     }
+
+    static func body(for spec: HudSpec, grid: (columns: Int, rows: Int), rows: [[HudMarkdown.Run]]) -> Body {
+        Body(columns: grid.columns, rows: grid.rows, lines: rows, spinner: spec.spinner, foreground: spec.textColor,
+             shared: spec.markdown || spec.alignLeading, leading: spec.alignLeading)
+    }
+
+    /// frame is the paint of `body` at `tick`.
+    public static func frame(_ body: Body, tick: Int) -> Frame {
+        let gutter = body.spinner == nil ? 0 : HudLayout.spinnerWidth
+        let glyph = body.spinner.map { $0.frames[tick % $0.frames.count] } ?? ""
+        let blockWidth = (body.lines.map(width).max() ?? 0) + gutter
+        let down = csi + "E"
+        let block = body.lines.enumerated().map { index, row -> String in
+            let prefix = gutter > 0 && index == 0 ? glyph + String(repeating: " ", count: max(gutter - 1, 0)) : ""
+            guard !row.isEmpty || !prefix.isEmpty else { return "" }
+            let indent = body.shared && prefix.isEmpty ? gutter : 0
+            let across = body.shared ? blockWidth : width(row) + (prefix.isEmpty ? 0 : gutter)
+            let left = (body.leading ? HudLayout.horizontalPadding : (body.columns - across) / 2) + indent
+            return (left > 0 ? "\(csi)\(left)C" : "") + prefix + styled(row)
+        }.joined(separator: down)
+        let top = max((body.rows - body.lines.count) / 2, 0)
+        let output = csi + "0m" + csi + "H" + csi + "J" + foreground(body.foreground) + String(repeating: down, count: top) + block + csi + "0m"
+        return Frame(output: output, interval: body.spinner?.interval ?? 0.5, spins: body.spinner != nil)
+    }
+
+    // in scalars, as agtermCore wraps the rows
+    private static func width(_ row: [HudMarkdown.Run]) -> Int { row.reduce(0) { $0 + $1.text.unicodeScalars.count } }
+
+    private static func foreground(_ hex: String?) -> String {
+        guard let hex, WatermarkConfig.isValidColorHex(hex), let rgb = UInt32(hex.drop { $0 == "#" }, radix: 16) else { return "" }
+        return csi + "38;2;\(rgb >> 16 & 255);\(rgb >> 8 & 255);\(rgb & 255)m"
+    }
+
+    /// styled closes every style with its own reset (22, 23, 24, 29), never SGR 0, so the panel's text color holds, and
+    /// wraps a linked run in an OSC 8 hyperlink.
+    private static func styled(_ row: [HudMarkdown.Run]) -> String {
+        row.filter { !$0.text.isEmpty }.map { run in
+            let on = codes.filter { run.style.contains($0.style) }
+            let text = on.isEmpty ? run.text : csi + on.map(\.on).joined(separator: ";") + "m" + run.text
+                + csi + on.map(\.off).joined(separator: ";") + "m"
+            // only printable ASCII rides in the sequence, so a target cannot end it early
+            guard let link = run.link, link.utf8.allSatisfy({ (0x21...0x7E).contains($0) }) else { return text }
+            return "\u{1b}]8;;\(link)\u{1b}\\" + text + "\u{1b}]8;;\u{1b}\\"
+        }.joined()
+    }
+
+    private static let codes: [(style: HudMarkdown.Style, on: String, off: String)] = [
+        (.bold, "1", "22"), (.dim, "2", "22"), (.italic, "3", "23"), (.underline, "4", "24"), (.strikethrough, "9", "29"),
+    ]
 }

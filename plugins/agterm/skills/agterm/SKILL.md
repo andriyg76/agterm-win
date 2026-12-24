@@ -578,7 +578,7 @@ omitted when expanded).
   and `clear --pane` returns the pane to the default. `--opacity` 0.0–1.0. (An image/text watermark
   renders the pane opaque, overriding window translucency, so it shows; a `color` takes no opacity and
   honors the Settings window translucency instead.)
-- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] | --url URL [--navigation | --chromeless] [--js] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
+- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
   `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `session overlay close [--pane left|right]` ·
   `session overlay hide|show|toggle [--pane left|right]` ·
@@ -650,11 +650,11 @@ omitted when expanded).
   The height always follows the message. `--sticky` (no margin at the edge or corner `--position` names)
   and `--no-frame` (no border, rounding or blank rows) pin a caption to an edge; reference.md has the
   example. `--text-color` colors the panel's TEXT and `--background-color` its
-  backing, independently. `session hud update` repaints in place with no re-spawn and no blink,
+  backing, independently. `session hud update` repaints in place with no blink,
   and REPLACES the whole spec. Repeat `--detail`/`--spinner`/`--text-color`/`--sticky`/`--no-frame`/`--pane`/`--pane-id` to keep them, since an omitted
-  one drops. It takes no `--background-color`: the surface reads that once at creation, so only a fresh
-  `session hud` changes it and `tree` keeps reporting the creation color across updates, while the text color rides
-  the panel's body file and an update recolors it in place. Message and detail are capped at 256 characters and reject control characters, newline included.
+  one drops. It takes no `--background-color`: the panel keeps the color it opened with, so only a fresh
+  `session hud` changes it and `tree` keeps reporting the creation color across updates, while an update
+  recolors the text in place. Message and detail are capped at 256 characters and reject control characters, newline included.
   It occupies the SAME slot as `session overlay open`, so: a second `session hud` replaces the first,
   `session overlay open` replaces a HUD (a running program is never replaced), `session overlay close`
   and ⌘W take a HUD down, `session overlay result` refuses with
@@ -967,7 +967,7 @@ Render a `.md` or `.markdown` file as a themed page with `--markdown`, at 95% he
 agtermctl session overlay open --markdown /path/to/plan.md --size-percent 95 --target "$AGTERM_SESSION_ID"
 ```
 
-Pictures kept in the file's own folder show; other pictures show their alt text, raw HTML stays text, and a web
+Pictures kept in the file's own folder show; other pictures show their alt text, `<details>` sections fold and HTML comments are hidden on the Mac, other raw HTML stays text, and a web
 link opens in the browser after the user confirms. Add `--navigation` to let a relative link to another `.md`
 file in its folder or below open in the same page with back and forward; a ⌘-clicked file asks for it. A file
 directly in `/` or the home folder opens without it, and so does a page shown on an older agterm on another Mac. The user gets the same view by ⌘-clicking the file's path in a
@@ -1007,13 +1007,13 @@ agtermctl session overlay follow off --target "$AGTERM_SESSION_ID"   # pause; on
 `--follow-file` shows the last 5,000 lines, read from the end so a log of any size opens; `--tail N` sets the count
 (1 to 100,000) and alone shows them once without following. It is not `--follow`, which selects the session. A
 ⌘-click on a `.log` or `.out` path opens the same following page; `app.log:120` still opens the plain page at that
-line. The user pauses by scrolling up and resumes at the bottom or with Resume. Read back `text.tail`, `following`,
+line. The user pauses by scrolling up and resumes at the bottom or with the bar's Paused button. Read back `text.tail`, `following`,
 `lines`, `clipped`, `waiting` (file missing) and `unreadable`. On a session another Mac presents, the log page and
 `follow`, `search`, `wrap`, `changes` and `files` work on that Mac when its agterm shows live text pages, `files` only when
-it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines page
-when that Mac also lists `page.expand`.
+it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines, CSV or TSV page
+when that Mac also lists `page.expand`, and `page.table` for CSV and TSV.
 
-Search a text or log page, not the terminal under it:
+Search a text, log or markdown page, not the terminal under it:
 
 ```bash
 agtermctl session overlay search ERROR --target "$AGTERM_SESSION_ID"   # highlights every match
@@ -1021,8 +1021,11 @@ agtermctl session overlay search --next --target "$AGTERM_SESSION_ID"  # prints 
 ```
 
 Matching is case-insensitive plain text. A step pauses a following log page, so the match stays in view; setting the
-query does not. Read back `text.search` (`{query, matches, current}`). The user has the same search in the page's
-bar: `/` or ⌘F focuses it, `n`/`N` step, Esc clears the search or leaves the box, otherwise closes the page; on a log page `F` toggles follow, `G`/End goes to the bottom and
+query does not. Read back `text.search` (`{query, matches, current}`), `markdownView.search` on a markdown page.
+`agtermctl session overlay files --go N|HEADING` jumps a markdown page to a heading, as `f` and `]`/`[` do for the
+user; read back `markdownView.files`. The user has the same search at the
+page's top right: `/` or ⌘F opens it, `n`/`N` step, ⌘F again or Esc closes it. Esc closes an open file or heading
+list first, then Find, then the page; on a log page `F` toggles follow, `G`/End goes to the bottom and
 follows, `g`/Home to the top. A step before the page loads is refused `page not loaded`.
 
 Long lines of a text, log or diff page run off its right edge until wrapped:
@@ -1043,6 +1046,9 @@ agtermctl session overlay expand on --target "$AGTERM_SESSION_ID"   # off shows 
 
 The user toggles it with the bar's Expand button or `e`. Read back `text.expand`, true while expanded and omitted
 otherwise. A log page (`--tail`, `--follow-file`) stays as written and is refused.
+
+A `.csv` or `.tsv` file opens with its columns lined up and its first row kept in view, `text.expand` true. The same
+command switches it: `expand off` shows the file as written, as the bar's Columns button or `e` does.
 
 To show the user changes, write each changed file's diff to its own `.diff` file and list them as links; a ⌘-click
 opens it as a read-only text page:
@@ -1233,6 +1239,11 @@ A button outside a form needs `type="button"`.
   like a pane paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`
   carrying paths only; register the listener while the page loads. Check `htmlOverlays[].acceptFiles` before
   relying on it. Details in reference.md.
+- A local web app (`--url` on 127.0.0.1, ::1 or localhost) that should take dropped files opens with
+  `--js --chromeless --file-drops` and handles an ordinary `drop` event. It gets the files' contents, so only for a
+  server the user trusts. No `htmlOverlays[].fileDrops` after the open means the running agterm predates the flag;
+  true says only how the page was opened, and an older agterm or an iPhone showing the session refuses the drop.
+  Details in reference.md.
 - A `--js` page opened with `--size-percent` can fit its panel to its content, keeping the width:
   `agterm.request('session.overlay.resize', {args: {height: Math.ceil(content.offsetHeight * zoom)}})` after
   layout and `document.fonts.ready`, with `zoom` from the page's `htmlOverlays` entry in `tree`. Measure a

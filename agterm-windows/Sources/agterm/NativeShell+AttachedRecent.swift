@@ -62,7 +62,7 @@ extension NativeShell {
             entry = list.result?.recent?.first { $0.host == nil && $0.sessionIDs.contains(item.originSessionID) }?.id
         }
         guard let entry else { return .failure(OriginRefusal("the session on \(host) is gone and \(host) keeps no record of it")) }
-        let reply = await originCommand(host, ["recent", "open"], operands: [entry])
+        let reply = await originCommand(host, ["recent", "open"], operands: [entry], attaching: true)
         guard reply.ok, let open = reply.result?.recentOpen else {
             return .failure(OriginRefusal(reply.error ?? "\(host) did not reopen \(item.name)"))
         }
@@ -141,21 +141,29 @@ extension NativeShell {
         return nil
     }
 
-    func originCommand(_ host: String, _ words: [String], operands: [String] = []) async -> ControlResponse {
+    /// originCommand runs `words` on `host`'s `agtermctl`. `attaching` sends `--attach-pending`, so an origin starts every
+    /// pane of what it opens, a hidden split included, before this window attaches it (upstream d4f8e5954); an origin older
+    /// than the flag runs the command without it.
+    func originCommand(_ host: String, _ words: [String], operands: [String] = [], attaching: Bool = false) async -> ControlResponse {
         let remote = RemoteHost(name: host)
         return await Task.detached { () -> ControlResponse in
-            guard let argv = try? RemoteSession.controlCommand(host: host, arguments: words, operands: operands),
-                  let ran = try? remote.run(argv) else {
-                return ControlResponse(ok: false, error: "\(host) could not be reached")
+            func run(_ attaching: Bool) -> ControlResponse {
+                guard let argv = try? RemoteSession.controlCommand(host: host, arguments: words + (attaching ? ["--attach-pending"] : []),
+                                                                   operands: operands),
+                      let ran = try? remote.run(argv) else {
+                    return ControlResponse(ok: false, error: "\(host) could not be reached")
+                }
+                let result = RemoteCommandResult(status: ran.status, stdout: ran.stdout, stderr: ran.stderr)
+                if result.refusedArguments {
+                    if attaching { return run(false) }
+                    return ControlResponse(ok: false, error: "the agterm on \(host) refused the command; nothing was done there")
+                }
+                guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else {
+                    return ControlResponse(ok: false, error: "\(host) did not answer; whether it did anything is unknown")
+                }
+                return reply
             }
-            let result = RemoteCommandResult(status: ran.status, stdout: ran.stdout, stderr: ran.stderr)
-            if result.refusedArguments {
-                return ControlResponse(ok: false, error: "the agterm on \(host) refused the command; nothing was done there")
-            }
-            guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else {
-                return ControlResponse(ok: false, error: "\(host) did not answer; whether it did anything is unknown")
-            }
-            return reply
+            return run(attaching)
         }.value
     }
 }

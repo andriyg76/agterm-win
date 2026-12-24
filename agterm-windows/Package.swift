@@ -42,6 +42,7 @@ let package = Package(
                 .linkedLibrary("user32"),
                 .linkedLibrary("shell32"),
                 .linkedLibrary("advapi32"),
+                .linkedLibrary("userenv"),
                 .linkedLibrary("winmm"),
                 .linkedLibrary("comdlg32"),
                 .linkedLibrary("imm32"),

@@ -96,8 +96,12 @@ $outcomes = @($outcomes) + @(foreach ($name in @($shellCases.Keys) | ? { Test-Se
     if ($skip = ShellCaseSkipReason $name) { Write-Skip $name $skip }
     else {
         $clock = [Diagnostics.Stopwatch]::StartNew()
+        $script:stepSkips = @()
         $failures = @(Invoke-ShellCase $name)
-        Write-Verdict $name $failures $clock.Elapsed.TotalSeconds
+        $outcome = Write-Verdict $name $failures $clock.Elapsed.TotalSeconds
+        foreach ($reason in $script:stepSkips) { Write-Host "SKIP $name step: $reason" }
+        if ($script:stepSkips) { $outcome | Add-Member skipped ($script:stepSkips -join "; ") }
+        $outcome
     }
 })
 $failed = @($outcomes | ? { -not $_.passed }).Count

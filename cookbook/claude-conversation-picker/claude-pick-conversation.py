@@ -23,7 +23,7 @@ session hud.
     CLAUDE_RESUME_CMD         what to type at a shell prompt (default claude)
     CLAUDE_FG_MATCH           argv pattern that means "claude runs here". The default matches a direct
                               run; add your own alias or wrapper script to match those too, e.g.
-                              '(^|/)(claude|mywrapper)$'
+                              '(^|[/\\\\])(claude|mywrapper)(\\.exe)?$'
     CLAUDE_RESUME_PANE_POINTER  file template naming the conversation open in a pane (default off)
 """
 
@@ -48,7 +48,7 @@ CLAUDE_BIN = os.environ.get("CLAUDE_BIN") or shutil.which("claude") or str(Path.
 # default model
 NAME_MODEL = os.environ.get("CLAUDE_RESUME_MODEL", "claude-haiku-4-5-20251001")
 RESUME_CMD = os.environ.get("CLAUDE_RESUME_CMD", "claude")
-FG_MATCH = re.compile(os.environ.get("CLAUDE_FG_MATCH", r"(^|/)claude$"))
+FG_MATCH = re.compile(os.environ.get("CLAUDE_FG_MATCH", r"(^|[/\\])claude(\.exe)?$"))
 MAX_ROWS = int(os.environ.get("CLAUDE_RESUME_MAX", "80"))
 NAME_MAX = int(os.environ.get("CLAUDE_RESUME_NAME_MAX", "20"))
 # how far a named conversation may move on before its name is regenerated: an hour of new activity,

@@ -30,9 +30,9 @@ import time
 AGTERMCTL = os.environ.get("AGTERMCTL", "agtermctl")
 
 # a wrapper script is the common case: match any argv element so `sh /usr/local/bin/mywrapper`
-# counts. Override to add your own launcher, e.g. CLAUDE_FG_MATCH='(^|/)(claude|mywrapper)$'
-CLAUDE_FG_MATCH = re.compile(os.environ.get("CLAUDE_FG_MATCH", r"(^|/)claude$"))
-CODEX_FG_MATCH = re.compile(os.environ.get("CODEX_FG_MATCH", r"(^|/)codex$"))
+# counts. Override to add your own launcher, e.g. CLAUDE_FG_MATCH='(^|[/\\])(claude|mywrapper)(\.exe)?$'
+CLAUDE_FG_MATCH = re.compile(os.environ.get("CLAUDE_FG_MATCH", r"(^|[/\\])claude(\.exe)?$"))
+CODEX_FG_MATCH = re.compile(os.environ.get("CODEX_FG_MATCH", r"(^|[/\\])codex(\.exe)?$"))
 
 # both agents take /clear. On codex it also wipes the pane's scrollback, so anything reading the
 # screen back with `session text` finds only codex's fresh banner after a reset.

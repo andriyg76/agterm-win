@@ -1,8 +1,21 @@
+## New features
+
+- **CSV and TSV files open in columns** (upstream #1339). A `.csv` or `.tsv` page, from a click or `session overlay open --text`,
+  lines its columns up; the Columns button, `e` or `session overlay expand off` shows the file as written.
+- **Links in a HUD open with Ctrl+click** (upstream #1307). A URL or a path in a HUD's text is a link, a cut one no longer
+  opens the wrong place.
+- **`session overlay open --file-drops`** lets a local web app you develop take dropped files, as in a browser.
+
 ## Fixes
 
 - **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes
   sessions on request, as agterm-server already did, so the official app shows Close Session for this PC's sessions;
   a server window it relays offers none, since closing there is refused.
+- **A finished agent's status on a server session stays until you leave it.** An agent's "done" mark reaching the
+  session you had selected in an agterm-server window was cleared at once, even with the window minimized; it now stays
+  until you move to another session, as on a local session. Clearing it here, by leaving the session or by typing, now
+  clears it on the server as well, so the phone and other viewers stop showing it too. The same goes for a session
+  attached from another PC.
 - **Codex and agy status** (upstream #1320, #1321). A Codex answer whose question sits after a nested or `~~~` code
   block now shows as waiting for you rather than done, and an agy approval prompt shows as blocked rather than working:
   Install Agent Hooks also sets agy's status line, unless `settings.json` already has one of your own.
@@ -26,6 +39,38 @@
   pulse, about 20 a second, drew the whole sidebar again: with 15 sessions that took 40% of the main thread on a test
   VM and delayed keys and output. Now a frame draws only the blinking glyph, 8 times less work there. The performance
   counters also time the sidebar's paints and rebuilds and give the main thread's stalls per second in the timeline.
+- **A new session finds a program installed after agterm started** (#885). agterm gave every session the environment it was
+  started with, so after installing Claude Code, say, `claude` was not found until agterm restarted. It now follows the
+  user's and the machine's environment variables as they change; sessions already open keep theirs.
+- **Install Agent Hooks sets up a CLI-only agy** (#884). agy creates no `~/.gemini/config`, so the installer took it for
+  not installed. It now also looks for `~/.gemini/antigravity-cli` and creates the folder.
+- **Codex status follows the main turn** (upstream #1350, #1363). A Codex subagent's events no longer turn a finished or
+  waiting session back to working, a compaction in the middle of a turn keeps it working, and an open approval or question
+  stays shown as waiting while you scroll up in Codex, after a structured question, and near the end of a long watch.
+- **A server's HUD stays where it was posted** (#887, #888). A HUD an agent posts on agterm-server for its own pane
+  (`session hud … --pane left`) is drawn over that pane in a server window or an attached session, where it was not drawn
+  at all, and a HUD for a session you are not looking at no longer switches the window to that session.
+- **The end-of-task-offer recipe's Clear works on Windows** (#849). Its agent pattern did not take `C:\…\claude.exe`,
+  so Clear skipped the pane, and Git Bash turned the `/clear` it types into a Windows path. The pattern now also takes a
+  backslash path and `.exe`, as do agent-reset's, backlog-picker's and claude-conversation-picker's, and the `/clear` call
+  goes out with `MSYS_NO_PATHCONV=1`.
+- **An idle Windows agterm-server stops starting zmx every second** (#894). It listed its panes with `zmx list` once a
+  second even with no window connected and no session, about 57 process starts a minute, each one scanned by Defender.
+  Now it lists every second only while a window or a phone shows it, every 3 s while a paired phone may take an agent's
+  questions, every 15 s otherwise, and not at all without sessions; a pane that exits is still noticed at once.
+- **Reopening a session from another host** (upstream d4f8e5954). Reopening a closed session attached from a Mac whose
+  session has a hidden split asks that Mac to start the split, where the reopen waited 20 seconds and failed.
+- **A session you end from here stays in Recent Closed.** Terminating a session attached from another host or a server
+  left no entry when that host's notice that the session ended arrived before the close, as it did in every test run on Windows.
+- **A file dropped on a HUD reaches the pane under it** (upstream 9da171275). A HUD lets clicks through to the pane, but
+  a file dragged from Explorer onto it was lost; it now goes to the pane, as on a Mac.
+- **`agtermctl tree --json` says since when a session has its status, and when it was last selected** (`statusSince`,
+  `lastSelectedAt`), as on a Mac. Recipes that list recent or idle sessions, such as recent-projection, found none on Windows.
+- **`agtermctl tree --json` says what each pane runs** (`foreground`, `splitForeground`, and `foregroundShell`,
+  `splitForegroundShell` at a prompt), as on a Mac; it may be up to 2 seconds old. Recipes and the agent skill that look
+  for a running program found none on Windows. WSL panes still report nothing.
+- **Install Agent Hooks says what it did.** It named no agent and, when one step was left, only "Agent hooks incomplete. Check
+  agterm-win.log". The dialog now lists the agents that have the hooks and each step left, with its reason.
 
 ## Infrastructure
 
@@ -39,6 +84,10 @@
 
 What's new since 0.49.1
 
+New
+- CSV and TSV files open in lined-up columns.
+- Links in a HUD open with Ctrl+click.
+
 Fixes
 - The phone can close sessions of this PC.
 - Codex and Antigravity show their status correctly: code blocks no longer confuse it, and a waiting approval shows as blocked.
@@ -47,3 +96,9 @@ Fixes
 - Installing agterm-server on a busy Linux host waits long enough for it to start.
 - A split made on a server shows up in a window attached to it.
 - A blinking agent status no longer slows agterm down.
+- A HUD from a server shows over its pane and no longer switches the session you are looking at.
+- A session attached from another host reopens even with a hidden split.
+- A session attached from another host and ended from here can be reopened from Recent Closed.
+- A new session finds a program installed while agterm was running.
+- A completed agent in a server window keeps its mark until you leave the session.
+- An idle Windows server no longer starts a process every second.

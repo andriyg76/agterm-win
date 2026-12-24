@@ -231,6 +231,17 @@ final class NativeShell {
     /// parked are the soft-closed local sessions, their terminals hidden and running until Reopen Closed Item brings
     /// them back or the store's grace period ends them.
     private var parked: [Foundation.UUID: LocalSession] = [:]
+    /// foregroundSamples is each local session's last foreground pass and zmxLeaders the Live daemons' shells it found
+    /// (`NativeShell+ForegroundSample`).
+    var foregroundSamples: [Foundation.UUID: ForegroundSample] = [:]
+    var zmxLeaders: [String: UInt32?] = [:]
+    var zmxListedAt = Date.distantPast
+    /// foregroundSampledAt is when the last pass ended, foregroundPass the one running, foregroundPasses their count.
+    var foregroundSampledAt = Date.distantPast
+    var foregroundPass: Task<Void, Never>?
+    var foregroundPasses = 0
+    /// windowLoops are the foreground autosave, cancelled when the window closes.
+    var windowLoops: [Task<Void, Never>] = []
     /// browserClearing is true while `browser.clear` empties the saved WebView2 profile.
     private(set) var browserClearing = false
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
@@ -245,7 +256,7 @@ final class NativeShell {
         let frame: OverlayFrame
         var spec: HudSpec
         /// body is what the panel last painted from, so a placement that changes nothing repaints nothing.
-        var body = ""
+        var body: HudPainter.Body?
         var tick = 0
         var hideTask: Task<Void, Never>?
         var spinTask: Task<Void, Never>?
@@ -1410,6 +1421,7 @@ final class NativeShell {
     }
 
     fileprivate func closing() {
+        windowLoops.forEach { $0.cancel() }
         // read while the shells still run; the next launch replays what this saves, and the other modes keep nothing
         if [.rerun, .live].contains(settings.general.restoreMode) {
             captureForegroundCommands()
@@ -2881,7 +2893,7 @@ final class NativeShell {
             if let session = local(id) {
                 placeLocalHud(session, in: area)
             } else {
-                placeHud(id, in: area, under: remoteTerminal, shown: id == selected && running == id && dashboard == nil)
+                placeServerHud(id, in: area)
             }
         }
         if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden,
@@ -3038,7 +3050,6 @@ final class NativeShell {
     /// showReplicaHud shows, updates or clears the HUD the origin mirrors on a row of `store`.
     func showReplicaHud(in store: AppStore, sessionID: Foundation.UUID, hud: PresentationHud?) {
         guard let session = store.session(withID: sessionID) else { return }
-        if let hud, hud.pane != nil { return }
         guard let hud, hud.remaining != 0 else {
             clearBridgedHud(sessionID)
             return
@@ -3053,13 +3064,24 @@ final class NativeShell {
         let bridged = session.hudActive && session.remotePresentation?.hudBridged == true
         if !bridged && session.overlayActive && !session.hudActive { return }
         store.markViewerHud(forSession: sessionID, spec: spec)
+        session.hudPaneIdentity = Self.replicaHudPane(hud.pane, in: session)
         upsertHudPanel(sessionID, spec: spec)
         store.markHudBridged(forSession: sessionID)
         armHudHide(sessionID, seconds: hud.remaining ?? hud.spec.hideAfter)
-        if selected != sessionID { select(sessionID) }
+        // drawn over its session where that is on screen, as a local HUD: the origin's HUD selects nothing here (#888)
         placeOverlays()
         rebuild()
         log("native shell: replica HUD on [\(sessionID)]")
+    }
+
+    /// replicaHudPane is this window's identity for the pane an origin's HUD sits over (#887): an attached row maps the
+    /// origin's identity, a server row uses it as it is. Nil, session-wide, for the scratch or a pane not laid out here,
+    /// as a Mac's `showRemoteHud` resolves it.
+    static func replicaHudPane(_ pane: PresentationPane?, in session: Session) -> Foundation.UUID? {
+        guard case .identity(let remote)? = pane else { return nil }
+        let identity = session.remotePresentation?.binding.localPane(forRemote: remote) ?? remote
+        guard let role = session.paneRole(forIdentity: identity), session.rendersPane(role) else { return nil }
+        return identity
     }
 
     // MARK: HUDs
@@ -3121,6 +3143,18 @@ final class NativeShell {
         placeHud(session.id, in: rect ?? area, under: terminal, shown: shown)
     }
 
+    /// placeServerHud lays a server row's HUD over the row, or over the pane carrying its pane identity, and leaves it
+    /// unshown under the scratch, as `placeLocalHud` does for a local session.
+    private func placeServerHud(_ id: Foundation.UUID, in area: NativeOverlay.Rect) {
+        let shown = id == selected && running == id && dashboard == nil && !serverScratchShown(of: id)
+        guard let row = serverRow(id)?.row, let identity = row.hudPaneIdentity, let role = row.paneRole(forIdentity: identity) else {
+            return placeHud(id, in: area, under: remoteTerminal, shown: shown)
+        }
+        let layout = PaneLayout(area: area, split: serverSplit(of: id), divider: dividerThickness)
+        let rect = role == .right ? layout.split : layout.primary
+        placeHud(id, in: rect ?? area, under: role == .right ? remoteSplitTerminal : remoteTerminal, shown: shown && rect != nil)
+    }
+
     private func upsertHudPanel(_ sessionID: Foundation.UUID, spec: HudSpec) {
         if huds[sessionID] == nil {
             let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
@@ -3133,7 +3167,7 @@ final class NativeShell {
         }
         guard var hud = huds[sessionID] else { return }
         hud.spec = spec
-        hud.body = ""
+        hud.body = nil
         let terminal = hud.frame.terminal
         terminal.background = spec.backgroundColor.flatMap { UInt32($0.dropFirst(), radix: 16) }
         let points = Float(spec.fontSize ?? Double(terminalPoints))
@@ -3153,8 +3187,7 @@ final class NativeShell {
             store.setHudSize(sessionID, size: size, forcedWidthPercent: session.hudResizedWidthPercent)
         }
         hud.frame.place(HudPlacement.rect(for: hud.spec, size: size, in: area), border: hud.spec.frame ? scaled(1) : 0, shown: shown)
-        let body = HudLayout.renderedBody(for: hud.spec, grid: HudLayout.paintGrid(for: hud.spec, size: size, pane: metrics),
-                                          ownerPid: Int32(GetCurrentProcessId()))
+        let body = HudPainter.body(for: hud.spec, size: size, pane: metrics)
         guard body != hud.body else {
             if hud.frame.terminal.accessStale { hud.frame.terminal.publishAccess() }
             return
@@ -3167,8 +3200,8 @@ final class NativeShell {
 
     /// paintHud draws the current tick, and while a spinner shows, schedules the next one.
     private func paintHud(_ sessionID: Foundation.UUID) {
-        guard var hud = huds[sessionID] else { return }
-        let frame = HudPainter.frame(hud.body, tick: hud.tick)
+        guard var hud = huds[sessionID], let body = hud.body else { return }
+        let frame = HudPainter.frame(body, tick: hud.tick)
         hud.frame.terminal.paint(frame.output)
         hud.spinTask?.cancel()
         hud.spinTask = frame.spins ? Task { @MainActor [weak self] in
@@ -3802,7 +3835,8 @@ final class NativeShell {
         let next = SessionSidebar.selection(current: selected, in: workspaces, hidden: serverHidden)
         log(.trace, "native shell: \(workspaces.lazy.flatMap(\.sessions).count) session(s), selecting \(next?.uuidString ?? "none")")
         let hidden = localStore.snoozeHiddenIDs()
-        if let next { select(next) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
+        // re-selecting the row already shown is no visit: a status arriving on it stays until the user moves or types
+        if let next { select(next, visits: next != selected) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
     }
 
     /// setNeedsCatalogChanged takes a burst of a server's stream frames as one catalog change, once the current message is done.
@@ -4158,8 +4192,9 @@ final class NativeShell {
         focus()
     }
 
-    /// select shows session `id`; `records` (by default, whether a user's command is running) records the move as a visit.
-    func select(_ id: Foundation.UUID, records: Bool? = nil) {
+    /// select shows session `id`; `records` (by default, whether a user's command is running) records the move as a visit,
+    /// and `visits` false keeps the --auto-reset statuses of the rows entered and left.
+    func select(_ id: Foundation.UUID, records: Bool? = nil, visits: Bool = true) {
         if dashboard != nil { closeDashboard(refocus: false) }
         if zoomed, zoomSurface(of: id) == nil {
             zoom.clear()
@@ -4171,7 +4206,7 @@ final class NativeShell {
         if records ?? (userMoves > 0) { navigationHistory.record(to: id, from: previous) }
         if localStore.session(withID: id) != nil, localStore.selectedSessionID != id { _ = localStore.selectSession(id, recordsHistory: false) }
         // an --auto-reset status ends on the session entered and the one left, as a Mac's selection does
-        for visited in Set([previous, id].compactMap { $0 }) { statusVisited(visited) }
+        if visits { for visited in Set([previous, id].compactMap { $0 }) { statusVisited(visited) } }
         recentSessions.removeAll { $0 == id }
         recentSessions.insert(id, at: 0)
         if let index = locals.firstIndex(where: { $0.id == id }), locals[index].attention || locals[index].unseen > 0 {
@@ -5551,8 +5586,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.sweepSnoozes()
             return 0
         case UINT(WM_SETTINGCHANGE):
-            if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
-                shell.systemAppearanceChanged()
+            switch UnsafePointer<UInt16>(bitPattern: Int(lParam)).map({ String(decodingCString: $0, as: UTF16.self) }) {
+            case "ImmersiveColorSet": shell.systemAppearanceChanged()
+            case "Environment": SavedEnvironment.changed()
+            default: break
             }
             if wParam == WPARAM(SPI_SETHIGHCONTRAST) { shell.applyChrome() }
             return DefWindowProcW(window, message, wParam, lParam)
@@ -5629,6 +5666,9 @@ extension NativeShell: NativeControlHost {
             local.activePanes = $0.activePanes
             local.context = $0.context
             local.info = $0.info
+            local.foreground = foregroundSamples[$0.id]?.main
+            local.splitForeground = foregroundSamples[$0.id]?.split
+            local.splitRealized = $0.splitTerminal != nil
             return local
         }
     }

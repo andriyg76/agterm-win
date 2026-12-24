@@ -48,7 +48,8 @@ extension NativeShell {
         }
         let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: sizePercent, backgroundColor: color,
                                                        follow: follow, page: overlay.source, navigation: overlay.navigation,
-                                                       javascript: overlay.javascript, acceptFiles: overlay.acceptFiles, chromeless: overlay.chromeless,
+                                                       javascript: overlay.javascript, acceptFiles: overlay.acceptFiles, fileDrops: overlay.fileDrops,
+                                                       chromeless: overlay.chromeless,
                                                        persistent: overlay.persistent, browse: overlay.browse, esc: overlay.esc, textLog: overlay.textLog)
         switch localStore.openRemotePage(id, overlay: overlay, options: options) {
         case .local: return nil

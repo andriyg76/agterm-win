@@ -29,7 +29,7 @@ struct AgentHooksFilesTests {
 
         let outcome = try files.install()
 
-        #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi, agy: .noAgy,
+        #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi, agy: .noAgy, agyStatusLine: .skipped,
                                                     copilot: .noCopilot, interruptSkipped: true, rcSkipped: []))
         for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName, AgentHooksInstall.claudeQuestionName] {
             #expect(try read(home, ".config/agterm/agent-status/\(wrapper)").contains(toolPath))
@@ -222,6 +222,15 @@ struct AgentHooksFilesTests {
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".gemini").path))
     }
 
+    @Test func agyHooksAreInstalledForAnAgyThatMadeNoConfigDirectory() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".gemini/antigravity-cli"), withIntermediateDirectories: true)
+
+        #expect(try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install().agy == .merged)
+        #expect(try read(home, ".gemini/config/hooks.json").contains(AgentHooksInstall.Agy.wrapperName))
+    }
+
     #if !os(Windows) // POSIX file modes, symlinks and executable bits
     @Test func agyHooksAreWrittenThroughALinkedHooksFile() throws {
         let home = try makeHome()
@@ -236,9 +245,16 @@ struct AgentHooksFilesTests {
         try original.writeAtomically(to: target)
         let link = config.appendingPathComponent("hooks.json")
         try fm.createSymbolicLink(at: link, withDestinationURL: target)
+        let settingsDir = home.appendingPathComponent(".gemini/antigravity-cli")
+        try fm.createDirectory(at: settingsDir, withIntermediateDirectories: true)
+        let settings = #"{"statusLine": {"type": "command", "command": "~/line.sh"}}"#
+        try settings.write(to: settingsDir.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
 
-        #expect(try files.install().agy == .merged)
+        let first = try files.install()
+        #expect(first.agy == .merged)
+        #expect(first.agyStatusLine == .wrapped)
+        #expect(try read(home, ".gemini/antigravity-cli/settings.json.bak") == settings)
 
         #expect(try fm.destinationOfSymbolicLink(atPath: link.path) == target.path)
         let written = try String(contentsOf: target, encoding: .utf8)
@@ -247,7 +263,9 @@ struct AgentHooksFilesTests {
         #expect(try read(home, ".gemini/config/hooks.json.bak") == original)
         #expect(fm.isExecutableFile(atPath: files.destination.appendingPathComponent(AgentHooksInstall.Agy.wrapperName).path))
 
-        #expect(try files.install().agy == .alreadyConfigured)
+        let second = try files.install()
+        #expect(second.agy == .alreadyConfigured)
+        #expect(second.agyStatusLine == .alreadyConfigured)
         #expect(try String(contentsOf: target, encoding: .utf8) == written)
     }
     #endif

@@ -83,12 +83,10 @@ public struct ControlHudNode: Codable, Sendable, Equatable {
     /// static case included, so a caller reads one field rather than inferring absence.
     public let spinner: String
     /// The panel's own `#rrggbb` background; nil/omitted when it keeps the session's terminal background. The
-    /// color the open set, which survives every `session.hud.update` — the surface reads it once at creation,
-    /// so this always names what the panel paints.
+    /// background is fixed at open.
     public let backgroundColor: String?
     /// The panel's `#rrggbb` TEXT color; nil/omitted when it keeps the terminal foreground. Unlike
-    /// `backgroundColor` this tracks the LATEST `session.hud.update`, the header the helper re-reads being
-    /// what paints it.
+    /// the background, this tracks the latest update.
     public let textColor: String?
     /// The EFFECTIVE share of the pane's WIDTH the panel occupies — the app's measurement, or the caller's
     /// `sizePercent` override, either way bounded by `HudLayout.clampSizePercent`, so a requested 100 reads
@@ -580,6 +578,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// pdf is a PDF file shown by WebKit's PDF view, with no file grant or bridge.
     public let pdf: String?
     public let text: ControlTextOverlayNode?
+    /// markdownView is a markdown page's search and headings, omitted when it has neither.
+    public let markdownView: ControlMarkdownViewNode?
     /// state is `loading`, `loaded` or `failed`.
     public let state: String
     public let error: String?
@@ -595,6 +595,9 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// acceptFiles says whether the page receives the paths of files dropped or pasted on it. Always present; an
     /// absent key decodes as false, since an older running server omits it.
     public let acceptFiles: Bool
+    /// fileDrops says whether the page was opened with `--file-drops`; an older Mac or a phone showing it still refuses
+    /// the drop. Always present; an absent key decodes as false, since an older running server omits it.
+    public let fileDrops: Bool
     /// chromeless says whether the page shows without its identity strip. Always present; an absent key
     /// decodes as false, since an older running server omits it.
     public let chromeless: Bool
@@ -622,10 +625,11 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let clicked: Bool?
 
     public init(pane: String?, file: String? = nil, cwd: String? = nil, url: String? = nil, image: String? = nil,
-                markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil, state: String,
+                markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil,
+                markdownView: ControlMarkdownViewNode? = nil, state: String,
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
-                chromeless: Bool = false,
+                fileDrops: Bool = false, chromeless: Bool = false,
                 zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil) {
         self.id = id
@@ -642,6 +646,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.document = document
         self.pdf = pdf
         self.text = text
+        self.markdownView = markdownView
         self.state = state
         self.error = error
         self.page = page
@@ -651,6 +656,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.navigation = navigation
         self.javascript = javascript
         self.acceptFiles = acceptFiles
+        self.fileDrops = fileDrops
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
@@ -659,8 +665,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case pane, file, cwd, url, image, markdown, document, pdf, text, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
+        case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
+        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
     }
 
     public init(from decoder: Decoder) throws {
@@ -674,6 +680,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         document = try c.decodeIfPresent(String.self, forKey: .document)
         pdf = try c.decodeIfPresent(String.self, forKey: .pdf)
         text = try c.decodeIfPresent(ControlTextOverlayNode.self, forKey: .text)
+        markdownView = try c.decodeIfPresent(ControlMarkdownViewNode.self, forKey: .markdownView)
         state = try c.decode(String.self, forKey: .state)
         error = try c.decodeIfPresent(String.self, forKey: .error)
         page = try c.decodeIfPresent(String.self, forKey: .page)
@@ -683,6 +690,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         navigation = try c.decodeIfPresent(Bool.self, forKey: .navigation)
         javascript = try c.decode(Bool.self, forKey: .javascript)
         acceptFiles = try c.decodeIfPresent(Bool.self, forKey: .acceptFiles) ?? false
+        fileDrops = try c.decodeIfPresent(Bool.self, forKey: .fileDrops) ?? false
         chromeless = try c.decodeIfPresent(Bool.self, forKey: .chromeless) ?? false
         persistent = try c.decodeIfPresent(Bool.self, forKey: .persistent) ?? false
         browse = try c.decodeIfPresent(Bool.self, forKey: .browse) ?? false

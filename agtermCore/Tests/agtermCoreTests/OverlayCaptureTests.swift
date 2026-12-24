@@ -77,14 +77,13 @@ struct OverlayCaptureTests {
         #expect(context.cwd == "/work")
     }
 
-    @Test func aLocalLaunchDiffersFromTheContextOnlyByTheCodeAndHudFiles() {
+    @Test func aLocalLaunchDiffersFromTheContextOnlyByTheCodeFile() {
         let context = OverlayLaunchContext(command: "revdiff", cwd: "/work", sessionEnvironment: Self.sessionEnvironment)
 
-        let local = context.localEnvironment(codeFile: "/tmp/x.code", hudFile: "/tmp/x.hud")
+        let local = context.localEnvironment(codeFile: "/tmp/x.code")
 
-        #expect(Set(local.keys).subtracting(context.environment.keys) == [OverlayCapture.codeEnvKey, HudLayout.fileEnvKey])
+        #expect(Set(local.keys).subtracting(context.environment.keys) == [OverlayCapture.codeEnvKey])
         #expect(local.filter { context.environment.keys.contains($0.key) } == context.environment)
-        #expect(context.localEnvironment(codeFile: "/tmp/x.code", hudFile: nil)[HudLayout.fileEnvKey] == nil)
     }
 
     @Test func theContextNamesOnlyTheOriginsSessionAndSocket() {

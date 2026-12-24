@@ -10,7 +10,7 @@ public enum WindowsPresentation {
         PresentationHub.statusShapesKind, PresentationHub.statusCheckmarkKind, PresentationHub.statusClearKind,
         PresentationHub.pendingSnapshotKind, PresentationHub.presenterVacantKind, PresentationHub.offerIdentityKind,
         PresentationHub.endedKind, PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
-        PresentationHub.pageFilesKind, PresentationHub.pageExpandKind, PresentationHub.pagePdfKind, PresentationHub.pageAcceptKind,
+        PresentationHub.pageFilesKind, PresentationHub.pageExpandKind, PresentationHub.pageTableKind, PresentationHub.pagePdfKind, PresentationHub.pageAcceptKind,
         PresentationHub.progressKind, PresentationHub.jobProgressKind, PresentationHub.linkClickKind,
         PresentationHub.leadDeviceKind, PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadReportKind,
         // a Linux server's zmx holds a restarted pane's command until a viewer attaches, which the respawn tells it to

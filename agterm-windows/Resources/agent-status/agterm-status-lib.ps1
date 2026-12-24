@@ -27,10 +27,11 @@ function Send-AgtermStatus([string[]] $StatusArgs, [string[]] $Target = (Get-Agt
     try { & $AgtermCtl session status @StatusArgs @Target *> $null } catch { }
 }
 
-# Get-AgtermScreen is the pane's visible text, $null once the session or the app is gone.
-function Get-AgtermScreen([string[]] $Target = (Get-AgtermTarget)) {
+# Get-AgtermScreen is the pane's visible text, or what `session text` $Extra asks for, $null once the session or the app
+# is gone.
+function Get-AgtermScreen([string[]] $Target = (Get-AgtermTarget), [string[]] $Extra = @()) {
     try {
-        $text = & $AgtermCtl session text @Target 2> $null
+        $text = & $AgtermCtl session text @Extra @Target 2> $null
         if ($LASTEXITCODE -ne 0) { return $null }
         return (@($text) -join "`n")
     } catch { return $null }

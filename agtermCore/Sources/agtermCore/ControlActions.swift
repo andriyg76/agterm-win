@@ -162,6 +162,8 @@ public protocol ControlActions {
     /// `recent.open` restores the entry `target` names, the newest when nil, into `window`'s store or the
     /// frontmost one. The host owns resolution and reports the window the entry actually went to.
     func openRecentClosed(_ target: String?, window: String?) -> ControlResponse
+    /// openRecentClosed with `attachPending` also starts every pane of what it reopens, for a caller attaching it next.
+    func openRecentClosed(_ target: String?, window: String?, attachPending: Bool) -> ControlResponse
     /// `browser.clear` empties the saved browser store; the reply waits for the removal to finish.
     func clearBrowser() async -> ControlResponse
     /// `browser.links` sets where a clicked web link opens, or with nil only reads it; the reply's text is
@@ -221,16 +223,16 @@ public protocol ControlActions {
     func selectAllSession(_ target: String?, window: String?) -> ControlResponse
     func searchSession(_ target: String?, window: String?,
                        text: String?, to: String?) async -> ControlResponse
-    /// searchSessionOverlay sets, steps or closes the search on the text page in the addressed slot; a step answers
-    /// `N of M` for the match it reached.
+    /// searchSessionOverlay sets, steps or closes the search on the text or markdown page in the addressed slot;
+    /// a step answers `N of M` for the match it reached.
     func searchSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?,
                               request: TextSearchRequest) async -> ControlResponse
     /// stepSessionOverlayChanges moves the diff page in the addressed slot to its next or previous change and answers
     /// `N of M`.
     func stepSessionOverlayChanges(_ target: String?, window: String?, pane: OverlayPane?,
                                    forward: Bool) async -> ControlResponse
-    /// goSessionOverlayFiles moves the diff page in the addressed slot to a file, named by its number from 1 or its
-    /// path as the page shows it, and answers `N of M: path`.
+    /// goSessionOverlayFiles moves the diff page in the addressed slot to a file, or a markdown page to a heading, named
+    /// by its number from 1 or its path or text as the page shows it, and answers `N of M: path`.
     func goSessionOverlayFiles(_ target: String?, window: String?, pane: OverlayPane?, to: String) async -> ControlResponse
     func openSessionOverlay(_ target: String?, window: String?,
                             options: ControlSessionOverlayOpenOptions) -> ControlResponse
@@ -254,7 +256,7 @@ public protocol ControlActions {
     /// the state left.
     func setSessionOverlayWrap(_ target: String?, window: String?, pane: OverlayPane?,
                                mode: ControlToggleMode) async -> ControlResponse
-    /// setSessionOverlayExpand sets whether the JSON Lines page in the addressed slot lays its records out;
+    /// setSessionOverlayExpand sets whether the JSON Lines, CSV or TSV page in the addressed slot lays its records out;
     /// `result.text` names the state left.
     func setSessionOverlayExpand(_ target: String?, window: String?, pane: OverlayPane?,
                                  mode: ControlToggleMode) async -> ControlResponse
@@ -274,14 +276,11 @@ public protocol ControlActions {
     /// HTML, or with `visibleText` its rendered text.
     func readSessionOverlayPage(_ target: String?, window: String?, pane: OverlayPane?,
                                 visibleText: Bool) async -> ControlResponse
-    /// Post a message panel over the session, occupying the same overlay slot a program overlay uses. The
-    /// dispatcher validated the text, color, percent, and position; the host measures the terminal font,
-    /// renders the message to a file, and drives the store.
+    /// The host measures the validated message and reserves the shared overlay slot for the native panel.
     func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func openHud(_ target: String?, window: String?, spec: HudSpec,
                  placement: ControlHudPlacement) -> ControlResponse
-    /// Replace a live panel's text in place — same surface, no respawn. `spec.backgroundColor` cannot change
-    /// here, the surface having read it once at creation.
+    /// Update the panel in place, preserving the background and font size chosen at open.
     func updateHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func updateHud(_ target: String?, window: String?, spec: HudSpec,
                    placement: ControlHudPlacement) -> ControlResponse

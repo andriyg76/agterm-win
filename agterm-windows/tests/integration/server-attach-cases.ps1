@@ -80,10 +80,11 @@ function Invoke-ServerAttach($Shell, $Backend) {
     $opened = & $Backend.Ctl @("session", "overlay", "open", "--html", $html, "--companion", "--target", $parent, "--json")
     if ($opened.Code -ne 0) { $failures += "the server did not open the page companion: $($opened.Out)" }
     else {
+        # the first web view after a fresh stage started 17 and 28 s before it asked for the page on win11, later ones 1 to 3 s
         $pageRow = Wait-Until {
             Get-SessionNodes $state | ? { $_.parent -eq $row -and $_.content -eq "page" -and $_.htmlOverlays -and $_.htmlOverlays[0].state -eq "loaded" } |
                 Select-Object -First 1
-        } 30
+        } 60
         if (-not $pageRow) {
             $failures += "the page companion did not show under the row: $(@(Get-SessionNodes $state | ? { $_.parent -eq $row }) | ConvertTo-Json -Compress -Depth 4)"
         } else {
@@ -112,6 +113,8 @@ function Invoke-ServerAttach($Shell, $Backend) {
         if (-not (Wait-Until { (Get-Node $state $row).status -eq "blocked" } 15)) {
             $failures += "the server's blocked status reads '$((Get-Node $state $row).status)' on the attached row"
         }
+        # an origin's HUD selects nothing here (#888), as on a Mac, so the row is shown first
+        Invoke-Ctl $state @("session", "select", "--target", $row) | Out-Null
         $hud = & $Backend.Ctl @("session", "hud", "--markdown", "**attached:** 380", "--position", "top-right", "--target", $parent)
         if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
         elseif (-not (Wait-Until { (Get-Node $state $row).hud -and (Get-HudPanel $local) } 15)) {
@@ -173,6 +176,30 @@ function Invoke-ServerAttach($Shell, $Backend) {
         else {
             if (-not (Wait-Until { -not @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }) } 20)) { $failures += "the server's session survived session close --terminate" }
             if (-not (Wait-Until { -not (Get-Node $state $doomedRow) } 15)) { $failures += "the terminated row stayed here" }
+        }
+    }
+
+    # a session terminated from here keeps a Recent Closed entry, though the server's ended frame may close its row first;
+    # once the server reopened and closed it again, the reopen from here finds the server's newer entry
+    if ($doomedRow -and $ended.ok) {
+        Note "a session terminated here and closed again on the server reopens from Recent Closed"
+        $mine = Wait-Until { @((Invoke-Ctl $state @("recent", "list")).result.recent | ? { $_.host -eq $Backend.Name -and $_.sessionIDs -contains $doomed })[0] } 10
+        $theirs = try { @(((& $Backend.Ctl @("recent", "list", "--json")).Out | ConvertFrom-Json).result.recent | ? { $_.sessionIDs -contains $doomed })[0] } catch { $null }
+        if (-not $mine -or -not $theirs) { $failures += "no Recent Closed entry for the terminated session here ($([bool]$mine)) or on the server ($([bool]$theirs))" }
+        else {
+            & $Backend.Ctl @("recent", "open", $theirs.id) | Out-Null
+            $back = Wait-Until { @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30
+            if ($back) { & $Backend.Ctl @("session", "close", "--target", $doomed) | Out-Null }
+            if (-not $back -or -not (Wait-Until { -not @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }) } 20)) {
+                $failures += "the server did not reopen and close the session again"
+            } else {
+                $reopened = Invoke-Ctl $state @("recent", "open", $mine.id)
+                $again = if ($reopened.ok) { Wait-Until { Get-Node $state $reopened.result.id } 30 }
+                if (-not $again -or -not (Wait-SessionText $state $again.id $Backend.Prompt)) {
+                    $failures += "reopening the terminated session replied $($reopened | ConvertTo-Json -Compress -Depth 5)"
+                } else { Save-Snapshot $Shell "attached-terminated-reopened" $local }
+                if ($again) { Invoke-Ctl $state @("session", "close", "--terminate", "--target", $again.id) | Out-Null }
+            }
         }
     }
 

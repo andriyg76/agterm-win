@@ -17,7 +17,7 @@ Environment:
     AGTERMCTL           agtermctl to use, taken as given, when the one on PATH is not the right one
     BACKLOG_DIR         item directory relative to the repo root (default docs/backlog)
     BACKLOG_CLAUDE_CMD  launcher typed at a bare prompt (default claude)
-    BACKLOG_FG_MATCH    argv pattern that means "claude runs here" (default (^|/)claude$)
+    BACKLOG_FG_MATCH    argv pattern that means "claude runs here" (default (^|[/\\\\])claude(\\.exe)?$)
     BACKLOG_PICKER_LOG  run log (default /tmp/backlog-picker.log)
 
 Usage: backlog-picker.py [--list] [--test]
@@ -42,7 +42,7 @@ from typing import Any, NamedTuple
 
 BACKLOG_DIR = os.environ.get("BACKLOG_DIR", "docs/backlog")
 CLAUDE_CMD = os.environ.get("BACKLOG_CLAUDE_CMD", "claude")
-FG_MATCH = re.compile(os.environ.get("BACKLOG_FG_MATCH", r"(^|/)claude$"))
+FG_MATCH = re.compile(os.environ.get("BACKLOG_FG_MATCH", r"(^|[/\\])claude(\.exe)?$"))
 LOG = Path(os.environ.get("BACKLOG_PICKER_LOG", "/tmp/backlog-picker.log"))
 
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
