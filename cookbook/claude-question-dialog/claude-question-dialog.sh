@@ -59,12 +59,12 @@ held_for_phone() {
 	local procs pid
 	procs=$(ps -eo pid=,ppid=,etime=,args= 2>/dev/null) || return 1
 	# etime is [[dd-]hh:]mm:ss; macOS ps has no etimes
-	for pid in $(awk '/agtermctl[^ ]* agent-question/ { n = split($3, t, /[-:]/); s = t[n] + 60 * t[n - 1]; if (n > 2) s += 3600 * t[n - 2]; if (n > 3) s += 86400 * t[1]; if (s >= 2) print $1 }' <<<"$procs"); do
+	while read -r pid; do
 		while [ "${pid:-0}" -gt 1 ] 2>/dev/null; do
 			[ "$pid" = "$claude_pid" ] && return 0
 			pid=$(awk -v p="$pid" '$1 == p { print $2; exit }' <<<"$procs")
 		done
-	done
+	done < <(awk '/agtermctl[^ ]* agent-question/ { n = split($3, t, /[-:]/); s = t[n] + 60 * t[n - 1]; if (n > 2) s += 3600 * t[n - 2]; if (n > 3) s += 86400 * t[1]; if (s >= 2) print $1 }' <<<"$procs")
 	return 1
 }
 
@@ -133,7 +133,7 @@ for ((i = 0; i < count; i++)); do
 		[ -n "$desc" ] && args+=(--choice-subtitle "$o=$desc")
 	done
 	answer=''
-	for attempt in 1 2; do
+	for _ in 1 2; do
 		ask "${args[@]}" || exit 0
 		jq -e '.result == "answered" and .id == "send"' <<<"$reply" >/dev/null || exit 0
 		answer=$(jq -r --argjson q "$q" '
