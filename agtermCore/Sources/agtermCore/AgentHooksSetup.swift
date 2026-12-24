@@ -41,8 +41,8 @@ public enum AgentHooksSetup {
 
     /// claudeSettings merges the hooks into `~/.claude/settings.json`'s text, nil for no file. `writesInterrupt` false
     /// neither adds nor manages `Interrupt`, as `AgentHooksInstall.mergeClaudeSettings` does.
-    public static func claudeSettings(existing: String?, folder: String,
-                                      writesInterrupt: Bool = false) -> Result<(text: String, changed: Bool), Refusal> {
+    public static func claudeSettings(existing: String?, folder: String, writesInterrupt: Bool = false,
+                                      form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
         var root: [String: Any] = [:]
         if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let data = existing.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
@@ -58,17 +58,23 @@ public enum AgentHooksSetup {
         }
         var changed = false
         for hook in AgentHooksInstall.claudeHookStates(writesInterrupt: writesInterrupt) {
-            let wanted = command(folder: folder, script: claudeScript, arguments: hook.state)
+            let wanted = entry(form, folder: folder, agent: "claude", event: event(hook.event), script: claudeScript, arguments: hook.state)
             var entries: [[String: Any]] = []
             if let value = hooks[hook.event] {
                 guard let list = value as? [[String: Any]] else { return .failure(refusal) }
                 entries = list
             }
+            // an older install that knew only the adapters added its own entry beside ours, and both would run
+            if dropDuplicates(&entries, matcher: hook.matcher, isOurs: { $0.contains(claudeScript) || isHook($0, agent: "claude") }) {
+                changed = true
+            }
             var found = false
             for index in entries.indices where (entries[index]["matcher"] as? String) == hook.matcher {
                 guard var commands = entries[index]["hooks"] as? [[String: Any]] else { continue }
                 for slot in commands.indices {
-                    guard let line = commands[slot]["command"] as? String, line.contains(claudeScript) else { continue }
+                    guard let line = commands[slot]["command"] as? String, line.contains(claudeScript) || isHook(line, agent: "claude") else {
+                        continue
+                    }
                     found = true
                     if line != wanted {
                         commands[slot]["command"] = wanted
@@ -90,7 +96,10 @@ public enum AgentHooksSetup {
             }
             hooks[hook.event] = entries
         }
-        switch mergeClaudeQuestion(hooks["PreToolUse"], folder: folder) {
+        let question = if case .hook(let tool) = form { questionCommand(tool: tool) } else {
+            command(folder: folder, script: claudeQuestionScript, arguments: "").trimmingCharacters(in: .whitespaces)
+        }
+        switch mergeClaudeQuestion(hooks["PreToolUse"], wanted: question) {
         case .none: return .failure(refusal)
         case .some(let merged):
             hooks["PreToolUse"] = merged.entries
@@ -103,20 +112,37 @@ public enum AgentHooksSetup {
         return .success((text + "\n", true))
     }
 
-    /// mergeClaudeQuestion adds the AskUserQuestion entry, found by its script's path wherever it sits, or points it at
-    /// `folder`; nil for a `PreToolUse` value that is not a list.
-    private static func mergeClaudeQuestion(_ value: Any?, folder: String) -> (entries: [[String: Any]], changed: Bool)? {
+    // keeps the first of agterm's commands among the entries for `matcher`, dropping an entry the rest leave empty
+    private static func dropDuplicates(_ entries: inout [[String: Any]], matcher: String?, isOurs: (String) -> Bool) -> Bool {
+        var seen = false, dropped = false
+        for index in entries.indices where (entries[index]["matcher"] as? String) == matcher {
+            guard var commands = entries[index]["hooks"] as? [[String: Any]] else { continue }
+            commands.removeAll { command in
+                guard let line = command["command"] as? String, isOurs(line) else { return false }
+                if seen { dropped = true }
+                defer { seen = true }
+                return seen
+            }
+            entries[index]["hooks"] = commands
+        }
+        if dropped { entries.removeAll { ($0["hooks"] as? [[String: Any]])?.isEmpty == true } }
+        return dropped
+    }
+
+    /// mergeClaudeQuestion adds the AskUserQuestion entry, found in either form wherever it sits, or makes it `wanted`;
+    /// nil for a `PreToolUse` value that is not a list.
+    private static func mergeClaudeQuestion(_ value: Any?, wanted: String) -> (entries: [[String: Any]], changed: Bool)? {
         var entries: [[String: Any]] = []
         if let value {
             guard let list = value as? [[String: Any]] else { return nil }
             entries = list
         }
-        let wanted = command(folder: folder, script: claudeQuestionScript, arguments: "").trimmingCharacters(in: .whitespaces)
-        var found = false, changed = false
+        var found = false
+        var changed = dropDuplicates(&entries, matcher: "AskUserQuestion", isOurs: isQuestion)
         for index in entries.indices {
             guard var commands = entries[index]["hooks"] as? [[String: Any]] else { continue }
             for slot in commands.indices {
-                guard let line = commands[slot]["command"] as? String, line.contains(claudeQuestionScript) else { continue }
+                guard let line = commands[slot]["command"] as? String, isQuestion(line) else { continue }
                 found = true
                 if line != wanted {
                     commands[slot]["command"] = wanted
@@ -136,7 +162,9 @@ public enum AgentHooksSetup {
         guard let root = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
               let entries = (root["hooks"] as? [String: Any])?["Interrupt"] as? [[String: Any]] else { return false }
         return entries.contains { entry in
-            ((entry["hooks"] as? [[String: Any]]) ?? []).contains { ($0["command"] as? String)?.contains(claudeScript) == true }
+            ((entry["hooks"] as? [[String: Any]]) ?? []).contains { command in
+                (command["command"] as? String).map { $0.contains(claudeScript) || isHook($0, agent: "claude") } == true
+            }
         }
     }
 
@@ -174,8 +202,8 @@ public enum AgentHooksSetup {
     /// codexConfig merges the hooks into `config.toml`'s text, empty for no file. Codex records hook trust under
     /// `[hooks.state…]` tables it appends, which can land inside the block, so a refresh keeps everything from the
     /// first of those on.
-    public static func codexConfig(existing: String, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
-        let block = codexBlock(folder: folder)
+    public static func codexConfig(existing: String, folder: String, form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
+        let block = codexBlock(folder: folder, form: form)
         var lines = existing.components(separatedBy: "\n")
         if let begin = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == codexBegin }),
            let end = lines.indices.dropFirst(begin + 1).first(where: { lines[$0].trimmingCharacters(in: .whitespaces) == codexEnd }) {
@@ -203,9 +231,10 @@ public enum AgentHooksSetup {
         return .success((text, true))
     }
 
-    private static func codexBlock(folder: String) -> [String] {
+    private static func codexBlock(folder: String, form: Form) -> [String] {
         Array(AgentHooksInstall.codexHookActions.flatMap { hook in
-            let line = command(folder: folder, script: codexScript, arguments: hook.action)
+            let line = entry(form, folder: folder, agent: "codex", event: event(hook.event), script: codexScript, arguments: hook.action,
+                             powerShell: true)
                 .replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
             return ["[[hooks.\(hook.event)]]", "[[hooks.\(hook.event).hooks]]", "type = \"command\"", "command = \"\(line)\"",
                     "timeout = \(timeout)", ""]
@@ -255,6 +284,10 @@ extension AgentHooksSetup {
             return Report(lines: ["adapters: could not install from \(source.path): \(error.localizedDescription)"], installed: false)
         }
         let scriptFolder = target.path
+        let read = { (url: URL) in try? String(contentsOf: url, encoding: .utf8) }
+        let form = Form.hook(tool: hookTool(tool, existing: [read(home.appendingPathComponent(".claude/settings.json")),
+                                                            read((codexHome ?? home.appendingPathComponent(".codex")).appendingPathComponent("config.toml"))],
+                                            works: runsAgentHook))
         lines += shellIntegration(home: home, target: target, shellSource: shellSource ?? source.appendingPathComponent("shell"), shells: shells,
                                   complete: &complete)
         let claude = home.appendingPathComponent(".claude/settings.json")
@@ -264,7 +297,7 @@ extension AgentHooksSetup {
             complete = false
         } else {
             let writesInterrupt = AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: claudeVersion)
-            switch claudeSettings(existing: existing, folder: scriptFolder, writesInterrupt: writesInterrupt) {
+            switch claudeSettings(existing: existing, folder: scriptFolder, writesInterrupt: writesInterrupt, form: form) {
             case .failure(let refusal):
                 lines.append("Claude Code: \(refusal.message), left alone.")
                 complete = false
@@ -285,7 +318,7 @@ extension AgentHooksSetup {
                 lines.append("Codex: config.toml is unreadable, left alone.")
                 complete = false
             } else {
-                switch codexConfig(existing: text ?? "", folder: scriptFolder) {
+                switch codexConfig(existing: text ?? "", folder: scriptFolder, form: form) {
                 case .failure(let refusal):
                     lines.append("Codex: \(refusal.message).")
                     complete = false
@@ -298,22 +331,23 @@ extension AgentHooksSetup {
         }
         let copilot = copilotFolder(home: home, copilotHome: copilotHome)
         lines.append(merge(into: copilot.appendingPathComponent("hooks/agterm-status.json"), when: copilot, name: "Copilot CLI",
-                           complete: &complete) { copilotHooks(existing: $0, folder: scriptFolder) })
+                           complete: &complete) { copilotHooks(existing: $0, folder: scriptFolder, form: form) })
         let agy = agyFolder(home: home)
         var agyComplete = true
         // a CLI-only agy reads its config folder but never makes it (#884); the write does
         let agyHome = FileManager.default.fileExists(atPath: agy.path) ? agy : agySettings(home: home).deletingLastPathComponent()
         lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agyHome, name: "Antigravity CLI",
-                           complete: &agyComplete) { agyHooks(existing: $0, folder: scriptFolder) })
+                           complete: &agyComplete) { agyHooks(existing: $0, folder: scriptFolder, form: form) })
         complete = complete && agyComplete
         // only agterm's Stop completes the turn after an approval, so the status line goes only beside its hooks
         if agyComplete, FileManager.default.fileExists(atPath: agy.path) {
-            lines.append(agyStatusLineInstall(home: home, scriptFolder: scriptFolder, complete: &complete))
+            lines.append(agyStatusLineInstall(home: home, scriptFolder: scriptFolder, form: form, complete: &complete))
         }
-        lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, complete: &complete)
+        lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, form: form, complete: &complete)
         if complete {
             complete = (try? stamp(version: version, tool: tool).writeAtomically(to: stampPath(home: home))) != nil
         }
+        warmUp(tool: tool)
         return Report(lines: lines, installed: complete)
     }
 

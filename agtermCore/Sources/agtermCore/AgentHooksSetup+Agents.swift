@@ -17,20 +17,20 @@ extension AgentHooksSetup {
 
     /// copilotHooks is agterm's own file in Copilot's `hooks` folder, written over `existing` only while every hook in it
     /// runs this adapter. Copilot runs a hook's `powershell` command on Windows.
-    public static func copilotHooks(existing: String?, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
-        func handler(_ action: String, matcher: String? = nil) -> [[String: Any]] {
-            var entry: [String: Any] = ["type": "command", "powershell": command(folder: folder, script: copilotScript, arguments: action),
-                                        "timeoutSec": timeout]
-            entry["matcher"] = matcher
-            return [entry]
+    public static func copilotHooks(existing: String?, folder: String, form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
+        func handler(_ name: String, _ action: String, matcher: String? = nil) -> [[String: Any]] {
+            let line = entry(form, folder: folder, agent: "copilot", event: event(name), script: copilotScript, arguments: action, powerShell: true)
+            var handler: [String: Any] = ["type": "command", "powershell": line, "timeoutSec": timeout]
+            handler["matcher"] = matcher
+            return [handler]
         }
         let wanted: [String: Any] = ["version": 1, "hooks": [
-            "userPromptSubmitted": handler("work"),
-            "postToolUse": handler("work"),
-            "postToolUseFailure": handler("work"),
-            "notification": handler("ask", matcher: "permission_prompt"),
-            "agentStop": handler("stop"),
-            "sessionEnd": handler("end"),
+            "userPromptSubmitted": handler("userPromptSubmitted", "work"),
+            "postToolUse": handler("postToolUse", "work"),
+            "postToolUseFailure": handler("postToolUseFailure", "work"),
+            "notification": handler("notification", "ask", matcher: "permission_prompt"),
+            "agentStop": handler("agentStop", "stop"),
+            "sessionEnd": handler("sessionEnd", "end"),
         ]]
         guard let text = json(wanted) else { return .failure(Refusal(message: "the hooks file could not be written")) }
         guard let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .success((text, true)) }
@@ -44,7 +44,9 @@ extension AgentHooksSetup {
             for handler in handlers {
                 let lines = ["powershell", "command"].compactMap { handler[$0] as? String }
                 guard Set(handler.keys).isSubset(of: keys), !lines.isEmpty,
-                      lines.allSatisfy({ isAdapter($0, script: copilotScript, actions: copilotActions) }) else { return .failure(foreign) }
+                      lines.allSatisfy({ isOurs($0, agent: "copilot", script: copilotScript, actions: copilotActions) }) else {
+                    return .failure(foreign)
+                }
             }
         }
         return .success((text, true))
@@ -52,14 +54,15 @@ extension AgentHooksSetup {
 
     /// agyHooks merges agterm's named hook into agy's `hooks.json`, keeping every other named hook. PreInvocation is the
     /// turn's work, PreToolUse on a prompt tool its prompt, Stop its end. A block holding any other command is the user's.
-    public static func agyHooks(existing: String?, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
-        func handler(_ action: String) -> [String: Any] {
-            ["type": "command", "command": command(folder: folder, script: agyScript, arguments: action), "timeout": timeout]
+    public static func agyHooks(existing: String?, folder: String, form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
+        func handler(_ name: String, _ action: String) -> [String: Any] {
+            ["type": "command", "command": entry(form, folder: folder, agent: "agy", event: event(name), script: agyScript, arguments: action),
+             "timeout": timeout]
         }
         let block: [String: Any] = [
-            "PreInvocation": [handler("invocation")],
-            "PreToolUse": [["matcher": "ask_question|ask_permission", "hooks": [handler("ask")]]],
-            "Stop": [handler("stop")],
+            "PreInvocation": [handler("PreInvocation", "invocation")],
+            "PreToolUse": [["matcher": "ask_question|ask_permission", "hooks": [handler("PreToolUse", "ask")]]],
+            "Stop": [handler("Stop", "stop")],
         ]
         var root: [String: Any] = [:]
         if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -69,7 +72,7 @@ extension AgentHooksSetup {
         if let current = root[agyHook] {
             if json([agyHook: current]) == json([agyHook: block]) { return .success((existing ?? "", false)) }
             let commands = (current as? [String: Any]).flatMap(agyCommands) ?? []
-            guard !commands.isEmpty, commands.allSatisfy({ isAdapter($0, script: agyScript, actions: agyActions) }) else {
+            guard !commands.isEmpty, commands.allSatisfy({ isOurs($0, agent: "agy", script: agyScript, actions: agyActions) }) else {
                 return .failure(Refusal(message: "hooks.json's \(agyHook) hook is not agterm's"))
             }
         }
@@ -126,8 +129,8 @@ extension AgentHooksSetup {
 
     /// agyStatusLine sets agy's `statusLine` to the adapter, keeping every other setting. A user's own status line is
     /// left alone: a Windows command line cannot carry it through `-File` as the Mac's quoted argument does.
-    public static func agyStatusLine(existing: String?, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
-        let adapter = command(folder: folder, script: agyScript, arguments: "statusline")
+    public static func agyStatusLine(existing: String?, folder: String, form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
+        let adapter = entry(form, folder: folder, agent: "agy", event: "status-line", script: agyScript, arguments: "statusline")
         var root: [String: Any] = [:]
         if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let parsed = object(existing) else { return .failure(Refusal(message: "settings.json is not a JSON object")) }
@@ -136,7 +139,7 @@ extension AgentHooksSetup {
         var line: [String: Any] = ["type": "command", "command": adapter, "stack_with_default": true]
         if let current = root["statusLine"] {
             guard var mine = current as? [String: Any], let command = mine["command"] as? String,
-                  isAdapter(command, script: agyScript, actions: ["statusline"]) else {
+                  isOurs(command, agent: "agy", script: agyScript, actions: ["statusline"]) else {
                 return .failure(Refusal(message: "settings.json has its own status line, so approval prompts show as working"))
             }
             if command == adapter { return .success((existing ?? "", false)) }
@@ -149,13 +152,13 @@ extension AgentHooksSetup {
     }
 
     // a user's own status line is reported, not retried: the install stays complete
-    static func agyStatusLineInstall(home: URL, scriptFolder: String, complete: inout Bool) -> String {
+    static func agyStatusLineInstall(home: URL, scriptFolder: String, form: Form = .adapter, complete: inout Bool) -> String {
         let file = agySettings(home: home)
         let existing = try? String(contentsOf: file, encoding: .utf8)
         if existing == nil, FileManager.default.fileExists(atPath: file.path) {
             return "Antigravity CLI: settings.json is unreadable, so approval prompts show as working."
         }
-        switch agyStatusLine(existing: existing, folder: scriptFolder) {
+        switch agyStatusLine(existing: existing, folder: scriptFolder, form: form) {
         case .failure(let refusal): return "Antigravity CLI: \(refusal.message)."
         case .success(let merged):
             do { try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true) } catch {

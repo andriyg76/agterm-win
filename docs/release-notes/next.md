@@ -8,6 +8,23 @@
 
 ## Fixes
 
+- **Agent status hooks no longer time out on Windows** (#893). Each hook ran a PowerShell script that took one to three
+  seconds, so Claude Code waited on them, and Codex, Copilot and Grok cut them off at 5 seconds and lost the status.
+  The hooks now run `agtermctl agent-hook`, which only passes the event to agterm, and agterm decides
+  the status; `%USERPROFILE%\.config\agterm\agent_hooks.conf` lists what each event sets and takes your changes and
+  agents of your own from the next agent event. agterm rewrites its hook entries at the first launch; **Codex then asks you to approve its hooks
+  again with `/hooks`** and runs none of agterm's until you do. **Update agterm-server on the same PC to 0.49.2 too**:
+  installing an older server puts its PowerShell hooks back, which agterm replaces at its next launch, so Codex asks
+  for `/hooks` approval again each time. Before going back to an older agterm, remove the entries that run
+  `agtermctl agent-hook` or `agtermctl agent-question` from `%USERPROFILE%\.claude\settings.json`,
+  `%USERPROFILE%\.codex\config.toml`, `%USERPROFILE%\.copilot\hooks\agterm-status.json`,
+  `%USERPROFILE%\.gemini\config\hooks.json` and `%USERPROFILE%\.gemini\antigravity-cli\settings.json`,
+  `%USERPROFILE%\.grok\hooks\agterm-status.json` and `%USERPROFILE%\.cursor\hooks.json`, or an older agterm keeps
+  them and each prints an error at every agent event. Each file keeps a `.bak` copy from before the update.
+  Cursor's command-line agent for Windows (2026.12.23) reports neither the end of a turn nor a request to run a
+  command, so agterm shows no status for it rather than a working status that never ends; the other five agents work.
+  `grok inspect` still lists errors for agterm's entries in `.cursor\hooks.json` while Grok's `cursor_hook_entries` is
+  off, as it did before.
 - **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes
   sessions on request, as agterm-server already did, so the official app shows Close Session for this PC's sessions;
   a server window it relays offers none, since closing there is refused.
