@@ -120,7 +120,7 @@ extension Session {
     /// later cover is not kept out of sight by overlays that predate it.
     func forgetSessionCoverHolds() {
         for pane in OverlayPane.allCases where paneOverlay(pane)?.holdsSessionCover == true {
-            self[keyPath: pane.overlaySlot]?.holdsSessionCover = false
+            if pane == .left { leftOverlay?.holdsSessionCover = false } else { rightOverlay?.holdsSessionCover = false }
         }
     }
 
