@@ -112,6 +112,8 @@ extension NativeShell {
     /// hands it here, as a Mac forwards a remote pane's click (`ForwardedClick`); a web link opens in the browser, and
     /// Shift cannot reveal a server's file here. A refused click beeps, as a Mac's does when its notice cannot show.
     private func openServerLink(_ raw: String, shift: Bool, pane: StatusPane?, of id: Foundation.UUID) {
+        // an `ssh://` link opens a session running ssh from this PC, as a local pane's does (#909)
+        if let link = SshLink.parse(raw) { return openSshLink(link) }
         let mode = shift ? LinkOpenMode.browser : settings.general.effectiveLinkOpenMode
         switch LinkPolicy.route(for: raw, mode: mode, origin: .remotePane(id)) {
         case .browser(let url), .overlay(let url, _, _):

@@ -1,0 +1,132 @@
+import AgtermWinKit
+import Foundation
+import NativeShim
+import WinSDK
+
+/// Settings ▸ System: how agterm fits into Windows. `ssh://` links (#909): agterm as their handler, where their ssh runs,
+/// the OpenSSH Client and the SSH agent, with links to the guide. A Windows-only section; macOS has no equivalent.
+extension SettingsWindow {
+    /// sshRunners are the Run ssh in rows: Windows, each WSL distribution, each remote of remotes.conf, then a Docker
+    /// container named in the field, last.
+    var sshRunners: [SshRunner] {
+        [.windows] + original.wslDistributions.map(SshRunner.wsl) + original.sshRemotes.map(SshRunner.remote) + [.docker("")]
+    }
+
+    func addSystem() {
+        let general = original.general
+        addCaption("ssh:// links", 28, 48, 464)
+        let packaged = SshLinkHandler.state == .packaged
+        let links = add("BUTTON", "Open ssh:// links in agterm", Self.toggle, 28, 72, 464, 22, id: Control.sshLinks.rawValue)
+        check(links, packaged || original.sshLinks)
+        if packaged { EnableWindow(links, false) }
+        add("STATIC", Self.sshLinkStateText(SshLinkHandler.state), Int32(SS_NOPREFIX), 28, 98, 340, 36, id: Control.sshLinkState.rawValue)
+        add("BUTTON", "Default Apps…", Self.push, 380, 100, 112, 26, id: Control.sshDefaultApps.rawValue)
+
+        add("STATIC", "Run ssh in", 0, 28, 144, 240, 18)
+        let runner = general.sshRunner
+        let selected: Int = switch runner {
+        case .windows: 0
+        case .wsl, .remote: sshRunners.firstIndex(of: runner) ?? 0
+        case .docker: sshRunners.count - 1
+        }
+        let combo = add("COMBOBOX", "", Self.dropList, 28, 164, 240, 200, id: Control.sshRunIn.rawValue)
+        fill(combo, sshRunners.map { if case .docker = $0 { "Docker container" } else { $0.label } }, selected: selected)
+        let container: String = if case .docker(let name) = runner { name } else { "" }
+        let field = add("EDIT", container, Int32(ES_AUTOHSCROLL) | Self.tabStop, 280, 164, 212, 24, id: Control.sshContainer.rawValue,
+                        exStyle: Int32(WS_EX_CLIENTEDGE))
+        // the container field shows only for Docker, the one runner that needs a name typed
+        ShowWindow(field, selected == sshRunners.count - 1 ? SW_SHOW : SW_HIDE)
+        add("STATIC", "", Int32(SS_NOPREFIX), 28, 198, 340, 36, id: Control.sshClientState.rawValue)
+        add("BUTTON", "Install OpenSSH…", Self.push, 380, 200, 112, 26, id: Control.sshInstallClient.rawValue)
+        add("BUTTON", "How to install ssh", Self.push, 380, 230, 112, 26, id: Control.sshInstallGuide.rawValue)
+
+        addCaption("SSH agent", 28, 272, 464)
+        check(add("BUTTON", "Offer to turn on the SSH agent and add my key when a link opens", Self.toggle, 28, 296, 464, 22,
+                  id: Control.sshAgentOffers.rawValue), general.offersSshAgent)
+        add("STATIC", "", Int32(SS_NOPREFIX), 28, 322, 340, 36, id: Control.sshAgentState.rawValue)
+        add("BUTTON", "Turn On Agent…", Self.push, 380, 324, 112, 26, id: Control.sshEnableAgent.rawValue)
+        add("BUTTON", "Which agent?", Self.push, 380, 354, 112, 26, id: Control.sshAgentGuide.rawValue)
+        add("STATIC", "Windows' own ssh-agent needs nothing installed; 1Password, Bitwarden, KeePassXC, Pageant and Gpg4win "
+            + "can serve its pipe instead.", Int32(SS_NOPREFIX), 28, 358, 340, 36)
+        refreshSshState()
+    }
+
+    /// showSshContainer shows Run ssh in's container field only while System is up with Docker container picked.
+    func showSshContainer() {
+        guard let field = item(.sshContainer), let combo = item(.sshRunIn) else { return }
+        ShowWindow(field, IsWindowVisible(combo) && row(.sshRunIn) == sshRunners.count - 1 ? SW_SHOW : SW_HIDE)
+    }
+
+    static func sshLinkStateText(_ state: SshLinkHandler.State) -> String {
+        switch state {
+        case .agterm: "Windows opens ssh:// links in agterm."
+        case .registered(let other): "Windows opens ssh:// links with \(other). Choose agterm in Default Apps."
+        case .off: "Windows does not open ssh:// links in agterm."
+        case .packaged: "The agterm package registers ssh:// links; choose agterm for them in Default Apps."
+        }
+    }
+
+    /// refreshSshState reads the OpenSSH Client and the agent again, after an install or a turn-on.
+    func refreshSshState() {
+        Task { @MainActor [weak self] in
+            let (ssh, agent) = await Task.detached(priority: .userInitiated) { () -> (String?, SshProbe.Agent?) in
+                let ssh = SshProbe.windowsSsh()
+                return (ssh, ssh.map { SshProbe.agent(ssh: $0) })
+            }.value
+            self?.showSshState(ssh: ssh, agent: agent)
+        }
+    }
+
+    private func showSshState(ssh: String?, agent: SshProbe.Agent?) {
+        let client = ssh.map { "OpenSSH Client: \($0)" } ?? "Windows' OpenSSH Client is not installed."
+        SetWindowTextW(item(.sshClientState), Array(client.utf16) + [0])
+        EnableWindow(item(.sshInstallClient), ssh == nil ? true : false)
+        let text = switch agent {
+        case nil: "The SSH agent comes with the OpenSSH Client."
+        case .stopped?: "The SSH agent is turned off."
+        case .empty(let hasKey)?: hasKey ? "The SSH agent is running and holds no key yet." : "The SSH agent is running; you have no key yet."
+        case .ready?: "The SSH agent is running."
+        }
+        SetWindowTextW(item(.sshAgentState), Array(text.utf16) + [0])
+        EnableWindow(item(.sshEnableAgent), agent == .stopped ? true : false)
+    }
+
+    /// systemGeneral puts the section's choices into `general`.
+    func systemGeneral(_ general: inout GeneralSettings) {
+        let runRow = row(.sshRunIn)
+        var runner = sshRunners.indices.contains(runRow) ? sshRunners[runRow] : .windows
+        if case .docker = runner {
+            let name = text(.sshContainer).trimmingCharacters(in: .whitespaces)
+            runner = SshRunner.isName(name) ? .docker(name) : .windows
+        }
+        general.sshRunIn = runner.stored
+        general.sshAgentOffers = checked(.sshAgentOffers) ? nil : false
+    }
+
+    /// systemCommand answers System's controls; false for another section's.
+    func systemCommand(_ id: Int32, notification: Int32) -> Bool {
+        switch id {
+        case Control.sshRunIn.rawValue where notification == CBN_SELCHANGE:
+            showSshContainer()
+        case Control.sshDefaultApps.rawValue where notification == BN_CLICKED:
+            SshLinkHandler.openDefaultApps()
+        case Control.sshInstallClient.rawValue where notification == BN_CLICKED:
+            runSshFix(SshTools.installClient)
+        case Control.sshEnableAgent.rawValue where notification == BN_CLICKED:
+            runSshFix(SshTools.enableAgent)
+        case Control.sshInstallGuide.rawValue where notification == BN_CLICKED:
+            NativeTerminal.openInBrowser(SshTools.guide + "#install")
+        case Control.sshAgentGuide.rawValue where notification == BN_CLICKED:
+            NativeTerminal.openInBrowser(SshTools.guide + "#agents")
+        default: return false
+        }
+        return true
+    }
+
+    private func runSshFix(_ script: String) {
+        Task { @MainActor [weak self] in
+            _ = await SshProbe.runElevated(script)
+            self?.refreshSshState()
+        }
+    }
+}

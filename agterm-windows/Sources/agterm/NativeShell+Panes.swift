@@ -111,6 +111,8 @@ extension NativeShell {
     /// a web link to the browser. A path is spelled for core first (`TerminalLink.portable`) and found on disk off the main thread.
     func openLink(_ raw: String, session id: Foundation.UUID, browser: Bool, from terminal: NativeTerminal?) {
         guard let session = local(id) else { return }
+        // an `ssh://` link opens a session running ssh, whatever opens web links (#909)
+        if let link = SshLink.parse(raw) { return openSshLink(link) }
         let stored = session.stored
         let scratch = terminal != nil && terminal === session.scratch
         // a row attached from another host names that host's files, which no page here shows yet

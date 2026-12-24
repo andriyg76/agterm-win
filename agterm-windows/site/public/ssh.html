@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win: ssh links, OpenSSH and SSH agents</title>
+    <meta
+      name="description"
+      content="ssh:// links in agterm-win, installing OpenSSH on Windows, SSH keys, and which SSH agent to use: Windows ssh-agent, 1Password, Bitwarden, KeePassXC, Pageant, Gpg4win."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win: ssh links and SSH agents" />
+    <meta
+      property="og:description"
+      content="ssh:// links in agterm-win, installing OpenSSH on Windows, SSH keys, and which SSH agent to use: Windows ssh-agent, 1Password, Bitwarden, KeePassXC, Pageant, Gpg4win."
+    />
+    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/ssh" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/ssh" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/ssh" />
+    <script src="site.js"></script>
+    <link rel="stylesheet" href="style.css?v=14" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <nav id="site-nav">
+          <a href="./#install" class="keep">install</a>
+          <a href="./#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="./#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="ssh" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
+          <a href="uk/ssh" class="lang" hreflang="uk" lang="uk">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win · guide</div>
+        <h1>ssh links, OpenSSH and SSH agents</h1>
+        <p class="lede">
+          agterm-win opens <code>ssh://</code> links as sessions running ssh. This page sets up the pieces around it:
+          the OpenSSH Client, a key, and an SSH agent that keeps the key unlocked, so a login does not ask every time.
+        </p>
+        <p class="toc">
+          <a href="#links">ssh:// links</a> · <a href="#install">Install OpenSSH</a> · <a href="#keys">Keys</a> ·
+          <a href="#agents">SSH agents</a> · <a href="#wsl-docker">WSL, Docker and remotes</a>
+        </p>
+      </div>
+
+      <section id="links">
+        <div class="wrap">
+          <h2><a class="anchor" href="#links">ssh:// links</a></h2>
+          <p class="sub">A link such as <code>ssh://dev@build.example.com:2222</code> opens a new session named <code>dev@build.example.com:2222</code>.</p>
+          <ul>
+            <li><strong>In a pane</strong>, Ctrl+click the link.</li>
+            <li><strong>Anywhere in Windows</strong> (a browser, mail, a chat), once agterm opens ssh links: tick
+              Settings ▸ System ▸ <em>Open ssh:// links in agterm</em>, or the installer's <em>Open ssh:// links in agterm</em>
+              task. When another app already opens them, <em>Default Apps…</em> opens Windows' page where you pick agterm.
+              The Store copy registers the link type itself; pick it on the same page.</li>
+            <li><strong>Where ssh runs</strong> is Settings ▸ System ▸ <em>Run ssh in</em>: Windows' OpenSSH, a WSL
+              distribution, a Docker container, or any remote in <code>remotes.conf</code>.</li>
+            <li>Only a user, a host and a port are taken from a link; a link carrying anything else opens nothing. ssh itself
+              asks about a host key it has not seen. A failed login keeps the session open on the error.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="wrap">
+          <h2><a class="anchor" href="#install">Install OpenSSH on Windows</a></h2>
+          <p class="sub">Windows 10 (1809 and later) and Windows 11 ship the OpenSSH Client as an optional feature, usually already installed.</p>
+          <ul>
+            <li><strong>From agterm:</strong> a link on a PC without ssh offers <em>Install OpenSSH Client</em>, and
+              Settings ▸ System has <em>Install OpenSSH…</em>. Both ask for administrator rights once.</li>
+            <li><strong>From Windows:</strong> Settings ▸ System ▸ Optional features ▸ View features ▸ <em>OpenSSH Client</em>.</li>
+            <li><strong>From an administrator PowerShell:</strong>
+              <pre><span class="prompt">PS&gt; </span>Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0</pre></li>
+            <li>A newer build than Windows' own: <code>winget install Microsoft.OpenSSH.Preview</code>. agterm uses the
+              <code>ssh.exe</code> on PATH first.</li>
+          </ul>
+          <p>Microsoft's guide: <a href="https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse">Get started with OpenSSH for Windows</a>.</p>
+        </div>
+      </section>
+
+      <section id="keys">
+        <div class="wrap">
+          <h2><a class="anchor" href="#keys">Keys</a></h2>
+          <p class="sub">A key replaces the password; its passphrase is what the agent remembers.</p>
+          <ul>
+            <li><strong>Create one</strong> (a link offers <em>Create a Key</em> when you have none):
+              <pre><span class="prompt">PS&gt; </span>ssh-keygen -t ed25519</pre></li>
+            <li><strong>Put it on the host</strong>: Windows has no <code>ssh-copy-id</code>; this does the same:
+              <pre><span class="prompt">PS&gt; </span>type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh dev@host "umask 077; mkdir -p ~/.ssh; cat &gt;&gt; ~/.ssh/authorized_keys"</pre></li>
+            <li><strong>A hardware key</strong> (YubiKey, Windows Hello): <code>ssh-keygen -t ed25519-sk</code> with OpenSSH 8.9 or later.</li>
+          </ul>
+          <p>Microsoft's guide: <a href="https://learn.microsoft.com/windows-server/administration/openssh/openssh_keymanagement">Key-based authentication in OpenSSH for Windows</a>.</p>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">SSH agents: which one to use</a></h2>
+          <p class="sub">Windows' ssh finds an agent on the named pipe <code>\\.\pipe\openssh-ssh-agent</code>. Only one program can serve it, so pick one.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Agent</th><th>Where keys live</th><th>Good for</th></tr></thead>
+            <tbody>
+              <tr><th>Windows ssh-agent</th><td>Windows, protected by your account; kept across restarts once added</td>
+                <td>The default: nothing to install. Windows ships it turned off; a link offers <em>Turn On</em>, as does
+                  Settings ▸ System ▸ <em>Turn On Agent…</em> (<code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>).
+                  Add a key with <code>ssh-add</code>, or let a link keep the key you unlock (<em>Add My Key</em>).</td></tr>
+              <tr><th><a href="https://developer.1password.com/docs/ssh/agent/">1Password</a></th><td>Your 1Password vault</td>
+                <td>Keys synced between computers, each use approved with Windows Hello. Turn Windows' ssh-agent service off first.</td></tr>
+              <tr><th><a href="https://bitwarden.com/help/ssh-agent/">Bitwarden</a></th><td>Your Bitwarden vault</td>
+                <td>The same idea with Bitwarden's desktop app; also needs Windows' service off.</td></tr>
+              <tr><th><a href="https://keepassxc.org/docs/KeePassXC_UserGuide#_ssh_agent">KeePassXC</a></th><td>A local KeePass database</td>
+                <td>Offline keys: KeePassXC adds them to Windows' ssh-agent while the database is unlocked.</td></tr>
+              <tr><th><a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/">Pageant</a> (PuTTY)</th><td>.ppk files</td>
+                <td>Keys you already use with PuTTY: start it with <code>--openssh-config</code> and point ssh's
+                  <code>IdentityAgent</code> at the file it writes.</td></tr>
+              <tr><th><a href="https://www.gpg4win.org/">Gpg4win</a></th><td>GnuPG, smart cards</td>
+                <td>OpenPGP cards and YubiKeys in PGP mode: <code>enable-win32-openssh-support</code> in <code>gpg-agent.conf</code>.</td></tr>
+            </tbody>
+          </table></div>
+          <p>Not sure? Use Windows' own ssh-agent. Choose 1Password or Bitwarden if you already keep passwords there and
+            want the same keys on several computers.</p>
+          <p>A confirming agent (1Password, Bitwarden, keys added with <code>ssh-add -c</code>) asks once per login; agterm's
+            server windows log in one at a time so their prompts do not pile up.</p>
+        </div>
+      </section>
+
+      <section id="wsl-docker">
+        <div class="wrap">
+          <h2><a class="anchor" href="#wsl-docker">WSL, Docker and remotes</a></h2>
+          <p class="sub">With Run ssh in set to a WSL distribution, a container or a remote, the ssh there is that system's own.</p>
+          <ul>
+            <li>It uses that system's keys and agent, not Windows' (handing Windows' agent to them is
+              <a href="https://github.com/andriyg76/agterm-win/issues/910">planned</a>).</li>
+            <li>Install ssh there if it is missing: <code>sudo apt install openssh-client</code> in Debian or Ubuntu,
+              <code>apk add openssh-client</code> in Alpine.</li>
+            <li>To use the Windows agent from WSL today, call Windows' ssh from it: <code>ssh.exe dev@host</code>.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
