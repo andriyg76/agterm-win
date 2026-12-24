@@ -11,6 +11,9 @@
 - **`agtermctl session restore` no longer crashes agterm** on Windows. Pinning or clearing a pane's restore line closed
   agterm, and agterm-server for Windows, since 0.46.1, so a session-resume recipe crashed it the first time its agent
   started. A program started in the last five minutes before such a crash came back as a bare prompt in Re-run mode.
+- **Large text, log and diff pages open in seconds, not minutes.** Escaping the text of a page took time that grew with
+  the square of its size: a 4 MB log took about 45 seconds before it showed, a 4 MB diff two minutes; both take well
+  under a second now.
 - **Agent status hooks no longer time out on Windows** (#893). Each hook ran a PowerShell script that took one to three
   seconds, so Claude Code waited on them, and Codex, Copilot and Grok cut them off at 5 seconds and lost the status.
   The hooks now run `agtermctl agent-hook`, which only passes the event to agterm, and agterm decides
