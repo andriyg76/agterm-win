@@ -250,7 +250,7 @@ examples in **examples.md**; installable community workflows in **cookbook.md**.
 
 **tree** — print the workspace/session tree (`--json` for structured). Each session node carries
 `parent` (a companion's parent id, omitted for a top-level session), `collapsed` (true only for a parent
-whose companions are folded), `foreground`/`splitForeground` (the live argv of each pane's foreground process, omitted when the pane
+whose companions are saved folded), `foreground`/`splitForeground` (the live argv of each pane's foreground process, omitted when the pane
 is at its shell prompt, or running a setuid/setgid program like `top` or `sudo` whose argv macOS won't
 expose) — i.e. what each pane is currently running — `foregroundShell`/`splitForegroundShell` (the shell
 holding each pane's foreground as a basename, present exactly when that pane's `foreground` is omitted
@@ -378,8 +378,8 @@ in reference.md's `tree` section; `workspace filter on` with nothing marked is r
 unflags only when all are flagged, otherwise flags all; read back from each session's `flagged`) ·
 `workspace collapse [--target W] [--window W]` · `workspace expand [--target W] [--window W]` (collapse/expand ONE workspace
 in the sidebar tree — the per-workspace pair, distinct from the all-workspace `sidebar expand`/`collapse`;
-read the open/closed state back from the tree workspace node's `collapsed` flag, `true` when collapsed and
-omitted when expanded).
+read the saved fold back from the tree workspace node's `collapsed` flag, `true` when collapsed and
+omitted when expanded; a workspace opened to reveal a session still reports its saved fold).
 
 **session**
 - `session new [--cwd DIR] [--workspace W] [--workspace-name NAME] [--create-workspace] [--command CMD] [--profile NAME] [--wait] [--name NAME] [--after SID | --before SID] [--no-select]` —
@@ -773,7 +773,7 @@ shorter rows and a smaller indent; app-wide, no `--window`, echoes the result; r
 `dialogStyle`) ·
 `app icon <indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime>` (agterm for Windows: the app icon's color in every window; read back from `appIcon`) ·
 `sidebar expand [--window W]` (expand every workspace) ·
-`sidebar collapse [--window W]` (collapse all workspaces except the active one, which stays expanded) ·
+`sidebar collapse [--window W]` (collapse all workspaces except the current one, shown open when listed, with its saved fold kept) ·
 `sidebar width <points> [--window W]` (move the divider, clamped to 160...560pt; prints the stored width
 and reads back from the tree's top-level `sidebarWidth`) ·
 `sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]` (a page of your own
