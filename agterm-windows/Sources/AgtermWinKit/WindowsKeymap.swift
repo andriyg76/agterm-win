@@ -143,8 +143,8 @@ public struct WindowsKeymap: Sendable {
             return .consumed
         }
         switch matcher.advance(chord) {
-        case .fired(.builtin(let action)): return Self.command(for: action).map(Press.command) ?? .consumed
-        case .fired(.command(let id)): return keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
+        case .fired(.builtin(let action), _): return Self.command(for: action).map(Press.command) ?? .consumed
+        case .fired(.command(let id), _): return keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
         case .armed: return .consumed
         case .unmatched: return pending ? .consumed : .pass
         }
