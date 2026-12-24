@@ -437,7 +437,8 @@ pre {
 .gallery figure {
   margin: 0;
 }
-.gallery img {
+.gallery img,
+.gallery video {
   display: block;
   width: auto;
   max-width: 100%;

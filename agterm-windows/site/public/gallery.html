@@ -26,7 +26,7 @@
     <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/gallery" />
     <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/gallery" />
     <script src="site.js"></script>
-    <link rel="stylesheet" href="style.css?v=14" />
+    <link rel="stylesheet" href="style.css?v=15" />
   </head>
   <body>
     <header class="nav">
@@ -53,7 +53,7 @@
         <div class="eyebrow">agterm-win 0.47.1</div>
         <h1>Screens</h1>
         <p class="lede">Every window, menu, dialog and Settings page, with how to open it. Each picture has a link of its own.</p>
-        <p class="toc"><a href="#sessions">Workspaces and sessions</a> · <a href="#status">Agent status and attention</a> · <a href="#agents">Agents talking to each other</a> · <a href="#sidebar">Sidebar views</a> · <a href="#panes">Panes and layers</a> · <a href="#palettes">Palettes</a> · <a href="#dialogs">Dialogs scripts open</a> · <a href="#wsl">WSL and the control API</a> · <a href="#menus">Menus and windows</a> · <a href="#settings">Settings</a></p>
+        <p class="toc"><a href="#sessions">Workspaces and sessions</a> · <a href="#status">Agent status and attention</a> · <a href="#agent-clips">Agents in motion</a> · <a href="#agents">Agents talking to each other</a> · <a href="#sidebar">Sidebar views</a> · <a href="#panes">Panes and layers</a> · <a href="#palettes">Palettes</a> · <a href="#dialogs">Dialogs scripts open</a> · <a href="#wsl">WSL and the control API</a> · <a href="#menus">Menus and windows</a> · <a href="#settings">Settings</a></p>
         <p class="toc">Cookbook recipes, natively and in a WSL session, have <a href="cookbook/">pages of their own</a>.</p>
       </div>
 
@@ -110,6 +110,57 @@
           <figure id="notification-sidebar">
             <a href="assets/gallery/notification-sidebar.webp"><img src="assets/gallery/notification-sidebar.webp" width="1813" height="1020" loading="lazy" alt="The notification count beside a session" /></a>
             <figcaption><a class="anchor" href="#notification-sidebar">The notification count beside a session</a><span class="how">Settings ▸ Notifications ▸ Count notifications</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="agent-clips">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agent-clips">Agents on Windows, in motion</a></h2>
+          <p class="sub">Short clips of coding agents in agterm-win, each in a Windows PowerShell session. Watch the dot on the session's row: white while the agent works, orange while it waits for you, green when it is done. The statuses come from the hooks Help ▸ Install Agent Hooks… sets up, as agterm-win 0.49.2 runs them.</p>
+          <div class="gallery">
+          <figure id="agents-question-dialog">
+            <video controls muted playsinline preload="none" width="1332" height="530" poster="assets/gallery/agents-question-dialog.webp" aria-label="Claude asks, agterm shows the dialog">
+              <source src="assets/gallery/agents-question-dialog.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-question-dialog">Claude asks, agterm shows the dialog</a><span class="how"><a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/claude-question-dialog">Cookbook: claude-question-dialog</a> · the answer goes back to Claude</span></figcaption>
+          </figure>
+          <figure id="agents-three">
+            <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-three.webp" aria-label="Claude, Codex and Grok side by side">
+              <source src="assets/gallery/agents-three.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-three">Claude, Codex and Grok side by side</a><span class="how">One waits for an approval while the others finish</span></figcaption>
+          </figure>
+          <figure id="agents-claude">
+            <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-claude.webp" aria-label="Claude Code">
+              <source src="assets/gallery/agents-claude.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-claude">Claude Code</a><span class="how">working → waits for an approval → done</span></figcaption>
+          </figure>
+          <figure id="agents-codex">
+            <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-codex.webp" aria-label="Codex">
+              <source src="assets/gallery/agents-codex.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-codex">Codex</a><span class="how">working → waits for an approval → done</span></figcaption>
+          </figure>
+          <figure id="agents-copilot">
+            <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-copilot.webp" aria-label="GitHub Copilot CLI">
+              <source src="assets/gallery/agents-copilot.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-copilot">GitHub Copilot CLI</a><span class="how">working → waits for an approval → done</span></figcaption>
+          </figure>
+          <figure id="agents-grok">
+            <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-grok.webp" aria-label="Grok">
+              <source src="assets/gallery/agents-grok.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-grok">Grok</a><span class="how">working → waits for an approval → done</span></figcaption>
+          </figure>
+          <figure id="agents-agy">
+            <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-agy.webp" aria-label="Antigravity CLI (agy)">
+              <source src="assets/gallery/agents-agy.mp4" type="video/mp4" />
+            </video>
+            <figcaption><a class="anchor" href="#agents-agy">Antigravity CLI (agy)</a><span class="how">working → waits for an approval → done</span></figcaption>
           </figure>
           </div>
         </div>
