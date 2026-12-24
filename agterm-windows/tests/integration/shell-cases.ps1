@@ -368,6 +368,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "hooks-cases.ps1")
 . (Join-Path $PSScriptRoot "link-open-cases.ps1")
 . (Join-Path $PSScriptRoot "ssh-link-cases.ps1")
+. (Join-Path $PSScriptRoot "default-terminal-cases.ps1")
 . (Join-Path $PSScriptRoot "page-session-cases.ps1")
 . (Join-Path $PSScriptRoot "background-cases.ps1")
 . (Join-Path $PSScriptRoot "browser-clear-cases.ps1")

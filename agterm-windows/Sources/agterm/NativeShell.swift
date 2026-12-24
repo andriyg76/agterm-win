@@ -1276,6 +1276,7 @@ final class NativeShell {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         let openedPoints = terminalPoints
         let openedSshLinks = SshLinkHandler.state != .off
+        let openedDefaultTerminal = DefaultTerminal.state == .agterm
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: openedPoints,
                                                          notifications: settings.notifications, general: settings.general,
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
@@ -1286,7 +1287,7 @@ final class NativeShell {
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil,
                                                          unreadableSettings: NativeApp.settingsUnreadable ? settingsURL.lastPathComponent : nil,
                                                          sshLinks: openedSshLinks, wslDistributions: WSLRegistry.distributionNames(),
-                                                         sshRemotes: remotes.filter(SshRunner.isRemote)),
+                                                         sshRemotes: remotes.filter(SshRunner.isRemote), defaultTerminal: openedDefaultTerminal),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
                             preview: { [unowned self] in applyAppearance($0) },
@@ -1306,6 +1307,10 @@ final class NativeShell {
                                 // Settings ▸ System registers agterm for ssh:// links or takes it off (#909)
                                 if kept.sshLinks != openedSshLinks, SshLinkHandler.state != .packaged {
                                     if kept.sshLinks { SshLinkHandler.register() } else { SshLinkHandler.unregister() }
+                                }
+                                // and makes agterm Windows' default terminal or gives the choice back (#908)
+                                if kept.defaultTerminal != openedDefaultTerminal, ![.missing, .packaged].contains(DefaultTerminal.state) {
+                                    if kept.defaultTerminal { DefaultTerminal.register() } else { DefaultTerminal.unregister() }
                                 }
                                 // turning Active window only on shows this window's sidebar and hides the others', as on a Mac
                                 if kept.interface.activeWindowOnly, !settings.interface.activeWindowOnly { settings.sidebarVisible = true }
@@ -1751,6 +1756,12 @@ final class NativeShell {
     /// running `argv` first when Re-run commands replays one.
     func startPane(_ terminal: NativeTerminal, commandLine: String, directory: String?, environment: [String: String],
                    paneIdentity: Foundation.UUID?, run: PaneRun? = nil) {
+        // a console Windows handed over (#908) already runs: no Live sessions daemon and no shell integration can wrap it
+        if DefaultTerminal.isHandoff(commandLine) {
+            terminal.backedByZmx = false
+            terminal.reattach = nil
+            return terminal.start(commandLine)
+        }
         let environment = ShellIntegration.environment(for: commandLine, merging: environment)
         // without the claim, so a lead another client took and used stays theirs, as a Mac's Live pane
         if let paneIdentity, startUnderZmx(terminal, commandLine: commandLine, directory: directory, environment: environment,

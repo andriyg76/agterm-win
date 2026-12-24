@@ -41,6 +41,7 @@ $settingsIds = @{
     acrossWindows = 185; autoFollow = 186; autoFollowAway = 187
     sshLinks = 189; sshLinkState = 190; sshDefaultApps = 191; sshRunIn = 192; sshContainer = 193; sshClientState = 194
     sshInstallClient = 195; sshAgentOffers = 196; sshAgentState = 197; sshEnableAgent = 198; sshInstallGuide = 199; sshAgentGuide = 200
+    defaultTerminal = 201; defaultTerminalState = 202; defaultTerminalSettings = 203
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }

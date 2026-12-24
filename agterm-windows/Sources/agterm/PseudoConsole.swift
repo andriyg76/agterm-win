@@ -3,15 +3,20 @@ import WinSDK
 import agtermCore
 
 /// One program under a Windows pseudoconsole: bytes in through `write`, bytes out through `onOutput` on a reader
-/// thread, `onExit` once the program ends.
+/// thread, `onExit` once the program ends. A console handed over by Windows (#908) has no HPCON: it is resized and
+/// closed through the console host's signal pipe, as ConPTY itself does.
 final class PseudoConsole {
     // ProcThreadAttributeValue(22, FALSE, TRUE, FALSE): a function-like macro the importer does not bring over
     private static let pseudoConsoleAttribute = DWORD_PTR(0x0002_0016)
+    // ConPTY's PTY_SIGNAL_RESIZE_WINDOW, the signal pipe's resize message: its id, then the width and height
+    private static let resizeSignal: UInt16 = 8
 
-    private let console: HPCON
+    private let console: HPCON?
     private let input: HANDLE
     private let output: HANDLE
     private let process: HANDLE
+    /// handedOff are a handed-over console's signal pipe, then the handles it keeps until it closes.
+    private let handedOff: [HANDLE]
     let processID: DWORD
 
     /// `directory` is where the program starts, the caller's current directory when nil.
@@ -69,7 +74,24 @@ final class PseudoConsole {
         output = outputRead!
         process = info.hProcess
         processID = info.dwProcessId
+        handedOff = []
+        read(onOutput: onOutput, onExit: onExit)
+    }
 
+    /// init(handoff:) runs a console Windows handed to agterm as the default terminal: the program already runs, and
+    /// its console host reads `input` and writes `output`.
+    init(handoff: ConsoleHandoff, columns: Int16, rows: Int16, onOutput: @escaping (Data) -> Void, onExit: @escaping (DWORD) -> Void) {
+        console = nil
+        input = handoff.input
+        output = handoff.output
+        process = handoff.client
+        processID = GetProcessId(handoff.client)
+        handedOff = [handoff.signal] + [handoff.reference, handoff.server].compactMap { $0 }
+        read(onOutput: onOutput, onExit: onExit)
+        resize(columns: columns, rows: rows)
+    }
+
+    private func read(onOutput: @escaping (Data) -> Void, onExit: @escaping (DWORD) -> Void) {
         let output = self.output, process = self.process
         Thread {
             var buffer = [UInt8](repeating: 0, count: 64 * 1024)
@@ -98,12 +120,19 @@ final class PseudoConsole {
     }
 
     func resize(columns: Int16, rows: Int16) {
-        _ = ResizePseudoConsole(console, COORD(X: columns, Y: rows))
+        if let console {
+            _ = ResizePseudoConsole(console, COORD(X: columns, Y: rows))
+            return
+        }
+        var message = [Self.resizeSignal, UInt16(bitPattern: columns), UInt16(bitPattern: rows)]
+        var written: DWORD = 0
+        _ = WriteFile(handedOff[0], &message, DWORD(MemoryLayout<UInt16>.size * message.count), &written, nil)
     }
 
-    /// close ends the pseudoconsole, which ends the program's console and with it the reader thread.
+    /// close ends the pseudoconsole, which ends the program's console and with it the reader thread. A handed-over one
+    /// closes its signal pipe, which tells its console host to end the console.
     func close() {
-        ClosePseudoConsole(console)
+        if let console { ClosePseudoConsole(console) } else { handedOff.forEach { CloseHandle($0) } }
         CloseHandle(input)
     }
 
@@ -115,11 +144,14 @@ final class PseudoConsole {
     enum Failure: Error, CustomStringConvertible {
         case win32(String, DWORD)
         case hresult(String, HRESULT)
+        /// handoffEnded is a handed-over session whose console ended with the agterm that showed it (#908).
+        case handoffEnded
 
         var description: String {
             switch self {
             case .win32(let call, let code): "\(call) failed: Win32 error \(code)"
             case .hresult(let call, let code): "\(call) failed: HRESULT 0x\(String(UInt32(bitPattern: code), radix: 16))"
+            case .handoffEnded: "the console program this session showed ended when agterm quit"
             }
         }
     }

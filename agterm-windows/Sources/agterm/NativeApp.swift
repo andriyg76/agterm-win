@@ -822,6 +822,18 @@ enum NativeApp {
         }
     }
 
+    /// openHandoff shows a console Windows handed agterm as its default terminal (#908) as a new session in the window in
+    /// front, named after the program's title.
+    static func openHandoff(_ handoff: ConsoleHandoff, command: String) {
+        let shell = localForSession()
+        if handoff.show != SW_SHOWMINNOACTIVE, handoff.show != SW_SHOWMINIMIZED, handoff.show != SW_MINIMIZE { raise(shell) }
+        let title = handoff.title.isEmpty ? "Console" : (handoff.title as NSString).lastPathComponent
+        if shell.newLocal(command: command, name: title) == nil {
+            log(.warn, "default terminal: no session for a handed-over console")
+            if DefaultTerminal.take(command) != nil { handoff.discard() }
+        }
+    }
+
     /// openSshLink opens an `ssh://` link Windows handed agterm (#909) in the window in front, which comes forward.
     static func openSshLink(_ raw: String) {
         guard let link = SshLink.parse(raw) else { return log(.warn, "ssh links: refused a link agterm cannot pass to ssh safely") }

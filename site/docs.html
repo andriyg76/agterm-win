@@ -885,6 +885,13 @@ Back and Forward after the sidebar toggle, both available after a step back.
 Right-click agterm's taskbar button for its tasks.
 </figcaption>
 </figure>
+<p><strong>Default terminal (agterm for Windows).</strong> agterm can be Windows' default terminal application, so a console program started outside a terminal (a double-clicked <code>.bat</code>, <code>cmd</code> or <code>powershell</code> from Run or the Start menu, a tool that opens a console) shows up as a new session in the window in front, named after the program, instead of in a console window. Turn it on with <strong>Settings ▸ System ▸ Open console programs in agterm</strong>, or the installer's task of the same name; turning it off, or uninstalling, gives the choice back to what it was. Windows' own picker (<strong>Windows Settings…</strong>, System ▸ For developers ▸ Terminal) lists Windows' choices; agterm takes the console through Windows Terminal's OpenConsole.exe and its handoff proxy, which ship beside agterm.exe (MIT, from Windows Terminal 1.25).</p>
+<ul>
+<li>A handed-over program already runs when agterm gets it, so its session is not under Live sessions and does not come back after agterm quits; closing the session ends the program.</li>
+<li>A program started as administrator keeps its own console window: Windows does not hand an elevated console to a terminal registered for one user.</li>
+<li>When agterm is not running, Windows starts it for the program. The Store copy cannot be the default terminal yet; the installed and portable copies can.</li>
+</ul>
+
 <h3 id="navigation-close">Where you land after a close</h3>
 <p>Closing the session you are in returns you to the session you most recently worked in, not to the row next to it.</p>
 <ul>

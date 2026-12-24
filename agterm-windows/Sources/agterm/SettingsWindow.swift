@@ -39,6 +39,8 @@ final class SettingsWindow {
         var wslDistributions: [String] = []
         /// sshRemotes are the remotes.conf names Run ssh in lists; shown, never edited.
         var sshRemotes: [String] = []
+        /// defaultTerminal is Settings ▸ System's Open console programs in agterm: agterm as Windows' default terminal (#908).
+        var defaultTerminal = false
     }
 
     /// Face is a control's font: body text, a section's heading, or a caption over a group of rows.
@@ -92,7 +94,7 @@ final class SettingsWindow {
         case workspaceRowClick, activeWindowOnly, workspaceWeight, sidebarTint, snoozeWakeMode
         case acrossWindows, autoFollow, autoFollowAway, toolbarMode
         case sshLinks, sshLinkState, sshDefaultApps, sshRunIn, sshContainer, sshClientState, sshInstallClient, sshAgentOffers
-        case sshAgentState, sshEnableAgent, sshInstallGuide, sshAgentGuide
+        case sshAgentState, sshEnableAgent, sshInstallGuide, sshAgentGuide, defaultTerminal, defaultTerminalState, defaultTerminalSettings
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -341,7 +343,7 @@ final class SettingsWindow {
                agentStatus: agentStatus, keyMapping: keyMapping, blockedStatusSound: blockedSoundName, serverAtLaunch: serverAtLaunch,
                phoneIdleMinutes: phoneIdleMinutes, pairingSshd: pairingSshd, phonesUseTheme: phonesUseTheme,
                restorePicked: row(.restoreMode) >= 0, sshLinks: checked(.sshLinks), wslDistributions: original.wslDistributions,
-               sshRemotes: original.sshRemotes)
+               sshRemotes: original.sshRemotes, defaultTerminal: checked(.defaultTerminal))
     }
 
     fileprivate func command(_ id: Int32, notification: Int32) {
