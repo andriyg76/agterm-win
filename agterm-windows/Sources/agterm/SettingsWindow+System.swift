@@ -54,7 +54,7 @@ extension SettingsWindow {
         let terminal = add("BUTTON", "Open console programs in agterm (Windows' default terminal)", Self.toggle, 28, 432, 464, 22,
                            id: Control.defaultTerminal.rawValue)
         check(terminal, original.defaultTerminal)
-        if state == .missing || state == .packaged { EnableWindow(terminal, false) }
+        if !state.canChoose { EnableWindow(terminal, false) }
         add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 458, 340, 52, id: Control.defaultTerminalState.rawValue)
         add("BUTTON", "Windows Settings…", Self.push, 380, 460, 112, 26, id: Control.defaultTerminalSettings.rawValue)
         refreshSshState()
@@ -67,6 +67,7 @@ extension SettingsWindow {
         case .other: "Console programs open in another terminal, such as Windows Terminal."
         case .missing: "This copy has no OpenConsole.exe beside agterm.exe, which the default terminal needs."
         case .packaged: "The Store copy cannot be the default terminal yet; use the installer or the portable copy."
+        case .unsupported: "Windows 10 opens console programs in its own window; Windows 11 can open them in agterm."
         }
     }
 

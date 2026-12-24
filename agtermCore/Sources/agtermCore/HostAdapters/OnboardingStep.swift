@@ -9,6 +9,9 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
     /// firstAgents is the agents step's first ID, which a profile from before saved progress had finished.
     public static let firstAgents = 1
 
+    /// system offers agterm as Windows' default terminal and as the ssh:// links' handler (#908, #909).
+    case system = 3
+
     /// Only the original welcome is first-run-only. Existing profiles still get later steps.
     /// An explicit zero means the first launch was interrupted before the user answered.
     public static func progress(saved: Int?, welcomeShown: Bool?, hasPriorState: Bool) -> Int {

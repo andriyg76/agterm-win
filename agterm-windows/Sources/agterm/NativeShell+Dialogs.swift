@@ -135,6 +135,63 @@ extension NativeShell {
                   progress: completed, choice: NativeApp.settings.installAgentHooks)) else { return }
         switch step {
         case .agents: showWelcome()
+        case .system: showSystemStep()
+        }
+    }
+
+    /// showSystemStep offers agterm as Windows' default terminal and as the ssh:// links' handler, with the same
+    /// registrations Settings ▸ System makes, so either is undone there. Nothing is ticked in advance; Not now changes
+    /// nothing and still marks the step done.
+    private func showSystemStep() {
+        let isolated = Keys.isolatedState != nil
+        let terminal = DefaultTerminal.state
+        let links = SshLinkHandler.state
+        let offerTerminal = terminal != .agterm && terminal.canChoose
+        let offerLinks = links == .off
+        var buttons: [ControlAskButton] = []
+        if offerTerminal && offerLinks { buttons.append(ControlAskButton(id: "both", label: "Use agterm for both")) }
+        if offerTerminal { buttons.append(ControlAskButton(id: "terminal", label: offerLinks ? "Default terminal only" : "Use as default terminal")) }
+        if offerLinks { buttons.append(ControlAskButton(id: "links", label: offerTerminal ? "ssh:// links only" : "Open ssh:// links")) }
+        // nothing left to offer (both on, or neither possible here): the step is done without a screen
+        guard !buttons.isEmpty else {
+            NativeApp.settings.lastOnboardingStep = OnboardingStep.system.rawValue
+            NativeApp.saveSettings()
+            continueOnboarding()
+            return
+        }
+        buttons.append(ControlAskButton(id: "skip", label: "Not now"))
+        var notes = ["You can change either later in Settings → System."]
+        if offerLinks { notes.insert("Windows may ask once which app opens ssh:// links; pick agterm there.", at: 0) }
+        if offerTerminal { notes.insert("Programs started as administrator keep their own console window.", at: 0) }
+        var dialog = AppDialog(title: "agterm and Windows",
+            message: """
+            agterm can open console programs started outside a terminal (a .bat file, cmd from Run) as sessions, \
+            and open ssh:// links in a new session running ssh.
+
+            Default terminal: \(SettingsWindow.defaultTerminalText(terminal))
+            ssh:// links: \(SettingsWindow.sshLinkStateText(links))
+
+            \(notes.joined(separator: "\n"))
+            """, buttons: buttons, defaultID: nil, cancelID: "skip")
+        dialog.hasDefault = false
+        present(dialog) { [weak self] answer in
+            guard let choice = answer.buttonID else { return }
+            NativeApp.settings.lastOnboardingStep = OnboardingStep.system.rawValue
+            NativeApp.saveSettings()
+            var results: [String] = []
+            if isolated, choice != "skip" {
+                results.append("Nothing is registered in isolated instances.")
+            } else if offerTerminal, choice == "both" || choice == "terminal", !DefaultTerminal.register() {
+                results.append("agterm could not become the default terminal: \(SettingsWindow.defaultTerminalText(DefaultTerminal.state))")
+            }
+            if !isolated, offerLinks, choice == "both" || choice == "links" {
+                if !SshLinkHandler.register() {
+                    results.append("agterm could not register for ssh:// links: \(SettingsWindow.sshLinkStateText(SshLinkHandler.state))")
+                } else if case .registered = SshLinkHandler.state {
+                    results.append(SettingsWindow.sshLinkStateText(SshLinkHandler.state))
+                }
+            }
+            self?.finishWelcome(results.joined(separator: "\n\n"))
         }
     }
 

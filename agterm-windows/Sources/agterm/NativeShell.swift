@@ -1309,7 +1309,7 @@ final class NativeShell {
                                     if kept.sshLinks { SshLinkHandler.register() } else { SshLinkHandler.unregister() }
                                 }
                                 // and makes agterm Windows' default terminal or gives the choice back (#908)
-                                if kept.defaultTerminal != openedDefaultTerminal, ![.missing, .packaged].contains(DefaultTerminal.state) {
+                                if kept.defaultTerminal != openedDefaultTerminal, DefaultTerminal.state.canChoose {
                                     if kept.defaultTerminal { DefaultTerminal.register() } else { DefaultTerminal.unregister() }
                                 }
                                 // turning Active window only on shows this window's sidebar and hides the others', as on a Mac

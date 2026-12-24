@@ -567,6 +567,8 @@ typedef void (*nt_handoff_callback)(void *context, void *input, void *output, vo
 int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
 // nt_defterm_stop revokes the class, so the console host starts its own window again.
 void nt_defterm_stop(void);
+// nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
+uint32_t nt_windows_build(void);
 
 #ifdef __cplusplus
 }
