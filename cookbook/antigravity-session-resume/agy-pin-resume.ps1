@@ -51,7 +51,11 @@ try {
     if ($conversationId -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9_-]*$') { exit 0 }
 
     $AgtermCtl = if ($env:AGTERMCTL) { $env:AGTERMCTL } else { 'agtermctl' }
-    & $AgtermCtl session restore "agy --conversation $conversationId" --target $env:AGTERM_SESSION_ID `
-        --pane-id $env:AGTERM_PANE_ID --socket $env:AGTERM_SOCKET *> $null
+    $ErrorActionPreference = 'Continue'
+    $reply = @(& $AgtermCtl session restore "agy --conversation $conversationId" --target $env:AGTERM_SESSION_ID `
+        --pane-id $env:AGTERM_PANE_ID --socket $env:AGTERM_SOCKET 2>&1 | ForEach-Object -Process { "$_" })
+    if ($LASTEXITCODE -ne 0) {
+        [Console]::Error.WriteLine("agy-pin-resume: agterm did not pin this pane's restore line, so a restart will not resume it: $($reply -join ' ')")
+    }
 } catch { $null = $_ }
 exit 0
