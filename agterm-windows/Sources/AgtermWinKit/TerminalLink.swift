@@ -87,20 +87,23 @@ public enum TerminalLink {
         return (text, index)
     }
 
-    /// url is the address whose characters include `index`, with `www.` given https and closing punctuation trimmed.
+    /// url is the address whose characters include `index`, a web or `ssh://` one (#909), with `www.` given https and closing
+    /// punctuation trimmed.
     public static func url(in text: [Character], at index: Int) -> String? {
         guard text.indices.contains(index), !separates(text[index]) else { return nil }
         var start = index, end = index
         while start > 0, !separates(text[start - 1]) { start -= 1 }
         while end + 1 < text.count, !separates(text[end + 1]) { end += 1 }
         var word = String(text[start...end])
-        guard let scheme = ["https://", "http://", "www."].first(where: { word.lowercased().contains($0) }),
+        guard let scheme = ["https://", "http://", "ssh://", "www."].first(where: { word.lowercased().contains($0) }),
               let found = word.lowercased().range(of: scheme) else { return nil }
         let offset = word.distance(from: word.startIndex, to: found.lowerBound)
         guard start + offset <= index else { return nil }
         word = String(word.dropFirst(offset))
         while let last = word.last, ".,;:!?'\"".contains(last) || closesUnopened(last, in: word) { word.removeLast() }
         guard word.count > scheme.count, start + offset + word.count > index else { return nil }
+        // an ssh address is a link only when agterm can open it (a `git+ssh://…/repo.git` remote is not)
+        if scheme == "ssh://", SshLink.parse(word) == nil { return nil }
         return scheme == "www." ? "https://" + word : word
     }
 

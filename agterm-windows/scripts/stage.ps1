@@ -132,6 +132,13 @@ Copy-Item (Join-Path $ghosttyVT "LICENSE") (Join-Path $Output "libghostty-vt-LIC
 New-Item -ItemType Directory (Join-Path $Output "licenses") | Out-Null
 Copy-Item -Recurse (Join-Path $ghosttyVT "licenses") (Join-Path $Output "licenses\libghostty-vt")
 Copy-Item -Recurse (Join-Path $root "Resources\licenses\nordic-theme") (Join-Path $Output "licenses\nordic-theme")
+# Windows Terminal's console host and its handoff proxy, which agterm as the default terminal registers (#908)
+$openConsole = Join-Path $root "vendor\openconsole"
+# always: its version-and-architecture stamp replaces another -Arch's files left from an earlier stage
+& (Join-Path $PSScriptRoot "fetch-openconsole.ps1") -Arch $Arch
+Copy-Item (Join-Path $openConsole "OpenConsole.exe"), (Join-Path $openConsole "OpenConsoleProxy.dll") $Output
+New-Item -ItemType Directory (Join-Path $Output "licenses\windows-terminal") | Out-Null
+Copy-Item (Join-Path $openConsole "LICENSE"), (Join-Path $openConsole "NOTICE.html") (Join-Path $Output "licenses\windows-terminal")
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $Output }
 if ($Configuration -eq "debug") {
     Get-ChildItem $SwiftRuntime -Filter "*.dll" | % { Copy-Item $_.FullName $Output }

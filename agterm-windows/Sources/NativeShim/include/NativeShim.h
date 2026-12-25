@@ -556,6 +556,18 @@ void nt_process_snapshot(nt_process_fn each, void *context);
 // holds it, or -1 when it cannot be read.
 int32_t nt_process_command_line(uint32_t pid, uint16_t *out, int32_t capacity);
 
+// agterm as Windows' default terminal application (#908). nt_defterm_listen registers the class `clsid` (a "{…}" string)
+// that the console host named by HKCU\Console\%%Startup DelegationConsole creates for a console program started outside a
+// terminal, from a thread of its own; it returns the registration's HRESULT. Each handoff calls `callback` on a COM thread
+// with handles the app then owns: `input` the terminal writes, `output` it reads, `signal` it resizes and closes the
+// console through, `reference` and `server` the console host's, `client` the program, its startup title and its
+// SW_* show state (-1 when none was asked).
+typedef void (*nt_handoff_callback)(void *context, void *input, void *output, void *signal, void *reference, void *server,
+                                    void *client, const uint16_t *title, int32_t show);
+int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
+// nt_defterm_stop revokes the class, so the console host starts its own window again.
+void nt_defterm_stop(void);
+
 #ifdef __cplusplus
 }
 #endif

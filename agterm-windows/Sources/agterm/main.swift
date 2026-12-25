@@ -165,6 +165,10 @@ private func claimStateDirectory() {
             Startup.abandon()
             exit(0)
         }
+        if let launchedLink, handOffWhileStarting(link: launchedLink) {
+            Startup.abandon()
+            exit(0)
+        }
         reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path.replacingOccurrences(of: "/", with: "\\"))). "
             + "Reach them with agtermctl, or quit that one and start agterm again."
     case .unavailable(let detail):
@@ -174,6 +178,18 @@ private func claimStateDirectory() {
     Startup.abandon()
     _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
     exit(1)
+}
+
+/// handOffWhileStarting(link:) is `handOffWhileStarting` for an `ssh://` link (#909).
+private func handOffWhileStarting(link: String) -> Bool {
+    for _ in 0..<80 {
+        if JumpListHandOff.sendLink(link, stateDirectory: stateDirectory.path) {
+            log("ssh links: handed a link to the starting agterm")
+            return true
+        }
+        Sleep(250)
+    }
+    return false
 }
 
 /// handOffWhileStarting hands `task` to the agterm holding the state directory, retrying for a while since one that is
@@ -196,6 +212,13 @@ MainQueue.start()
 private let jumpListTask = JumpListTask.parse(CommandLine.arguments)
 if let jumpListTask, JumpListHandOff.send(jumpListTask, stateDirectory: stateDirectory.path) {
     log("jump list: handed \(jumpListTask.rawValue) to the running agterm")
+    exit(0)
+}
+
+// an `ssh://` link Windows opened agterm with (#909) goes to the running agterm the same way, and this process ends
+private let launchedLink = SshLink.launched(CommandLine.arguments)
+if let launchedLink, JumpListHandOff.sendLink(launchedLink, stateDirectory: stateDirectory.path) {
+    log("ssh links: handed a link to the running agterm")
     exit(0)
 }
 
@@ -272,6 +295,10 @@ MainActor.assumeIsolated {
         // posted after the launch's own first work, so the task finds the windows open; New Window is the launch itself,
         // which opens a window, so a cold start does not add a second one
         if let jumpListTask, jumpListTask != .newWindow { DispatchQueue.main.async { NativeApp.perform(jumpListTask) } }
+        if let launchedLink { DispatchQueue.main.async { NativeApp.openSshLink(launchedLink) } }
+        // the console host reaches this agterm when it is Windows' default terminal (#908); a launch COM made for a handoff
+        // (`-Embedding`) is an ordinary launch that then takes it
+        DefaultTerminal.listen { NativeApp.openHandoff($0, command: $1) }
     }
 }
 

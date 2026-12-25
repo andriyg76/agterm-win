@@ -885,6 +885,13 @@ Back and Forward after the sidebar toggle, both available after a step back.
 Right-click agterm's taskbar button for its tasks.
 </figcaption>
 </figure>
+<p><strong>Default terminal (agterm for Windows).</strong> agterm can be Windows' default terminal application, so a console program started outside a terminal (a double-clicked <code>.bat</code>, <code>cmd</code> or <code>powershell</code> from Run or the Start menu, a tool that opens a console) shows up as a new session in the window in front, named after the program, instead of in a console window. Turn it on with <strong>Settings ▸ System ▸ Open console programs in agterm</strong>, or the installer's task of the same name; turning it off, or uninstalling, gives the choice back to what it was. Windows' own picker (<strong>Windows Settings…</strong>, System ▸ For developers ▸ Terminal) lists Windows' choices; agterm takes the console through Windows Terminal's OpenConsole.exe and its handoff proxy, which ship beside agterm.exe (MIT, from Windows Terminal 1.25).</p>
+<ul>
+<li>A handed-over program already runs when agterm gets it, so its session is not under Live sessions and does not come back after agterm quits; closing the session ends the program.</li>
+<li>A program started as administrator keeps its own console window: Windows does not hand an elevated console to a terminal registered for one user.</li>
+<li>When agterm is not running, Windows starts it for the program. The Store copy cannot be the default terminal yet; the installed and portable copies can.</li>
+</ul>
+
 <h3 id="navigation-close">Where you land after a close</h3>
 <p>Closing the session you are in returns you to the session you most recently worked in, not to the row next to it.</p>
 <ul>
@@ -2554,6 +2561,16 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <p>With a Session overlay choice selected, outside a program that captures the mouse, ⌘⇧-click sends that one link to the browser; use Shift-click to extend a selection. In a program that captures the mouse, ⌘⇧-click is the ordinary link click and follows the setting.</p>
 <p>The link still opens in the browser when it sits in a HUD, when a HUD is up on the session, when the terminal is zoomed, when the session already has an overlay, or in the quick terminal. So does a plain http link to anything but a local address (localhost, a <code>*.localhost</code> name on macOS 26 and later, a <code>.local</code> name, a loopback, private or link-local IP address), which the overlay could not load. One exception: a page an earlier click opened and you then hid with ⇧⌘J is replaced by the new link and shown.</p>
 <p>In agterm for Windows, Ctrl takes ⌘'s place, in a HUD too, an agterm-server session's included: hold Ctrl over a link in a HUD to see its target in the panel, and Ctrl+click it. A web link opens in your browser and a file on this PC is revealed in Explorer. Without Ctrl, a click passes through the HUD to the pane under it.</p>
+<h4 id="links-ssh">ssh links (agterm for Windows)</h4>
+<p>An <code>ssh://user@host:port</code> link opens a new session running ssh to that host, named <code>user@host:port</code>. A Ctrl+click on one in a pane does it, and so does a click anywhere in Windows (a browser, mail, a chat) once agterm opens ssh links: tick <strong>Settings ▸ System ▸ Open ssh:// links in agterm</strong>, or the installer's <strong>Open ssh:// links in agterm</strong> task. When another app already opens them, <strong>Default Apps…</strong> opens Windows' page where you choose agterm; the Store copy registers the link type itself and is chosen there too. Turning it off while Windows has agterm chosen for ssh opens Default apps too, since only you can pick the app that takes over. On the command line it is <code>agterm.exe --url ssh://host</code>, which hands the link to the agterm already running.</p>
+<ul>
+<li>Only a user, a host and a port are taken from the link; one carrying anything else, or a name that starts with <code>-</code>, opens nothing. ssh itself asks about a host key it has not seen.</li>
+<li><strong>Run ssh in</strong> picks where ssh runs: Windows' own OpenSSH (the default), a WSL distribution, a remote of <code>remotes.conf</code>, or a Docker container by name.</li>
+<li>When Windows has no OpenSSH Client, the link offers to install it (with administrator rights) or to pick WSL or Docker.</li>
+<li>With Windows' OpenSSH, the link also offers to turn on the SSH agent, which Windows ships turned off, and, when the agent holds no key, to keep the key you unlock at this login or to create one; tick off <strong>Offer to turn on the SSH agent and add my key</strong> to stop the offers. Settings ▸ System shows the client and the agent and has the same buttons.</li>
+<li>When ssh fails (a refused or unreachable host) the session stays open on the error until a key is pressed; a logout closes it.</li>
+</ul>
+<p>Installing OpenSSH, making a key and choosing an SSH agent (Windows' own, 1Password, Bitwarden, KeePassXC, Pageant, Gpg4win): <a href="https://agterm-win.gushuley.com/ssh">the ssh guide</a>.</p>
 <h4 id="links-files">Local files</h4>
 <p>A ⌘-click on a local path opens it over its session. The path can be plain output, such as <code>/tmp/shot.png</code> or <code>~/notes.md</code>, or a <code>file://</code> link of the kind <code>ls --hyperlink</code>, eza and many compilers print.</p>
 <table>

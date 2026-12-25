@@ -81,6 +81,28 @@ Name: "iconcrimson"; Description: "Crimson (Debian)"; GroupDescription: "App ico
 Name: "iconnavy"; Description: "Navy (Fedora)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconocean"; Description: "Ocean (Alpine)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconlime"; Description: "Lime (Linux Mint)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
+; the same keys Settings > System writes (SshLinkHandler.swift, #909); the ssh scheme's own key only while no other app holds it
+Name: "sshlinks"; Description: "Open ssh:// links in agterm"; GroupDescription: "System:"; Flags: unchecked
+; agterm as Windows' default terminal (#908): written in [Code], since it keeps the choice it replaces
+Name: "defaultterminal"; Description: "Open console programs in agterm (Windows' default terminal)"; GroupDescription: "System:"; Flags: unchecked
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueData: "agterm ssh link"; Flags: uninsdeletekey; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "agterm"; Flags: uninsdeletekey; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "A simply good terminal with a full control API."; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\agterm\Capabilities\URLAssociations"; ValueType: string; ValueName: "ssh"; ValueData: "agterm.ssh"; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "agterm"; ValueData: "Software\agterm\Capabilities"; Flags: uninsdeletevalue; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueData: "URL:ssh"; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks; Check: SshSchemeFree
+; an uninstall takes away what Settings > System registered, without the task
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: none; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: none; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "agterm"; Flags: uninsdeletevalue dontcreatekey
 
 [Icons]
 ; the AppUserModelID agterm-win sets on itself, so a pinned shortcut and the running window are one taskbar button
@@ -129,8 +151,140 @@ begin
   RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Copy(Path, 2, Length(Path) - 2));
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+// agterm as Windows' default terminal (#908): the keys DefaultTerminal.swift writes, with the choice it replaces kept
+const
+  AgtermClsid = '{5C270304-1889-451F-BBC7-67FB692348ED}';
+  OpenConsoleClsid = '{2EACA947-7F5F-4CFA-BA87-8F7FBEEFBE69}';
+  ProxyClsid = '{3171DE52-6EFA-4AEF-8A9F-D02BD67E7A4F}';
+  WindowsDecides = '{00000000-0000-0000-0000-000000000000}';
+  Startup = 'Console\%%Startup';
+  Saved = 'Software\agterm\DefaultTerminal';
+
+function ValueOr(Key, Name, Default: String): String;
 begin
+  if not RegQueryStringValue(HKCU, Key, Name, Result) then Result := Default;
+end;
+
+// SharedKeys are the keys OpenConsole's chain shares with other terminals, and SharedData what agterm writes there
+procedure SharedKeys(var Keys, Data: TArrayOfString);
+var
+  App: String;
+  I: Integer;
+begin
+  App := ExpandConstant('{app}');
+  SetArrayLength(Keys, 7);
+  SetArrayLength(Data, 7);
+  Keys[0] := 'Software\Classes\CLSID\' + OpenConsoleClsid + '\LocalServer32';
+  Data[0] := '"' + App + '\OpenConsole.exe"';
+  Keys[1] := 'Software\Classes\CLSID\' + ProxyClsid + '\InprocServer32';
+  Data[1] := App + '\OpenConsoleProxy.dll';
+  Keys[2] := '{59D55CCE-FC8A-48B4-ACE8-0A9286C6557F}';
+  Keys[3] := '{AA6B364F-4A50-4176-9002-0AE755E7B5EF}';
+  Keys[4] := '{6F23DA90-15C5-4203-9DB0-64E73F1B1B00}';
+  Keys[5] := '{E686C757-9A35-4A1C-B3CE-0BCC8B5C69F4}';
+  Keys[6] := '{746E6BC0-AB05-4E38-AB14-71E86763141F}';
+  for I := 2 to 6 do begin
+    Keys[I] := 'Software\Classes\Interface\' + Keys[I] + '\ProxyStubClsid32';
+    Data[I] := ProxyClsid;
+  end;
+end;
+
+// ParentKey is a key's path without its last part
+function ParentKey(Key: String): String;
+var
+  I: Integer;
+begin
+  Result := Key;
+  for I := Length(Key) downto 1 do
+    if Key[I] = '\' then begin
+      Result := Copy(Key, 1, I - 1);
+      Exit;
+    end;
+end;
+
+procedure RegisterDefaultTerminal();
+var
+  Keys, Data: TArrayOfString;
+  Held: String;
+  I: Integer;
+begin
+  SharedKeys(Keys, Data);
+  // the first registration keeps every shared key another terminal holds
+  if not RegValueExists(HKCU, Saved, 'DelegationTerminal') then
+    for I := 0 to GetArrayLength(Keys) - 1 do
+      if RegQueryStringValue(HKCU, Keys[I], '', Held) then
+        RegWriteStringValue(HKCU, Saved + '\Displaced', Keys[I], Held);
+  // the choice agterm replaces now, which a user may have changed in Windows since an earlier registration
+  if CompareText(ValueOr(Startup, 'DelegationTerminal', ''), AgtermClsid) <> 0 then begin
+    RegWriteStringValue(HKCU, Saved, 'DelegationConsole', ValueOr(Startup, 'DelegationConsole', WindowsDecides));
+    RegWriteStringValue(HKCU, Saved, 'DelegationTerminal', ValueOr(Startup, 'DelegationTerminal', WindowsDecides));
+  end;
+  RegWriteStringValue(HKCU, 'Software\Classes\CLSID\' + AgtermClsid, '', 'agterm default terminal');
+  RegWriteStringValue(HKCU, 'Software\Classes\CLSID\' + AgtermClsid + '\LocalServer32', '', '"' + ExpandConstant('{app}') + '\agterm.exe"');
+  RegWriteStringValue(HKCU, 'Software\Classes\CLSID\' + ProxyClsid + '\InprocServer32', 'ThreadingModel', 'Both');
+  for I := 0 to GetArrayLength(Keys) - 1 do
+    RegWriteStringValue(HKCU, Keys[I], '', Data[I]);
+  RegWriteStringValue(HKCU, Startup, 'DelegationConsole', OpenConsoleClsid);
+  RegWriteStringValue(HKCU, Startup, 'DelegationTerminal', AgtermClsid);
+end;
+
+// UnregisterDefaultTerminal gives the choice back and puts back the shared keys agterm displaced, removing those it
+// wrote that still point into {app}
+procedure UnregisterDefaultTerminal();
+var
+  Keys, Data: TArrayOfString;
+  Value: String;
+  I: Integer;
+begin
+  // nothing to undo when agterm never registered: shared keys with agterm's values may be another terminal's
+  if not RegValueExists(HKCU, Saved, 'DelegationTerminal') then begin
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + AgtermClsid);
+    Exit;
+  end;
+  SharedKeys(Keys, Data);
+  if CompareText(ValueOr(Startup, 'DelegationTerminal', ''), AgtermClsid) = 0 then begin
+    RegWriteStringValue(HKCU, Startup, 'DelegationConsole', ValueOr(Saved, 'DelegationConsole', WindowsDecides));
+    RegWriteStringValue(HKCU, Startup, 'DelegationTerminal', ValueOr(Saved, 'DelegationTerminal', WindowsDecides));
+  end;
+  for I := 0 to GetArrayLength(Keys) - 1 do
+    if RegQueryStringValue(HKCU, Keys[I], '', Value) and (CompareText(Value, Data[I]) = 0) then begin
+      if RegQueryStringValue(HKCU, Saved + '\Displaced', Keys[I], Value) then
+        RegWriteStringValue(HKCU, Keys[I], '', Value)
+      else begin
+        // only the subkey agterm wrote; the class or interface above it goes only when nothing else is left there
+        RegDeleteKeyIncludingSubkeys(HKCU, Keys[I]);
+        RegDeleteKeyIfEmpty(HKCU, ParentKey(Keys[I]));
+      end;
+    end;
+  RegDeleteKeyIncludingSubkeys(HKCU, Saved);
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + AgtermClsid);
+end;
+
+// the ssh scheme's key is agterm's to write or remove only while it is free or runs this agterm.exe (#909)
+function SshCommand(): String;
+begin
+  Result := '"' + ExpandConstant('{app}') + '\agterm.exe" --url "%1"';
+end;
+
+function SshSchemeFree(): Boolean;
+var
+  Command: String;
+begin
+  // this user's key first, then the machine's, which a key of this user's would shadow
+  if RegQueryStringValue(HKCU, 'Software\Classes\ssh\shell\open\command', '', Command) then
+    Result := CompareText(Command, SshCommand()) = 0
+  else
+    Result := not RegQueryStringValue(HKLM, 'Software\Classes\ssh\shell\open\command', '', Command);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command: String;
+begin
+  if CurUninstallStep = usUninstall then UnregisterDefaultTerminal();
+  if CurUninstallStep = usUninstall then
+    if RegQueryStringValue(HKCU, 'Software\Classes\ssh\shell\open\command', '', Command)
+      and (CompareText(Command, SshCommand()) = 0) then RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\ssh');
   if CurUninstallStep = usPostUninstall then RemoveFromUserPath(ExpandConstant('{app}'));
 end;
 
@@ -142,6 +296,7 @@ var
 begin
   if CurStep <> ssPostInstall then Exit;
   AddToUserPath(ExpandConstant('{app}'));
+  if WizardIsTaskSelected('defaultterminal') then RegisterDefaultTerminal();
   // where Check for Updates looks and what it offers: winget and choco pass /CHANNEL, a plain run is GitHub's installer
   SaveStringToFile(ExpandConstant('{app}\channel'), Lowercase(ExpandConstant('{param:CHANNEL|github}')), False);
   // the icon a window shows while Settings names none, matching the Start menu shortcut's

@@ -40,6 +40,10 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var workspaceRowClickExpands: Bool?
     /// logLevel is a `LogLevel` as the user wrote it, read at launch (`LogLevel.starting`) and kept through saves; nil is `warn`.
     public var logLevel: String?
+    /// sshRunIn is where an `ssh://` link's ssh runs, an `SshRunner` as stored; nil is Windows' OpenSSH (#909).
+    public var sshRunIn: String?
+    /// sshAgentOffers false stops a link from offering to turn on the SSH agent or add a key; nil offers.
+    public var sshAgentOffers: Bool?
 
     /// rowClickExpands reads `workspaceRowClickExpands`, on for nil.
     public var rowClickExpands: Bool { workspaceRowClickExpands ?? true }
@@ -49,6 +53,11 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var asksBeforeQuit: Bool { confirmQuit ?? true }
 
     public var serverUpdatePolicy: ServerUpdatePolicy { serverUpdates ?? .ask }
+
+    /// sshRunner reads `sshRunIn`, Windows for nil or a value it cannot read.
+    public var sshRunner: SshRunner { SshRunner(stored: sshRunIn) ?? .windows }
+
+    public var offersSshAgent: Bool { sshAgentOffers ?? true }
 
     public var effectiveLinkOpenMode: LinkOpenMode { linkOpenMode.flatMap(LinkOpenMode.init(rawValue:)) ?? .browser }
 
@@ -76,6 +85,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
         workspaceRowClickExpands = try container.decodeIfPresent(Bool.self, forKey: .workspaceRowClickExpands)
         logLevel = try? container.decodeIfPresent(String.self, forKey: .logLevel)
+        sshRunIn = try? container.decodeIfPresent(String.self, forKey: .sshRunIn)
+        sshAgentOffers = try? container.decodeIfPresent(Bool.self, forKey: .sshAgentOffers)
     }
 
     public var flaggedLayout: FlaggedViewLayout {
