@@ -378,7 +378,7 @@ struct ControlDispatcherTests {
         ))
         let missingName = await dispatcher.dispatch(ControlRequest(cmd: .sessionRename, target: "session"))
 
-        let usage = ControlResponse(ok: false, error: "session.go requires --to next|prev|first|last|next-attention|prev-attention|back|forward|N")
+        let usage = ControlResponse(ok: false, error: "session.go requires --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N")
         #expect(missingDirection == usage)
         #expect(badDirection == usage)
         #expect(zeroPosition == usage)

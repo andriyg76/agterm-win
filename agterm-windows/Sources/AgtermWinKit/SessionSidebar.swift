@@ -138,18 +138,28 @@ public enum SessionSidebar {
     }
 
     /// attentionNeighbor steps from `current` through `order` to the next session `stops` takes, wrapping and never
-    /// landing on `current`, as agtermCore's attention navigation does; nil when no other session stops it.
+    /// landing on `current`: agtermCore's `SessionStep`, which attention navigation uses; nil when no other session stops it.
     public nonisolated static func attentionNeighbor(of current: UUID?, in order: [UUID], forward: Bool,
                                                      stops: (UUID) -> Bool) -> UUID? {
-        guard !order.isEmpty else { return nil }
-        let index = current.flatMap { order.firstIndex(of: $0) }
-        let start = index ?? (forward ? -1 : order.count)
-        for step in 1...order.count {
-            let candidate = ((start + (forward ? step : -step)) % order.count + order.count) % order.count
-            if candidate == index { break }
-            if stops(order[candidate]) { return order[candidate] }
+        SessionStep.neighbor(of: current, in: order, forward: forward, accepts: stops)
+    }
+
+    /// shownSessionIDs is the session rows `items` draws open: none under a folded workspace or companion group.
+    public nonisolated static func shownSessionIDs(_ items: [Item]) -> Set<UUID> {
+        var shown = Set<UUID>()
+        func walk(_ item: Item) {
+            if !item.isWorkspace { shown.insert(item.id) }
+            if item.expanded { item.children.forEach(walk) }
         }
-        return nil
+        items.forEach(walk)
+        return shown
+    }
+
+    /// visibleNeighbor is Previous or Next Visible Session: the next row `shown` holds, wrapping, scanning from `current`
+    /// even when its own row is folded away: agtermCore's `SessionStep`, as visible navigation uses it. With `current` not in `order` it
+    /// is the first shown row; nil when no other row is shown.
+    public nonisolated static func visibleNeighbor(of current: UUID?, in order: [UUID], shown: Set<UUID>, forward: Bool) -> UUID? {
+        SessionStep.neighbor(of: current, in: order, forward: forward, startAtFirst: true, accepts: shown.contains)
     }
 
     /// launch is what selecting `session` runs: its attach command, or a notice where there is nothing to attach.

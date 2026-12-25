@@ -625,7 +625,7 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   renders even in every toolbar mode. Only a drag captures the live divider; `session.resize`, the
   double-click reset and the first-layout seed set the value directly. A shown split therefore always
   reports a ratio, so absence means no split or one never shown, never "at the default".
-- `session.go --to next|prev|first|last|next-attention|prev-attention|back|forward|N` operates on current selection in
+- `session.go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N` operates on current selection in
   the placement store, wraps within filtered scope, and returns selected ID. It has no target.
   `back`/`forward` step the window's `navigationHistory` instead, never wrap, and answer `AppStore.navigationError`'s
   no-target text at either end; [[menu-actions]] owns what records.
@@ -3066,8 +3066,10 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   path, a URL replica retains `url`.
 - A presenter that refuses the page answers `pageRejected`; the origin's open already answered ok, so the page
   ends `dismissed` and the reason is logged there. A claim timeout ends the page `dismissed`.
-  Helper loss and presenter loss close the channel, and the page is the placement pass's (Open work, below). Every way a replica leaves its slot tells the origin once (`pageClosed`), through
-  `HtmlOverlayReleases.onReplicaRelease`, URL replicas included.
+  Helper loss and presenter loss close the channel, and the page is the placement pass's (Open work, below). A replica closed on its own tells the origin once (`pageClosed`), through
+  `HtmlOverlayReleases.onReplicaRelease`, URL replicas included. One leaving with its row or window must not, since that
+  would end the page on the origin too: `AppStore.stopRemoteStream(of:)` ends the row's stream before its pages are
+  released, and the origin then takes the page back as for any lost presenter.
 - Losing the presenter ends its program overlays for good: no later stream adopts one. An unclaimed job is cancelled,
   a held surface's slot is freed, and a running job keeps its slot until its helper reports, which the
   helper does when the ssh terminal goes. On the viewer a held surface closes at once and a running one

@@ -51,6 +51,7 @@ extension AppActions {
             dashboardOpen: frontmostDashboard?.isOpen == true,
             hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
+            otherWindowHasKey: WindowRegistry.shared.otherWindowHasKey,
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
             activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
@@ -116,6 +117,8 @@ extension AppActions {
         case .clearStatus: clearActiveSessionStatus()
         case .previousSession: selectPreviousSession()
         case .nextSession: selectNextSession()
+        case .previousVisibleSession: selectPreviousVisibleSession()
+        case .nextVisibleSession: selectNextVisibleSession()
         case .previousAttentionSession: selectPreviousAttentionSession()
         case .nextAttentionSession: selectNextAttentionSession()
         case .previousWorkspace: selectPreviousWorkspace()

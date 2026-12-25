@@ -9,6 +9,7 @@ public struct WindowsKeymap: Sendable {
     public static let actions: [(command: NativeMenu.Command, action: Action)] = [
         (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.detachedSessions, .detachedSessions), (.pairPhone, .pairPhone), (.attachRemote, .attachRemote), (.attachRemoteAttention, .attachRemoteAttention), (.newRemoteSession, .newRemoteSession), (.openRemoteWindow, .openRemoteWindow), (.renameSession, .renameSession),
         (.closeSession, .closeSession), (.nextSession, .nextSession), (.previousSession, .previousSession), (.firstSession, .firstSession), (.lastSession, .lastSession), (.sessionBack, .sessionBack), (.sessionForward, .sessionForward),
+        (.previousVisibleSession, .previousVisibleSession), (.nextVisibleSession, .nextVisibleSession),
         (.find, .toggleSearch), (.fontBigger, .increaseFontSize), (.fontSmaller, .decreaseFontSize), (.fontReset, .resetFontSize),
         (.sessionPalette, .sessionPalette), (.commandPalette, .commandPalette), (.customCommandPalette, .customCommandPalette), (.attentionPalette, .showAttention), (.toggleSplit, .toggleSplit),
         (.toggleHorizontalSplit, .toggleHorizontalSplit), (.focusLeftPane, .focusLeftPane), (.focusRightPane, .focusRightPane),

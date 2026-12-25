@@ -121,6 +121,7 @@ private final class FakeHost: NativeControlHost {
     }
 
     var navigationOrder: [UUID] { localSessions.map(\.id) }
+    var shownSessionIDs: Set<UUID> = []
     var navigationHistory = NavigationHistory()
     var statuses: [UUID: AgentStatus] = [:]
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
@@ -1255,6 +1256,16 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next")), host).result?.id == a.uuidString)
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "2")), host).result?.id == b.uuidString)
         #expect(!(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "sideways")), host).ok))
+    }
+
+    @Test func visibleGoStepsOnlyThroughTheRowsTheSidebarShows() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b"), c = host.add("c")
+        host.shownSessionIDs = [a, c]
+        host.selectedSession = a
+        #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next-visible")), host).result?.id == c.uuidString)
+        host.selectedSession = b
+        #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "prev-visible")), host).result?.id == a.uuidString)
     }
 
     @Test func backAndForwardStepTheWindowsHistoryAndTheTreeReportsThem() async throws {
