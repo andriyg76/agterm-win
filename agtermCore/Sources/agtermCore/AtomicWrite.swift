@@ -1,22 +1,30 @@
 import Foundation
 
 extension Data {
-    /// `write(to:options: .atomic)`, retried on Windows: replacing a file that was itself replaced a moment ago, or one
-    /// another process still holds, fails with access denied or a sharing violation until the old handle closes.
+    /// `write(to:options: .atomic)`, retried on Windows while another handle holds the file (`retryingWhileHeld`).
     public func writeAtomically(to url: URL) throws {
         #if os(Windows)
-        var pause = 0.01
-        while true {
-            do { return try write(to: url, options: .atomic) } catch CocoaError.fileWriteNoPermission where pause < 0.5 {
-                Thread.sleep(forTimeInterval: pause)
-                pause *= 2
-            }
-        }
+        try retryingWhileHeld({ ($0 as? CocoaError)?.code == .fileWriteNoPermission }) { try write(to: url, options: .atomic) }
         #else
         try write(to: url, options: .atomic)
         #endif
     }
 }
+
+#if os(Windows)
+/// retryingWhileHeld runs `body` again for about half a second while it fails as `held` says: replacing a file that was
+/// itself replaced a moment ago, or one another process still holds, fails with access denied or a sharing violation
+/// until the old handle closes.
+func retryingWhileHeld<T>(_ held: (Error) -> Bool, _ body: () throws -> T) throws -> T {
+    var pause = 0.01
+    while true {
+        do { return try body() } catch let error where pause < 0.5 && held(error) {
+            Thread.sleep(forTimeInterval: pause)
+            pause *= 2
+        }
+    }
+}
+#endif
 
 extension String {
     public func writeAtomically(to url: URL) throws {
