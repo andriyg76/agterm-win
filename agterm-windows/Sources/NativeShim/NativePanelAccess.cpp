@@ -231,7 +231,7 @@ public:
         case UIA_AutomationIdPropertyId: *value = text(L"agterm-ask"); break;
         case UIA_IsDialogPropertyId: *value = flag(true); break;
         case UIA_IsKeyboardFocusablePropertyId: *value = flag(true); break;
-        case UIA_HasKeyboardFocusPropertyId: *value = flag(GetFocus() == window && content && content->focus < 0); break;
+        case UIA_HasKeyboardFocusPropertyId: *value = flag(::GetFocus() == window && content && content->focus < 0); break;
         case UIA_IsOffscreenPropertyId: *value = flag(!IsWindowVisible(window)); break;
         default: break;
         }
@@ -331,7 +331,7 @@ public:
         case UIA_AccessKeyPropertyId: if (element.accessKey && *element.accessKey) *value = text(element.accessKey); break;
         case UIA_IsEnabledPropertyId: *value = flag(element.enabled); break;
         case UIA_IsKeyboardFocusablePropertyId: *value = flag(focusable && element.enabled); break;
-        case UIA_HasKeyboardFocusPropertyId: *value = flag(GetFocus() == window && content->focus == index); break;
+        case UIA_HasKeyboardFocusPropertyId: *value = flag(::GetFocus() == window && content->focus == index); break;
         case UIA_IsContentElementPropertyId:
         case UIA_IsControlElementPropertyId: *value = flag(true); break;
         case UIA_IsOffscreenPropertyId: *value = flag(!IsWindowVisible(window)); break;
