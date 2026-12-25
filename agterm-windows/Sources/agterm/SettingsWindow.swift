@@ -378,6 +378,9 @@ private let settingsWindowProcedure: WNDPROC = { window, message, wParam, lParam
                 SettingsWindow.current?.showPage()
             }
             return 0
+        case UINT(WM_ACTIVATE):
+            if wParam & 0xFFFF != WPARAM(WA_INACTIVE) { SettingsWindow.current?.phonesActivated() }
+            return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_DPICHANGED):
             if let suggested = UnsafePointer<RECT>(bitPattern: UInt(lParam)) {
                 SettingsWindow.current?.dpiChanged(UInt32(wParam >> 16 & 0xFFFF), suggested: suggested.pointee)
