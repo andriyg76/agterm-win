@@ -1,3 +1,10 @@
+## New
+
+- **Previous and next visible session.** Navigate → Previous Visible Session and Next Visible Session, the
+  `previous_visible_session` / `next_visible_session` keymap actions and `agtermctl session go --to prev-visible` /
+  `--to next-visible` step through the sessions the sidebar shows, skipping the ones inside a folded workspace or under
+  a folded session. They have no shortcut by default; bind one in the keymap.
+
 ## Fixes
 
 - **A markdown page on agterm-server for Windows shows its pictures and links under a short path.** A page opened
@@ -19,11 +26,20 @@
 - **A restore pin set before a pane's shell starts replaces what it was about to run.** Pinning a restored pane that
   has not started yet, such as a hidden split, cancels the command it was going to replay, and `session restore --none`
   leaves it a plain shell; undoing a close keeps it that way.
+- **Pink is agterm's own and no longer looks like red.** The pink tint is now a distinct pink (light #f050b0,
+  dark #ff7ac6), so a pink session stands apart from a red one in the sidebar.
+- **The Phones tab rechecks its sshd warning when Settings comes back to the front.** Fixing sshd in another window
+  and returning to Settings now clears or updates the warning without reopening the tab.
 
 ## Store
 
 What's new since 0.49.2
 
+New
+- Steps to the previous or next session the sidebar shows, skipping folded groups.
+
 Fixes
 - Markdown pages opened through a short Windows path show their pictures and links.
 - A reopened session or window runs its pinned restore command again.
+- The pink tint stands apart from red.
+- The Phones tab updates its sshd warning when you come back to Settings.
