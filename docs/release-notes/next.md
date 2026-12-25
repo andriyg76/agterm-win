@@ -12,25 +12,19 @@
   agterm, and agterm-server for Windows, since 0.46.1, so a session-resume recipe crashed it the first time its agent
   started. A program started in the last five minutes before such a crash came back as a bare prompt in Re-run mode.
 - **Large text, log and diff pages open in seconds, not minutes.** Escaping the text of a page took time that grew with
-  the square of its size: a 4 MB log took about 45 seconds before it showed, a 4 MB diff two minutes; both take well
-  under a second now.
+  the square of its size: a 4 MB log took over a minute before it showed and a 4 MB diff two and a half; now they open
+  in a few seconds.
 - **Agent status hooks no longer time out on Windows** (#893). Each hook ran a PowerShell script that took one to three
   seconds, so Claude Code waited on them, and Codex, Copilot and Grok cut them off at 5 seconds and lost the status.
-  The hooks now run `agtermctl agent-hook`, which only passes the event to agterm, and agterm decides
-  the status; `%USERPROFILE%\.config\agterm\agent_hooks.conf` lists what each event sets and takes your changes and
-  agents of your own from the next agent event. agterm rewrites its hook entries at the first launch; **Codex then asks you to approve its hooks
-  again with `/hooks`** and runs none of agterm's until you do. **Update agterm-server on the same PC to 0.49.2 too**:
-  installing an older server puts its PowerShell hooks back, which agterm replaces at its next launch, so Codex asks
-  for `/hooks` approval again each time. Before going back to an older agterm, remove the entries that run
-  `agtermctl agent-hook` or `agtermctl agent-question` from `%USERPROFILE%\.claude\settings.json`,
-  `%USERPROFILE%\.codex\config.toml`, `%USERPROFILE%\.copilot\hooks\agterm-status.json`,
-  `%USERPROFILE%\.gemini\config\hooks.json` and `%USERPROFILE%\.gemini\antigravity-cli\settings.json`,
-  `%USERPROFILE%\.grok\hooks\agterm-status.json` and `%USERPROFILE%\.cursor\hooks.json`, or an older agterm keeps
-  them and each prints an error at every agent event. Each file keeps a `.bak` copy from before the update.
-  Cursor's command-line agent for Windows (2026.12.23) reports neither the end of a turn nor a request to run a
-  command, so agterm shows no status for it rather than a working status that never ends; the other five agents work.
-  `grok inspect` still lists errors for agterm's entries in `.cursor\hooks.json` while Grok's `cursor_hook_entries` is
-  off, as it did before.
+  The hooks now run `agtermctl agent-hook`, which only passes the event to agterm, and agterm decides the status;
+  `%USERPROFILE%\.config\agterm\agent_hooks.conf` lists what each event sets and takes your changes and agents of your own.
+  agterm rewrites its hook entries at the first launch; **Codex then asks you to approve its hooks again with `/hooks`**.
+  **Update agterm-server on the same PC to 0.49.2 too**: an older server puts its PowerShell hooks back, and Codex asks
+  for `/hooks` approval again each time. Cursor's command-line agent for Windows reports neither the end of a turn nor
+  a request to run a command, so agterm shows no status for it. Before going back to an older agterm, remove agterm's
+  new hook entries from the files
+  [Windows troubleshooting](https://github.com/andriyg76/agterm-win/blob/v0.49.2/docs/windows-troubleshooting.md#agent-status) lists.
+  If you skipped the agent hooks before, agterm offers them once more after the update.
 - **The iPhone app offers Close Session on a Windows PC** (#489). agterm for Windows now tells the phone that it closes
   sessions on request, as agterm-server already did, so the official app shows Close Session for this PC's sessions;
   a server window it relays offers none, since closing there is refused.
@@ -47,7 +41,7 @@
   so the terminal could not reflow it and a long URL was cut at the wrap. zmx-win 1.0.1.7 (agterm's zmx patches 0014 and
   0015, upstream #1334) sends it whole to a client of the same width; a client of another width still gets one line per
   row. Sessions already running keep the old replay until they restart.
-- **One login at a time for a server over ssh** (#864, agterm #1299). A server window opened every pane, stream and command
+- **One login at a time for a server over ssh** (#864, upstream #1299). A server window opened every pane, stream and command
   with an ssh login of its own at once, so an SSH agent that asks for each one (1Password, Windows' ssh-agent with confirm
   keys, Pageant) showed up to nine prompts over each other and refused some. They now log in one after another, and a
   refusal stops the rest. WSL and docker servers need no login and open as before.
@@ -85,8 +79,6 @@
   session has a hidden split asks that Mac to start the split, where the reopen waited 20 seconds and failed.
 - **A session you end from here stays in Recent Closed.** Terminating a session attached from another host or a server
   left no entry when that host's notice that the session ended arrived before the close, as it did in every test run on Windows.
-- **A file dropped on a HUD reaches the pane under it** (upstream 9da171275). A HUD lets clicks through to the pane, but
-  a file dragged from Explorer onto it was lost; it now goes to the pane, as on a Mac.
 - **`agtermctl tree --json` says since when a session has its status, and when it was last selected** (`statusSince`,
   `lastSelectedAt`), as on a Mac. Recipes that list recent or idle sessions, such as recent-projection, found none on Windows.
 - **`agtermctl tree --json` says what each pane runs** (`foreground`, `splitForeground`, and `foregroundShell`,
@@ -94,6 +86,12 @@
   for a running program found none on Windows. WSL panes still report nothing.
 - **Install Agent Hooks says what it did.** It named no agent and, when one step was left, only "Agent hooks incomplete. Check
   agterm-win.log". The dialog now lists the agents that have the hooks and each step left, with its reason.
+
+## Known issues
+
+- **Several Codex sessions at once in WSL or on Linux can show their status on each other's rows.** They share one Codex
+  server, so an event of one can reach another's row. Start Codex with `codex --no-daemon` to give each session its own
+  ([Windows troubleshooting](https://github.com/andriyg76/agterm-win/blob/v0.49.2/docs/windows-troubleshooting.md#agent-status)).
 
 ## Infrastructure
 
@@ -109,6 +107,9 @@ New
 - Links in a HUD open with Ctrl+click.
 
 Fixes
+- agtermctl session restore no longer closes agterm; the session-resume recipes for PowerShell use it.
+- Large text, log and diff pages open in seconds, not minutes.
+- Agent status on Windows is quick and no longer gets lost (Claude Code, Codex, Copilot, Grok, Antigravity).
 - The phone can close sessions of this PC.
 - Codex and Antigravity show their status correctly: code blocks no longer confuse it, and a waiting approval shows as blocked.
 - Long wrapped lines come back whole after a session is attached again.

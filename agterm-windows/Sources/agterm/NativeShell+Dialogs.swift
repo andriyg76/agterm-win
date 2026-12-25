@@ -131,16 +131,19 @@ enum AppDialogs {
 extension NativeShell {
     func continueOnboarding() {
         guard let completed = NativeApp.settings.lastOnboardingStep,
-              let step = OnboardingStep.next(after: completed) else { return }
+              let step = OnboardingStep.next(after: completed, hooksOn: OnboardingStep.shouldInstallHooks(
+                  progress: completed, choice: NativeApp.settings.installAgentHooks)) else { return }
         switch step {
         case .agents: showWelcome()
         }
     }
 
     private func showWelcome() {
-        let dialog = AppDialog(title: FirstRunWelcome.title,
+        let firstRun = NativeApp.settings.lastOnboardingStep == 0
+        let dialog = AppDialog(title: firstRun ? FirstRunWelcome.title : "Agent hooks and skill",
             message: """
-            Status hooks update agent settings and shell profiles so the sidebar can show agent activity.
+            Status hooks update agent settings and shell profiles so the sidebar can show agent activity. \
+            Codex runs new hooks only once you approve them: type /hooks in Codex.
 
             The skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.
 
