@@ -390,7 +390,10 @@ omitted by an agterm-server host), `linkOpenMode` (`browser`, `overlay`, `overla
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
 app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold`, macOS only — the font weight of workspace names, the read side of `sidebar workspace-weight`; app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
-`session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
+`session flag move`; omitted when nothing is flagged), `sidebarSelection` (the ids of the sessions selected in the window's
+sidebar, in sidebar order: the active session alone, or every session of a multi-selection; a selected session in a folded
+workspace is listed too, one the current view filters out is not; empty when nothing is selected, omitted by an
+agterm-server host. A script acting on several checks the length first, since one session is normally listed), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `sidebarPanel` (the window's sidebar panel: `id`, `file`, `cwd`,
 `javascript` and `collapsed` (each present only when true), the requested `height`, the page's untrusted `title`, `state` — `loading`, `loaded` or
 `failed` — and `error`; omitted when the window has none), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
