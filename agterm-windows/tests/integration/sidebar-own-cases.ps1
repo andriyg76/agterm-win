@@ -408,12 +408,15 @@ $shellCases["sidebar-own-drag"] = {
     $bottom = [pscustomobject]@{ X = $from.X; Y = [AgtermSidebarKeys]::ClientHeight($sidebar) - 4 }
     & $mouse 0x0201 $from 1
     & $glide $from $bottom
-    Start-Sleep -Milliseconds 1500
+    # how far it has to scroll grows with the display scale, so wait for the end rather than a fixed time
+    $lastShows = {
+        $last = @(Get-SidebarEntries $sidebar)[-1]
+        $client = [AgtermSidebarKeys]::ToClient($sidebar, [int]$last.Rect.X, [int]($last.Rect.Y + $last.Rect.Height))
+        $client.Y -le [AgtermSidebarKeys]::ClientHeight($sidebar) + 2
+    }
+    if (-not (Wait-Until $lastShows 8)) { [void]$failures.Add("holding the drag at the bottom left the last entry below the view") }
     & $mouse 0x0200 $bottom 1
     Save-Snapshot $Shell "drag-05-scrolled"
-    $last = @(Get-SidebarEntries $sidebar)[-1]
-    $client = [AgtermSidebarKeys]::ToClient($sidebar, [int]$last.Rect.X, [int]($last.Rect.Y + $last.Rect.Height))
-    if ($client.Y -gt [AgtermSidebarKeys]::ClientHeight($sidebar) + 2) { [void]$failures.Add("holding the drag at the bottom left the last entry below the view") }
     & $mouse 0x0202 $bottom 0
     Wait-Until { (Get-WorkspaceOf $state "scratch notes") -eq "site" } 5 | Out-Null
     Save-Snapshot $Shell "drag-06-dropped-at-end"
