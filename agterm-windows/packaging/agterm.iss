@@ -81,6 +81,26 @@ Name: "iconcrimson"; Description: "Crimson (Debian)"; GroupDescription: "App ico
 Name: "iconnavy"; Description: "Navy (Fedora)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconocean"; Description: "Ocean (Alpine)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconlime"; Description: "Lime (Linux Mint)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
+; the same keys Settings > System writes (SshLinkHandler.swift, #909); the ssh scheme's own key only while no other app holds it
+Name: "sshlinks"; Description: "Open ssh:// links in agterm"; GroupDescription: "Links:"; Flags: unchecked
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueData: "agterm ssh link"; Flags: uninsdeletekey; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "agterm"; Flags: uninsdeletekey; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "A simply good terminal with a full control API."; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\agterm\Capabilities\URLAssociations"; ValueType: string; ValueName: "ssh"; ValueData: "agterm.ssh"; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "agterm"; ValueData: "Software\agterm\Capabilities"; Flags: uninsdeletevalue; Tasks: sshlinks
+Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueData: "URL:ssh"; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks; Check: SshSchemeFree
+; an uninstall takes away what Settings > System registered, without the task
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: none; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: none; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "agterm"; Flags: uninsdeletevalue dontcreatekey
 
 [Icons]
 ; the AppUserModelID agterm-win sets on itself, so a pinned shortcut and the running window are one taskbar button
@@ -129,8 +149,30 @@ begin
   RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Copy(Path, 2, Length(Path) - 2));
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+// the ssh scheme's key is agterm's to write or remove only while it is free or runs this agterm.exe (#909)
+function SshCommand(): String;
 begin
+  Result := '"' + ExpandConstant('{app}') + '\agterm.exe" --url "%1"';
+end;
+
+function SshSchemeFree(): Boolean;
+var
+  Command: String;
+begin
+  // this user's key first, then the machine's, which a key of this user's would shadow
+  if RegQueryStringValue(HKCU, 'Software\Classes\ssh\shell\open\command', '', Command) then
+    Result := CompareText(Command, SshCommand()) = 0
+  else
+    Result := not RegQueryStringValue(HKLM, 'Software\Classes\ssh\shell\open\command', '', Command);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command: String;
+begin
+  if CurUninstallStep = usUninstall then
+    if RegQueryStringValue(HKCU, 'Software\Classes\ssh\shell\open\command', '', Command)
+      and (CompareText(Command, SshCommand()) = 0) then RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\ssh');
   if CurUninstallStep = usPostUninstall then RemoveFromUserPath(ExpandConstant('{app}'));
 end;
 

@@ -840,6 +840,14 @@ enum NativeApp {
         }
     }
 
+    /// openSshLink opens an `ssh://` link Windows handed agterm (#909) in the window in front, which comes forward.
+    static func openSshLink(_ raw: String) {
+        guard let link = SshLink.parse(raw) else { return log(.warn, "ssh links: refused a link agterm cannot pass to ssh safely") }
+        let shell = localForSession()
+        raise(shell)
+        shell.openSshLink(link)
+    }
+
     private static func startToasts() {
         let icon = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
             .appendingPathComponent("agterm.png")
@@ -1156,6 +1164,11 @@ private let appWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_COPYDATA):
             // a Jump List task's process (#833): answered at once, run once the sender is free, as it may open a menu
+            if let link = JumpListHandOff.receivedLink(lParam) {
+                // an `ssh://` link Windows opened another agterm.exe with (#909)
+                DispatchQueue.main.async { NativeApp.openSshLink(link) }
+                return 1
+            }
             guard let task = JumpListHandOff.received(lParam) else { return 0 }
             DispatchQueue.main.async { NativeApp.perform(task) }
             return 1

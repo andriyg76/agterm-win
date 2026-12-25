@@ -39,6 +39,8 @@ $settingsIds = @{
     cursorStyle = 175; cursorBlink = 176; paneMute = 177; paneMuteArrows = 178; badgeReset = 179
     workspaceRowClick = 180; activeWindowOnly = 181; workspaceWeight = 182; sidebarTint = 183; snoozeWakeMode = 184
     acrossWindows = 185; autoFollow = 186; autoFollowAway = 187
+    sshLinks = 189; sshLinkState = 190; sshDefaultApps = 191; sshRunIn = 192; sshContainer = 193; sshClientState = 194
+    sshInstallClient = 195; sshAgentOffers = 196; sshAgentState = 197; sshEnableAgent = 198; sshInstallGuide = 199; sshAgentGuide = 200
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }
@@ -55,7 +57,7 @@ function Open-Settings($Shell, [IntPtr]$Window, [string]$Tab) {
     if (-not $settings) { return $null }
     # the menu item shows General first, also on an open Settings; wait for that before moving on
     if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory")) } 5)) { return $null }
-    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping", "phones"), $(if ($Tab) { $Tab } else { "general" }))
+    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping", "phones", "system"), $(if ($Tab) { $Tab } else { "general" }))
     for ($i = 0; $i -lt $steps; $i++) { Next-Tab $settings }
     $settings
 }

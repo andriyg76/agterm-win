@@ -1272,9 +1272,10 @@ final class NativeShell {
         }
     }
 
-    private func showSettings(tab: SettingsTab = .general) {
+    func showSettings(tab: SettingsTab = .general) {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         let openedPoints = terminalPoints
+        let openedSshLinks = SshLinkHandler.state != .off
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: openedPoints,
                                                          notifications: settings.notifications, general: settings.general,
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
@@ -1283,7 +1284,9 @@ final class NativeShell {
                                                          phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
                                                          phonesUseTheme: settings.phonesUseTheme == true,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil,
-                                                         unreadableSettings: NativeApp.settingsUnreadable ? settingsURL.lastPathComponent : nil),
+                                                         unreadableSettings: NativeApp.settingsUnreadable ? settingsURL.lastPathComponent : nil,
+                                                         sshLinks: openedSshLinks, wslDistributions: WSLRegistry.distributionNames(),
+                                                         sshRemotes: remotes.filter(SshRunner.isRemote)),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
                             preview: { [unowned self] in applyAppearance($0) },
@@ -1300,6 +1303,10 @@ final class NativeShell {
                                 settings.pairingSshd = kept.pairingSshd
                                 settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
                                 settings.general = kept.general
+                                // Settings ▸ System registers agterm for ssh:// links or takes it off (#909)
+                                if kept.sshLinks != openedSshLinks, SshLinkHandler.state != .packaged {
+                                    if kept.sshLinks { SshLinkHandler.register() } else { SshLinkHandler.unregister() }
+                                }
                                 // turning Active window only on shows this window's sidebar and hides the others', as on a Mac
                                 if kept.interface.activeWindowOnly, !settings.interface.activeWindowOnly { settings.sidebarVisible = true }
                                 settings.interface = kept.interface
@@ -1543,16 +1550,18 @@ final class NativeShell {
     /// newLocal adds a session running `command` to `workspace`, the current one when nil, where Settings ▸ General
     /// places a new session, and shows it.
     @discardableResult
-    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil, profile: String? = nil) -> Foundation.UUID? {
+    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil, profile: String? = nil,
+                  name: String? = nil, wait: Bool = false) -> Foundation.UUID? {
         // local sessions live in local windows: a server window's opens in the local window last in front
         if serverName != nil {
             let local = NativeApp.localForSession()
             NativeApp.raise(local)
-            return local.newLocal(command: command, cwd: cwd, profile: profile)
+            return local.newLocal(command: command, cwd: cwd, profile: profile, name: name, wait: wait)
         }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
+                                                  name: name, wait: wait,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
         let began = Date()
