@@ -47,16 +47,16 @@ extension SettingsWindow {
         add("BUTTON", "Turn On Agent…", Self.push, 380, 324, 112, 26, id: Control.sshEnableAgent.rawValue)
         add("BUTTON", "Which agent?", Self.push, 380, 354, 112, 26, id: Control.sshAgentGuide.rawValue)
         add("STATIC", "Windows' own ssh-agent needs nothing installed; 1Password, Bitwarden, KeePassXC, Pageant and Gpg4win "
-            + "can serve its pipe instead.", Int32(SS_NOPREFIX), 28, 358, 340, 36)
+            + "can serve its pipe instead.", Int32(SS_NOPREFIX), 28, 358, 340, 54)
 
-        addCaption("Default terminal", 28, 408, 464)
+        addCaption("Default terminal", 28, 426, 464)
         let state = DefaultTerminal.state
-        let terminal = add("BUTTON", "Open console programs in agterm (Windows' default terminal)", Self.toggle, 28, 432, 464, 22,
+        let terminal = add("BUTTON", "Open console programs in agterm (Windows' default terminal)", Self.toggle, 28, 450, 464, 22,
                            id: Control.defaultTerminal.rawValue)
         check(terminal, original.defaultTerminal)
         if !state.canChoose { EnableWindow(terminal, false) }
-        add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 458, 340, 52, id: Control.defaultTerminalState.rawValue)
-        add("BUTTON", "Windows Settings…", Self.push, 380, 460, 112, 26, id: Control.defaultTerminalSettings.rawValue)
+        add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 476, 340, 52, id: Control.defaultTerminalState.rawValue)
+        add("BUTTON", "Windows Settings…", Self.push, 380, 478, 112, 26, id: Control.defaultTerminalSettings.rawValue)
         refreshSshState()
     }
 
