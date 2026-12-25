@@ -464,6 +464,36 @@ $shellCases["overlay-markdown-find"] = {
     $failures
 }
 
+# a generated page (text, markdown, diff) reports no title, not the name of the file agterm wrote it to (#862)
+$shellCases["overlay-generated-title"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $files = @{
+        text = @("notes.log", @("one", "two"))
+        markdown = @("notes.md", @("# Notes", "", "body"))
+        diff = @("notes.patch", @("diff --git a/a.txt b/a.txt", "--- a/a.txt", "+++ b/a.txt", "@@ -1 +1 @@", "-old", "+new"))
+    }
+    $failures = @()
+    foreach ($kind in "text", "markdown", "diff") {
+        $path = Join-Path $Shell.Dir $files[$kind][0]
+        Set-Content -Path $path -Encoding utf8 -Value $files[$kind][1]
+        $flag = if ($kind -eq "markdown") { "--markdown" } else { "--text" }
+        $open = Invoke-Ctl $state @("session", "overlay", "open", $flag, $path, "--target", $id)
+        $page = if ($open.ok) { Wait-PageLoaded $state $id }
+        if (-not $page) { $failures += "the $kind page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+        # the title settles after the load; give a wrong one time to show
+        Start-Sleep -Milliseconds 800
+        $title = (Get-Node $state $id).htmlOverlays[0].title
+        if ($title) { $failures += "the $kind page reports the title '$title'" }
+        Save-Snapshot $Shell "generated-title-$kind"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
+    $failures
+}
+
 # Ctrl+F on a diff page puts the keys in the page's Find, and the terminal's find bar under it stays shut (#862)
 $shellCases["overlay-diff-ctrl-f"] = {
     param($Shell)

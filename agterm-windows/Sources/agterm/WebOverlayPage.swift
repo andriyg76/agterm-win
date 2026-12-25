@@ -353,12 +353,13 @@ final class WebOverlayPage: OverlayPage {
             return servesLocalFile ? URL(fileURLWithPath: WirePath.local(windows: path)) : nil
         }
         guard let url = URL(string: text) else { return nil }
-        // any document written to the generated folder stands for its source, not only the latest: a regenerated page
-        // (a theme change, a reload) still shows the one before it until its navigation commits (#730)
-        if url.isFileURL, url.deletingLastPathComponent().lastPathComponent.caseInsensitiveCompare(Self.generatedFolder) == .orderedSame {
-            return nil
-        }
-        return url
+        return Self.isGenerated(url) ? nil : url
+    }
+
+    /// isGenerated is true for any document written to the generated folder, not only the latest: a regenerated page
+    /// (a theme change, a reload) still shows the one before it until its navigation commits (#730).
+    static func isGenerated(_ url: URL) -> Bool {
+        url.isFileURL && url.deletingLastPathComponent().lastPathComponent.caseInsensitiveCompare(generatedFolder) == .orderedSame
     }
 
     /// generatedFolder is the temporary folder `load(document:)` writes its documents to.
@@ -390,9 +391,12 @@ final class WebOverlayPage: OverlayPage {
         }
     }
 
+    /// documentTitle is nil for a generated document without a <title> of its own, for which WebView2 reports the
+    /// generated file's name; a remote --html document keeps its own.
     func documentTitle() -> String? {
-        guard let page, nt_page_state(page) == 1 else { return nil }
-        return Self.text(page, nt_page_title)
+        guard let page, nt_page_state(page) == 1, let title = Self.text(page, nt_page_title) else { return nil }
+        guard let source = documentSource(), let url = URL(string: source), Self.isGenerated(url) else { return title }
+        return title == url.lastPathComponent || title == source ? nil : title
     }
 
     /// documentSource is the address of the document shown now, which a navigation the page started changes.
