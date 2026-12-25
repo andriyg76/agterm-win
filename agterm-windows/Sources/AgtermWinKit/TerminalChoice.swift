@@ -1,3 +1,5 @@
+import Foundation
+
 /// TerminalChoice is how agterm keeps the Windows default-terminal choice it replaces (#908): each of
 /// `HKCU\Console\%%Startup`'s DelegationConsole and DelegationTerminal on its own, an absent value kept as absent, so
 /// giving the choice back leaves the values exactly as they were. The installer (agterm.iss) keeps the same format.
