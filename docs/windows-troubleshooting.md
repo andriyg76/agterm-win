@@ -115,6 +115,47 @@ distribution again.
 The GitHub installer and portable ZIP are not code-signed yet, so SmartScreen shows a warning the first time.
 Choose **More info ▸ Run anyway**, or install from the Microsoft Store, which signs its package.
 
+## Agent status
+
+Since 0.49.2 each agent hook runs `agtermctl agent-hook <agent> <event>`. It only passes the event to agterm, which
+decides the status, so a hook takes a fraction of a second where the PowerShell scripts took one to three. Claude Code's
+question hook runs `agtermctl agent-question` itself. Updating from a version with the PowerShell scripts rewrites
+agterm's entries in place; Codex then asks you to approve its hooks again with `/hooks`, and runs none of agterm's until
+you do.
+
+**`agent_hooks.conf`.** `%USERPROFILE%\.config\agterm\agent_hooks.conf` says what each event sets. It is written on
+first launch with every built-in line commented out; uncomment and edit a line to change it. A saved change applies
+from the next agent event. Each line is `<agent> <event> <status> [--blink] [--auto-reset]`, the status one of
+`active`, `blocked`, `completed`, `idle` or `ignore`. Any name works, so an agent of your own reports with
+`agtermctl agent-hook my-agent finished` and a line `my-agent finished completed --auto-reset`. A line with an error is
+skipped and named in a notice at the top of the window, which an agent event after the fix clears. The rules for
+subagents, background tasks, a question in Codex's last message, Codex's approval prompt and agy's status line stay in
+agterm. An update replaces the file while you have not edited it. An agterm-server on Windows reads its own copy on its
+PC.
+
+**Cursor.** Cursor's command-line agent for Windows (2026.12.23) reports neither the end of a turn nor a request to run
+a command, so agterm shows no status for it: a Cursor session turns working only once its agent has sent a turn's end
+in that pane, as Grok Build's Agents Window does. A `cursor` line you uncomment in `agent_hooks.conf` applies without
+waiting.
+
+**Going back to an agterm older than 0.49.2.** Remove the entries that run `agtermctl agent-hook` or
+`agtermctl agent-question` from these files first, or the older agterm keeps them and each prints an error at every
+agent event:
+
+- `%USERPROFILE%\.claude\settings.json`
+- `%USERPROFILE%\.codex\config.toml`
+- `%USERPROFILE%\.copilot\hooks\agterm-status.json`
+- `%USERPROFILE%\.gemini\config\hooks.json`
+- `%USERPROFILE%\.gemini\antigravity-cli\settings.json`
+- `%USERPROFILE%\.grok\hooks\agterm-status.json`
+- `%USERPROFILE%\.cursor\hooks.json`
+
+Each file keeps a `.bak` copy from before the update. `grok inspect` lists errors for agterm's entries in
+`.cursor\hooks.json` while Grok's `cursor_hook_entries` is off, as it did before.
+
+**Several Codex sessions in WSL or on Linux.** Codex sessions running at once there share one Codex server, so one
+session's status can show on another's row. Start Codex with `codex --no-daemon` to give each session its own.
+
 ## Performance counters
 
 When something is slow, the performance counters say where the time goes, on agterm-win's side and on agterm-server's

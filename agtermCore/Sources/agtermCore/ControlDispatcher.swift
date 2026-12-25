@@ -125,6 +125,10 @@ public struct ControlDispatcher {
             return dispatchPickCommand(request)
         case .askOpen, .askAgent, .askResult, .askCancel:
             return dispatchAskCommand(request)
+        case .agentHook:
+            // agterm for Windows and its server answer it before the dispatcher; the refusal reads as an older host's
+            // (`refusesUnknown`), so `agtermctl agent-hook` falls back to the plain status
+            return ControlResponse(ok: false, error: "invalid request: agent.hook is not taken by this agterm")
         case .questionAnswer, .questionPresence:
             return dispatchQuestionCommand(request)
         case .insert:

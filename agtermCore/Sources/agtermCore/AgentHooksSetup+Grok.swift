@@ -10,19 +10,21 @@ extension AgentHooksSetup {
     public static func grokFolder(home: URL) -> URL { home.appendingPathComponent(".grok") }
 
     /// grokHooks runs the PowerShell adapter, or with `posix` the shell one agterm-server installs.
-    public static func grokHooks(existing: String?, folder: String, posix: Bool = false) -> Result<(text: String, changed: Bool), Refusal> {
+    public static func grokHooks(existing: String?, folder: String, posix: Bool = false,
+                                 form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
         let script = posix ? grokPosixScript : grokScript
-        func group(_ action: String) -> [[String: Any]] {
-            [["hooks": [["type": "command", "command": adapterCommand(folder: folder, script: script, action: action, posix: posix),
-                         "timeout": timeout]]]]
+        func group(_ name: String, _ action: String) -> [[String: Any]] {
+            let line = posix ? adapterCommand(folder: folder, script: script, action: action, posix: true)
+                : entry(form, folder: folder, agent: "grok", event: event(name), script: script, arguments: action, powerShell: true)
+            return [["hooks": [["type": "command", "command": line, "timeout": timeout]]]]
         }
         let wanted: [String: Any] = ["hooks": [
-            "UserPromptSubmit": group("work"),
-            "PostToolUse": group("work"),
-            "PostToolUseFailure": group("work"),
-            "Notification": group("notify"),
-            "Stop": group("stop"),
-            "SessionEnd": group("end"),
+            "UserPromptSubmit": group("UserPromptSubmit", "work"),
+            "PostToolUse": group("PostToolUse", "work"),
+            "PostToolUseFailure": group("PostToolUseFailure", "work"),
+            "Notification": group("Notification", "notify"),
+            "Stop": group("Stop", "stop"),
+            "SessionEnd": group("SessionEnd", "end"),
         ]]
         guard let text = json(wanted) else { return .failure(Refusal(message: "the hooks file could not be written")) }
         guard let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .success((text, true)) }
@@ -37,7 +39,9 @@ extension AgentHooksSetup {
                       !handlers.isEmpty else { return .failure(foreign) }
                 for handler in handlers {
                     guard Set(handler.keys).isSubset(of: ["type", "command", "timeout"]), let line = handler["command"] as? String,
-                          isAdapter(line, script: script, actions: grokActions, posix: posix) else { return .failure(foreign) }
+                          isAdapter(line, script: script, actions: grokActions, posix: posix) || (!posix && isHook(line, agent: "grok")) else {
+                        return .failure(foreign)
+                    }
                 }
             }
         }
@@ -46,13 +50,13 @@ extension AgentHooksSetup {
 
     /// grokBuildHooks writes Grok Build's terminal UI and Cursor files for adapters in `scriptFolder`, one line each;
     /// agterm-win's install runs the PowerShell adapters, agterm-server's the shell ones (`posix`).
-    public static func grokBuildHooks(home: URL, scriptFolder: String, posix: Bool, complete: inout Bool) -> [String] {
+    public static func grokBuildHooks(home: URL, scriptFolder: String, posix: Bool, form: Form = .adapter, complete: inout Bool) -> [String] {
         let grok = grokFolder(home: home), cursor = cursorFolder(home: home)
         return [
             merge(into: grok.appendingPathComponent("hooks/agterm-status.json"), when: grok, name: "Grok Build",
-                  complete: &complete) { grokHooks(existing: $0, folder: scriptFolder, posix: posix) },
+                  complete: &complete) { grokHooks(existing: $0, folder: scriptFolder, posix: posix, form: form) },
             merge(into: cursor.appendingPathComponent("hooks.json"), when: cursor, name: "Cursor",
-                  complete: &complete) { cursorHooks(existing: $0, folder: scriptFolder, posix: posix) },
+                  complete: &complete) { cursorHooks(existing: $0, folder: scriptFolder, posix: posix, form: form) },
         ]
     }
 

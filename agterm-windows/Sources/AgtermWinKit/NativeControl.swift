@@ -26,6 +26,8 @@ public protocol NativeControlHost: AnyObject {
     var events: NativeEvents { get }
     /// hooks is the app's `hooks.conf` and the scheduler running it.
     var hooks: NativeHooks { get }
+    /// agentHooks serves `agent.hook`, nil where nothing does.
+    var agentHooks: AgentHookEngine? { get }
     /// newSession is what a local `session.new` starts without options.
     var newSession: NativeStructure.NewSession? { get }
     /// zmxContext is what `restore.mode` and the local `zmx` commands act on.
@@ -380,6 +382,11 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
+        // the requests it makes route themselves, a server or attached session's status included
+        if request.cmd == .agentHook {
+            guard let engine = host.agentHooks else { return failure("agent.hook is not served here") }
+            return await engine.handle(request) { await handle($0, host: host, version: version) }
+        }
         if let remote = await remoteZmx(request, host: host) { return remote }
         if let attached = await attachedForward(request, host: host) { return attached }
         let page = PageSessionRefusal.refusal(request) { target, _ in
@@ -1027,6 +1034,7 @@ public enum NativeControl {
 
 extension NativeControlHost {
     public var windowID: UUID { LocalWindow.id }
+    public var agentHooks: AgentHookEngine? { nil }
     public func refreshForeground() async {}
     public var dashboardStores: [AppStore] { [localStore] }
     public var dashboardSessions: [UUID] { localSessions.map(\.id) }

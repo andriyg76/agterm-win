@@ -30,6 +30,9 @@ enum NativeApp {
     static let events = NativeEvents()
     /// hooks is hooks.conf, run against every event `events` records.
     static let hooks = NativeHooks(launcher: WindowsHookLauncher(), configDirectory: { Keys.configDirectory })
+    /// agentHooks serves the agents' `agtermctl agent-hook` events against agent_hooks.conf.
+    static let agentHooks = AgentHookEngine(configFile: { ConfigPaths.agentHooksPath(configDirectory: Keys.configDirectory) },
+                                            lineage: WindowsProcessList.lineage)
     static private(set) var control: ControlSocket?
     /// quick is the quick terminal's panel, one per app, made on its first show.
     static var quick: QuickWindow?
@@ -151,6 +154,17 @@ enum NativeApp {
         }
         events.onEvent = { hooks.scheduler.dispatch($0) }
         log("hooks: \(hooks.path.path), \(hooks.reload()) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
+        AgentHooksConf.ensure(at: ConfigPaths.agentHooksPath(configDirectory: Keys.configDirectory))
+        agentHooks.onDiagnostics = { diagnostics in
+            let lines = diagnostics.map { "agent_hooks.conf line \($0.line): \($0.message)" }
+            for line in lines { log(.warn, line) }
+            let notice = lines.isEmpty ? nil : NoticeBar.Message(source: "agent_hooks.conf", text: lines.joined(separator: "; "), severity: .error,
+                                                                 actions: [.openLog])
+            guard notice != agentHooksNotice else { return }
+            agentHooksNotice = notice
+            shells.forEach { $0.noticesChanged() }
+        }
+        agentHooks.table()
         startToasts()
         installJumpList()
         WinKeyHook.owns = { window in shells.contains { $0.window == window } }
@@ -159,6 +173,7 @@ enum NativeApp {
             WinKeyHook.update()
             registerGlobalHotkey()
             shells.forEach { $0.updateTips() }
+            agentHooks.table()
         }
         WinKeyHook.update()
         registerGlobalHotkey()
@@ -733,6 +748,9 @@ enum NativeApp {
             }
         }
     }
+
+    /// agentHooksNotice names agent_hooks.conf's skipped lines while the file has any.
+    static var agentHooksNotice: NoticeBar.Message?
 
     /// remotesNotice says what this launch's move into remotes.conf did, until dismissed.
     static var remotesNotice: NoticeBar.Message?
