@@ -4457,7 +4457,8 @@
                 the window had. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and the page's bridge work as for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --html</span>, and the same grant checks apply; for the bridge's
                 targeting, see <a href="/docs#sidebar-panel" style="color: #b4cdf2">Sidebar panel</a>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--height</span> is the panel's height in points, a
-                positive whole number (default 180), shown at most 40% of the sidebar.
+                positive whole number (default 180); the panel shows less of it where the session list would get under
+                160 points.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--all-windows</span> opens an independent copy in every window open now and prints how many; it
                 cannot be combined with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>. A single open prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span> and returns the page id as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pageID</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>. The panel never takes keyboard focus, is saved with its window,
@@ -4496,6 +4497,19 @@
                 Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
                 Idempotent. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none. Read back from
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.collapsed</span>.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar panel height N [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.height</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Set the panel's height in points, a positive whole number, without reloading the page; a folded panel
+                stays folded. Dragging the line above the panel's header does the same. The panel shows less of it where
+                the session list would get under 160 points. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has
+                none. Read back from <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.height</span>, which reports the height asked for.
               </p>
             </div>
           </section>

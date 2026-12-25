@@ -73,7 +73,8 @@ public struct ControlDispatcher {
         case .logLevel:
             // agterm-win and agterm-server answer it before dispatch, for their own logs
             return ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue))
-        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelAttach:
+        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelHeight,
+                .sidebarPanelAttach:
             return dispatchSidebarPanelCommand(request)
         case .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete:
             return dispatchSidebarProjectionCommand(request)
