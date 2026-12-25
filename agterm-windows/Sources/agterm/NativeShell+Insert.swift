@@ -9,7 +9,7 @@ extension NativeShell {
         if let refusal = insertRefusal() { return refused(refusal) }
         switch target {
         case .ask(let id): return insertIntoAsk(id, text: text)
-        case .page(let id): return await insertIntoPage(id, text: text)
+        case .page(let id, let submit): return await insertIntoPage(id, text: text, submit: submit)
         }
     }
 
@@ -48,7 +48,7 @@ extension NativeShell {
         return .success(frame)
     }
 
-    private func insertIntoPage(_ id: Foundation.UUID, text: String) async -> ControlResponse {
+    private func insertIntoPage(_ id: Foundation.UUID, text: String, submit: Bool) async -> ControlResponse {
         guard !AskInputForm.hasForbiddenControls(text, mode: .multiline) else { return refused(InsertRefusal.controlCharacters) }
         let frame: PageOverlayFrame
         switch insertablePage(id) {
@@ -81,10 +81,29 @@ extension NativeShell {
         }
         let verdict = WindowsPageInsert.answer(await frame.execute(WindowsPageInsert.verify(token: token), within: WindowsPageInsert.deadline) ?? nil)
         switch verdict {
-        case "confirmed": return ControlResponse(ok: true)
+        case "confirmed": return submit ? await pressReturn(id, in: frame) : ControlResponse(ok: true)
         case "blocked": return refused(InsertRefusal.noFocus)  // the guard cancelled it, so nothing was typed
         default: await release(); return InsertOutcome.unconfirmedResponse
         }
+    }
+
+    /// pressReturn presses Return in the page's field once it holds the text, after checking again that the window, the
+    /// page on top and its keyboard are what the text went into, as upstream's `insert.submit` does. Nothing is read back:
+    /// the page may close or navigate on it.
+    private func pressReturn(_ id: Foundation.UUID, in frame: PageOverlayFrame) async -> ControlResponse {
+        switch insertablePage(id) {
+        case .failure(let refusal): return InsertOutcome.unsubmittedResponse(refusal.message)
+        case .success(let current): guard current === frame else { return InsertOutcome.unsubmittedResponse(InsertRefusal.noFocus) }
+        }
+        let keys = WindowsPageInsert.returnKeys
+        switch await frame.devtools(keys.method, params: keys.params[0], within: WindowsPageInsert.deadline) {
+        case nil: return InsertOutcome.unconfirmedResponse  // no answer in time: the key may have gone in
+        case .some(nil): return InsertOutcome.unsubmittedResponse("the page did not take the key")
+        case .some(.some): break
+        }
+        // the key-down pressed Return; a lost key-up changes nothing the caller acts on
+        _ = await frame.devtools(keys.method, params: keys.params[1], within: WindowsPageInsert.deadline)
+        return ControlResponse(ok: true)
     }
 
     private func refused(_ error: String) -> ControlResponse { ControlResponse(ok: false, error: error) }

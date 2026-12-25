@@ -42,8 +42,9 @@ $shellCases["insert"] = {
     Set-Content $page @"
 <!doctype html><title>insert</title><body style="font:16px sans-serif">
 <textarea id="t" autofocus rows="3" cols="40"></textarea><input id="r" readonly value="fixed">
-<p id="o">nothing typed</p>
-<script>t.addEventListener('input', e => { o.textContent = (e.isTrusted ? 'typed: ' : 'scripted: ') + t.value; });</script>
+<p id="o">nothing typed</p><p id="k">no key</p>
+<script>t.addEventListener('input', e => { o.textContent = (e.isTrusted ? 'typed: ' : 'scripted: ') + t.value; });
+t.addEventListener('keydown', e => { if (e.key === 'Enter') k.textContent = (e.isTrusted ? 'return' : 'scripted return') + ' after ' + t.value; });</script>
 "@ -Encoding UTF8
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id, "--follow")
     if (-not $open.ok) { return $failures + @("overlay open replied $($open | ConvertTo-Json -Compress)") }
@@ -57,6 +58,14 @@ $shellCases["insert"] = {
     $text = (Invoke-Ctl $state @("session", "overlay", "page", "--text", "--target", $id)).result.document.text
     if ($text -notmatch "typed: hello from dictation") { $failures += "the page shows '$text'" }
     Save-Snapshot $Shell "insert-page"
+
+    Note "insert --submit presses Return in the page's field after the text (upstream edb3af67e)"
+    $submitted = Invoke-Ctl $state @("insert", "--window", $windowID, "--page", $pageID, "--submit", " and send")
+    if (-not $submitted.ok) { $failures += "insert --submit replied $($submitted | ConvertTo-Json -Compress)" }
+    $text = (Invoke-Ctl $state @("session", "overlay", "page", "--text", "--target", $id)).result.document.text
+    if ($text -notmatch "return after hello from dictation and send") { $failures += "after --submit the page shows '$text'" }
+    $askSubmit = Invoke-Ctl $state @("insert", "--window", $windowID, "--ask", "x", "--submit", "y")
+    if ($askSubmit.ok) { $failures += "insert --submit into a question replied $($askSubmit | ConvertTo-Json -Compress)" }
     $wrong = Invoke-Ctl $state @("insert", "--window", $windowID, "--page", ([guid]::NewGuid().ToString()), "x")
     if ($wrong.ok -or $wrong.error -ne "page is not on top") { $failures += "insert into another page replied $($wrong | ConvertTo-Json -Compress)" }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null

@@ -750,7 +750,7 @@ public enum NativeControl {
             }
             host.setFlaggedLayout(layout)
             return ControlResponse(ok: true, result: ControlResult(text: layout.rawValue))
-        case .insert:
+        case .insert, .insertSubmit:
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("insert is not supported on Windows")
         default:

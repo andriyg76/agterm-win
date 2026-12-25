@@ -2718,6 +2718,26 @@ struct NativeControlSidebarPanelTests {
         #expect(await panel(.sidebarPanelClose, host).error == AppStore.noSidebarPanel)
     }
 
+    @Test func heightKeepsThePageAndTheFoldAndRefusesNoPanelOrNoPoints() async {
+        let host = FakeHost()
+        var height = ControlArgs()
+        height.height = 90
+        #expect(await panel(.sidebarPanelHeight, host, height).error == AppStore.noSidebarPanel)
+        var args = ControlArgs()
+        args.html = FileManager.default.temporaryDirectory.appendingPathComponent("panel.html").path
+        #expect(await panel(.sidebarPanelOpen, host, args).ok)
+        let page = host.localStore.sidebarPanel?.overlay.id
+        #expect(await panel(.sidebarPanelCollapse, host).ok)
+        #expect(await panel(.sidebarPanelHeight, host, height).ok)
+        #expect(await node(host)?.height == 90)
+        #expect(await node(host)?.collapsed == true)
+        #expect(host.localStore.sidebarPanel?.overlay.id == page)
+        height.height = 0
+        #expect(await panel(.sidebarPanelHeight, host, height).error == "height must be a positive number of points")
+        #expect(await panel(.sidebarPanelHeight, host).error == "height must be a positive number of points")
+        #expect(await node(host)?.height == 90)
+    }
+
     @Test func aServerWindowThatIsNotOpenTakesNoPanel() async {
         let host = FakeHost()
         let remote = NativeControl.remoteWindowID("Ubuntu")
