@@ -47,11 +47,13 @@ enum OnboardingDiscovery {
     /// sshHosts reads the user's ssh config, then the system's, as OpenSSH reads them.
     nonisolated static func sshHosts() -> [String] {
         let environment = ProcessInfo.processInfo.environment
-        let home = environment["USERPROFILE"] ?? NSHomeDirectory()
+        // a welcome case reads a fixture profile's config alone
+        let fixture = TestHooks.enabled(.welcome) ? environment["AGTERM_WIN_TEST_SSH_HOME"] : nil
+        let home = fixture ?? environment["USERPROFILE"] ?? NSHomeDirectory()
         let user = home + #"\.ssh"#
         let system = (environment["ProgramData"] ?? #"C:\ProgramData"#) + #"\ssh"#
         var hosts: [String] = []
-        for (base, file) in [(user, user + #"\config"#), (system, system + #"\ssh_config"#)] {
+        for (base, file) in [(user, user + #"\config"#)] + (fixture == nil ? [(system, system + #"\ssh_config"#)] : []) {
             guard let text = read(file) else { continue }
             for host in SshConfigHosts.hosts(text, base: base, read: read, expand: { expand($0, home: home) }) where !hosts.contains(host) {
                 hosts.append(host)

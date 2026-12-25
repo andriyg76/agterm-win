@@ -504,6 +504,17 @@ final class NativeShell {
         return serverName == nil ? NativeShell.noSessionNotice : ""
     }
 
+    /// lookSample is a prompt and a `git status`, in the theme's own colors.
+    static let lookSample = "\u{1b}[32mPS C:\\src\\my-project>\u{1b}[0m git status\r\nOn branch \u{1b}[36mmain\u{1b}[0m\r\n"
+        + "Changes not staged for commit:\r\n  \u{1b}[31mmodified:   README.md\u{1b}[0m\r\n\r\n\u{1b}[32mPS C:\\src\\my-project>\u{1b}[0m "
+
+    /// showLookSample puts `lookSample` on the idle terminal while the onboarding's look step is up, so a window with no
+    /// session in view still shows what the step changes; false puts the idle notice back. A session in view hides the
+    /// idle terminal, sample and all.
+    func showLookSample(_ shown: Bool) {
+        if shown { idleDeck.primary.show(sample: Self.lookSample) } else if idleNoticeShown != nil { showIdleNotice() }
+    }
+
     /// showIdleNotice puts `idleNotice` on the idle terminal; refreshIdleNotice redraws it once shown when it changed.
     private func showIdleNotice() {
         idleNoticeShown = idleNotice

@@ -157,6 +157,7 @@ extension NativeShell {
         dialog.rows = kept.rows(themes: themes)
         dialog.placement = .aside
         dialog.footnote = footnote(.look)
+        for shell in NativeApp.shells { shell.showLookSample(true) }
         present(dialog, changed: { row in
             look = look.setting(row, themes: themes)
             for shell in NativeApp.shells { shell.previewLook(look) }
@@ -170,6 +171,7 @@ extension NativeShell {
             for shell in NativeApp.shells {
                 shell.previewDensity = nil
                 shell.settingsApplied()
+                shell.showLookSample(false)
             }
             if answer.buttonID != nil { self?.continueOnboarding() }
         }

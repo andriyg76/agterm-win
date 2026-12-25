@@ -380,6 +380,13 @@ final class NativeTerminal {
         feed(Data("\u{1b}[2m\(notice)\u{1b}[0m\r\n".utf8))
     }
 
+    /// show(sample:) draws `text`, terminal output with its own colors, in place of a program: the onboarding's look step
+    /// shows it on the idle terminal, which is no session.
+    func show(sample text: String) {
+        reset()
+        feed(Data(text.utf8))
+    }
+
     private func reset() {
         console?.close()
         console = nil

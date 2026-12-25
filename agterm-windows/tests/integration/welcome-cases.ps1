@@ -9,8 +9,15 @@ $shellPreparations["welcome-update"] = {
     Set-Content (Join-Path $state "native.json") '{"lastOnboardingStep":1,"installAgentHooks":false}'
 }
 
+# Test-Settled is whether native.json records onboarding step `$Step` settled: at or under lastOnboardingStep, or in
+# onboardingDone, where a step settled out of ID order waits.
+function Test-Settled($Shell, [int]$Step) {
+    $saved = Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json
+    $saved.lastOnboardingStep -ge $Step -or @($saved.onboardingDone) -contains $Step
+}
+
 # Dismiss-WelcomeScreen waits for the next onboarding screen in either dialog style, snapshots it as `$Name`, answers
-# its cancel button (Skip or Not now) and waits for native.json to save `$Step` or later (a step with nothing to offer
+# its cancel button (Skip or Not now) and waits for native.json to record `$Step` settled (a step with nothing to offer
 # passes on at once).
 function Dismiss-WelcomeScreen($Shell, [string]$Name, [int]$Step) {
     $window = Get-ShellWindow $Shell
@@ -27,9 +34,7 @@ function Dismiss-WelcomeScreen($Shell, [string]$Name, [int]$Step) {
         [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
         if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($card) } 5)) { return "$Name card stayed open" }
     }
-    if (-not (Wait-Until {
-        (Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json).lastOnboardingStep -ge $Step
-    } 5)) { return "$Name did not save step $Step" }
+    if (-not (Wait-Until { Test-Settled $Shell $Step } 5)) { return "$Name did not save step $Step" }
 }
 
 # A profile whose hooks agterm keeps up to date is not asked about them, only about the system step.
@@ -52,22 +57,31 @@ foreach ($welcomeCase in "welcome-classic", "welcome-terminal", "welcome-update"
         $terminalBefore = (Get-ItemProperty 'HKCU:\Console\%%Startup' -EA 0).DelegationTerminal
         $linksCommand = (Get-ItemProperty 'HKCU:\Software\Classes\agterm.ssh\shell\open\command' -EA 0).'(default)'
         $bothOn = $terminalBefore -eq $agtermClsid -and $linksCommand -eq "`"$exe`" --url `"%1`""
+        $new = $case -in "welcome-classic", "welcome-terminal"
+        if ($new) {
+            Note "a new profile starts with its look"
+            $failure = Dismiss-WelcomeScreen $Shell "$case-look" 4
+            if ($failure) { return @($failure) }
+        }
+        Note "then where it works: a new profile, or one with no server yet"
+        $failure = Dismiss-WelcomeScreen $Shell "$case-places" 5
+        if ($failure) { return @($failure) }
         if ($case -ne "welcome-hooks-on") {
-            Note "the agent hooks and skill first (a new profile, or one that skipped them before 0.49.2)"
+            Note "then the agent hooks and skill (a new profile, or one that skipped them before 0.49.2)"
             $failure = Dismiss-WelcomeScreen $Shell "$case-agents" 2
             if ($failure) { return @($failure) }
         }
         if ($bothOn) {
             Note "agterm is already the default terminal and opens ssh:// links: the system step passes without a screen"
-            if (-not (Wait-Until {
-                (Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json).lastOnboardingStep -eq 3
-            } 10)) { return @("the system step did not pass by itself") }
+            if (-not (Wait-Until { Test-Settled $Shell 3 } 10)) { return @("the system step did not pass by itself") }
         } else {
             Note "then the default terminal and ssh:// links, once"
             $failure = Dismiss-WelcomeScreen $Shell "$case-system" 3
             if ($failure) { return @($failure) }
         }
         $saved = Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json
+        # every step settled, so a 0.49 build reading the number has nothing left to show either
+        if ($saved.lastOnboardingStep -ne 5 -or $saved.onboardingDone) { return @("the onboarding ended at $($saved.lastOnboardingStep) with $($saved.onboardingDone)") }
         if ($case -eq "welcome-hooks-on") {
             # the system step leaves the hooks a profile has
             if ($saved.installAgentHooks -ne $true) { return @("the system step turned hooks off") }
@@ -77,3 +91,69 @@ foreach ($welcomeCase in "welcome-classic", "welcome-terminal", "welcome-update"
     }
 }
 
+# The look step on trial: a change shows at once and is not saved, even when something else saves settings meanwhile;
+# Skip puts the kept look back.
+$shellLaunches["welcome-look"] = @{ CaseWaits = $true; Environment = { @{ AGTERM_TEST_HOOKS = "welcome" } } }
+$shellCases["welcome-look"] = {
+    param($Shell)
+    $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 30
+    if (-not $card) { return @("no look card") }
+    $buttons = [AgtermWin32]::VisibleChildren($card, "Button")
+    $larger = $buttons | ? { [AgtermWin32]::TextOf($_) -eq "Larger" } | Select-Object -First 1
+    $compact = $buttons | ? { [AgtermWin32]::TextOf($_) -eq "Compact" } | Select-Object -First 1
+    if (-not $larger -or -not $compact) { return @("the look card has no Larger or Compact choice") }
+    $before = Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json
+    Note "Larger and Compact on trial, then another setting saved while the step is up"
+    [AgtermWin32]::SendMessageW($larger, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # BM_CLICK
+    [AgtermWin32]::SendMessageW($compact, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Save-Snapshot $Shell "welcome-look-trial" $card
+    $set = Invoke-Ctl $Shell.State @("browser", "links", "overlay75")
+    if (-not $set.ok) { return @("browser links did not save: $($set | ConvertTo-Json -Compress)") }
+    $failures = @()
+    $during = Get-Saved $Shell.State
+    if ($during.general.linkOpenMode -ne "overlay75") { $failures += "the other setting was not saved" }
+    if ($during.fontPoints -ne $before.fontPoints) { $failures += "a save during the trial wrote its text size $($during.fontPoints)" }
+    if ($during.interface.sidebarDensity) { $failures += "a save during the trial wrote its sidebar density" }
+    Note "Skip keeps nothing of the trial"
+    [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    if (-not (Wait-Until { Test-Settled $Shell 4 } 5)) { return $failures + "Skip did not settle the look step" }
+    $after = Get-Saved $Shell.State
+    if ($after.fontPoints -ne $before.fontPoints -or $after.interface.sidebarDensity) { $failures += "Skip kept the trial" }
+    $failures
+}
+
+# The places step lists the hosts of the user's ssh config, following Include and leaving out patterns, and ticks none.
+$shellPreparations["welcome-places"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") '{"lastOnboardingStep":3}'
+    $ssh = Join-Path $state "ssh-home\.ssh"
+    New-Item -ItemType Directory -Force (Join-Path $ssh "conf.d") | Out-Null
+    Set-Content (Join-Path $ssh "config") "Host build-box *.corp`n  HostName 10.0.0.1`nInclude conf.d/*`nMatch host other`n"
+    Set-Content (Join-Path $ssh "conf.d\a") "Host alpha ?eta`n"
+}
+$shellLaunches["welcome-places"] = @{ CaseWaits = $true; Environment = {
+    param($state)
+    @{ AGTERM_TEST_HOOKS = "welcome"; AGTERM_WIN_TEST_SSH_HOME = (Join-Path $state "ssh-home") }
+} }
+$shellCases["welcome-places"] = {
+    param($Shell)
+    $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 30
+    if (-not $card) { return @("no places card") }
+    Save-Snapshot $Shell "welcome-places" $card
+    $boxes = @{}
+    foreach ($button in [AgtermWin32]::VisibleChildren($card, "Button")) { $boxes[[AgtermWin32]::TextOf($button)] = $button }
+    $failures = @()
+    foreach ($host_ in "Windows", "build-box", "alpha") { if (-not $boxes[$host_]) { $failures += "no $host_ row" } }
+    foreach ($pattern in "*.corp", "?eta", "other") { if ($boxes[$pattern]) { $failures += "a $pattern row" } }
+    $checked = { param($box) [AgtermWin32]::SendMessageW($box, 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero) -eq 1 }  # BM_GETCHECK
+    if ($boxes["Windows"] -and (-not (& $checked $boxes["Windows"]) -or [AgtermSettings]::IsWindowEnabled($boxes["Windows"]))) {
+        $failures += "Windows is not ticked and fixed"
+    }
+    foreach ($host_ in "build-box", "alpha") { if ($boxes[$host_] -and (& $checked $boxes[$host_])) { $failures += "$host_ is ticked in advance" } }
+    [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    if (-not (Wait-Until { Test-Settled $Shell 5 } 5)) { $failures += "Skip did not settle the places step" }
+    if (Test-Path (Join-Path $Shell.State "config\remotes.conf")) {
+        if ((Get-Content (Join-Path $Shell.State "config\remotes.conf") -Raw) -match "build-box|alpha") { $failures += "Skip added a record" }
+    }
+    $failures
+}
