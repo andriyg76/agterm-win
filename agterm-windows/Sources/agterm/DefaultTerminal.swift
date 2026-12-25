@@ -86,7 +86,15 @@ enum DefaultTerminal {
         case missing
         /// packaged is the MSIX package, whose registry writes stay inside it.
         case packaged
+        /// unsupported is Windows 10, whose console host hands no console to another terminal.
+        case unsupported
+
+        /// canChoose is whether agterm can be turned on or off here.
+        var canChoose: Bool { ![.missing, .packaged, .unsupported].contains(self) }
     }
+
+    /// firstBuild is Windows 11's first build, the first whose console host delegates to a terminal.
+    private static let firstBuild: UInt32 = 22000
 
     private static var folder: String { parent(SshLinkHandler.executable) }
 
@@ -101,6 +109,8 @@ enum DefaultTerminal {
         if nt_is_packaged() != 0 { return .packaged }
         // the choice first, so a copy whose OpenConsole went missing can still be turned off
         if isChosen { return .agterm }
+        let build = nt_windows_build()
+        if build != 0, build < firstBuild { return .unsupported }
         guard FileManager.default.fileExists(atPath: openConsole), FileManager.default.fileExists(atPath: proxy) else { return .missing }
         return (Registry.string(startup, value: "DelegationTerminal") ?? windowsDecides) == windowsDecides ? .windows : .other
     }

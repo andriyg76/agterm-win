@@ -199,3 +199,11 @@ int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, v
 void nt_defterm_stop(void) {
     if (stopEvent) SetEvent(stopEvent);
 }
+
+uint32_t nt_windows_build(void) {
+    using GetVersion = LONG(WINAPI *)(OSVERSIONINFOW *);
+    OSVERSIONINFOW info{};
+    info.dwOSVersionInfoSize = sizeof(info);
+    auto get = reinterpret_cast<GetVersion>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+    return get && get(&info) == 0 ? info.dwBuildNumber : 0;
+}

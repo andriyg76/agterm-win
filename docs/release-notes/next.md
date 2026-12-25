@@ -10,3 +10,15 @@
   installer's task, a console program started outside a terminal (a `.bat`, `cmd` from Run, a tool opening a console)
   opens as a new session in agterm instead of a console window. agterm takes the console through Windows Terminal's
   OpenConsole.exe and its handoff proxy, now shipped beside agterm.exe; turning it off gives the choice back.
+- **Onboarding offers the default terminal and ssh:// links** (#908, #909). A new screen, shown once to every profile,
+  new or updating, offers agterm as Windows' default terminal and as the app for ssh:// links, with nothing ticked in
+  advance and the same registrations as Settings ▸ System, where either is undone. Not now changes nothing. On
+  Windows 10 the screen says that the default terminal needs Windows 11.
+
+## Store
+
+What's new since 0.49.2
+
+New
+- agterm can be Windows' default terminal: console programs started outside a terminal open as agterm sessions.
+- ssh:// links open in agterm, through Windows' OpenSSH, WSL, a saved remote or a Docker container.

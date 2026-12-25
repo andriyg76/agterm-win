@@ -400,7 +400,7 @@
 <li><code>agtermctl update check</code> checks from a script with no alert of its own and opens the update window only when there is something to install; <code>agtermctl version</code> shows whether checks are automatic and when the last one ran.</li>
 </ul>
 <h3 id="install-help">Optional Help-menu installers</h3>
-<p>None is needed to use agterm as a terminal; each connects it to a wider workflow, and you can run any of them later. The first launch on a Mac points them out in a welcome dialog that offers the skill and the status hooks and never appears again.</p>
+<p>None is needed to use agterm as a terminal; each connects it to a wider workflow, and you can run any of them later. The first launch on a Mac points them out in a welcome dialog that offers the skill and the status hooks and never appears again. agterm for Windows then offers, once, to make agterm Windows' default terminal and the app for <code>ssh://</code> links, with nothing ticked in advance; a profile from an earlier version sees that screen once after updating.</p>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -889,6 +889,7 @@ Right-click agterm's taskbar button for its tasks.
 <ul>
 <li>A handed-over program already runs when agterm gets it, so its session is not under Live sessions and does not come back after agterm quits; closing the session ends the program.</li>
 <li>A program started as administrator keeps its own console window: Windows does not hand an elevated console to a terminal registered for one user.</li>
+<li>Windows 10 opens console programs in its own window; Windows 11 is needed for a default terminal.</li>
 <li>When agterm is not running, Windows starts it for the program. The Store copy cannot be the default terminal yet; the installed and portable copies can.</li>
 </ul>
 
