@@ -104,6 +104,8 @@ enum DefaultTerminal {
     private static var proxy: String { folder + #"\OpenConsoleProxy.dll"# }
     private static let startup = #"Console\%%Startup"#
     private static let saved = #"Software\agterm\DefaultTerminal"#
+    /// choiceValues are the two values of Windows' choice, which agterm keeps and gives back one by one.
+    private static let choiceValues = ["DelegationConsole", "DelegationTerminal"]
 
     static var state: State {
         if nt_is_packaged() != 0 { return .packaged }
@@ -151,8 +153,9 @@ enum DefaultTerminal {
         }
         // the choice agterm replaces now, which a user may have changed in Windows since an earlier registration
         if !isChosen {
-            Registry.write(saved, value: "DelegationConsole", Registry.string(startup, value: "DelegationConsole") ?? windowsDecides)
-            Registry.write(saved, value: "DelegationTerminal", Registry.string(startup, value: "DelegationTerminal") ?? windowsDecides)
+            // each value on its own, an absent one kept as absent, so unregister leaves them exactly as they were
+            for name in choiceValues { Registry.write(saved, value: name, TerminalChoice.saved(Registry.string(startup, value: name))) }
+            Registry.write(saved, value: "Format", TerminalChoice.format)
         }
         var ok = Registry.write(classes + #"CLSID\"# + clsid, value: nil, "agterm default terminal")
             && Registry.write(classes + #"CLSID\"# + clsid + #"\LocalServer32"#, value: nil, "\"\(SshLinkHandler.executable)\"")
@@ -166,8 +169,9 @@ enum DefaultTerminal {
         return ok
     }
 
-    /// unregister gives the choice back to what agterm replaced, Windows' own when it kept none, and puts back the shared
-    /// keys it displaced, removing those it wrote that still point into its folder.
+    /// unregister gives the choice back as agterm found it, value by value (an absent one deleted), unless the user picked
+    /// another terminal since, and puts back the shared keys it displaced, removing those it wrote that still point into
+    /// its folder.
     static func unregister() {
         let classes = #"Software\Classes\"#
         // nothing to undo when agterm never registered: shared keys with agterm's values may be another terminal's
@@ -175,9 +179,16 @@ enum DefaultTerminal {
             Registry.deleteTree(classes + #"CLSID\"# + clsid)
             return
         }
+        // a terminal the user picked since stays theirs
         if isChosen {
-            Registry.write(startup, value: "DelegationConsole", Registry.string(saved, value: "DelegationConsole") ?? windowsDecides)
-            Registry.write(startup, value: "DelegationTerminal", Registry.string(saved, value: "DelegationTerminal") ?? windowsDecides)
+            let format = Registry.string(saved, value: "Format")
+            for name in choiceValues {
+                if let value = TerminalChoice.restored(Registry.string(saved, value: name), format: format) {
+                    Registry.write(startup, value: name, value)
+                } else {
+                    Registry.deleteValue(startup, value: name)
+                }
+            }
         }
         for key in shared where Registry.string(key.path, value: key.value)?.caseInsensitiveCompare(key.data) == .orderedSame {
             if let previous = Registry.string(displaced, value: key.path) {
