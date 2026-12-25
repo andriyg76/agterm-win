@@ -43,6 +43,7 @@ final class AskPanel {
     private var firstRow = 0
     /// formRows are an app dialog's form rows as laid out now.
     private var formRows = AskPanelRows()
+    private var access = PanelAccess()
     /// onFinished runs once the ask was answered or dismissed here, for the shell to take the panel down.
     var onFinished: (() -> Void)?
 
@@ -609,6 +610,7 @@ final class AskPanel {
             paintButton(ask.buttons[index], destructive: ask.buttons[index].id == ask.destructiveID,
                         highlighted: navigation.highlighted == index, enabled: enabled(index), in: frame, context: context)
         }
+        publishAccess()
     }
 
     private func paintButton(_ button: ControlAskButton, destructive: Bool, highlighted: Bool, enabled: Bool, in frame: Frame, context: HDC?) {
@@ -794,6 +796,76 @@ final class AskPanel {
     }
 }
 
+// MARK: UI Automation
+
+extension AskPanel {
+    /// publishAccess gives UI Automation what the panel shows: its title, text, form rows, choices and buttons, with the
+    /// element the keyboard is on.
+    private func publishAccess() {
+        guard let ask = slot.ask else { return }
+        var elements: [PanelAccess.Element] = []
+        var focus: Int?
+        func text(_ value: String?, _ frame: Frame?) {
+            if let value, !value.isEmpty, let frame { elements.append(.init(kind: .text, name: value, rect: frame.rect)) }
+        }
+        text(ask.message, layout.message)
+        text(staleNotice, layout.qr)
+        if let run = formRun {
+            for item in formRows.items where run.rows.rows.indices.contains(item.index) {
+                let row = run.rows.rows[item.index]
+                let focused = run.rows.focus == item.index
+                switch row.kind {
+                case .segments:
+                    let group = elements.count
+                    elements.append(.init(kind: .group, name: row.label, rect: item.frame, enabled: row.enabled))
+                    if focused { focus = group }
+                    for (option, name) in row.options.enumerated() where item.parts.indices.contains(option) {
+                        if focused, row.value == option { focus = elements.count }
+                        elements.append(.init(kind: .radio, parent: group, name: name, rect: item.parts[option], on: row.value == option,
+                                              enabled: row.enabled, action: .row(item.index, value: option)))
+                    }
+                case .list:
+                    if focused { focus = elements.count }
+                    elements.append(.init(kind: .combo, name: row.label, value: row.options.indices.contains(row.value) ? row.options[row.value] : "",
+                                          rect: item.frame, enabled: row.enabled))
+                case .check:
+                    if focused { focus = elements.count }
+                    elements.append(.init(kind: .check, name: row.label, value: row.detail, rect: item.frame, on: row.value == 1,
+                                          enabled: row.enabled, action: .row(item.index, value: row.value == 1 ? 0 : 1)))
+                }
+            }
+        }
+        if case .choices(let list) = ask.form, let draft = slot.draft {
+            for (index, choice) in list.choices.enumerated() {
+                let frame = layout.rows.first { $0.index == index }?.frame.rect ?? RECT()
+                if index == draft.cursor { focus = elements.count }
+                elements.append(.init(kind: list.multiple ? .check : .radio, name: choice.label, value: choice.subtitle, rect: frame,
+                                      on: draft.selected.contains(choice.id), action: .choice(index)))
+            }
+        }
+        if case .app(let run) = slot { text(run.dialog.footnote, layout.footnote) }
+        for (index, frame) in layout.buttons.enumerated() where ask.buttons.indices.contains(index) {
+            if focus == nil, navigation.highlighted == index { focus = elements.count }
+            elements.append(.init(kind: .button, name: ask.buttons[index].label, accessKey: ask.buttons[index].hotkey, rect: frame.rect,
+                                  enabled: enabled(index), action: .button(index)))
+        }
+        access.publish(window, name: ask.title, elements: elements, focus: focus)
+    }
+
+    /// act does what a screen reader asked of element `index`, as the click or key it stands for would.
+    fileprivate func act(_ index: Int, generation: Int64) {
+        switch access.action(index, generation: generation) {
+        case .button(let button) where enabled(button):
+            finish { slot.answer(button) }
+            return
+        case .choice(let choice): slot.updateDraft { $0.toggle(at: choice) }
+        case .row(let row, let value): _ = formRun?.set(row, value)
+        default: return
+        }
+        InvalidateRect(window, nil, false)
+    }
+}
+
 private func withWide<Result>(_ text: String, _ body: (UnsafePointer<WCHAR>) -> Result) -> Result {
     let wide = Array(text.utf16) + [0]
     return wide.withUnsafeBufferPointer { body($0.baseAddress!) }
@@ -839,7 +911,14 @@ private let askPanelProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_CTLCOLOREDIT):
             return panel.editColors(HDC(bitPattern: UInt(wParam)))
+        case UINT(WM_GETOBJECT):
+            let answer = nt_panel_access_object(UnsafeMutableRawPointer(window), UInt(wParam), Int(lParam))
+            return answer != 0 ? LRESULT(answer) : DefWindowProcW(window, message, wParam, lParam)
+        case UINT(NT_PANEL_ACT):
+            panel.act(Int(wParam), generation: Int64(lParam))
+            return 0
         case UINT(WM_DESTROY):
+            PanelAccess.drop(window)
             panel.destroyed()
             return 0
         default:

@@ -485,6 +485,27 @@ intptr_t nt_hud_access_object(void *window, uintptr_t wParam, intptr_t lParam);
 // panel's content changed, so an invoke that arrives late opens nothing.
 int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, uint16_t *out, int32_t capacity);
 
+// An ask panel in UI Automation (#834): a dialog named by its title, holding its elements in order, each group's members
+// right after it (`parent` is the group's index, -1 the panel). A button's Invoke, a check's Toggle and a radio's Select
+// post NT_PANEL_ACT (wParam the element's index, lParam the generation nt_panel_access_set returned) to the panel. `rect`
+// is in the panel's client pixels {left, top, right, bottom}; `value` is a list's value, else the element's help text;
+// `focus` is the element the keyboard is on, -1 none.
+#define NT_PANEL_ACT 0x8110
+enum { NT_PANEL_TEXT = 0, NT_PANEL_BUTTON = 1, NT_PANEL_CHECK = 2, NT_PANEL_RADIO = 3, NT_PANEL_GROUP = 4, NT_PANEL_COMBO = 5 };
+typedef struct nt_panel_element {
+    int32_t kind;
+    int32_t parent;
+    const uint16_t *name;
+    const uint16_t *value;
+    const uint16_t *access_key;
+    int32_t rect[4];
+    int32_t on;
+    int32_t enabled;
+} nt_panel_element;
+int64_t nt_panel_access_set(void *window, const uint16_t *name, const nt_panel_element *elements, int32_t count, int32_t focus);
+void nt_panel_access_drop(void *window);
+intptr_t nt_panel_access_object(void *window, uintptr_t wParam, intptr_t lParam);
+
 // Page overlays (WebView2) in a child HWND. `state` is 0 loading, 1 loaded, 2 failed; each change posts
 // NT_PAGE_STATE to the top-level window, which reads it back.
 #define NT_PAGE_STATE 0x8105
