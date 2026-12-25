@@ -185,7 +185,11 @@ private func claimStateDirectory() {
     }
     log(.error, "agterm-win not starting: \(reason)")
     Startup.abandon()
-    _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
+    // a launch COM made for a console hand-over (#908) ends at once: nobody asked for this window, a dialog would keep the
+    // process (and its files) until dismissed, and Windows opens the program in its own console when no class answers
+    if !CommandLine.arguments.contains(where: { ["-embedding", "/embedding"].contains($0.lowercased()) }) {
+        _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
+    }
     exit(1)
 }
 
