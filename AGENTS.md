@@ -91,6 +91,16 @@ A seam a test or demo instance needs (a fixture path, a stand-in for a system fi
 turned on at run time by `AGTERM_TEST_HOOKS`, never `#if DEBUG`: CI tests the release portable zip (#670), which a
 debug-only seam is missing from. A case checks `agtermctl test-hooks` before it relies on one.
 
+# Onboarding
+
+Every feature or setting that changes what the user can see, choose or turn on gets a decision on whether onboarding
+announces or offers it: a new step in `OnboardingStep` (agtermCore) with its screen, or a line in the PR on why
+Settings, the release notes or the site are enough. A change to an existing feature decides the same for the screens
+that offer it: when what a screen offered changes enough that a profile which already answered should see it again,
+the step moves to a new, higher ID (as the agents step moved from 1 to 2 in 0.49.2), which shows it once more to every
+profile, new or updating. An ID is never reused for another step. A screen offers only what is not on yet, and passes
+without a screen when nothing is left.
+
 # Before a PR enters CI
 
 A PR is opened, and so enters CI, only once every feature in it has:
@@ -99,6 +109,7 @@ A PR is opened, and so enters CI, only once every feature in it has:
 - passed, on that VM, every integration case its change touches or adds (`agterm-windows/tests/integration/run.ps1 -Case`),
   since the PR's own CI skips them. The PR lists the cases, their results and the commit they ran on, or says that the
   change touches none and why. A later push that changes what a case covers runs it again;
+- its onboarding decision (above): a new or renumbered step, or why none;
 - for a port, its UI surfaces table (see the upstream parity section above), every surface drawn or given a named issue;
 - its screenshots in its issue (below);
 - been seen working by the user, with its screenshots, and confirmed. The issue carries `ui-review: waiting` from the
