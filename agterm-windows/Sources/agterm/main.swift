@@ -305,6 +305,9 @@ MainActor.assumeIsolated {
         // which opens a window, so a cold start does not add a second one
         if let jumpListTask, jumpListTask != .newWindow { DispatchQueue.main.async { NativeApp.perform(jumpListTask) } }
         if let launchedLink { DispatchQueue.main.async { NativeApp.openSshLink(launchedLink) } }
+        // the console host reaches this agterm when it is Windows' default terminal (#908); a launch COM made for a handoff
+        // (`-Embedding`) is an ordinary launch that then takes it
+        DefaultTerminal.listen { NativeApp.openHandoff($0, command: $1) }
     }
 }
 

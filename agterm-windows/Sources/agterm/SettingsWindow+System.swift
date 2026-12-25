@@ -4,7 +4,7 @@ import NativeShim
 import WinSDK
 
 /// Settings ▸ System: how agterm fits into Windows. `ssh://` links (#909): agterm as their handler, where their ssh runs,
-/// the OpenSSH Client and the SSH agent, with links to the guide. A Windows-only section; macOS has no equivalent.
+/// the OpenSSH Client and the SSH agent, with links to the guide; and agterm as Windows' default terminal (#908). A Windows-only section; macOS has no equivalent.
 extension SettingsWindow {
     /// sshRunners are the Run ssh in rows: Windows, each WSL distribution, each remote of remotes.conf, then a Docker
     /// container named in the field, last.
@@ -48,7 +48,26 @@ extension SettingsWindow {
         add("BUTTON", "Which agent?", Self.push, 380, 354, 112, 26, id: Control.sshAgentGuide.rawValue)
         add("STATIC", "Windows' own ssh-agent needs nothing installed; 1Password, Bitwarden, KeePassXC, Pageant and Gpg4win "
             + "can serve its pipe instead.", Int32(SS_NOPREFIX), 28, 358, 340, 36)
+
+        addCaption("Default terminal", 28, 408, 464)
+        let state = DefaultTerminal.state
+        let terminal = add("BUTTON", "Open console programs in agterm (Windows' default terminal)", Self.toggle, 28, 432, 464, 22,
+                           id: Control.defaultTerminal.rawValue)
+        check(terminal, original.defaultTerminal)
+        if state == .missing || state == .packaged { EnableWindow(terminal, false) }
+        add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 458, 340, 52, id: Control.defaultTerminalState.rawValue)
+        add("BUTTON", "Windows Settings…", Self.push, 380, 460, 112, 26, id: Control.defaultTerminalSettings.rawValue)
         refreshSshState()
+    }
+
+    static func defaultTerminalText(_ state: DefaultTerminal.State) -> String {
+        switch state {
+        case .agterm: "A console program started outside a terminal opens as a session in agterm."
+        case .windows: "Console programs open in Windows' console window."
+        case .other: "Console programs open in another terminal, such as Windows Terminal."
+        case .missing: "This copy has no OpenConsole.exe beside agterm.exe, which the default terminal needs."
+        case .packaged: "The Store copy cannot be the default terminal yet; use the installer or the portable copy."
+        }
     }
 
     /// showSshContainer shows Run ssh in's container field only while System is up with Docker container picked.
@@ -114,6 +133,8 @@ extension SettingsWindow {
             runSshFix(SshTools.installClient)
         case Control.sshEnableAgent.rawValue where notification == BN_CLICKED:
             runSshFix(SshTools.enableAgent)
+        case Control.defaultTerminalSettings.rawValue where notification == BN_CLICKED:
+            DefaultTerminal.openWindowsSettings()
         case Control.sshInstallGuide.rawValue where notification == BN_CLICKED:
             NativeTerminal.openInBrowser(SshTools.guide + "#install")
         case Control.sshAgentGuide.rawValue where notification == BN_CLICKED:

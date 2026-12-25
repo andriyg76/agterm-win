@@ -36,12 +36,12 @@ enum SshLinkHandler {
 
     static var state: State {
         if nt_is_packaged() != 0 { return .packaged }
-        guard readString(classes + progID + #"\shell\open\command"#)?.caseInsensitiveCompare(command) == .orderedSame else { return .off }
-        if let choice = userChoices.lazy.compactMap({ readString($0, value: "ProgId") }).first {
+        guard Registry.string(classes + progID + #"\shell\open\command"#)?.caseInsensitiveCompare(command) == .orderedSame else { return .off }
+        if let choice = userChoices.lazy.compactMap({ Registry.string($0, value: "ProgId") }).first {
             return choice == progID ? .agterm : .registered(other: choice)
         }
         // with no choice made, the scheme's own key decides, which register leaves to an app that holds it
-        if let held = readString(#"ssh\shell\open\command"#, root: classesRoot), held.caseInsensitiveCompare(command) != .orderedSame {
+        if let held = Registry.string(#"ssh\shell\open\command"#, root: Registry.classesRoot), held.caseInsensitiveCompare(command) != .orderedSame {
             let program = held.split(separator: "\"").first.map(String.init) ?? held
             return .registered(other: program.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map(String.init) ?? program)
         }
@@ -52,21 +52,21 @@ enum SshLinkHandler {
     @discardableResult
     static func register() -> Bool {
         let command = command, icon = "\"\(executable)\",0"
-        var ok = writeString(classes + progID, value: nil, "agterm ssh link")
-            && writeString(classes + progID, value: "URL Protocol", "")
-            && writeString(classes + progID + #"\DefaultIcon"#, value: nil, icon)
-            && writeString(classes + progID + #"\shell\open\command"#, value: nil, command)
-            && writeString(capabilities, value: "ApplicationName", "agterm")
-            && writeString(capabilities, value: "ApplicationDescription", "A simply good terminal with a full control API.")
-            && writeString(capabilities + #"\URLAssociations"#, value: SshLink.scheme, progID)
-            && writeString(registeredApplications, value: "agterm", capabilities)
+        var ok = Registry.write(classes + progID, value: nil, "agterm ssh link")
+            && Registry.write(classes + progID, value: "URL Protocol", "")
+            && Registry.write(classes + progID + #"\DefaultIcon"#, value: nil, icon)
+            && Registry.write(classes + progID + #"\shell\open\command"#, value: nil, command)
+            && Registry.write(capabilities, value: "ApplicationName", "agterm")
+            && Registry.write(capabilities, value: "ApplicationDescription", "A simply good terminal with a full control API.")
+            && Registry.write(capabilities + #"\URLAssociations"#, value: SshLink.scheme, progID)
+            && Registry.write(registeredApplications, value: "agterm", capabilities)
         // the merged view, so a machine-wide handler is found too and never shadowed by a key of this user's
-        let held = readString(#"ssh\shell\open\command"#, root: classesRoot)
+        let held = Registry.string(#"ssh\shell\open\command"#, root: Registry.classesRoot)
         if held == nil || held?.caseInsensitiveCompare(command) == .orderedSame {
-            ok = ok && writeString(classes + "ssh", value: nil, "URL:ssh")
-                && writeString(classes + "ssh", value: "URL Protocol", "")
-                && writeString(classes + #"ssh\DefaultIcon"#, value: nil, icon)
-                && writeString(classes + #"ssh\shell\open\command"#, value: nil, command)
+            ok = ok && Registry.write(classes + "ssh", value: nil, "URL:ssh")
+                && Registry.write(classes + "ssh", value: "URL Protocol", "")
+                && Registry.write(classes + #"ssh\DefaultIcon"#, value: nil, icon)
+                && Registry.write(classes + #"ssh\shell\open\command"#, value: nil, command)
         }
         changed()
         log(.outcome(ok), "ssh links: \(ok ? "registered" : "registration failed") for \(executable)")
@@ -76,11 +76,11 @@ enum SshLinkHandler {
     /// unregister removes agterm's keys, and the `ssh` scheme's only while it still runs agterm. Windows' choice for
     /// `ssh` is protected, so one naming agterm stays behind: Default apps then opens for the user to pick another app.
     static func unregister() {
-        let chosen = userChoices.lazy.compactMap({ readString($0, value: "ProgId") }).first == progID
-        if readString(classes + #"ssh\shell\open\command"#)?.caseInsensitiveCompare(command) == .orderedSame { deleteTree(classes + "ssh") }
-        deleteTree(classes + progID)
-        deleteValue(registeredApplications, value: "agterm")
-        deleteTree(capabilities + #"\URLAssociations"#)
+        let chosen = userChoices.lazy.compactMap({ Registry.string($0, value: "ProgId") }).first == progID
+        if Registry.string(classes + #"ssh\shell\open\command"#)?.caseInsensitiveCompare(command) == .orderedSame { Registry.deleteTree(classes + "ssh") }
+        Registry.deleteTree(classes + progID)
+        Registry.deleteValue(registeredApplications, value: "agterm")
+        Registry.deleteTree(capabilities + #"\URLAssociations"#)
         changed()
         log("ssh links: unregistered\(chosen ? "; Windows still names agterm for ssh, Default apps opened" : "")")
         if chosen {
@@ -92,46 +92,6 @@ enum SshLinkHandler {
     static func openDefaultApps() {
         ShellExecuteW(nil, Array("open".utf16) + [0], Array("ms-settings:defaultapps?registeredAppUser=agterm".utf16) + [0], nil, nil,
                       SW_SHOWNORMAL)
-    }
-
-    // MARK: registry
-
-    private static let currentUser = HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0001)))  // HKEY_CURRENT_USER
-
-    private static func wide(_ text: String) -> [UInt16] { Array(text.utf16) + [0] }
-
-    // HKEY_CLASSES_ROOT: this user's classes over the machine's, the scheme handler Windows falls back to
-    private static let classesRoot = HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0000)))
-
-    private static func readString(_ path: String, value: String? = nil, root: HKEY? = nil) -> String? {
-        let root = root ?? currentUser
-        var size: DWORD = 0
-        let name = value.map(wide)
-        guard RegGetValueW(root, wide(path), name, DWORD(RRF_RT_REG_SZ), nil, nil, &size) == ERROR_SUCCESS, size > 0 else { return nil }
-        var buffer = [UInt16](repeating: 0, count: Int(size) / 2 + 1)
-        guard RegGetValueW(root, wide(path), name, DWORD(RRF_RT_REG_SZ), nil, &buffer, &size) == ERROR_SUCCESS else { return nil }
-        return String(decodingCString: buffer, as: UTF16.self)
-    }
-
-    private static func writeString(_ path: String, value: String?, _ data: String) -> Bool {
-        var key: HKEY?
-        guard RegCreateKeyExW(currentUser, wide(path), 0, nil, 0, DWORD(KEY_SET_VALUE), nil, &key, nil) == ERROR_SUCCESS, let key else {
-            return false
-        }
-        defer { RegCloseKey(key) }
-        let bytes = wide(data)
-        return bytes.withUnsafeBytes { raw in
-            RegSetValueExW(key, value.map(wide), 0, DWORD(REG_SZ), raw.baseAddress?.assumingMemoryBound(to: BYTE.self), DWORD(raw.count))
-        } == ERROR_SUCCESS
-    }
-
-    private static func deleteTree(_ path: String) {
-        _ = RegDeleteTreeW(currentUser, wide(path))
-        _ = RegDeleteKeyW(currentUser, wide(path))
-    }
-
-    private static func deleteValue(_ path: String, value: String) {
-        _ = RegDeleteKeyValueW(currentUser, wide(path), wide(value))
     }
 
     /// changed tells Explorer and Settings that an association changed.

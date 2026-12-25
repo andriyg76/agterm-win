@@ -6,3 +6,7 @@
   `remotes.conf` or a Docker container. A PC without the OpenSSH Client is offered its install, and a link offers to
   turn on Windows' SSH agent and keep or create a key, so later logins do not ask. A new guide page,
   agterm-win.gushuley.com/ssh, covers installing OpenSSH, keys and which SSH agent to use.
+- **agterm as Windows' default terminal** (#908). With Settings ▸ System ▸ Open console programs in agterm, or the
+  installer's task, a console program started outside a terminal (a `.bat`, `cmd` from Run, a tool opening a console)
+  opens as a new session in agterm instead of a console window. agterm takes the console through Windows Terminal's
+  OpenConsole.exe and its handoff proxy, now shipped beside agterm.exe; turning it off gives the choice back.
