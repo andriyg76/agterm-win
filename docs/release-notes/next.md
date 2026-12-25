@@ -10,6 +10,10 @@
   `remotes.conf` or a Docker container. A PC without the OpenSSH Client is offered its install, and a link offers to
   turn on Windows' SSH agent and keep or create a key, so later logins do not ask. A new guide page,
   agterm-win.gushuley.com/ssh, covers installing OpenSSH, keys and which SSH agent to use.
+- **Onboarding offers the default terminal and ssh:// links** (#908, #909). A new screen, shown once to every profile,
+  new or updating, offers agterm as Windows' default terminal and as the app for ssh:// links, with nothing ticked in
+  advance and the same registrations as Settings ▸ System, where either is undone. Not now changes nothing. On
+  Windows 10 the screen says that the default terminal needs Windows 11.
 
 ## Fixes
 
