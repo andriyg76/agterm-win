@@ -186,7 +186,7 @@ session drag are out of scope.
   Do Nothing does nothing, and an absent key defaults to Zoom.
   Decorative titlebar regions disable hit testing; buttons remain above them.
 - `window.fullscreen` uses `toggleFullScreen`, a distinct native Space. GUI surfaces are the palette,
-  `BuiltinAction.toggleFullscreen` with Ctrl-Command-F through the key monitor, AppKit's own injected
+  `Action.toggleFullscreen` with Ctrl-Command-F through the key monitor, AppKit's own injected
   View menu item, and the green button. Control resolves an open ID; read back the `.fullScreen` style mask.
 - agterm ships NO full screen menu item. AppKit appends its own "Enter Full Screen" (`toggleFullScreen:`,
   Globe+F) to the View menu as it is prepared for display, so any item of agterm's own is a visible
@@ -197,7 +197,7 @@ session drag are out of scope.
   which macOS 26 ignores; and giving agterm's own item the `toggleFullScreen:` selector, which AppKit
   injects past anyway. Do not install a menu delegate, which would replace SwiftUI updates.
 - `toggle_fullscreen` therefore has no menu item to carry its equivalent, and is matched in
-  `CustomCommandRunner`'s key monitor instead — the one built-in that does not ride a SwiftUI shortcut.
+  `CustomCommandRunner` instead.
   A half-typed leader sequence still wins. The menu affordance and Globe+F are AppKit's item.
 - A check for the duplicate counts items and matches on TITLE: matching by identifier silently fails to find
   the injected item. Never trust the AX tree alone here: it reflects the menu model,

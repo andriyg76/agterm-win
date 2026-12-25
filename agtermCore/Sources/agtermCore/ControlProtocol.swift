@@ -113,6 +113,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarPanelReload = "sidebar.panel.reload"
     case sidebarPanelCollapse = "sidebar.panel.collapse"
     case sidebarPanelExpand = "sidebar.panel.expand"
+    case sidebarPanelAttach = "sidebar.panel.attach"
     case sidebarProjectionSet = "sidebar.projection.set"
     case sidebarProjectionShow = "sidebar.projection.show"
     case sidebarProjectionDelete = "sidebar.projection.delete"
@@ -417,7 +418,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// The desktop-notification body for `notify` (required).
     public var body: String?
     /// The program the overlay terminal runs for `session.overlay.open` (e.g. `revdiff`); also the shell
-    /// line `session.restore` pins for the next launch (mode `set` only, typed verbatim — never re-quoted).
+    /// line `session.restore` pins for the next launch or reopen (mode `set` only, typed verbatim,
+    /// never re-quoted).
     public var command: String?
     /// Whether a command surface keeps its "press any key to close" prompt after the command exits instead of
     /// closing: `session.overlay.open --wait`, and `session.new --command … --wait` (the primary session
@@ -602,7 +604,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// value is the answer `session.overlay.submit` hands back from a page, empty being a real answer, or
     /// the initial text of an `ask.open` input field.
     public var value: String?
-    /// page is the page id `session.overlay.result` reads the outcome of, instead of a program's exit status.
+    /// page is the page id `session.overlay.result` reads the outcome of, instead of a program's exit status, and
+    /// the panel page `sidebar.panel.close` and `reload` expect, refused when the window shows another.
     public var page: String?
     /// recipients are the `SESSION:PANE` addresses `msg.send --to` names; the scalar `to` keeps its navigation meaning.
     public var recipients: [String]?

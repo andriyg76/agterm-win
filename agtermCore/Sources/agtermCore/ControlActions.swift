@@ -100,7 +100,8 @@ public protocol ControlActions {
     func setWorkspaceDefaultDirectory(_ target: String?, window: String?, directory: String?) -> ControlResponse
     func markSessionSeen(_ target: String?, window: String?) -> ControlResponse
     func setSessionStatus(_ target: String?, window: String?, update: ControlSessionStatusUpdate) async -> ControlResponse
-    /// Write a pane's PERSISTED restore-command override (consumed on the NEXT launch, never this run).
+    /// Write a pane's PERSISTED restore-command override (consumed on the NEXT launch or when the closed
+    /// session or its closed window is reopened, never by the running session).
     /// The host resolves the target session and the live pane slot, then stores the tri-state value; it
     /// also owns the pane rejections that need a session (`scratch`, `right` without a split, an
     /// unresolvable `paneID` given without an explicit `pane`).
@@ -206,7 +207,13 @@ public protocol ControlActions {
     func openSidebarPanel(_ options: ControlSidebarPanelOpenOptions, window: String?) -> ControlResponse
     func closeSidebarPanel(window: String?) -> ControlResponse
     func reloadSidebarPanel(window: String?) -> ControlResponse
+    /// closeSidebarPanel(window:page:) and reloadSidebarPanel(window:page:) act only while the window's panel is page
+    /// `page` when one is named: a phone's request then never reaches a panel the Mac replaced meanwhile.
+    func closeSidebarPanel(window: String?, page: String?) -> ControlResponse
+    func reloadSidebarPanel(window: String?, page: String?) -> ControlResponse
     func setSidebarPanelCollapsed(_ collapsed: Bool, window: String?) -> ControlResponse
+    /// attachSidebarPanel answers `sidebar.panel.attach`: a token for one `page-serve` claim of the window's panel page.
+    func attachSidebarPanel(window: String?) -> ControlResponse
     func setQuickTerminal(mode: String?) -> ControlResponse
     func typeQuick(text: String) async -> ControlResponse
     func readQuickText(all: Bool, lines: Int?) async -> ControlResponse

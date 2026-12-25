@@ -5,7 +5,7 @@ import Foundation
 /// keymap and `agtermctl keymap check` on Windows report the same diagnostics.
 public enum WindowsKeymapRules {
     /// actions are the built-ins agterm-win has, in its menu table's order.
-    public static let actions: [BuiltinAction] = [
+    public static let actions: [Action] = [
         .newSession, .newRootSession, .openDirectory, .detachedSessions, .pairPhone, .attachRemote, .attachRemoteAttention, .newRemoteSession, .openRemoteWindow,
         .renameSession, .closeSession, .nextSession, .previousSession, .firstSession, .lastSession, .sessionBack, .sessionForward, .toggleSearch, .increaseFontSize,
         .decreaseFontSize, .resetFontSize, .sessionPalette, .commandPalette, .customCommandPalette, .showAttention,
@@ -30,7 +30,7 @@ public enum WindowsKeymapRules {
     ]
 
     /// keybinds are `action`'s menu chord and its alternatives.
-    public static func keybinds(of action: BuiltinAction, in keymap: Keymap) -> [Keybind] {
+    public static func keybinds(of action: Action, in keymap: Keymap) -> [Keybind] {
         (keymap.equivalent(for: action).map { [[$0]] } ?? []) + keymap.sequences(for: action)
     }
 
@@ -45,7 +45,7 @@ public enum WindowsKeymapRules {
         }
         let available = Set(actions)
         let mapped = Set(keymap.builtinOverrides.keys).union(keymap.builtinSequences.keys)
-        for action in BuiltinAction.allCases where mapped.contains(action) && !available.contains(action) {
+        for action in Action.bindable where mapped.contains(action) && !available.contains(action) {
             notes.append(KeymapDiagnostic(line: 0, message: "'\(action.rawValue)' is not available on Windows"))
         }
         return notes

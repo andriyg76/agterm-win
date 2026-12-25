@@ -519,7 +519,7 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
 - `session.split.close` is the teardown verb, its own command rather than a fourth `ControlToggleMode`
   value, which is shared with `session.scratch`/`sidebar` and cannot express close (a hidden split is
   already `off`). Idempotent: a session with no right pane answers ok. The palette's Close Split is the
-  GUI twin, a row gated on `hasSplit` with no `BuiltinAction`.
+  GUI twin, a row gated on `hasSplit` without a key binding.
 - `session.swap` exchanges the two terminals' physical positions and primary/split roles. Require
   `hasSplit`, not `isSplit`, so hidden splits work; briefly poll a missing surface slot, then return
   `session not realized`. Focus follows the terminal, while axis and ratio stay with the layout. Pane
@@ -1454,7 +1454,7 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   Each admitted request calls its reply closure exactly once; a page its command closed never sees it.
 - `HtmlBridge` speaks the wire protocol only (`{cmd, target, args}`, dotted names, typed fields) and
   fills only what a page left out: its session for session-targeted commands (the `session.` names bar
-  `new`, `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
+  `new`, `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run`, `overlay.page.serve` and `overlay.result` with a `page`, plus `notify`,
   the `font.*` trio, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`), its pane
   for its own overlay commands, its window as `target` for the window-object commands and as `args.window`
   otherwise. An explicit target, `active`, window or batch resolves as over the socket; `zmx.attach`,
@@ -1468,8 +1468,8 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   at request time, refused `no selected session in this window` with none, never another window's; its untargeted
   `session.overlay.close` and `.reload` become `sidebar.panel.close` and `.reload` for its window (that reload loads the
   panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
-  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
-  `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
+  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
+  `session.companion.page.attach` and `sidebar.panel.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
   `insert` is refused as well: a page must not type into another editor.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
@@ -2277,13 +2277,15 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   BOTH commands therefore acknowledge only a checked save, since an ok over a failed write leaves state no
   caller can read back. Whether the slots become readable is a decision for `restore.capture` and
   `restore.clear` together, never bolted onto one of them.
-- `session.restore` pins per-session, per-pane next-launch behavior for discussion #264:
+- `session.restore` pins what a pane runs on the next launch, or when its closed session or window is reopened, for discussion #264:
   - nil/unpin/clear uses capture;
   - empty/pinNone/none forces plain shell and suppresses capture plus initial command;
   - command/set types that shell line.
 - Pins persist and repeat each launch until changed, but never affect the live shell. Keep persisted
-  `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only bootstrap copies pins
-  to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
+  `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only `session(from:)`,
+  which rebuilds a session at launch and on every reopen, copies pins to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
+  A pin write that lands sets pending to `""` on a restored pane whose shell has not started, so neither the replaced
+  line nor its capture or creation command runs there. A soft close drops an armed line but keeps that `""`.
 - `CommandRestore.restorePlan` owns precedence. Honor the immutable `rerun` launch mode, bypass
   denylist for deliberate pins, and type text verbatim. Document that persisted shell code may enter
   history and must not contain secrets.
@@ -2299,7 +2301,7 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   None of these commands opts one session out of `live`.
 - Promotion moves persisted and pending right pins to main; split close clears both. Soft-close paths clear
   pending before retaining objects; duplicate copies neither.
-- Seed pending only at the three library bootstrap paths. Seed split pending state when the snapshot restores
+- Seed pending only in `session(from:)`. Seed split pending state when the snapshot restores
   a shown or hidden split. A hidden split keeps its identity and pin until its pane is shown.
 - Tree reads persisted pins, including empty string, never pending state.
 
@@ -2868,6 +2870,8 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   LOCAL line's source, markdown flag and configured `hideAfter` in the `info` frame and the snapshot. The
   viewer parses the source again and arms no timer: expiry is the origin's, and its clear reaches the
   viewer as a nil frame. Stream end clears only the mirror.
+  The phone's list gets it as `CatalogSessionFields.info`, with activity. It keeps its last catalog while disconnected,
+  so `SessionRow` hides the line there: an expiry would never reach it. `sessionInfoDisplay` is not applied.
 - The origin's manual name lands in `Session.mirroredName` (nil while no origin name is cached, `""` for none),
   which `displayName` reads after a local `customName`, terminal rows only (`mirrorsOriginName`). Unlike context
   it survives stream end and is saved for restore (`AttachedSessionSnapshot.originName`), since a row named
@@ -3173,6 +3177,23 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   The iPhone app sets it too, and opens a page row as a `PageSession` through the same `page-attach`.
   Backgrounding the phone ends its ssh link, so there a lost channel keeps the loaded page and the next claim replaces
   only the channel (`PanePages.rejoin`); a URL page claims no channel, the catalog alone ending it.
+- A Mac window's sidebar panel reaches only a viewer whose hello sets `CatalogHello.panel`, the iPhone app:
+  `CatalogSnapshot.panel` and `panel.changed`, filtered per `CatalogHub.Shape` like page rows, so a Mac viewer, which
+  shows its own panel, gets `catalog.skip` instead. The phone claims the page with the hidden `sidebar.panel.attach`,
+  which `PageAttachmentBook` offers under the window's id, and its bridge builds through `request(from:panel:)`
+  (`PageServeHost.pageAttachmentPanel`); `CatalogPanel.reload` carries the panel's reload revision, which the phone
+  answers by loading the file again.
+  Its user cannot see what is current on the Mac, so `HtmlBridgePanel.showsSelection` is false there and
+  `HtmlBridge.phoneRefusal` refuses a request that would act on it:
+  - a session or `surface.*` command with no target, a window alone or `targets` it ignores, and `active` or a blank in any session address;
+  - a `workspace.*` command, bar `new` and `filter`, without a named target, and `active` or a blank as the `workspace` of
+    `session.move`, `session.companion.promote` and `msg.send`; `root` needs a named window where it would be the frontmost one's;
+  - a window in a field the command does not read, or a blank one, which would reach the frontmost window (`misplacesWindow`):
+    `window.*` reads only the target, `HtmlBridge.windowScoped` only `args.window`, `sidebar` and `window.go` neither; unaddressed, `sidebar`,
+    `sidebar.mode`, `window.go` and `window.remote.dismiss|reconnect` still act on the frontmost window;
+  - `recent.open` without an entry, and `session.go` and `workspace.go` always.
+
+  The phone shows the refusals in `HtmlBridgeError.phoneMessages` over the page.
 - A remote window builds a page row as `.page` content with no presentation stream (`catalogRowAdded`):
   `ControlServer+CatalogPage` claims a view through the server's `page-attach` and shows it with the shared replica
   builder. Waiting for the catalog connection, an unreachable server and a channel end retry, and each shows the

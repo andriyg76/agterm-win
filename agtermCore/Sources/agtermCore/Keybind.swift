@@ -16,7 +16,7 @@ public struct Modifier: OptionSet, Hashable, Sendable {
 /// The base keys a chord may name beyond a single printable character — exactly the named keys the app-side
 /// runner can produce from an `NSEvent`, so `parseKeybind` rejects any name the runner could never fire.
 /// `esc` is reserved as the leader abort and is NOT bindable. The arrows are here because the six
-/// arrow-bound built-ins ship their defaults on them, so the grammar must spell `BuiltinAction.defaultChord`.
+/// arrow-bound built-ins ship their defaults on them, so the grammar must spell `Action.defaultChord`.
 ///
 /// Adding a name means updating five sites, two inbound and three outbound:
 /// - `CustomCommandRunner` and `UndoCloseShortcut` resolve `NSEvent` → name via `namedKey(forKeyCode:)`, so
@@ -208,9 +208,7 @@ public func namedKey(forKeyEquivalent character: String) -> String? {
     }
 }
 
-/// Whether a chord is owned by the app's always-on `NSEvent` monitors (NOT a menu key-equivalent), so a
-/// keybind starting with it would dead-race the monitor and must be rejected. MIRRORS the monitors' real
-/// predicates, not a fixed list:
+/// Reserved shortcuts run before the keymap, so a binding containing one would be unreachable:
 /// - the Ctrl-Tab session switcher (`SessionSwitcher`) consumes Tab whenever Control is held, with ANY other modifiers;
 /// - the Ctrl-1/2 pane shortcuts (`PaneShortcuts`) consume 1/2 only when Control is the SOLE modifier.
 /// Used by the built-in `map` check and the custom-command cross-section validation, so neither can rebind one.
@@ -289,7 +287,7 @@ public extension Array where Element == Chord {
 /// monitor-bound binds, and the conflict pass names whichever side lost.
 public enum KeybindTarget: Hashable, Sendable {
     case command(UUID)
-    case builtin(BuiltinAction)
+    case builtin(Action)
 }
 
 /// Parse a keybind string into a `Keybind`, or `nil` when it is empty, malformed, or names an unknown modifier.
