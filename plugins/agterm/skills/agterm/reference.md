@@ -289,7 +289,7 @@ seconds on the same clock; persisted, omitted when no selection has been recorde
 session restored from a build that did not record it, so absence is not proof of never being used.
 Read it with `active`: an active session is selected right now),
 `parent` (a companion's parent session id, the read side of `session new --parent`; omitted for a
-top-level session), `collapsed` (true only for a parent whose companions are folded, the read side of
+top-level session), `collapsed` (true only for a parent whose companions are saved folded, the read side of
 `session collapse`/`expand`; omitted otherwise),
 `content` (`"page"` for a page session, the read side of `session overlay open --companion` or `--page`; omitted
 for a terminal session. Such a node has no terminal, so `realized` is false and `cwd` reports a companion's parent
@@ -363,7 +363,7 @@ sidebar iff `sidebarVisible && ((sidebarMode == "tree" && activeProjection == nu
 snooze))`, every term but the snooze on the same tree response — the sidebar hidden renders nothing, `flagged` mode renders NO workspace rows under
 the flat layout and, under the tree layout, the workspaces holding a flagged session whatever the filter
 says, a projection renders the workspaces holding one of its shown sessions whatever the filter says, `tree` mode with the filter OFF renders the whole tree regardless of membership, and only `tree`
-mode with the filter ON narrows visibility to the members), and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
+mode with the filter ON narrows visibility to the members), and `collapsed` (this workspace's saved fold, which a workspace opened to reveal a session keeps — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
 when expanded, so an all-expanded tree carries no `collapsed` keys), `tint`/`tintOn` (the workspace row's own
 tint, the read side of `workspace tint`; both omitted when untinted), `defaultDir` (where the workspace's new sessions
@@ -536,8 +536,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `collapsed` flag.
 - `workspace expand [--target] [--window W]` — expand ONE workspace's subtree (show its sessions);
   returns the workspace id. The inverse of `workspace collapse`, and the per-workspace counterpart of
-  `sidebar expand`. Idempotent. To TOGGLE a workspace, read its `collapsed` flag off `tree` first, then
-  call `expand` or `collapse`.
+  `sidebar expand`. Idempotent. To TOGGLE a workspace's saved fold, read its `collapsed` flag off `tree`
+  first, then call `expand` or `collapse`. A workspace opened to reveal a session
+  still reports its saved fold.
 
 ## session
 
@@ -749,18 +750,25 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   ended or the close was undone it errors `the close is no longer undoable`, and the sessions stay in Recent Closed
   for `recent open`. `--window` naming a server window runs it on that server. An app too old for it refuses with
   `the running app is too old for session undo`.
-- `session select [--no-reveal] [--target] [--window W]`. `--no-reveal` selects without opening the folded
-  workspace or parent that holds the session and without scrolling the sidebar (a hotkey to a companion kept
+- `session select [--no-reveal] [--target] [--window W]`. Selecting another session opens the folded workspace or
+  parent holding it, and that group folds again once it holds no selected session. `--no-reveal` selects without opening the folded
+  workspace or parent that holds the session and without scrolling to it (a hotkey to a companion kept
   folded away); it lasts until another selection, a plain `session select` of it included, or a change of its
   parent. An app predating it reveals as before.
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
-- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
+- `session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
-  flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
-  else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
-  first→last); first/last jump to the ends of that set; next-attention/prev-attention step only through the filtered
+  shown projection's sessions, else the flagged sessions in flagged mode, the marked workspaces' sessions while the
+  focus filter is applied, or all sessions (leaving the projection or flagged mode, or suspending the filter, restores
+  the full set). Sessions hidden by a snooze are left out of every set. next/prev wrap around at the ends (last→first,
+  first→last). next-visible/prev-visible also wrap but skip sessions in collapsed workspaces and companions under folded
+  parents. With the sidebar visible, steps follow the groups open on screen. The `collapsed` field in `tree` reports
+  the saved fold, so a step can enter a workspace marked `collapsed`. With the sidebar hidden, steps use saved folds
+  but count the only focused workspace as open in the ordinary tree.
+  In Flagged, only the tree layout has workspace folds and companions never nest. first/last jump to the ends of the filtered set.
+  next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
   `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the
   window's Back/Forward history (Cmd-[ / Cmd-]), skipping closed and filtered-out ones, and error
@@ -1134,9 +1142,9 @@ error keeps those names for compatibility.
   ```
 - `session tint <COLOR|clear> [--on PARTS] [--target] [--window W]` - color the session's sidebar row so it
   stands out at a glance (red for production, green for dev). COLOR is
-  `red|orange|yellow|green|blue|purple|gray|teal|pink|brown|indigo|mint`, macOS system colors that follow light and
-  dark, or a `#rrggbb` hex (the `#` optional) for any other color, fixed in both modes and read back as lowercase
-  `#rrggbb`; the row menu shows a hex tint as a checked "Custom #rrggbb" entry. `session info` markup colors take
+  `red|orange|yellow|green|blue|purple|gray|teal|pink|brown|indigo|mint`, macOS system colors
+  (pink is agterm's own, to stay apart from red) that follow light and dark, or a `#rrggbb` hex (the `#` optional)
+  for any other color, fixed in both modes and read back as lowercase `#rrggbb`; the row menu shows a hex tint as a checked "Custom #rrggbb" entry. `session info` markup colors take
   the names only. `--on` is `icon`, `name` or `icon,name`; omitted, a recolor keeps
   the row's placement and an untinted row starts on the icon. `clear` removes the tint and refuses `--on`; the
   socket form (`mode` `set|clear`, `tint`, `tintOn` array) refuses a clear carrying either. Returns the session
@@ -2353,8 +2361,8 @@ window` when none is open. The GUI half (frontmost only) is View ▸ Expand Work
 "Expand Workspaces".
 
 `agtermctl sidebar collapse [--window W]` — collapse every workspace EXCEPT the current one (the same
-resolution as `--target active`), which stays expanded and is scrolled into view. Same `--window`
-selector and defaults as `expand`. Idempotent; a graceful no-op under the flat flagged list; a named-but-closed
+resolution as `--target active`), which keeps its saved fold and is shown expanded and scrolled into view
+when listed. Same `--window` selector and defaults as `expand`. Idempotent; a graceful no-op under the flat flagged list; a named-but-closed
 window errors, and `no open window` when none is open. The GUI half (frontmost only) is View ▸ Collapse
 Workspaces and the ⌃⇧P palette "Collapse Workspaces".
 
@@ -2725,7 +2733,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `reload_page`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
-`first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
+`previous_visible_session`, `next_visible_session` (skip sessions in collapsed workspaces and companions under folded parents), `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `expose_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 
@@ -3116,7 +3124,8 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   the pane takes asks and pages the same way, session-wide pages only while it leads the main pane, and never a pick or
   program overlay; a move reloads its page.
   When that Mac goes away, its work moves to the Mac that would take new work, or back to the origin; a page
-  keeps its result open, and one whose connection drops after loading is shown once more. The caller on the origin gets the
+  keeps its result open, and one whose connection drops after loading is shown once more. Closing the attached
+  session or its window there moves the page the same way; closing the page itself ends it. The caller on the origin gets the
   answer or the exit status as usual. A Mac leading one of the session's panes also forwards link clicks and
   status clears, as the presenter does. An origin or attached Mac whose agterm predates this sends everything to
   the presenter. Below, "the presenting Mac" is the Mac the work went to.

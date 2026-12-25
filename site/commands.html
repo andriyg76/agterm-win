@@ -537,7 +537,7 @@
                 snoozed, the read side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session snooze</span>; macOS, agterm-server and agterm for Windows),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">parent</span> (a companion's parent session id, the read side of
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --parent</span>; omitted for a top-level session),
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> only for a parent whose companions are folded, the read
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> only for a parent whose companions are saved folded, the read
                 side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session collapse</span>/<span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">expand</span>; omitted otherwise),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">content</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">&quot;page&quot;</span> for a page session, the read side of
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --companion</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">--page</span>; omitted for a terminal session; such a node has no terminal, so
@@ -1084,7 +1084,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.id</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                Read the open/closed state back via the workspace node's
+                Read the saved fold back via the workspace node's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field
                 (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> when collapsed, omitted when expanded).
               </p>
@@ -1103,10 +1103,10 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.id</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                To toggle a workspace, read its <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field
+                To toggle a workspace's saved fold, read its <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field
                 off <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> first, then call
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">expand</span> or
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapse</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapse</span>. A workspace opened to reveal a session still reports its saved fold.
               </p>
             </div>
           </section>
@@ -1532,7 +1532,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">workspace filter on</span>.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Selecting another session opens the folded workspace or parent holding it and scrolls to it. If you fold
+                Selecting another session opens the folded workspace or parent holding it and scrolls to it; the group folds
+                again once it holds no selected session. If you fold
                 the active session away by hand, selecting it again leaves it folded.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-reveal</span> (wire <span style="font-family: &quot;Fragment Mono&quot;, monospace">noReveal</span>) skips that for this selection, also after the sidebar
                 is hidden and shown or changes mode, until another selection or a change of its parent. A plain
@@ -1594,16 +1595,21 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]
+                agtermctl session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.go</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Move the selection relative to the current one — there is no
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--target</span>. It operates over the visible,
-                filtered set: the flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is
-                applied, else all.
+                filtered set: the shown projection's sessions, else the flagged sessions in flagged mode, the marked workspaces'
+                sessions while the focus filter is applied, or all. Sessions hidden by a snooze are left out of every set.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">next</span>/<span style="font-family: &quot;Fragment Mono&quot;, monospace">prev</span>
-                wrap at the ends; <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-attention</span> /
+                wrap at the ends. <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-visible</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">prev-visible</span> also wrap but skip sessions in collapsed
+                workspaces and companions under folded parents. With the sidebar visible, steps follow the groups open on screen. The
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> reports the saved fold, so a step can enter a workspace marked
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span>. With the sidebar hidden, steps use saved folds but count the only focused workspace as open in
+                the ordinary tree. In Flagged, only the tree layout has workspace folds and companions never nest.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-attention</span> /
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">prev-attention</span> step only through sessions
                 needing attention (status
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">blocked</span> or
@@ -2311,7 +2317,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">purple</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">gray</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">teal</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">pink</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">brown</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">indigo</span> or
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">mint</span>, the macOS system colors, so they follow light and dark mode, or a
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">mint</span>, the macOS system colors (pink is agterm's own, to stay apart from red), so they follow light and
+                dark mode, or a
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">#rrggbb</span> hex for any other color, which stays the same in both modes and reads back
                 lowercase with its <span style="font-family: &quot;Fragment Mono&quot;, monospace">#</span>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--on</span> picks what the color shows on:
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">icon</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">name</span> or
@@ -4393,7 +4400,8 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.collapse</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Collapse every workspace except the current one, which stays expanded and is scrolled into view. Same
+                Collapse every workspace except the current one, if any, which keeps its saved fold and is shown expanded and
+                scrolled into view when listed. Same
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> selector and defaults as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">expand</span>. Idempotent; a graceful no-op under the flat
                 flagged list, and in either tree layout it applies to all workspaces, including those the view omits.

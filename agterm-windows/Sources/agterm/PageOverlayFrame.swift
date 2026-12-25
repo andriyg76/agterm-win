@@ -82,10 +82,18 @@ final class PageOverlayFrame {
         let host = CreateWindowExW(0, className, nil, DWORD(WS_CHILD) | DWORD(WS_CLIPCHILDREN) | DWORD(WS_CLIPSIBLINGS),
                                    0, 0, 1, 1, parent, nil, instance, nil)
         window = host
+        // a page with its own document or a site's gets a browser of its own, so no other page reads its cookies or
+        // storage; agterm's own viewers share one
+        let mode: Int32
+        switch overlay.source {
+        case _ where usesSavedStore: mode = NT_PAGE_SAVED
+        case .file, .url, .document, .replica: mode = NT_PAGE_ISOLATED
+        case .image, .markdown, .text, .pdf, .unreadable: mode = NT_PAGE_SHARED
+        }
         if let host {
             pageFrames[host] = self
             page = Self.nullTerminatedUTF16(dataFolder.path).withUnsafeBufferPointer {
-                nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress, usesSavedStore ? 1 : 0)
+                nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress, mode)
             }
         }
     }

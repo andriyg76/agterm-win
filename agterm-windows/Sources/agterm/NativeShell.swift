@@ -2535,6 +2535,11 @@ final class NativeShell {
                 select(next)
                 focus()
             }
+        case .nextVisibleSession, .previousVisibleSession:
+            if let next = SessionSidebar.visibleNeighbor(of: selected, in: tagged, shown: shownSessionIDs, forward: command == .nextVisibleSession) {
+                select(next)
+                focus()
+            }
         case .firstSession, .lastSession:
             if let next = command == .firstSession ? tagged.first : tagged.last, next != selected {
                 select(next)
@@ -5839,6 +5844,8 @@ extension NativeShell: NativeControlHost {
     }
 
     var navigationOrder: [Foundation.UUID] { tagged }
+
+    var shownSessionIDs: Set<Foundation.UUID> { SessionSidebar.shownSessionIDs((ownSource?.roots ?? []).map(\.item)) }
 
     /// closeSession closes a local session as `session.close` does on a Mac: a hard close unless `undoable` and Settings ▸
     /// General allows undo, answering every id it closed and the entries `recent.open` and `session.undo` take.

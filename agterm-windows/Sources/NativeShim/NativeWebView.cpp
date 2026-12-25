@@ -48,6 +48,11 @@ struct PageView {
   wchar_t *pendingHtml = nullptr;
   wchar_t dataFolder[MAX_PATH]{};
   bool persistent = false;
+  // an isolated page's data folder is its own, removed once its browser exits (isolatedFolder)
+  bool isolated = false;
+  // ProcessFailed saw its browser exit, so no BrowserProcessExited is left to wait for
+  bool browserExited = false;
+  ComPtr<ICoreWebView2Environment> env;
   bool pendingFile = false;
   wchar_t *scripts = nullptr;
   wchar_t *startScript = nullptr;
@@ -73,8 +78,9 @@ struct PageView {
 
 constexpr UINT kPageRefocus = WM_APP + 0x52;
 
-// a page that keeps no login runs InPrivate, so its cookies and storage end with it, as a Mac's non-persistent store does;
-// a persistent page takes the saved default profile that nt_browser_clear empties
+// a page that keeps no login runs InPrivate, so its cookies and storage end with its browser; InPrivate pages of one
+// browser share them, so a page that must not see another's (NT_PAGE_ISOLATED) gets a browser of its own. A persistent
+// page takes the saved default profile that nt_browser_clear empties
 HRESULT createController(PageView *view, ICoreWebView2Environment *env, ICoreWebView2CreateCoreWebView2ControllerCompletedHandler *done) {
   ComPtr<ICoreWebView2Environment10> env10;
   ComPtr<ICoreWebView2ControllerOptions> options;
@@ -288,6 +294,75 @@ void fileUri(wchar_t *out, size_t outChars, const wchar_t *path) {
   }
 }
 
+void removeTree(const wchar_t *folder) {
+  wchar_t from[MAX_PATH + 2]{};
+  wcsncpy_s(from, MAX_PATH, folder, _TRUNCATE); // double-null terminated
+  SHFILEOPSTRUCTW op{};
+  op.wFunc = FO_DELETE;
+  op.pFrom = from;
+  op.fFlags = FOF_NO_UI;
+  SHFileOperationW(&op);
+}
+
+// isolatedFolder names `<base>\pages\<pid>-<n>`, false when that does not fit; the first call also removes the folders
+// of earlier runs whose process no longer runs (a crash, or a quit before their browsers exited)
+bool isolatedFolder(const wchar_t *base, wchar_t *out, size_t outChars) {
+  static bool swept = false;
+  static unsigned next = 0;
+  wchar_t pages[MAX_PATH];
+  if (_snwprintf_s(pages, MAX_PATH, _TRUNCATE, L"%ls\\pages", base) < 0) return false;
+  if (!swept) {
+    swept = true;
+    wchar_t pattern[MAX_PATH];
+    WIN32_FIND_DATAW found{};
+    HANDLE find = _snwprintf_s(pattern, MAX_PATH, _TRUNCATE, L"%ls\\*", pages) < 0 ? INVALID_HANDLE_VALUE : FindFirstFileW(pattern, &found);
+    if (find != INVALID_HANDLE_VALUE) {
+      do {
+        if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || found.cFileName[0] == L'.') continue;
+        DWORD pid = wcstoul(found.cFileName, nullptr, 10);
+        HANDLE process = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+        DWORD code = 0;
+        bool alive = process && GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+        if (process) CloseHandle(process);
+        if (alive && pid != GetCurrentProcessId()) continue;
+        wchar_t stale[MAX_PATH];
+        if (_snwprintf_s(stale, MAX_PATH, _TRUNCATE, L"%ls\\%ls", pages, found.cFileName) >= 0) removeTree(stale);
+      } while (FindNextFileW(find, &found));
+      FindClose(find);
+    }
+  }
+  CreateDirectoryW(base, nullptr);
+  CreateDirectoryW(pages, nullptr);
+  return _snwprintf_s(out, outChars, _TRUNCATE, L"%ls\\%lu-%u", pages, GetCurrentProcessId(), ++next) >= 0;
+}
+
+// forgetIsolated removes an isolated page's folder once its browser has exited; a browser that never started or has
+// already exited leaves nothing to wait for
+void forgetIsolated(ComPtr<ICoreWebView2Environment> env, const wchar_t *folder, bool exited) {
+  ComPtr<ICoreWebView2Environment5> env5;
+  wchar_t *path = _wcsdup(folder);
+  if (exited || !env || FAILED(env.As(&env5))) {
+    removeTree(path);
+    free(path);
+    return;
+  }
+  auto token = new EventRegistrationToken{};
+  HRESULT added = env5->add_BrowserProcessExited(
+      Callback<ICoreWebView2BrowserProcessExitedEventHandler>([env5, path, token](ICoreWebView2Environment *, IUnknown *) -> HRESULT {
+        removeTree(path);
+        free(path);
+        env5->remove_BrowserProcessExited(*token);
+        delete token;
+        return S_OK;
+      }).Get(),
+      token);
+  if (FAILED(added)) {
+    delete token;
+    removeTree(path);
+    free(path);
+  }
+}
+
 LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   if (msg == kPageSetup) {
     PageView *view = pageOf(hwnd);
@@ -304,6 +379,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             fail(view, L"WebView2 environment failed", result);
             return S_OK;
           }
+          view->env = env;
           return createController(
               view, env,
               Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
@@ -402,6 +478,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                 return S_OK;
                               }
                               view->state = 2;
+                              if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED) view->browserExited = true;
                               wcscpy_s(view->error, kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
                                                         ? L"the page's browser process ended"
                                                         : L"the page's renderer process ended");
@@ -601,7 +678,7 @@ void ensureHostClass() {
 
 } // namespace
 
-extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_t persistent) {
+extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_t mode) {
   ensureHostClass();
   HWND parentHwnd = static_cast<HWND>(parent);
   HWND host = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"agterm-page", nullptr,
@@ -611,14 +688,22 @@ extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_
   auto *view = new PageView();
   view->parent = parentHwnd;
   view->host = host;
-  if (dataFolder) wcscpy_s(view->dataFolder, reinterpret_cast<const wchar_t *>(dataFolder));
-  view->persistent = persistent != 0;
+  view->persistent = mode == NT_PAGE_SAVED;
+  bool unplaced = false;
+  if (mode == NT_PAGE_ISOLATED) {
+    // never WebView2's default folder, which other pages share
+    view->isolated = dataFolder && isolatedFolder(reinterpret_cast<const wchar_t *>(dataFolder), view->dataFolder, MAX_PATH);
+    unplaced = !view->isolated;
+  } else if (dataFolder) {
+    wcscpy_s(view->dataFolder, reinterpret_cast<const wchar_t *>(dataFolder));
+  }
   if (!reservePage(host, view)) {
     delete view;
     DestroyWindow(host);
     return nullptr;
   }
-  PostMessageW(host, kPageSetup, 0, 0);
+  if (unplaced) fail(view, L"no folder of its own for the page", E_INVALIDARG);
+  else PostMessageW(host, kPageSetup, 0, 0);
   return host;
 }
 
@@ -626,7 +711,12 @@ extern "C" void nt_page_destroy(void *page) {
   HWND host = static_cast<HWND>(page);
   PageView *view = pageOf(host);
   if (view) {
+    // listening before the close, so the browser cannot exit unheard
+    if (view->isolated) forgetIsolated(view->env, view->dataFolder, view->browserExited);
     if (view->controller) view->controller->Close();
+    view->controller.Reset();
+    view->web.Reset();
+    view->env.Reset();
     free(view->pendingHtml);
     free(view->scripts);
     free(view->startScript);
