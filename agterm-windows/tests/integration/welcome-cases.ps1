@@ -157,3 +157,78 @@ $shellCases["welcome-places"] = {
     }
     $failures
 }
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermPanelFocus {
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr pid);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint attach, uint to, bool on);
+    [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr window);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    public static void Give(IntPtr window) {
+        uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(window, IntPtr.Zero);
+        bool attached = AttachThreadInput(mine, theirs, true);
+        try { SetFocus(window); } finally { if (attached) AttachThreadInput(mine, theirs, false); }
+    }
+}
+"@
+
+# The terminal-style panel in UI Automation: the look step reads as a dialog of named groups, radios, a list and buttons
+# with their state, the focus follows the keyboard, and a radio's Select chooses it as a click does.
+$shellPreparations["welcome-access"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") '{"interface":{"dialogStyle":"terminal"}}'
+}
+$shellLaunches["welcome-access"] = @{ CaseWaits = $true; Environment = { @{ AGTERM_TEST_HOOKS = "welcome" } } }
+$shellCases["welcome-access"] = {
+    param($Shell)
+    try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { return @("no UI Automation client: $_") }
+    $window = Get-ShellWindow $Shell
+    $panel = Wait-Until { [AgtermWin32]::VisibleChildren($window, "agterm-ask") | Select-Object -First 1 } 30
+    if (-not $panel) { return @("no look panel") }
+    $ui = [System.Windows.Automation.AutomationElement]
+    $root = $ui::FromHandle($panel)
+    $failures = @()
+    if ($root.Current.Name -ne "Make it look right" -or $root.Current.ControlType.ProgrammaticName -ne "ControlType.Window") {
+        $failures += "the panel reads as '$($root.Current.Name)', $($root.Current.ControlType.ProgrammaticName)"
+    }
+    $all = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))
+    $read = $all | % { "$($_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '')):$($_.Current.Name)" }
+    Note "UI Automation reads: $($read -join ', ')"
+    foreach ($expected in "Group:Mode", "ComboBox:Theme", "Group:Text size", "RadioButton:Larger", "Group:Sidebar", "RadioButton:Compact",
+                          "Button:Skip", "Button:Next") {
+        if ($read -notcontains $expected) { $failures += "no $expected" }
+    }
+    $find = { param($type, $name) $all | ? { $_.Current.ControlType.ProgrammaticName -eq "ControlType.$type" -and $_.Current.Name -eq $name } | Select-Object -First 1 }
+    $theme = & $find "ComboBox" "Theme"
+    if ($theme -and -not $theme.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value) { $failures += "Theme has no value" }
+    $normal = & $find "RadioButton" "Normal"
+    if ($normal) {
+        $selected = $normal.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
+        if (-not $selected) { $failures += "the profile's text size, Normal, is not selected" }
+    }
+    Note "Down moves the focus from row to row"
+    # the panel takes its thread's keyboard focus only while the window is in front, which a case cannot count on
+    [AgtermPanelFocus]::Give($panel)
+    $focused = {
+        $all = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))
+        ($all | ? { $_.Current.HasKeyboardFocus } | Select-Object -First 1).Current.Name
+    }
+    $before = & $focused
+    if (-not $before) { $failures += "no element has the keyboard focus" }
+    [AgtermWin32]::PostMessageW($panel, 0x0100, [IntPtr]0x28, [IntPtr]::Zero) | Out-Null  # VK_DOWN
+    $moved = Wait-Until { $now = & $focused; if ($now -and $now -ne $before) { $now } } 5
+    if (-not $moved) { $failures += "the focus stayed on '$before' after Down" } else { Note "focus: $before, then $moved" }
+    Note "Select on Larger chooses it"
+    $larger = & $find "RadioButton" "Larger"
+    if ($larger) {
+        $larger.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $chosen = Wait-Until { $larger.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } 5
+        if (-not $chosen) { $failures += "Select did not choose Larger" }
+    }
+    Save-Snapshot $Shell "welcome-access" $panel
+    [AgtermWin32]::PostMessageW($panel, 0x0100, [IntPtr]0x1B, [IntPtr]::Zero) | Out-Null
+    if (-not (Wait-Until { Test-Settled $Shell 4 } 5)) { $failures += "Escape did not settle the look step" }
+    $failures
+}
