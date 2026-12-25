@@ -3375,6 +3375,7 @@ final class NativeShell {
             self?.pageEscape(self?.server(of: sessionID)?.remote.store.escapeAction(pageID), page: pageID, session: sessionID)
         }
         frame.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.onChord = { [weak self] in self?.pageChord($0) }
         var overlay = slot.page
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
@@ -4310,11 +4311,12 @@ final class NativeShell {
         }
         let shell = failedPage ? NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT))) : NativeApp.shells.first(where: owner)
         guard let shell, let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
+        let repeating = message.lParam & (1 << 30) != 0
         if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
-            shell.windowCommand(command)
+            if !repeating { shell.windowCommand(command) }
             return true
         }
-        switch Keys.keymap.press(chord) {
+        switch Keys.keymap.press(chord, repeating: repeating) {
         case .command(let command): shell.windowCommand(command); return true
         case .custom(let command): shell.runCustomCommand(command, sessionless: !failedPage); return true
         case .consumed: return true
@@ -5460,7 +5462,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.focus()
             return 0
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
-            if shell.dashboardKey(Int32(truncatingIfNeeded: wParam)) { return 0 }
+            if shell.dashboardKey(Int32(truncatingIfNeeded: wParam), repeating: lParam & (1 << 30) != 0) { return 0 }
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_SETCURSOR):
             if lParam & 0xFFFF == LPARAM(HTCLIENT), let starting = Startup.cursor() {
@@ -6359,7 +6361,14 @@ extension NativeShell: NativeControlHost {
         let pageID = page.id
         frame.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
         frame.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.onChord = { [weak self] in self?.pageChord($0) }
         return frame
+    }
+
+    /// pageChord runs Reopen Closed Item for its own chord pressed in a page outside its fields (`PageShortcutKeys`), as
+    /// a Mac's menu chord does over a page (upstream ce6ef84e8); a page keeps every other chord.
+    func pageChord(_ chord: Chord) {
+        if Keys.keymap.isPrimary(chord, for: .undoClose) { windowCommand(.undoClose) }
     }
 
     /// pageEscape does what an Esc page `page` left unhandled does to it (`AppStore.escapeAction`); an open palette keeps

@@ -148,6 +148,7 @@ extension NativeShell {
         frame.applyTheme(PageTheme.theme(NativeTerminal.theme))
         frame.onNavigate = { [weak self] in self?.sidebarPanelButton($0) }
         frame.onEscape = { [weak self] in self?.focus() }
+        frame.onChord = { [weak self] in self?.pageChord($0) }
         let view = SidebarPanelView(id: page.id, frame: frame)
         sidebarPanelView = view
         loadSidebarPanelPage(view, page)

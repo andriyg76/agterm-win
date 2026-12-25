@@ -14,6 +14,12 @@
 
 ## Fixes
 
+- **A held shortcut repeats only a step** (upstream 0.49.1). Holding Ctrl+Shift+T opened a session for every key repeat;
+  now a held key repeats only the steps that make sense held, such as next and previous session, workspace or window,
+  Back and Forward, and the font size. Any other shortcut, a custom command and a leader sequence run once per press.
+- **Reopen Closed Item works with Settings or a page in front** (upstream 0.49.1). Ctrl+Shift+Z reopens the last
+  closed session or workspace while Settings or a page has the keyboard. In a text field with something to undo, and
+  in a page's field, the keys stay the field's.
 - **A markdown page on agterm-server for Windows shows its pictures and links under a short path.** A page opened
   through an 8.3 path such as `C:\Users\ANDRIJ~1\…`, which some tools and older scripts pass, was refused, and so were
   its pictures and links, because the server compared the short spelling with the long one as text. Both are now
@@ -48,6 +54,8 @@ New
 - agtermctl insert can press Return after the text.
 
 Fixes
+- A held shortcut no longer repeats anything but steps, such as next session or the font size.
+- Reopen Closed Item works with Settings or a page in front.
 - Markdown pages opened through a short Windows path show their pictures and links.
 - A reopened session or window runs its pinned restore command again.
 - The pink tint stands apart from red.

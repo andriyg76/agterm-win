@@ -29,6 +29,8 @@ final class PageOverlayFrame {
     var onEscape: (() -> Void)?
     /// onReload takes F5 or Ctrl+R pressed in the page (`PageEscapeKeys.reloadMessage`).
     var onReload: (() -> Void)?
+    /// onChord takes a chord pressed in the page outside its fields (`PageShortcutKeys`).
+    var onChord: ((Chord) -> Void)?
     /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
     private var serve: ((String) async -> (mime: String, data: Data)?)?
     private var servedPage: Foundation.UUID?
@@ -106,7 +108,7 @@ final class PageOverlayFrame {
         let first = self.theme == nil
         self.theme = theme
         let canvas = styled ? UInt32(theme.background.dropFirst(), radix: 16) ?? UInt32.max : UInt32.max
-        Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled)).withUnsafeBufferPointer {
+        Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled) + ";\n" + PageShortcutKeys.script).withUnsafeBufferPointer {
             nt_page_theme(page, $0.baseAddress, canvas)
         }
         return styled && !first
@@ -424,6 +426,8 @@ final class PageOverlayFrame {
                 onEscape?()
             } else if token == 0, json == PageEscapeKeys.reloadMessage {
                 onReload?()
+            } else if token == 0, let chord = PageShortcutKeys.chord(fromMessage: json) {
+                onChord?(chord)
             } else if token == 0 {
                 if fileDrop?.take(json) != true { onMessage?(json) }
             } else if token == PageNewWindow.token {
@@ -557,6 +561,7 @@ final class PageOverlayFrame {
         onMessage = nil
         onEscape = nil
         onReload = nil
+        onChord = nil
         onHide = nil
         onNavigate = nil
         strip = nil

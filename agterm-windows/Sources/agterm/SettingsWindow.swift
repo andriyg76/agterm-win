@@ -50,6 +50,8 @@ final class SettingsWindow {
     private let preview: (Values) -> Void
     private let finish: (Values?) -> Void
     private(set) var window: HWND?
+    /// owner is the agterm window Settings opened over, nil when it opened over none.
+    private(set) var owner: HWND?
     private var tabs: HWND?
     private var pages: [[HWND?]] = SettingsTab.allCases.map { _ in [] }
     private var faces: [Face: HFONT] = [:]
@@ -136,6 +138,7 @@ final class SettingsWindow {
     }
 
     private func create(owner: HWND?) {
+        self.owner = owner
         let instance = GetModuleHandleW(nil)
         let className = Array("agterm-settings".utf16) + [0]
         className.withUnsafeBufferPointer { name in
