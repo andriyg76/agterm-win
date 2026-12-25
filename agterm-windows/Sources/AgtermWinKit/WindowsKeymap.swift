@@ -2,11 +2,11 @@ import Foundation
 import agtermCore
 
 /// WindowsKeymap is `keymap.conf` as agterm-win runs it: agtermCore's parser and matcher with the Windows defaults
-/// (`BuiltinAction.windowsDefaultChord`), `cmd` meaning the Win key. A chord names the unshifted key on a US
+/// (`Action.windowsDefaultChord`), `cmd` meaning the Win key. A chord names the unshifted key on a US
 /// layout's position, so Ctrl+Shift+= is `ctrl+shift+=`.
 public struct WindowsKeymap: Sendable {
     /// actions are the built-ins agterm-win has, each behind the command it runs.
-    public static let actions: [(command: NativeMenu.Command, action: BuiltinAction)] = [
+    public static let actions: [(command: NativeMenu.Command, action: Action)] = [
         (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.detachedSessions, .detachedSessions), (.pairPhone, .pairPhone), (.attachRemote, .attachRemote), (.attachRemoteAttention, .attachRemoteAttention), (.newRemoteSession, .newRemoteSession), (.openRemoteWindow, .openRemoteWindow), (.renameSession, .renameSession),
         (.closeSession, .closeSession), (.nextSession, .nextSession), (.previousSession, .previousSession), (.firstSession, .firstSession), (.lastSession, .lastSession), (.sessionBack, .sessionBack), (.sessionForward, .sessionForward),
         (.find, .toggleSearch), (.fontBigger, .increaseFontSize), (.fontSmaller, .decreaseFontSize), (.fontReset, .resetFontSize),
@@ -50,9 +50,9 @@ public struct WindowsKeymap: Sendable {
     public let diagnostics: [KeymapDiagnostic]
     public let path: String
     private var matcher: KeybindMatcher
-    private let binds: [(keybind: Keybind, action: BuiltinAction)]
+    private let binds: [(keybind: Keybind, action: Action)]
     /// aliases are second shipped chords, each kept while its action is bound and nothing else in the file uses the chord.
-    static let aliases: [(action: BuiltinAction, chord: Chord)] = [
+    static let aliases: [(action: Action, chord: Chord)] = [
         (.closeSession, Chord(mods: [.control], key: "f4")), (.newSession, Chord(mods: [.control, .shift], key: "t")),
     ]
 
@@ -62,7 +62,7 @@ public struct WindowsKeymap: Sendable {
     }
 
     public init(keymap: Keymap, diagnostics: [KeymapDiagnostic], path: String) {
-        var binds: [(keybind: Keybind, action: BuiltinAction)] = []
+        var binds: [(keybind: Keybind, action: Action)] = []
         for (_, action) in Self.actions {
             for keybind in WindowsKeymapRules.keybinds(of: action, in: keymap) where keybind.first.map({ Self.reserved[$0] == nil }) ?? true {
                 binds.append((keybind, action))
@@ -107,7 +107,7 @@ public struct WindowsKeymap: Sendable {
     /// command is the custom command named `name`; the parser keeps one per name.
     public func command(named name: String) -> CustomCommand? { keymap.commands.first { $0.name == name } }
 
-    public static func command(for action: BuiltinAction) -> NativeMenu.Command? {
+    public static func command(for action: Action) -> NativeMenu.Command? {
         actions.first { $0.action == action }?.command
     }
 
@@ -143,8 +143,8 @@ public struct WindowsKeymap: Sendable {
             return .consumed
         }
         switch matcher.advance(chord) {
-        case .fired(.builtin(let action)): return Self.command(for: action).map(Press.command) ?? .consumed
-        case .fired(.command(let id)): return keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
+        case .fired(.builtin(let action), _): return Self.command(for: action).map(Press.command) ?? .consumed
+        case .fired(.command(let id), _): return keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
         case .armed: return .consumed
         case .unmatched: return pending ? .consumed : .pass
         }

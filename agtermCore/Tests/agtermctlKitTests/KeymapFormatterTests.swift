@@ -32,7 +32,7 @@ struct KeymapFormatterTests {
         #expect(out.contains("line 3: unknown action"))
         #expect(out.contains("cmd+w  File ▸ Close"), "the live menu chord is listed for comparison")
         // every action appears, keyless ones included, so the listing is the whole set
-        for action in BuiltinAction.allCases { #expect(out.contains(action.rawValue)) }
+        for action in Action.bindable { #expect(out.contains(action.rawValue)) }
     }
 
     // line 0 is the whole-file sentinel, not a real line (SettingsView.diagnosticLine drops it too).
@@ -86,7 +86,7 @@ struct KeymapFormatterTests {
 
     // the compatibility invariant: the same `|`-free fixture agtermCoreTests pins, rendered exactly as the
     // pre-alternatives formatter rendered it — every expected byte below came from that formatter.
-    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships Action.windowsDefaultChord
     @Test func formatsAPipeFreeKeymapByteIdenticallyToThePreAlternativesOutput() {
         let fixture = """
         # regression fixture: no `|` anywhere, no multi-chord map
