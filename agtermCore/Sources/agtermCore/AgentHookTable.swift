@@ -200,7 +200,7 @@ public enum AgentHooksConf {
             return false
         }
         try? FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? Data(current.utf8).write(to: path, options: .atomic)) != nil
+        return (try? current.writeAtomically(to: path)) != nil
     }
 
     /// hash is FNV-1a over the UTF-8 bytes, a mark of the exact text rather than a security check.

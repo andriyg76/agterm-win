@@ -69,6 +69,10 @@ and the receiver's own `msg read --ack`; `server-panes` repeats it between a ser
 field and the ask panel (arrows, Enter, Esc, hotkeys, a typed query or field), and reads each outcome back through
 `pick result` and `ask result`, the tree's `pickPending`/`askPending` and the session node's `ask`.
 
+`command-coverage-cases.ps1` (`cover-*`) runs once each agtermctl command no other case calls (workspace, session
+move/seen/collapse/convert, visibility, overlay toggle/copy, font, background, msg read/ack, pick open, zmx
+screen/kill/prune), reads its effect back from the tree and checks the app is still running.
+
 `title-bar-cases.ps1` sends the window the messages Windows sends its title bar (hit tests, clicks, presses on
 minimize, maximize and close), then reads the outcome back and checks the pixels the bar painted.
 
