@@ -131,7 +131,7 @@ public struct ControlDispatcher {
             return ControlResponse(ok: false, error: "invalid request: agent.hook is not taken by this agterm")
         case .questionAnswer, .questionPresence:
             return dispatchQuestionCommand(request)
-        case .insert:
+        case .insert, .insertSubmit:
             return await dispatchInsert(request)
         case .msgSend, .msgRead, .msgAck:
             return dispatchMessageCommand(request)

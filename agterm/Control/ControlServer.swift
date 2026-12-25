@@ -846,7 +846,7 @@ final class ControlServer {
                 .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .zmxRelay, .debugCounters, .logLevel,
                 .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence,
-                .workspaceDefaultDir, .windowTint, .dialogStyle, .appIcon, .insert:
+                .workspaceDefaultDir, .windowTint, .dialogStyle, .appIcon, .insert, .insertSubmit:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
             return debugAppearance()
