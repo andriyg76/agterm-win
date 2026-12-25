@@ -567,6 +567,10 @@ typedef void (*nt_handoff_callback)(void *context, void *input, void *output, vo
 int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
 // nt_defterm_stop revokes the class, so the console host starts its own window again.
 void nt_defterm_stop(void);
+// nt_defterm_refuse registers the class only to turn down the hand-over that started this process, at once, so the console
+// host opens the program in its own window instead of waiting for a class that never comes; it returns once a hand-over
+// was refused or `wait_ms` passed, with the class revoked.
+void nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms);
 // nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
 uint32_t nt_windows_build(void);
 

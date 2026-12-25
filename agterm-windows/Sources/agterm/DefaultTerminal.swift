@@ -64,6 +64,12 @@ enum DefaultTerminal {
         log(.outcome(result >= 0), "default terminal: class \(result >= 0 ? "registered" : "not registered (0x\(String(UInt32(bitPattern: result), radix: 16)))")")
     }
 
+    /// refuse turns down the hand-over a launch for one brings, when this agterm cannot serve (another one holds the state).
+    static func refuse() {
+        nt_defterm_refuse(Array(clsid.utf16) + [0], 5000)
+        log("default terminal: refused a hand-over; Windows opens the program in its own console")
+    }
+
     /// take is the handoff a session's `commandLine` names, once; nil for any other command, or one taken already.
     static func take(_ commandLine: String) -> ConsoleHandoff? {
         guard commandLine.hasPrefix(marker) else { return nil }

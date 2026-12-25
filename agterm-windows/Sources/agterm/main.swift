@@ -185,9 +185,12 @@ private func claimStateDirectory() {
     }
     log(.error, "agterm-win not starting: \(reason)")
     Startup.abandon()
-    // a launch COM made for a console hand-over (#908) ends at once: nobody asked for this window, a dialog would keep the
-    // process (and its files) until dismissed, and Windows opens the program in its own console when no class answers
-    if !CommandLine.arguments.contains(where: { ["-embedding", "/embedding"].contains($0.lowercased()) }) {
+    // a launch COM made for a console hand-over (#908) ends at once: nobody asked for this window, and a dialog would keep
+    // the process (and its files) until dismissed. It turns the hand-over down first, so Windows opens the program in its
+    // own console right away rather than after waiting out the class this process would never register.
+    if CommandLine.arguments.contains(where: { ["-embedding", "/embedding"].contains($0.lowercased()) }) {
+        DefaultTerminal.refuse()
+    } else {
         _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
     }
     exit(1)
