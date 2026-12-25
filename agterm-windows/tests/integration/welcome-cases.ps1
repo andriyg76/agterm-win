@@ -10,7 +10,8 @@ $shellPreparations["welcome-update"] = {
 }
 
 # Dismiss-WelcomeScreen waits for the next onboarding screen in either dialog style, snapshots it as `$Name`, answers
-# its cancel button (Skip or Not now) and waits for native.json to save `$Step`.
+# its cancel button (Skip or Not now) and waits for native.json to save `$Step` or later (a step with nothing to offer
+# passes on at once).
 function Dismiss-WelcomeScreen($Shell, [string]$Name, [int]$Step) {
     $window = Get-ShellWindow $Shell
     if ($Shell.TerminalStyle) {
@@ -27,7 +28,7 @@ function Dismiss-WelcomeScreen($Shell, [string]$Name, [int]$Step) {
         if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($card) } 5)) { return "$Name card stayed open" }
     }
     if (-not (Wait-Until {
-        (Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json).lastOnboardingStep -eq $Step
+        (Get-Content (Join-Path $Shell.State "native.json") -Raw | ConvertFrom-Json).lastOnboardingStep -ge $Step
     } 5)) { return "$Name did not save step $Step" }
 }
 
