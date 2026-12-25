@@ -21,7 +21,7 @@ enum WSLRegistry {
         }
     }
 
-    /// distributionNames are the WSL distributions' names, read from the same key, sorted; Settings ▸ System offers them
+    /// distributionNames are the WSL distributions' names, read from the same key, sorted; Settings ▸ SSH offers them
     /// for an `ssh://` link's ssh (#909).
     static func distributionNames() -> [String] {
         let user = HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0001)))  // HKEY_CURRENT_USER

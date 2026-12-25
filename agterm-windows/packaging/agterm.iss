@@ -81,7 +81,7 @@ Name: "iconcrimson"; Description: "Crimson (Debian)"; GroupDescription: "App ico
 Name: "iconnavy"; Description: "Navy (Fedora)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconocean"; Description: "Ocean (Alpine)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconlime"; Description: "Lime (Linux Mint)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
-; the same keys Settings > System writes (SshLinkHandler.swift, #909); the ssh scheme's own key only while no other app holds it
+; the same keys Settings > SSH writes (SshLinkHandler.swift, #909); the ssh scheme's own key only while no other app holds it
 Name: "sshlinks"; Description: "Open ssh:// links in agterm"; GroupDescription: "System:"; Flags: unchecked
 ; agterm as Windows' default terminal (#908): written in [Code], since it keeps the choice it replaces
 Name: "defaultterminal"; Description: "Open console programs in agterm (Windows' default terminal)"; GroupDescription: "System:"; Flags: unchecked
@@ -99,7 +99,7 @@ Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueData: "URL:s
 Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks; Check: SshSchemeFree
 Root: HKCU; Subkey: "Software\Classes\ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks; Check: SshSchemeFree
 Root: HKCU; Subkey: "Software\Classes\ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks; Check: SshSchemeFree
-; an uninstall takes away what Settings > System registered, without the task
+; an uninstall takes away what Settings > SSH and System registered, without the task
 Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "agterm"; Flags: uninsdeletevalue dontcreatekey

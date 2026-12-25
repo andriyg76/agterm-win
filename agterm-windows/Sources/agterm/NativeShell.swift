@@ -1304,7 +1304,7 @@ final class NativeShell {
                                 settings.pairingSshd = kept.pairingSshd
                                 settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
                                 settings.general = kept.general
-                                // Settings ▸ System registers agterm for ssh:// links or takes it off (#909)
+                                // Settings ▸ SSH registers agterm for ssh:// links or takes it off (#909)
                                 if kept.sshLinks != openedSshLinks, SshLinkHandler.state != .packaged {
                                     if kept.sshLinks { SshLinkHandler.register() } else { SshLinkHandler.unregister() }
                                 }

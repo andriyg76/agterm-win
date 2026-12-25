@@ -1,10 +1,11 @@
 ## New features
 
 - **ssh:// links open in agterm** (#909). An `ssh://user@host:port` link, Ctrl+clicked in a pane or clicked anywhere in
-  Windows once Settings ▸ System ▸ Open ssh:// links in agterm (or the installer's task) is on, opens a new session
-  running ssh to that host. Settings ▸ System picks where ssh runs: Windows' OpenSSH, a WSL distribution, a remote of
+  Windows once Settings ▸ SSH ▸ Open ssh:// links in agterm (or the installer's task) is on, opens a new session
+  running ssh to that host. Settings ▸ SSH, a new tab, picks where ssh runs: Windows' OpenSSH, a WSL distribution, a remote of
   `remotes.conf` or a Docker container. A PC without the OpenSSH Client is offered its install, and a link offers to
-  turn on Windows' SSH agent and keep or create a key, so later logins do not ask. A new guide page,
+  turn on the Windows SSH agent and keep or create a key, so later logins do not ask; a PC without that agent (only
+  Git's ssh, say) gets no offer, and Settings ▸ SSH ▸ Windows SSH agent stays disabled there. A new guide page,
   agterm-win.gushuley.com/ssh, covers installing OpenSSH, keys and which SSH agent to use.
 - **agterm as Windows' default terminal** (#908). With Settings ▸ System ▸ Open console programs in agterm, or the
   installer's task, a console program started outside a terminal (a `.bat`, `cmd` from Run, a tool opening a console)
@@ -12,7 +13,7 @@
   OpenConsole.exe and its handoff proxy, now shipped beside agterm.exe; turning it off gives the choice back.
 - **Onboarding offers the default terminal and ssh:// links** (#908, #909). A new screen, shown once to every profile,
   new or updating, offers agterm as Windows' default terminal and as the app for ssh:// links, with nothing ticked in
-  advance and the same registrations as Settings ▸ System, where either is undone. Not now changes nothing. On
+  advance and the same registrations as Settings ▸ SSH and Settings ▸ System, where either is undone. Not now changes nothing. On
   Windows 10 the screen says that the default terminal needs Windows 11.
 
 ## Fixes

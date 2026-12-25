@@ -4,8 +4,9 @@ import WinSDK
 import agtermCore
 
 /// `ssh://` links (#909): a link Windows hands agterm or a Ctrl+click in a pane opens a new session running ssh where
-/// Settings ▸ System says. With Windows' OpenSSH, a missing client is offered for install, and a stopped SSH agent or an
-/// agent with no key is offered a fix, each offer until the user says not to ask again.
+/// Settings ▸ SSH says. With Windows' OpenSSH, a missing client is offered for install, and a stopped Windows SSH agent
+/// or an agent with no key is offered a fix, each offer until the user says not to ask again; a PC without the agent's
+/// service gets no offer.
 extension NativeShell {
     func openSshLink(_ link: SshLink) {
         let runner = settings.general.sshRunner
@@ -22,7 +23,7 @@ extension NativeShell {
     private func startSsh(_ link: SshLink, runner: SshRunner, ssh: String = "ssh.exe", addKeys: Bool = false) {
         guard let command = runner.paneCommand(for: link, ssh: ssh, addKeys: addKeys, remotes: RemoteCommands.current) else {
             log(.warn, "ssh links: no command for \(runner.label): gone from remotes.conf, or its invocation has a %")
-            return present(.notice("Settings > System runs ssh on \(runner.label), which remotes.conf no longer defines, "
+            return present(.notice("Settings > SSH runs ssh on \(runner.label), which remotes.conf no longer defines, "
                                    + "or whose command has a % that cmd.exe would expand."))
         }
         log("ssh links: opening \(link.title) in \(runner.label)")
@@ -39,9 +40,9 @@ extension NativeShell {
                     guard let self else { return }
                     if installed, SshProbe.windowsSsh() != nil { return openSshLink(link) }
                     present(.notice("The OpenSSH Client was not installed. Settings > Apps > Optional features adds it too, "
-                        + "or Settings > System in agterm runs ssh in WSL or Docker."))
+                        + "or Settings > SSH in agterm runs ssh in WSL or Docker."))
                 }
-            case "settings": showSettings(tab: .system)
+            case "settings": showSettings(tab: .ssh)
             default: break
             }
         }
@@ -54,7 +55,8 @@ extension NativeShell {
             saveSettings()
         }
         switch agent {
-        case .ready:
+        case .ready, .notInstalled:
+            // no agent to turn on: the service is not on this PC
             startSsh(link, runner: .windows, ssh: ssh)
         case .stopped:
             present(SshLinkDialogs.noAgent()) { [weak self] answer in
@@ -94,6 +96,8 @@ enum SshProbe {
         case ready
         /// stopped is no agent on the pipe, Windows' service disabled or stopped.
         case stopped
+        /// notInstalled is no agent on the pipe and no ssh-agent service on this PC (only Git's ssh, say), nothing to turn on.
+        case notInstalled
         /// empty is an agent holding no key; `hasKey` is whether `.ssh` has one to add.
         case empty(hasKey: Bool)
     }
@@ -113,11 +117,21 @@ enum SshProbe {
         return FileManager.default.fileExists(atPath: inbox) ? inbox : nil
     }
 
-    /// agent reads the agent's state: its pipe, then `ssh-add -l` beside `ssh` (exit 1 is an agent with no identity).
-    static func agent(ssh: String) -> Agent {
+    /// agent reads the agent's state: its pipe, whoever serves it (Windows' service, KeePassXC, Bitwarden…), then
+    /// `ssh-add -l` beside `ssh` (exit 1 is an agent with no identity); with no pipe, whether Windows' service is there
+    /// at all to turn on.
+    static func agent(ssh: String?) -> Agent {
+        if TestHooks.enabled(.sshAgent), let stand = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_SSH_AGENT"] {
+            switch stand {
+            case "missing": return .notInstalled
+            case "stopped": return .stopped
+            default: return .ready
+            }
+        }
         let pipe = Array(SshTools.agentPipe.utf16) + [0]
         // a busy pipe exists too; only a missing one means no agent
-        if !WaitNamedPipeW(pipe, 1), GetLastError() == DWORD(ERROR_FILE_NOT_FOUND) { return .stopped }
+        if !WaitNamedPipeW(pipe, 1), GetLastError() == DWORD(ERROR_FILE_NOT_FOUND) { return hasAgentService ? .stopped : .notInstalled }
+        guard let ssh else { return .ready }
         let sshAdd = (ssh as NSString).deletingLastPathComponent + "\\ssh-add.exe"
         guard FileManager.default.fileExists(atPath: sshAdd),
               let probe = try? HiddenProcess(commandLine: "\"\(sshAdd)\" -l", captureErrors: false) else { return .ready }
@@ -127,9 +141,21 @@ enum SshProbe {
         }
         switch probe.terminationStatus {
         case 1: return .empty(hasKey: SshTools.keyNames.contains { FileManager.default.fileExists(atPath: keyDirectory + "\\" + $0) })
-        case 2: return .stopped
+        case 2: return hasAgentService ? .stopped : .notInstalled
         default: return .ready
         }
+    }
+
+    /// hasAgentService is whether Windows' ssh-agent service exists, stopped or disabled as it may be; the service
+    /// manager answers that without administrator rights. Unsure (the manager refuses) counts as there.
+    static var hasAgentService: Bool {
+        guard let manager = OpenSCManagerW(nil, nil, DWORD(SC_MANAGER_CONNECT)) else { return true }
+        defer { CloseServiceHandle(manager) }
+        guard let service = OpenServiceW(manager, Array("ssh-agent".utf16) + [0], DWORD(SERVICE_QUERY_STATUS)) else {
+            return GetLastError() != DWORD(ERROR_SERVICE_DOES_NOT_EXIST)
+        }
+        CloseServiceHandle(service)
+        return true
     }
 
     /// runElevated runs a PowerShell `script` as administrator, in a window of its own so its progress shows, and answers

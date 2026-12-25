@@ -58,7 +58,7 @@ function Open-Settings($Shell, [IntPtr]$Window, [string]$Tab) {
     if (-not $settings) { return $null }
     # the menu item shows General first, also on an open Settings; wait for that before moving on
     if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory")) } 5)) { return $null }
-    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping", "phones", "system"), $(if ($Tab) { $Tab } else { "general" }))
+    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping", "phones", "ssh", "system"), $(if ($Tab) { $Tab } else { "general" }))
     for ($i = 0; $i -lt $steps; $i++) { Next-Tab $settings }
     $settings
 }

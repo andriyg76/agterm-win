@@ -33,7 +33,7 @@ final class SettingsWindow {
         var unreadableSettings: String?
         /// restorePicked is whether a restore mode is chosen, which an unreadable settings file needs before any save.
         var restorePicked = true
-        /// sshLinks is Settings ▸ System's Open ssh:// links in agterm: whether agterm is registered for the scheme (#909).
+        /// sshLinks is Settings ▸ SSH's Open ssh:// links in agterm: whether agterm is registered for the scheme (#909).
         var sshLinks = false
         /// wslDistributions are the WSL distributions Run ssh in lists; shown, never edited.
         var wslDistributions: [String] = []
@@ -195,6 +195,7 @@ final class SettingsWindow {
             case .agentStatus: addAgentStatus()
             case .keyMapping: addKeyMapping()
             case .phones: addPhones()
+            case .ssh: addSsh()
             case .system: addSystem()
             }
         }
