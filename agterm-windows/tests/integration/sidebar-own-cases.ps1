@@ -274,7 +274,7 @@ public static class AgtermSidebarScroll {
 '@
 
 # session select --no-reveal (#772, upstream #1279) leaves the drawn sidebar's scroll where it is; a plain select of the
-# same off-screen session scrolls it into view. A folded workspace stays folded either way on Windows.
+# same off-screen session scrolls it into view.
 $shellCases["sidebar-own-no-reveal"] = {
     param($Shell)
     $window = Get-ShellWindow $Shell
@@ -419,5 +419,107 @@ $shellCases["sidebar-own-drag"] = {
     Save-Snapshot $Shell "drag-06-dropped-at-end"
     $now = Get-WorkspaceOf $state "scratch notes"
     if ($now -ne "site") { [void]$failures.Add("scratch notes is in '$now' after the drop past the end, expected site") }
+    @($failures)
+}
+
+# A selection inside a folded workspace or under a folded parent opens it on screen and leaves its saved fold alone; the
+# group folds back once the selection leaves it: at once after a command, after a click once the double-click time has
+# passed (upstream #1411). --no-reveal opens nothing, a group unfolded by hand meanwhile stays open, and Collapse Workspaces
+# shows the current workspace open while it keeps its saved fold.
+$shellCases["sidebar-own-reveal"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $state = $Shell.State
+    New-ShowcaseScene $state
+    $view = Get-SidebarView $window
+    if (-not $view) { return @("no drawn sidebar") }
+    $failures = [System.Collections.ArrayList]::new()
+    $nodes = Get-SessionNodes $state
+    $id = { param($name) @($nodes | ? { $_.name -eq $name })[0].id }
+    $workspaces = (Invoke-Ctl $state @("tree")).result.tree.workspaces
+    $site = @($workspaces | ? { $_.name -eq "site" })[0].id
+    $agterm = @($workspaces | ? { $_.name -eq "agterm" })[0].id
+    $shown = { @(Get-SidebarEntries $view | % Name) }
+    $collapsed = { param($workspace) @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.id -eq $workspace })[0].collapsed }
+    $select = { param($name, [string[]]$extra = @()) Invoke-Ctl $state (@("session", "select", "--target", (& $id $name)) + $extra) | Out-Null }
+    $expect = {
+        param([string]$what, [scriptblock]$test)
+        if (-not (Wait-Until $test 3)) { [void]$failures.Add("$what; the sidebar shows $((& $shown) -join ', ')") }
+    }
+    & $select "scratch notes"
+    Invoke-Ctl $state @("workspace", "collapse", "--target", $site) | Out-Null
+    Invoke-Ctl $state @("workspace", "collapse", "--target", $agterm) | Out-Null
+    Invoke-Ctl $state @("session", "collapse", "--target", (& $id "sidebar polish")) | Out-Null
+    & $expect "site and agterm did not fold" { (& $shown) -notcontains "docs" -and (& $shown) -notcontains "release notes" }
+    Save-Snapshot $Shell "reveal-01-folded"
+
+    Note "session select opens the folded workspace on screen and keeps its saved fold"
+    & $select "docs"
+    & $expect "selecting docs did not open site on screen" { (& $shown) -contains "docs" -and (& $shown) -contains "docs preview" }
+    if ((& $collapsed $site) -ne $true) { [void]$failures.Add("the reveal saved site open: tree says collapsed $(& $collapsed $site)") }
+    $siteEntry = @(Get-SidebarEntries $view | ? Name -eq "site")[0]
+    if ($siteEntry) {
+        $pattern = $siteEntry.Element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+        if ($pattern.Current.ExpandCollapseState -ne "Expanded") { [void]$failures.Add("UI Automation reads site $($pattern.Current.ExpandCollapseState) while it shows open") }
+    }
+    Save-Snapshot $Shell "reveal-02-entered"
+    & $select "scratch notes"
+    & $expect "site stayed open after the selection left it" { (& $shown) -notcontains "docs" }
+    Save-Snapshot $Shell "reveal-03-left"
+
+    Note "a companion under a folded parent in a folded workspace opens both, and both fold back"
+    & $select "core tests"
+    & $expect "selecting core tests did not open agterm and sidebar polish" { (& $shown) -contains "core tests" }
+    Save-Snapshot $Shell "reveal-04-companion"
+    if ((& $collapsed $agterm) -ne $true) { [void]$failures.Add("the reveal saved agterm open") }
+    & $select "scratch notes"
+    & $expect "agterm stayed open after the selection left core tests" { (& $shown) -notcontains "core tests" -and (& $shown) -notcontains "release notes" }
+
+    Note "--no-reveal opens nothing"
+    & $select "docs" @("--no-reveal")
+    Start-Sleep -Milliseconds 500
+    if ((& $shown) -contains "docs") { [void]$failures.Add("session select --no-reveal opened site") }
+    & $select "docs"
+    & $expect "a plain select of docs, already selected with --no-reveal, did not open site" { (& $shown) -contains "docs" }
+    & $select "scratch notes"
+
+    Note "a click on another row folds the group once the double-click time has passed"
+    $double = [int](Get-ItemProperty "HKCU:\Control Panel\Mouse").DoubleClickSpeed
+    $read = $null
+    # a read that outlasts the double-click time proves nothing, so it repeats; a slow VM makes one now and then
+    foreach ($try in 1..3) {
+        & $select "docs"
+        & $expect "selecting docs again did not open site" { (& $shown) -contains "docs" }
+        $entry = @(Get-SidebarEntries $view | ? Name -eq "scratch notes")[0]
+        $point = [AgtermSidebarKeys]::ToClient($view, [int]($entry.Rect.X + 60), [int]($entry.Rect.Y + $entry.Rect.Height / 2))
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        [AgtermWin32]::PostMessageW($view, 0x0201, [IntPtr]1, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
+        [AgtermWin32]::PostMessageW($view, 0x0202, [IntPtr]0, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
+        Start-Sleep -Milliseconds 100
+        $soon = @(& $shown)
+        if ($clock.ElapsedMilliseconds -lt $double) { $read = $soon; break }
+    }
+    if ($null -eq $read) { [void]$failures.Add("three reads of the sidebar each outlasted the double-click time") }
+    elseif ($read -notcontains "docs") { [void]$failures.Add("site folded under the click, before a second click could follow") }
+    if ((Get-SelectedName $state) -ne "scratch notes") { [void]$failures.Add("the click selected '$(Get-SelectedName $state)'") }
+    & $expect "site stayed open after the double-click time" { (& $shown) -notcontains "docs" }
+
+    Note "a group unfolded by hand while it shows the selection stays open"
+    & $select "docs"
+    Invoke-Ctl $state @("workspace", "expand", "--target", $site) | Out-Null
+    & $select "scratch notes"
+    Start-Sleep -Milliseconds 500
+    if ((& $shown) -notcontains "docs") { [void]$failures.Add("site folded after it was unfolded by hand") }
+    Invoke-Ctl $state @("workspace", "collapse", "--target", $site) | Out-Null
+
+    Note "Collapse Workspaces shows the current workspace open and keeps its saved fold"
+    & $select "docs"
+    Invoke-Ctl $state @("sidebar", "collapse") | Out-Null
+    Start-Sleep -Milliseconds 300
+    if ((& $shown) -notcontains "docs") { [void]$failures.Add("Collapse Workspaces folded the current workspace") }
+    if ((& $collapsed $site) -ne $true) { [void]$failures.Add("Collapse Workspaces saved site open") }
+    & $select "scratch notes"
+    & $expect "site stayed open after Collapse Workspaces and leaving it" { (& $shown) -notcontains "docs" }
     @($failures)
 }
