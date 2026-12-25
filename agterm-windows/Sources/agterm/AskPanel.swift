@@ -328,10 +328,14 @@ final class AskPanel {
         let labels = ask.buttons.map { NativeAsk.buttonLabel($0, destructive: !look.gui && $0.id == ask.destructiveID) }
         let natural = labels.map { measure($0, font: font, width: nil, prefix: true).width + 2 * buttonPad.x }
         let buttonWidth = natural.max() ?? 0
-        let rowWidth = buttonWidth * Int32(labels.count) + cell * Int32(max(labels.count - 1, 0))
+        let gaps = cell * Int32(max(labels.count - 1, 0))
+        let rowWidth = buttonWidth * Int32(labels.count) + gaps
+        let naturalRow = natural.reduce(0, +) + gaps
+        var footnoteWidth: Int32 = 0
+        if case .app(let run) = slot, let footnote = run.dialog.footnote { footnoteWidth = measure(footnote, font: font, width: nil).width + cell * 2 }
         let qrSide = qr.map { scaled(4) * Int32($0.count) } ?? 0
         var content = max(measure(ask.title, font: boldFont, width: nil).width, measure(ask.message ?? "", font: font, width: nil).width,
-                          rowWidth, qrSide)
+                          naturalRow + footnoteWidth, qrSide)
         let marker = measure(look.gui ? "◉ " : "(•) ", font: font, width: nil).width
         if case .choices(let list) = ask.form {
             for choice in list.choices {
@@ -341,9 +345,6 @@ final class AskPanel {
             if let placeholder = list.other { content = max(content, marker + measure(placeholder, font: font, width: nil).width + cell * 4) }
         }
         if let run = formRun { content = max(content, AskPanelRows.width(run.rows.rows, rowMetrics)) }
-        if case .app(let run) = slot, let footnote = run.dialog.footnote {
-            content = max(content, measure(footnote, font: font, width: nil).width + cell * 2 + rowWidth)
-        }
         let inner: Int32
         if ask.width != nil {
             inner = maxInner
@@ -371,10 +372,13 @@ final class AskPanel {
         if let run = formRun {
             y = formRows.layout(run.rows.rows, x: pad, top: y + gap, width: inner, rowMetrics)
         }
-        // buttons: one shared width in a row, or a column of the panel's width when the row does not fit
-        let vertical = rowWidth > inner
+        // buttons: one shared width in a row, else their own widths in a row, or a column of the panel's width when neither
+        // fits beside the footnote
+        let shared = rowWidth + footnoteWidth <= inner
+        let vertical = !shared && naturalRow + footnoteWidth > inner
         let width = vertical ? min(buttonWidth, inner) : buttonWidth
-        let heights = labels.map { measure($0, font: font, width: width - 2 * buttonPad.x, prefix: true).height + 2 * buttonPad.y }
+        let widths = vertical || shared ? labels.map { _ in width } : natural
+        let heights = zip(labels, widths).map { measure($0, font: font, width: $1 - 2 * buttonPad.x, prefix: true).height + 2 * buttonPad.y }
         let buttonsHeight = vertical ? heights.reduce(0, +) + cell * Int32(max(heights.count - 1, 0)) : heights.max() ?? 0
         let maxHeight = max(anchor.height - 2 * cell, lineHeight * 4)
         let fixed = y + gap + buttonsHeight + pad
@@ -427,7 +431,7 @@ final class AskPanel {
             break
         }
         y += gap
-        let blockWidth = vertical ? width : rowWidth
+        let blockWidth = vertical ? width : widths.reduce(0, +) + gaps
         let blockX: Int32
         switch ask.align {
         case .left: blockX = pad
@@ -435,7 +439,7 @@ final class AskPanel {
         case .right: blockX = pad + inner - blockWidth
         }
         var buttonX = blockX, buttonY = y
-        for height in heights {
+        for (height, width) in zip(heights, widths) {
             layout.buttons.append(Frame(x: buttonX, y: vertical ? buttonY : y + (buttonsHeight - height) / 2, width: width, height: height))
             if vertical { buttonY += height + cell } else { buttonX += width + cell }
         }
@@ -811,7 +815,7 @@ extension AskPanel {
         text(ask.message, layout.message)
         text(staleNotice, layout.qr)
         if let run = formRun {
-            for item in formRows.items where run.rows.rows.indices.contains(item.index) {
+            for item in formRows.items where run.rows.rows.indices.contains(item.index) && !run.rows.rows[item.index].hidden {
                 let row = run.rows.rows[item.index]
                 let focused = run.rows.focus == item.index
                 switch row.kind {

@@ -35,7 +35,7 @@ struct OnboardingPlacesTests {
 
     @Test func aRowRemotesConfAlreadyNamesKeepsItsRecordAndAddsNone() {
         let conf = RemotesConf(records: [RemotesConf.Record(name: "deb", kind: .wsl, target: "Debian")])
-        let rows = OnboardingPlaces.places(distributions: ["Debian", "Ubuntu"], running: ["Ubuntu"], docker: .windowsContainers,
+        let rows = OnboardingPlaces.places(distributions: ["Debian", "docker-desktop", "Ubuntu"], running: ["Ubuntu"], docker: .windowsContainers,
                                            sshHosts: ["box"], conf: conf)
         #expect(rows.map(\.id) == ["windows", "wsl:Debian", "wsl:Ubuntu", "docker", "ssh:box"])
         #expect(rows[1].record == "deb" && OnboardingPlaces.record(for: rows[1]) == nil)
@@ -59,6 +59,35 @@ struct DialogRowsTests {
         #expect(rows.press(.left) == .unhandled && rows.press(.tab) == .unhandled && rows.press(.space) == .unhandled)
         #expect(rows.press(.up) == .moved && rows.focus == 2)
         #expect(rows.set(1, 0) == .unhandled)
+        var now = rows.rows
+        now[2].hidden = true
+        rows.replace(now)
+        #expect(rows.focus == 0 && rows.set(2, 0) == .unhandled)
+        #expect(rows.press(.down) == .moved && rows.focus == nil)
+    }
+}
+
+struct OnboardingLookTests {
+    @Test func switchingTheModeKeepsBothThemesAndFollowWindowsPreviewsTheOnePicked() {
+        let themes = ["Light A", "Dark B"]
+        var look = OnboardingLook(appearance: Appearance(), points: NativeMenu.defaultPoints, density: .standard)
+        #expect(look.mode == .oneTheme)
+        func set(_ id: String, _ value: Int) {
+            var row = look.rows(themes: themes).first { $0.id == id }!
+            row.value = value
+            look = look.setting(row, themes: themes)
+        }
+        set("mode", OnboardingLook.Mode.followWindows.rawValue)
+        #expect(look.rows(themes: themes).map(\.hidden) == [false, false, false, false, false])
+        set("theme", 1)
+        set("darkTheme", 2)
+        #expect(look.shown(after: "darkTheme").appearance.alwaysDark && look.shown(after: "darkTheme").appearance.darkTheme == "Dark B")
+        set("mode", OnboardingLook.Mode.alwaysDark.rawValue)
+        #expect(look.rows(themes: themes)[1].value == 2 && look.rows(themes: themes)[2].hidden)
+        set("mode", OnboardingLook.Mode.oneTheme.rawValue)
+        #expect(look.rows(themes: themes)[1].value == 1)
+        set("mode", OnboardingLook.Mode.followWindows.rawValue)
+        #expect(look.appearance.theme == "Light A" && look.appearance.darkTheme == "Dark B")
     }
 }
 

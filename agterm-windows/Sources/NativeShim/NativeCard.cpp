@@ -8,6 +8,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <uxtheme.h>
 
 // The card: a modal dialog drawn in the chrome palette like agwinterm's, built from real child windows so UIA names
 // them and the integration tests drive them as before (docs/plans/20261202-windows-modern-ui.md).
@@ -475,6 +476,15 @@ void place(Card &card, const RECT *suggested) {
     }
     int slots = count < 2 ? 2 : count;
     int equal = (inner - gap * (slots - 1)) / slots;
+    if (card.footnote) {
+        // the footnote takes the footer's left, so the buttons keep one shared natural width at the right
+        int natural = card.scaled(96);
+        for (int index = 0; index < count; ++index) {
+            int wanted = labelWidth(dc, card.body, footer[index]) + card.scaled(32);
+            if (wanted > natural) natural = wanted;
+        }
+        if (natural < equal) equal = natural;
+    }
     bool fits = true;
     for (int index = 0; index < count; ++index) fits = fits && labelWidth(dc, card.body, footer[index]) + card.scaled(24) <= equal;
     ReleaseDC(card.dialog, dc);
@@ -565,6 +575,65 @@ void restale(Card &card) {
     InvalidateRect(card.dialog, &card.qrFrame, TRUE);
 }
 
+// changing is the card whose `changed` callback runs now, for nt_dialog_row_update.
+Card *changing = nullptr;
+
+// showRow hides or shows every control of `row`; its place in the layout stays.
+void showRow(Card &card, int row, bool hidden) {
+    RowControls &controls = card.rows[row];
+    HWND parts[] = {controls.label, controls.detail, controls.combo, controls.check};
+    for (HWND part : parts) {
+        if (part) ShowWindow(part, hidden ? SW_HIDE : SW_SHOWNA);
+    }
+    for (HWND segment : controls.segments) {
+        if (segment) ShowWindow(segment, hidden ? SW_HIDE : SW_SHOWNA);
+    }
+}
+
+// buildRows makes the controls of the spec's form rows, before the footnote and buttons in the tab order.
+void buildRows(Card &card) {
+    Spec &spec = *card.spec;
+    for (int row = 0; row < spec.rowCount; ++row) {
+        const nt_dialog_row &form = spec.rows[row];
+        RowControls &controls = card.rows[row];
+        int id = firstRowId + row * rowIds;
+        DWORD disabled = form.enabled ? 0 : WS_DISABLED;
+        if (form.kind == 2) {
+            controls.check = add(card, L"Button", wide16(form.label), WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX | disabled, id);
+            controls.checkState.card = &card;
+            SetWindowSubclass(controls.check, checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&controls.checkState));
+            if (form.value == 1) SendMessageW(controls.check, BM_SETCHECK, BST_CHECKED, 0);
+            if (form.detail && *form.detail) controls.detail = add(card, L"Static", wide16(form.detail), SS_LEFT | SS_NOPREFIX, -1);
+            if (form.hidden) showRow(card, row, true);
+            continue;
+        }
+        controls.label = add(card, L"Static", wide16(form.label), SS_LEFT | SS_NOPREFIX | WS_GROUP, -1);
+        if (form.kind == 1) {
+            controls.combo = add(card, L"ComboBox", L"", WS_TABSTOP | WS_GROUP | WS_VSCROLL | CBS_DROPDOWNLIST | disabled, id);
+            for (int index = 0; index < form.optionCount; ++index) {
+                SendMessageW(controls.combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide16(form.options[index])));
+            }
+            SendMessageW(controls.combo, CB_SETCURSEL, static_cast<WPARAM>(form.value), 0);
+            SetWindowTheme(controls.combo, nt_chrome_is_dark() ? L"DarkMode_CFD" : nullptr, nullptr);
+            if (form.hidden) showRow(card, row, true);
+            continue;
+        }
+        int count = form.optionCount < maxSegments ? form.optionCount : maxSegments;
+        for (int index = 0; index < count; ++index) {
+            // the chosen item, else the first, is the group's tab stop, as a radio group's is
+            bool stop = form.value == index || (form.value < 0 && index == 0);
+            controls.segments[index] = add(card, L"Button", wide16(form.options[index]),
+                                           BS_AUTORADIOBUTTON | (index == 0 ? WS_GROUP : 0) | (stop ? WS_TABSTOP : 0) | disabled, id + index);
+            controls.segmentStates[index].card = &card;
+            controls.segmentStates[index].segment = true;
+            SetWindowSubclass(controls.segments[index], checkProcedure, cardSubclass,
+                              reinterpret_cast<DWORD_PTR>(&controls.segmentStates[index]));
+            if (form.value == index) SendMessageW(controls.segments[index], BM_SETCHECK, BST_CHECKED, 0);
+        }
+        if (form.hidden) showRow(card, row, true);
+    }
+}
+
 void build(Card &card) {
     Spec &spec = *card.spec;
     SetWindowTextW(card.dialog, spec.caption);
@@ -603,41 +672,7 @@ void build(Card &card) {
         card.checkState.card = &card;
         SetWindowSubclass(card.verification, checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card.checkState));
     }
-    for (int row = 0; row < spec.rowCount; ++row) {
-        const nt_dialog_row &form = spec.rows[row];
-        RowControls &controls = card.rows[row];
-        int id = firstRowId + row * rowIds;
-        DWORD disabled = form.enabled ? 0 : WS_DISABLED;
-        if (form.kind == 2) {
-            controls.check = add(card, L"Button", wide16(form.label), WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX | disabled, id);
-            controls.checkState.card = &card;
-            SetWindowSubclass(controls.check, checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&controls.checkState));
-            if (form.value == 1) SendMessageW(controls.check, BM_SETCHECK, BST_CHECKED, 0);
-            if (form.detail && *form.detail) controls.detail = add(card, L"Static", wide16(form.detail), SS_LEFT | SS_NOPREFIX, -1);
-            continue;
-        }
-        controls.label = add(card, L"Static", wide16(form.label), SS_LEFT | SS_NOPREFIX | WS_GROUP, -1);
-        if (form.kind == 1) {
-            controls.combo = add(card, L"ComboBox", L"", WS_TABSTOP | WS_GROUP | WS_VSCROLL | CBS_DROPDOWNLIST | disabled, id);
-            for (int index = 0; index < form.optionCount; ++index) {
-                SendMessageW(controls.combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide16(form.options[index])));
-            }
-            SendMessageW(controls.combo, CB_SETCURSEL, static_cast<WPARAM>(form.value), 0);
-            continue;
-        }
-        int count = form.optionCount < maxSegments ? form.optionCount : maxSegments;
-        for (int index = 0; index < count; ++index) {
-            // the chosen item, else the first, is the group's tab stop, as a radio group's is
-            bool stop = form.value == index || (form.value < 0 && index == 0);
-            controls.segments[index] = add(card, L"Button", wide16(form.options[index]),
-                                           BS_AUTORADIOBUTTON | (index == 0 ? WS_GROUP : 0) | (stop ? WS_TABSTOP : 0) | disabled, id + index);
-            controls.segmentStates[index].card = &card;
-            controls.segmentStates[index].segment = true;
-            SetWindowSubclass(controls.segments[index], checkProcedure, cardSubclass,
-                              reinterpret_cast<DWORD_PTR>(&controls.segmentStates[index]));
-            if (form.value == index) SendMessageW(controls.segments[index], BM_SETCHECK, BST_CHECKED, 0);
-        }
-    }
+    buildRows(card);
     if (spec.footnote && *spec.footnote) card.footnote = add(card, L"Static", spec.footnote, SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, -1);
     for (int index = 0; index < spec.count; ++index) {
         card.buttons[index] = add(card, L"Button", spec.labels[index], WS_TABSTOP | BS_OWNERDRAW | (index == 0 ? WS_GROUP : 0), spec.ids[index]);
@@ -704,7 +739,10 @@ void rowChanged(Card &card, int row, int part, int code) {
     }
     if (value == form.value) return;
     form.value = value;
-    if (card.spec->changed) card.spec->changed(card.spec->context, row, value);
+    if (!card.spec->changed) return;
+    changing = &card;
+    card.spec->changed(card.spec->context, row, value);
+    changing = nullptr;
 }
 
 INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -721,6 +759,13 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
     case WM_ERASEBKGND:
         paintBackground(*card, reinterpret_cast<HDC>(wParam));
         return answer(dialog, 1);
+    case WM_CTLCOLORLISTBOX: {
+        // a list row's drop-down
+        auto dc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(dc, card->text);
+        SetBkColor(dc, card->fieldBg);
+        return reinterpret_cast<INT_PTR>(card->fieldBrush);
+    }
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT: {
         auto dc = reinterpret_cast<HDC>(wParam);
@@ -977,5 +1022,81 @@ extern "C" void nt_ask_dialog_close(int32_t token) {
             EndDialog(card->dialog, 2);
             return;
         }
+    }
+}
+
+extern "C" void nt_dialog_row_update(int32_t row, const uint16_t *label, int32_t value, int32_t hidden) {
+    Card *card = changing;
+    if (!card || row < 0 || row >= card->spec->rowCount) return;
+    nt_dialog_row &form = card->spec->rows[row];
+    RowControls &controls = card->rows[row];
+    const wchar_t *text = reinterpret_cast<const wchar_t *>(label);
+    if (text) SetWindowTextW(form.kind == 2 ? controls.check : controls.label, text);
+    form.value = value;
+    if (controls.combo) SendMessageW(controls.combo, CB_SETCURSEL, static_cast<WPARAM>(value), 0);
+    if (controls.check) SendMessageW(controls.check, BM_SETCHECK, value == 1 ? BST_CHECKED : BST_UNCHECKED, 0);
+    for (int index = 0; index < maxSegments && controls.segments[index]; ++index) {
+        SendMessageW(controls.segments[index], BM_SETCHECK, index == value ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+    if ((form.hidden != 0) != (hidden != 0)) {
+        form.hidden = hidden;
+        showRow(*card, row, hidden != 0);
+    }
+    InvalidateRect(card->dialog, nullptr, TRUE);
+}
+
+extern "C" void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int32_t rowCount) {
+    if (token == 0) return;
+    for (int index = 0; index < openCount; ++index) {
+        Card *card = openCards[index];
+        if (card->spec->token != token || !card->dialog) continue;
+        HWND focused = GetFocus();
+        bool rowHadFocus = false;
+        for (int row = 0; row < card->spec->rowCount; ++row) {
+            RowControls &controls = card->rows[row];
+            HWND parts[] = {controls.label, controls.detail, controls.combo, controls.check};
+            for (HWND part : parts) {
+                if (!part) continue;
+                rowHadFocus = rowHadFocus || part == focused;
+                DestroyWindow(part);
+            }
+            for (HWND segment : controls.segments) {
+                if (!segment) continue;
+                rowHadFocus = rowHadFocus || segment == focused;
+                DestroyWindow(segment);
+            }
+            controls = RowControls{};
+        }
+        card->spec->rows = rows;
+        card->spec->rowCount = rows && rowCount > 0 ? (rowCount < maxRows ? rowCount : maxRows) : 0;
+        buildRows(*card);
+        // the new rows come before the footnote and the buttons in the tab order, as build() made them
+        HWND after = HWND_TOP;
+        for (int row = 0; row < card->spec->rowCount; ++row) {
+            RowControls &controls = card->rows[row];
+            HWND parts[] = {controls.label, controls.check, controls.detail, controls.combo};
+            for (HWND part : parts) {
+                if (!part) continue;
+                SetWindowPos(part, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                after = part;
+            }
+            for (HWND segment : controls.segments) {
+                if (!segment) continue;
+                SetWindowPos(segment, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                after = segment;
+            }
+        }
+        RECT now;
+        GetWindowRect(card->dialog, &now);
+        place(*card, &now);
+        if (rowHadFocus) {
+            HWND first = nullptr;
+            for (int row = 0; row < card->spec->rowCount && !first; ++row) {
+                if (!card->spec->rows[row].enabled || card->spec->rows[row].hidden) continue;
+                first = card->rows[row].check ? card->rows[row].check : card->rows[row].combo ? card->rows[row].combo : card->rows[row].segments[0];
+            }
+            if (first) SendMessageW(card->dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(first), TRUE);
+        }
+        return;
     }
 }

@@ -15,12 +15,21 @@ enum OnboardingDiscovery {
         var sshHosts: [String]
     }
 
-    static let dockerTimeout = 3.0
+    static let dockerTimeout = 8.0
 
+    /// find is everything but Docker's containers, which `docker()` finds within its own longer limit while the step shows.
     nonisolated static func find(conf: RemotesConf) -> Found {
         let running = runningDistributions()
         return Found(distributions: WSLRegistry.distributionNames(), running: running, serverVersions: serverVersions(running, conf: conf),
-                     docker: docker(), sshHosts: sshHosts())
+                     docker: hasDocker ? .looking : .absent, sshHosts: sshHosts())
+    }
+
+    nonisolated static var hasDocker: Bool { dockerPath != nil }
+
+    nonisolated private static var dockerPath: String? {
+        var buffer = [UInt16](repeating: 0, count: Int(MAX_PATH) * 2)
+        guard SearchPathW(nil, Array("docker.exe".utf16) + [0], nil, DWORD(buffer.count), &buffer, nil) > 0 else { return nil }
+        return String(decodingCString: buffer, as: UTF16.self)
     }
 
     /// serverVersions asks each running distribution with a remotes.conf record for its agterm-server's version, the way
@@ -51,9 +60,8 @@ enum OnboardingDiscovery {
     }
 
     nonisolated static func docker() -> OnboardingPlaces.Docker {
-        var buffer = [UInt16](repeating: 0, count: Int(MAX_PATH) * 2)
-        guard SearchPathW(nil, Array("docker.exe".utf16) + [0], nil, DWORD(buffer.count), &buffer, nil) > 0 else { return .absent }
-        let docker = RemoteHost.commandLine([String(decodingCString: buffer, as: UTF16.self)])
+        guard let path = dockerPath else { return .absent }
+        let docker = RemoteHost.commandLine([path])
         guard let version = bounded(docker + " version --format {{.Server.Os}}", timeout: dockerTimeout) else { return .timedOut }
         guard version.code == 0 else { return .notRunning }
         if String(decoding: version.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "windows" {

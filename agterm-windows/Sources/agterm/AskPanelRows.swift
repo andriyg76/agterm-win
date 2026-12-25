@@ -92,7 +92,7 @@ struct AskPanelRows {
                text: (String, RECT, UInt32, UINT) -> Void) {
         let center = UINT(DT_CENTER) | UINT(DT_VCENTER) | UINT(DT_SINGLELINE) | UINT(DT_NOPREFIX) | UINT(DT_END_ELLIPSIS)
         let left = UINT(DT_LEFT) | UINT(DT_VCENTER) | UINT(DT_SINGLELINE) | UINT(DT_NOPREFIX) | UINT(DT_END_ELLIPSIS)
-        for item in items where state.rows.indices.contains(item.index) {
+        for item in items where state.rows.indices.contains(item.index) && !state.rows[item.index].hidden {
             let row = state.rows[item.index]
             if state.focus == item.index { fill(item.frame, colors.focus) }
             let textColor = row.enabled ? colors.foreground : colors.dim
@@ -124,7 +124,7 @@ struct AskPanelRows {
     /// hit is the row a click at `x`, `y` lands on and the value it gives that row, nil off the rows.
     func hit(x: Int32, y: Int32, _ state: DialogRows) -> (index: Int, value: Int)? {
         let point = POINT(x: x, y: y)
-        for item in items where state.rows.indices.contains(item.index) {
+        for item in items where state.rows.indices.contains(item.index) && state.rows[item.index].reachable {
             var frame = item.frame
             guard PtInRect(&frame, point) else { continue }
             let row = state.rows[item.index]

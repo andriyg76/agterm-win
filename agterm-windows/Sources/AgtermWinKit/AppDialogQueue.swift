@@ -15,8 +15,9 @@ public final class AppDialogRun {
     public fileprivate(set) var opened = false
     /// rows are the dialog's rows as the panel has them now.
     public var rows: DialogRows
-    /// changed runs after a row's value changes in the panel, with the row as it is now.
-    public var changed: ((AppDialog.Row) -> Void)?
+    /// changed runs after a row's value changes in the panel, with the row as it is now, and answers the rows as they
+    /// read after the change, nil when only that value changed.
+    public var changed: ((AppDialog.Row) -> [AppDialog.Row]?)?
 
     init(dialog: AppDialog, controller: PickController, open: @escaping (String) -> Void, then: @escaping (AppDialog.Answer) -> Void) {
         id = Self.idPrefix + UUID().uuidString
@@ -38,7 +39,7 @@ public final class AppDialogRun {
     }
 
     private func report(_ outcome: DialogRows.Outcome) -> DialogRows.Outcome {
-        if case .changed(let index) = outcome { changed?(rows.rows[index]) }
+        if case .changed(let index) = outcome, let now = changed?(rows.rows[index]) { rows.replace(now) }
         return outcome
     }
 
@@ -85,7 +86,7 @@ public final class AppDialogQueue {
     /// enqueue adds `dialog`; `sync` shows it when its turn comes. `then` runs once, with the answer or a dismissal.
     @discardableResult
     public func enqueue(_ dialog: AppDialog, controller: PickController, open: @escaping (String) -> Void,
-                        changed: ((AppDialog.Row) -> Void)? = nil, then: @escaping (AppDialog.Answer) -> Void) -> AppDialogRun {
+                        changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil, then: @escaping (AppDialog.Answer) -> Void) -> AppDialogRun {
         let run = AppDialogRun(dialog: dialog, controller: controller, open: open, then: then)
         run.changed = changed
         runs.append(run)

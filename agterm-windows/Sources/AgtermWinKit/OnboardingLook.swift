@@ -4,7 +4,7 @@ import agtermCore
 /// OnboardingLook is the onboarding's "Make it look right" step: four of Settings ▸ Appearance's choices as dialog rows.
 /// The window shows each change as a preview, the way Settings' own does, so `settings` keeps its values until Next.
 public struct OnboardingLook: Equatable, Sendable {
-    public enum Mode: Int, CaseIterable, Sendable { case followWindows, alwaysDark }
+    public enum Mode: Int, CaseIterable, Sendable { case followWindows, alwaysDark, oneTheme }
 
     public enum Size: Int, CaseIterable, Sendable {
         case smaller, normal, larger
@@ -28,32 +28,39 @@ public struct OnboardingLook: Equatable, Sendable {
         self.density = density
     }
 
-    /// mode is nil while the appearance is neither, as a profile that never chose one is.
-    public var mode: Mode? {
-        appearance.alwaysDark ? .alwaysDark : appearance.followsSystem ? .followWindows : nil
+    /// mode is One theme while the appearance follows neither Windows nor dark, as a new profile's does.
+    public var mode: Mode {
+        appearance.alwaysDark ? .alwaysDark : appearance.followsSystem ? .followWindows : .oneTheme
     }
 
     public var size: Size? { Size.allCases.first { $0.points == points } }
 
-    public static let modeLabels = ["Follow Windows", "Always dark"]
+    public static let modeLabels = ["Follow Windows", "Always dark", "One theme"]
     public static let sizeLabels = ["Smaller", "Normal", "Larger"]
     public static let densityLabels = ["Compact", "Normal"]
     public static let defaultTheme = "agterm default"
 
-    /// rows are the step's rows for this look; `themes` are the theme catalog's names, after the built-in colors.
+    /// rows are the step's rows for this look; `themes` are the theme catalog's names, after the built-in colors. Follow
+    /// Windows shows a Light theme and a Dark theme row; the other modes show one Theme row, the one they use, and keep the
+    /// second row's place hidden, so switching the mode never resizes the dialog.
     public func rows(themes: [String]) -> [AppDialog.Row] {
-        [
-            AppDialog.Row(id: "mode", kind: .segments, label: "Mode", options: Self.modeLabels, value: mode?.rawValue ?? -1),
-            AppDialog.Row(id: "theme", kind: .list, label: "Theme", options: [Self.defaultTheme] + themes,
-                          value: appearance.theme.flatMap { themes.firstIndex(of: $0) }.map { $0 + 1 } ?? 0),
+        let options = [Self.defaultTheme] + themes
+        func index(_ name: String?) -> Int { name.flatMap { themes.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 }
+        let follows = mode == .followWindows
+        return [
+            AppDialog.Row(id: "mode", kind: .segments, label: "Mode", options: Self.modeLabels, value: mode.rawValue),
+            AppDialog.Row(id: "theme", kind: .list, label: follows ? "Light theme" : "Theme", options: options,
+                          value: index(mode == .alwaysDark ? appearance.darkTheme : appearance.theme)),
+            AppDialog.Row(id: "darkTheme", kind: .list, label: "Dark theme", options: options, value: index(appearance.darkTheme),
+                          hidden: !follows),
             AppDialog.Row(id: "size", kind: .segments, label: "Text size", options: Self.sizeLabels, value: size?.rawValue ?? -1),
             AppDialog.Row(id: "sidebar", kind: .segments, label: "Sidebar", options: Self.densityLabels,
                           value: density == .compact ? 0 : 1),
         ]
     }
 
-    /// setting is this look with `row` at its new value. A theme picked here is the light and the dark mode theme both, so
-    /// switching the mode never shows another one than the row names.
+    /// setting is this look with `row` at its new value. The Theme row is the light theme, or the dark one under Always dark;
+    /// switching the mode keeps both.
     public func setting(_ row: AppDialog.Row, themes: [String]) -> Self {
         var next = self
         switch row.id {
@@ -63,8 +70,9 @@ public struct OnboardingLook: Equatable, Sendable {
             next.appearance.alwaysDark = mode == .alwaysDark
         case "theme":
             let name = row.value > 0 && row.value <= themes.count ? themes[row.value - 1] : nil
-            next.appearance.theme = name
-            next.appearance.darkTheme = name
+            if mode == .alwaysDark { next.appearance.darkTheme = name } else { next.appearance.theme = name }
+        case "darkTheme":
+            next.appearance.darkTheme = row.value > 0 && row.value <= themes.count ? themes[row.value - 1] : nil
         case "size":
             if let size = Size(rawValue: row.value) { next.points = size.points }
         case "sidebar":
@@ -72,5 +80,15 @@ public struct OnboardingLook: Equatable, Sendable {
         default: break
         }
         return next
+    }
+
+    /// shown is what the window shows while `row` was the last one changed: under Follow Windows, the theme just picked
+    /// even when Windows' mode would show the other one.
+    public func shown(after row: String?) -> Self {
+        guard mode == .followWindows, let row, row == "theme" || row == "darkTheme" else { return self }
+        var shown = self
+        shown.appearance.followsSystem = false
+        shown.appearance.alwaysDark = row == "darkTheme"
+        return shown
     }
 }

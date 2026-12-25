@@ -1,3 +1,4 @@
+import AgtermLaunchProfiles
 import Foundation
 import agtermCore
 
@@ -46,6 +47,8 @@ public enum OnboardingPlaces {
     public enum Docker: Equatable, Sendable {
         /// absent: no docker.exe, so no row
         case absent
+        /// looking: asked, with no answer yet; the dialog opens without waiting for it
+        case looking
         case notRunning
         case timedOut
         /// windowsContainers: Docker Desktop serves Windows containers, where agterm-server cannot run
@@ -75,46 +78,43 @@ public enum OnboardingPlaces {
         }
     }
 
-    /// places are the step's rows in order: Windows, WSL distributions, Docker, then ssh hosts. A distribution, container
-    /// or host remotes.conf already names keeps that record's name. `serverVersions` are the agterm-server versions running
-    /// distributions answered with.
+    /// places are the step's rows in order: Windows, WSL distributions but Docker Desktop's own, Docker, then ssh hosts. A
+    /// distribution, container or host remotes.conf already names keeps that record's name. `serverVersions` are the
+    /// agterm-server versions running distributions answered with.
     public static func places(distributions: [String], running: Set<String>, serverVersions: [String: String] = [:], docker: Docker,
                               sshHosts: [String], conf: RemotesConf) -> [Place] {
-        var rows = [Place(id: "windows", label: "Windows", detail: "PowerShell, cmd, Git Bash. Always on", kind: .windows, enabled: false)]
+        var rows = [Place(id: "windows", label: "Windows", detail: "PowerShell, cmd, Git Bash", kind: .windows, enabled: false)]
         func existing(_ kind: RemotesConf.Kind, _ target: String) -> String? {
             conf.records.first { $0.kind == kind && $0.target == target && $0.on == nil }?.name
         }
-        for name in distributions {
+        for name in LaunchProfiles.serverDistributions(distributions) {
             let isRunning = running.contains(name)
             let record = existing(.wsl, name)
-            let detail = if let version = serverVersions[name] {
-                "WSL, running. agterm-server \(version) is installed"
-            } else {
-                "WSL\(isRunning ? ", running" : ""). agterm-server will be installed if it is missing"
-            }
+            let detail = "WSL, " + (isRunning ? "running" : "stopped") + (serverVersions[name].map { ", agterm-server \($0)" } ?? "")
             rows.append(Place(id: "wsl:\(name)", label: name, detail: detail,
                               kind: .wsl(running: isRunning), record: record ?? name, existing: record != nil))
         }
         switch docker {
         case .absent: break
+        case .looking:
+            rows.append(Place(id: "docker", label: "Docker", detail: "Looking for containers…", kind: .docker, enabled: false))
         case .notRunning:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Docker is not running. Start it to see its containers", kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: "Not running", kind: .docker, enabled: false))
         case .timedOut:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Docker did not answer in time", kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: "Did not answer", kind: .docker, enabled: false))
         case .windowsContainers:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Docker serves Windows containers; agterm-server needs Linux containers",
-                              kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: "Windows containers only", kind: .docker, enabled: false))
         case .containers(let containers):
             for container in containers {
                 let record = existing(.docker, container.name)
                 rows.append(Place(id: "docker:\(container.name)", label: container.name,
-                                  detail: "Docker container, running. Reinstall after the container is recreated",
+                                  detail: "Docker container",
                                   kind: .docker, record: record ?? container.name, existing: record != nil))
             }
         }
         for host in sshHosts {
             let record = existing(.ssh, host)
-            rows.append(Place(id: "ssh:\(host)", label: host, detail: "ssh, from your ssh config. Not contacted yet", kind: .ssh,
+            rows.append(Place(id: "ssh:\(host)", label: host, detail: "ssh config, not contacted", kind: .ssh,
                               record: record ?? host, existing: record != nil))
         }
         return rows

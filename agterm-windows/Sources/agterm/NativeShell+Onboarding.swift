@@ -158,9 +158,13 @@ extension NativeShell {
         dialog.placement = .aside
         dialog.footnote = footnote(.look)
         for shell in NativeApp.shells { shell.showLookSample(true) }
+        // under Follow Windows the window shows the theme row last changed, even the one Windows' mode does not use now
+        var themeRow: String?
         present(dialog, changed: { row in
             look = look.setting(row, themes: themes)
-            for shell in NativeApp.shells { shell.previewLook(look) }
+            if row.id == "mode" { themeRow = nil } else if row.id == "theme" || row.id == "darkTheme" { themeRow = row.id }
+            for shell in NativeApp.shells { shell.previewLook(look.shown(after: themeRow)) }
+            return row.id == "mode" ? look.rows(themes: themes) : nil
         }) { [weak self] answer in
             if answer.buttonID == "next" {
                 NativeApp.settings.appearance = look.appearance
@@ -205,20 +209,26 @@ extension NativeShell {
         let places = OnboardingPlaces.places(distributions: found.distributions, running: found.running, serverVersions: found.serverVersions,
                                              docker: found.docker, sshHosts: hosts, conf: conf)
         var dialog = AppDialog(title: "Where do you work?", message: """
-            agterm runs sessions on this PC and in the places you pick here. With agterm-server there, sessions keep running \
-            when you close agterm, and you can come back to them from another PC.
+            agterm runs sessions on this PC and in the places you tick here, and installs agterm-server where a ticked place \
+            lacks it. With agterm-server, sessions keep running when you close agterm, and you can come back to them from \
+            another PC.
 
             Change this later in Session → Remote.
             """, buttons: [ControlAskButton(id: "add", label: "Add another ssh server…"), ControlAskButton(id: "skip", label: "Skip"),
                            ControlAskButton(id: "setup", label: "Set up and continue")], defaultID: "setup", cancelID: "skip")
-        dialog.rows = places.map { place in
-            AppDialog.Row(id: place.id, kind: .check, label: place.label, detail: place.detail,
-                          value: place.kind == .windows || ticked.contains(place.id) ? 1 : 0, enabled: place.enabled)
+        func rows(_ places: [OnboardingPlaces.Place], values: [String: Int]) -> [AppDialog.Row] {
+            places.map { place in
+                AppDialog.Row(id: place.id, kind: .check, label: place.label, detail: place.detail,
+                              value: place.kind == .windows ? 1 : values[place.id] ?? (ticked.contains(place.id) ? 1 : 0), enabled: place.enabled)
+            }
         }
+        dialog.rows = rows(places, values: [:])
         dialog.footnote = footnote(.places)
-        present(dialog) { [weak self] answer in
+        // Docker's containers fill in once it answers, so the step never waits on it
+        var shown = places
+        let live = presentLive(dialog) { [weak self] answer in
             guard let self, let choice = answer.buttonID else { return }
-            let picked = places.filter { $0.enabled && answer.rows[$0.id] == 1 }
+            let picked = shown.filter { $0.enabled && answer.rows[$0.id] == 1 }
             switch choice {
             case "add":
                 askForSshHost { host in
@@ -231,6 +241,17 @@ extension NativeShell {
             default:
                 settle(.places)
                 continueOnboarding()
+            }
+        }
+        guard found.docker == .looking else { return }
+        DispatchQueue.global().async {
+            let docker = OnboardingDiscovery.docker()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    shown = OnboardingPlaces.places(distributions: found.distributions, running: found.running,
+                                                    serverVersions: found.serverVersions, docker: docker, sshHosts: hosts, conf: conf)
+                    live.resetRows { rows(shown, values: $0) }
+                }
             }
         }
     }

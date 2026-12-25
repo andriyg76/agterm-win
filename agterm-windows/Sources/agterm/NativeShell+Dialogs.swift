@@ -10,14 +10,26 @@ import agtermCore
 extension NativeShell {
     /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is
     /// never out of sight.
-    func present(_ dialog: AppDialog, changed: ((AppDialog.Row) -> Void)? = nil, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
+    func present(_ dialog: AppDialog, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
         _ = presentDismissible(dialog, changed: changed, then: then)
     }
 
     /// presentDismissible is `present` that returns what takes the dialog down unanswered, `then` running with no button.
     /// `changed` runs as the user changes one of the dialog's rows, before the answer.
-    func presentDismissible(_ dialog: AppDialog, changed: ((AppDialog.Row) -> Void)? = nil,
+    func presentDismissible(_ dialog: AppDialog, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil,
                             then: @escaping (AppDialog.Answer) -> Void) -> () -> Void {
+        presentLive(dialog, changed: changed, then: then).dismiss
+    }
+
+    /// LiveDialog is a dialog on its way or on screen: `dismiss` takes it down unanswered, and `resetRows` gives it the rows
+    /// a function makes of the values its rows have now, as a list that fills in after the dialog opened does.
+    struct LiveDialog {
+        let dismiss: () -> Void
+        let resetRows: (@escaping ([String: Int]) -> [AppDialog.Row]) -> Void
+    }
+
+    func presentLive(_ dialog: AppDialog, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil,
+                     then: @escaping (AppDialog.Answer) -> Void) -> LiveDialog {
         guard settings.interface.dialog == .terminal, let window else {
             let owner = window
             let token = AppDialogs.nextToken()
@@ -25,20 +37,25 @@ extension NativeShell {
             MainQueue.modal {
                 then(card.dismissed ? AppDialog.Answer(buttonID: nil) : AppDialogs.classic(dialog, owner: owner, token: token, changed: changed))
             }
-            return {
+            return LiveDialog(dismiss: {
                 card.dismissed = true
+                AppDialogs.pendingRows[token] = nil
                 nt_ask_dialog_close(token)
-            }
+            }, resetRows: { AppDialogs.resetRows(token: token, $0) })
         }
         if IsIconic(window) { ShowWindow(window, SW_RESTORE) }
         let run = appDialogs.enqueue(dialog, controller: pickController, open: { AppDialogs.open($0, owner: window) }, changed: changed,
                                      then: then)
         interactionsChanged(follow: false)
-        return { [weak self] in
+        return LiveDialog(dismiss: { [weak self] in
             guard let self else { return }
             appDialogs.dismiss(run)
             interactionsChanged(follow: false)
-        }
+        }, resetRows: { [weak self] make in
+            guard let self, !run.finished else { return }
+            run.rows.replace(make(run.rows.values))
+            interactionsChanged(follow: false)
+        })
     }
 
     /// windowSlot is what the window modal slot shows: the app dialog in it, else a control ask.
@@ -73,7 +90,7 @@ enum AppDialogs {
     }
 
     /// classic runs `dialog` as the modal card; `token` lets `nt_ask_dialog_close` take it down unanswered.
-    static func classic(_ dialog: AppDialog, owner: HWND?, token: Int32 = 0, changed: ((AppDialog.Row) -> Void)? = nil) -> AppDialog.Answer {
+    static func classic(_ dialog: AppDialog, owner: HWND?, token: Int32 = 0, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil) -> AppDialog.Answer {
         if !dialog.rows.isEmpty { return classicRows(dialog, owner: owner, token: token, changed: changed) }
         let labels = dialog.buttons.map { Array($0.label.utf16) + [0] }
         let check = dialog.check.map { Array($0.utf16) + [0] }
@@ -116,51 +133,101 @@ enum AppDialogs {
                                     choice: Int(choice))
     }
 
-    /// RowChanges carries a row dialog's `changed` through the card's C callback.
-    private final class RowChanges {
+    /// RowCard is a row dialog's card while it is open: its rows as the user has set them, the C copies the card reads,
+    /// and the `changed` that the card's callback carries.
+    private final class RowCard {
         var rows: [AppDialog.Row]
-        let changed: ((AppDialog.Row) -> Void)?
+        let changed: ((AppDialog.Row) -> [AppDialog.Row]?)?
+        private(set) var native: UnsafeMutablePointer<nt_dialog_row>?
+        private var arenas: [WideArena] = []
 
-        init(rows: [AppDialog.Row], changed: ((AppDialog.Row) -> Void)?) {
+        init(rows: [AppDialog.Row], changed: ((AppDialog.Row) -> [AppDialog.Row]?)?) {
             self.rows = rows
             self.changed = changed
+            native = copy(rows)
+        }
+
+        /// copy makes the card's C rows for `rows`, kept with every earlier copy until the card goes, since a reset hands
+        /// the card new ones while it may still be reading the old.
+        func copy(_ rows: [AppDialog.Row]) -> UnsafeMutablePointer<nt_dialog_row> {
+            let arena = WideArena()
+            arenas.append(arena)
+            let native = UnsafeMutablePointer<nt_dialog_row>.allocate(capacity: max(rows.count, 1))
+            for (index, row) in rows.enumerated() {
+                native[index] = nt_dialog_row(kind: row.kind == .segments ? 0 : row.kind == .list ? 1 : 2, label: arena.string(row.label),
+                                              detail: row.detail.map(arena.string), options: arena.list(row.options),
+                                              optionCount: Int32(row.options.count), value: Int32(row.value), enabled: row.enabled ? 1 : 0,
+                                              hidden: row.hidden ? 1 : 0)
+            }
+            arena.retain(native)
+            return native
         }
     }
 
+    /// openRowCards are the row cards on screen by token, for `resetRows`; `pendingRows` the resets of cards not open yet.
+    private static var openRowCards: [Int32: RowCard] = [:]
+    static var pendingRows: [Int32: ([String: Int]) -> [AppDialog.Row]] = [:]
+
+    private static func values(_ rows: [AppDialog.Row]) -> [String: Int] {
+        Dictionary(rows.map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// resetRows gives the card `token` names the rows `make` returns for the values its rows have now, as a dialog whose
+    /// list fills in after it opened does; a card still waiting for its turn takes them as it opens.
+    static func resetRows(token: Int32, _ make: @escaping ([String: Int]) -> [AppDialog.Row]) {
+        guard let card = openRowCards[token] else {
+            pendingRows[token] = make
+            return
+        }
+        let rows = make(values(card.rows))
+        card.rows = rows
+        nt_ask_dialog_rows_reset(token, card.copy(rows), Int32(rows.count))
+    }
+
     /// classicRows runs a dialog with rows as the card, its links and other forms aside: the onboarding's steps have none.
-    private static func classicRows(_ dialog: AppDialog, owner: HWND?, token: Int32, changed: ((AppDialog.Row) -> Void)?) -> AppDialog.Answer {
+    private static func classicRows(_ dialog: AppDialog, owner: HWND?, token: Int32, changed: ((AppDialog.Row) -> [AppDialog.Row]?)?) -> AppDialog.Answer {
         let arena = WideArena()
         let labels = dialog.buttons.map { Array($0.label.utf16) + [0] }
-        let box = RowChanges(rows: dialog.rows, changed: changed)
+        let pending = token == 0 ? nil : pendingRows.removeValue(forKey: token)
+        let card = RowCard(rows: pending.map { $0(values(dialog.rows)) } ?? dialog.rows, changed: changed)
         let callback: nt_dialog_row_changed = { context, row, value in
             guard let context else { return }
-            let box = Unmanaged<RowChanges>.fromOpaque(context).takeUnretainedValue()
-            guard box.rows.indices.contains(Int(row)) else { return }
-            box.rows[Int(row)].value = Int(value)
-            box.changed?(box.rows[Int(row)])
+            let card = Unmanaged<RowCard>.fromOpaque(context).takeUnretainedValue()
+            guard card.rows.indices.contains(Int(row)) else { return }
+            card.rows[Int(row)].value = Int(value)
+            guard let now = card.changed?(card.rows[Int(row)]) else { return }
+            // the card is still in the control's notification: its rows take the new wording and values from here
+            for (index, updated) in now.enumerated() where card.rows.indices.contains(index) && card.rows[index] != updated {
+                Array(updated.label.utf16 + [0]).withUnsafeBufferPointer { label in
+                    nt_dialog_row_update(Int32(index), label.baseAddress, Int32(updated.value), updated.hidden ? 1 : 0)
+                }
+            }
+            card.rows = now
         }
-        var rows = dialog.rows.map { row in
-            nt_dialog_row(kind: row.kind == .segments ? 0 : row.kind == .list ? 1 : 2, label: arena.string(row.label),
-                          detail: row.detail.map(arena.string), options: arena.list(row.options), optionCount: Int32(row.options.count),
-                          value: Int32(row.value), enabled: row.enabled ? 1 : 0)
-        }
-        let picked = withExtendedLifetime(box) {
+        if token != 0 { openRowCards[token] = card }
+        defer { if token != 0 { openRowCards[token] = nil } }
+        let picked = withExtendedLifetime(card) {
             withWideStrings(labels) { buttons in
                 nt_ask_dialog_rows(UnsafeMutableRawPointer(owner), arena.string(dialog.caption),
                                    dialog.message == nil ? nil : arena.string(dialog.title), arena.string(dialog.message ?? dialog.title),
-                                   buttons, Int32(labels.count), Int32(dialog.defaultIndex), Int32(dialog.cancelIndex), &rows, Int32(rows.count),
-                                   callback, Unmanaged.passUnretained(box).toOpaque(), dialog.placement == .aside ? 1 : 0,
+                                   buttons, Int32(labels.count), Int32(dialog.defaultIndex), Int32(dialog.cancelIndex), card.native,
+                                   Int32(card.rows.count), callback, Unmanaged.passUnretained(card).toOpaque(), dialog.placement == .aside ? 1 : 0,
                                    dialog.footnote.map(arena.string), token)
             }
         }
         withExtendedLifetime(arena) {}
-        return dialog.classicAnswer(picked: Int(picked), rowValues: rows.map { Int($0.value) })
+        var answered = dialog
+        answered.rows = card.rows
+        return answered.classicAnswer(picked: Int(picked), rowValues: card.rows.map(\.value))
     }
 
     /// WideArena holds NUL-terminated UTF-16 copies for a C call, freed with it.
     private final class WideArena {
         private var strings: [UnsafeMutablePointer<UInt16>] = []
         private var lists: [UnsafeMutablePointer<UnsafePointer<UInt16>?>] = []
+        private var rows: [UnsafeMutablePointer<nt_dialog_row>] = []
+
+        func retain(_ rows: UnsafeMutablePointer<nt_dialog_row>) { self.rows.append(rows) }
 
         func string(_ text: String) -> UnsafePointer<UInt16> {
             let units = Array(text.utf16) + [0]
@@ -181,6 +248,7 @@ enum AppDialogs {
         deinit {
             strings.forEach { $0.deallocate() }
             lists.forEach { $0.deallocate() }
+            rows.forEach { $0.deallocate() }
         }
     }
 

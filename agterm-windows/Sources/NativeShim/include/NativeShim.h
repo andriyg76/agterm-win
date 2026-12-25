@@ -302,9 +302,16 @@ typedef struct nt_dialog_row {
     int32_t optionCount;
     int32_t value;
     int32_t enabled;
+    int32_t hidden;  // keeps its place in the layout, neither drawn nor reached
 } nt_dialog_row;
 // nt_dialog_row_changed runs on the card's thread as the user changes row `row` to `value`, before any answer.
 typedef void (*nt_dialog_row_changed)(void *context, int32_t row, int32_t value);
+// nt_dialog_row_update rewords row `row` of the card whose `changed` is running, gives it `value` and hides or shows it;
+// only from inside that callback.
+void nt_dialog_row_update(int32_t row, const uint16_t *label, int32_t value, int32_t hidden);
+// nt_ask_dialog_rows_reset gives the card `token` names a new set of rows in place of its own, keeping its place on
+// screen; `rows` must outlive the card.
+void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int32_t rowCount);
 // nt_ask_dialog_rows is nt_ask_dialog with `rowCount` form `rows` under the content instead of its field, list and check
 // box, `changed` told of each change, the card at the right of its owner when `aside`, and a dim `footnote` at the
 // footer's left (null: none). Returns the picked index, -2 for a card `token` closed, the rows' values in `rows`.

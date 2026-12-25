@@ -3,7 +3,8 @@ import Foundation
 extension AppDialog {
     /// Row is a form row under the message: a choice of a few `segments`, a longer `list` (a drop-down list in the classic
     /// card), or a `check` box with a dim `detail` beside it. `value` is the chosen option's index, -1 for none, or 1 for
-    /// a ticked box. A row that is not `enabled` shows its value and cannot change it.
+    /// a ticked box. A row that is not `enabled` shows its value and cannot change it; a `hidden` one keeps its place in the
+    /// layout, so the dialog does not change size, and is neither drawn nor reached.
     public struct Row: Equatable, Sendable, Identifiable {
         public enum Kind: Equatable, Sendable { case segments, list, check }
 
@@ -14,9 +15,10 @@ extension AppDialog {
         public var options: [String]
         public var value: Int
         public var enabled: Bool
+        public var hidden: Bool
 
         public init(id: String, kind: Kind, label: String, detail: String? = nil, options: [String] = [], value: Int = -1,
-                    enabled: Bool = true) {
+                    enabled: Bool = true, hidden: Bool = false) {
             self.id = id
             self.kind = kind
             self.label = label
@@ -24,7 +26,11 @@ extension AppDialog {
             self.options = options
             self.value = value
             self.enabled = enabled
+            self.hidden = hidden
         }
+
+        /// reachable is whether the keyboard, a click or UI Automation can reach the row.
+        public var reachable: Bool { enabled && !hidden }
 
         public var checked: Bool { value == 1 }
     }
@@ -42,7 +48,7 @@ public struct DialogRows: Equatable, Sendable {
 
     public init(_ rows: [AppDialog.Row]) {
         self.rows = rows
-        focus = rows.firstIndex(where: \.enabled)
+        focus = rows.firstIndex(where: \.reachable)
     }
 
     public enum Key: Equatable, Sendable { case up, down, left, right, space, tab, backTab }
@@ -51,7 +57,7 @@ public struct DialogRows: Equatable, Sendable {
     /// buttons' navigation then takes.
     public enum Outcome: Equatable, Sendable { case moved, changed(Int), unhandled }
 
-    var enabledRows: [Int] { rows.indices.filter { rows[$0].enabled } }
+    var enabledRows: [Int] { rows.indices.filter { rows[$0].reachable } }
 
     /// press applies `key`: Up and Down, or Tab and Shift+Tab, move between the enabled rows and past the last onto the
     /// buttons; Left and Right change a choice; Space ticks a box or steps a choice on.
@@ -83,11 +89,19 @@ public struct DialogRows: Equatable, Sendable {
 
     /// set gives the row at `index` `value`, as a click does, and moves the keyboard there.
     public mutating func set(_ index: Int, _ value: Int) -> Outcome {
-        guard rows.indices.contains(index), rows[index].enabled else { return .unhandled }
+        guard rows.indices.contains(index), rows[index].reachable else { return .unhandled }
         focus = index
         guard rows[index].value != value else { return .moved }
         rows[index].value = value
         return .changed(index)
+    }
+
+    /// replace takes `rows`, the same rows as the dialog's code now words or shows them; the keyboard stays on its row, or
+    /// moves on to the next one it can reach when that one went.
+    public mutating func replace(_ rows: [AppDialog.Row]) {
+        self.rows = rows
+        guard let current = focus, !(rows.indices.contains(current) && rows[current].reachable) else { return }
+        focus = enabledRows.first { $0 > current } ?? enabledRows.last
     }
 
     /// focusButtons gives the keyboard to the buttons, as a click on one does.
