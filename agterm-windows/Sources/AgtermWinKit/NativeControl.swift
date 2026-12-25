@@ -48,6 +48,8 @@ public protocol NativeControlHost: AnyObject {
     func performRemote(_ operation: RemoteOperation, window: UUID, select: Bool) async -> ControlResponse
     /// navigationOrder is the session rows the sidebar shows, in order, which `session.go` steps through.
     var navigationOrder: [UUID] { get }
+    /// shownSessionIDs is the session rows of `navigationOrder` the sidebar draws open, which the visible steps stop on.
+    var shownSessionIDs: Set<UUID> { get }
     /// navigationHistory is the window's Back/Forward history over every session its sidebar shows, local or a server's.
     var navigationHistory: NavigationHistory { get set }
     /// agentStatus is a session's status glyph: a local session's own, a server row's from its catalog.
@@ -839,6 +841,9 @@ public enum NativeControl {
             next = SessionSidebar.attentionNeighbor(of: host.selectedSession, in: order, forward: direction == .nextAttention) {
                 AgentStatusSettings.stops(host.agentStatus(of: $0), includesActive: includesActive)
             } ?? host.selectedSession
+        case .nextVisible, .previousVisible:
+            next = SessionSidebar.visibleNeighbor(of: host.selectedSession, in: order, shown: host.shownSessionIDs,
+                                                  forward: direction == .nextVisible) ?? host.selectedSession
         case .first: next = order.first
         case .last: next = order.last
         case .position(let place): next = order.indices.contains(place - 1) ? order[place - 1] : nil

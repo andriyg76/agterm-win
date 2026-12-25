@@ -106,7 +106,8 @@ extension TintValue {
             case .purple: dark ? 0xBF5AF2 : 0xAF52DE
             case .gray: dark ? 0x98989D : 0x8E8E93
             case .teal: dark ? 0x40C8E0 : 0x30B0C7
-            case .pink: dark ? 0xFF375F : 0xFF2D55
+            // agterm's own pink, since the system pink reads as red on a row
+            case .pink: UInt32((dark ? TintColor.pinkHex.dark : TintColor.pinkHex.light).dropFirst(), radix: 16) ?? 0
             case .brown: dark ? 0xAC8E68 : 0xA2845E
             case .indigo: dark ? 0x5E5CE6 : 0x5856D6
             case .mint: dark ? 0x63E6E2 : 0x00C7BE

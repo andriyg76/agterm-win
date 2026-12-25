@@ -806,17 +806,10 @@ public final class AppStore {
     /// Scan from the current position even when the selection itself is folded. Wrap once,
     /// excluding the current session so a step with no other match leaves it alone.
     private func sessionTarget(in sessions: [Session], forward: Bool, startAtFirst: Bool = false, matching accepts: (Session) -> Bool) -> UUID? {
-        let count = sessions.count
-        let step = forward ? 1 : -1
-        let curIndex = sessions.firstIndex { $0.id == selectedSessionID }
-        if startAtFirst, curIndex == nil { return sessions.first(where: accepts)?.id }
-        let start = curIndex ?? (forward ? -1 : count)
-        for k in 1...count {
-            let idx = ((start + step * k) % count + count) % count
-            if let curIndex, idx == curIndex { break } // wrapped back to the current session, none other
-            if accepts(sessions[idx]) { return sessions[idx].id }
+        let byID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return SessionStep.neighbor(of: selectedSessionID, in: sessions.map(\.id), forward: forward, startAtFirst: startAtFirst) {
+            byID[$0].map(accepts) ?? false
         }
-        return nil
     }
 
     /// Records a session's terminal font size (points) and persists it, debounced so a held ⌘+/⌘− ramp
