@@ -80,7 +80,7 @@ public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
     // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor
     private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
-                                                .zmxRelay, .logLevel, .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert]
+                                                .zmxRelay, .logLevel, .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit]
     // commands that cannot default to the page's session
     private static let notSessionTargeted: Set<Command> = [.sessionNew, .sessionRemoteNew, .sessionGo, .sessionUndo, .sessionCloseChecked, .sessionOverlayJobRun,
                                                                   .sessionOverlayPageServe]
@@ -100,7 +100,7 @@ public enum HtmlBridge {
                                                        .windowMinimize, .windowExpose, .windowTint]
     // these take their window only as `args.window`
     private static let windowScoped: Set<Command> = [.sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse,
-                                                     .sidebarPanelExpand, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
+                                                     .sidebarPanelExpand, .sidebarPanelHeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
                                                      .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
     private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks, .serverUpdates,

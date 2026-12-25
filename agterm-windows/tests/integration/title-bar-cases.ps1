@@ -166,6 +166,8 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
         }
         if (-not $menus.Count -or @($menus.Values)[-1][1] -le $end) { break }
     }
+    # as MenuBarLayout, a bar with no room even for "…" shows no menu at all
+    if ($menus.Count -and @($menus.Values)[-1][1] -gt $end) { $menus = [ordered]@{} }
     $hidden = @($all | Select-Object -Skip $(if ($menus.Contains("more")) { $menus.Count - 1 } else { $all.Count }))
     $edge = $width - 3 * $caption
     $menuEnd = if ($menus.Count) { @($menus.Values)[-1][1] } else { [Math]::Max($sidebar, $toggle + $action) }

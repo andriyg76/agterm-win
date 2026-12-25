@@ -45,9 +45,16 @@ $shellCases["visible-steps"] = {
     Note "Navigate menu"
     $sidebarPts = (Invoke-Ctl $state @("tree")).result.tree.sidebarWidth
     $bar = Get-Bar $window $(if ($sidebarPts) { $sidebarPts } else { 220 })
-    Send-Click $window (Get-Centre $bar "navigate") $bar.MenuMiddle
+    # a narrow window, such as CI's 1024x768 desktop, keeps Navigate under "…", as title-bar-cases does for Help
+    if (-not $bar.Spans.Contains("navigate") -and -not $bar.Spans.Contains("more")) {
+        return $failures + "the title bar has no room for a menu at $($bar.Width) px (the sidebar is $sidebarPts pt)"
+    }
+    $overflow = $bar.Hidden -contains "navigate"
+    Send-Click $window (Get-Centre $bar $(if ($overflow) { "more" } else { "navigate" })) $bar.MenuMiddle
     $menu = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
-    if (-not $menu) { return $failures + "Navigate opened no menu" }
+    $more = $null
+    if ($menu -and $overflow) { $more = $menu; $menu = Open-Submenu $Shell $more "Navigate" }
+    if (-not $menu) { if ($more) { Send-Escape $more }; return $failures + "Navigate opened no menu (under …: $overflow)" }
     $titles = [AgtermWin32]::MenuTitles($menu)
     foreach ($title in "Previous Visible Session", "Next Visible Session") {
         if ($titles -notcontains $title) { $failures += "Navigate has no $title" }
@@ -59,6 +66,6 @@ $shellCases["visible-steps"] = {
         elseif (-not (Wait-Until { @(Get-SessionNodes $state | ? { $_.active }).id -eq $top } 5)) {
             $failures += "Next Visible Session from the menu did not select top"
         }
-    } else { Send-Escape $menu }
+    } else { Send-Escape $menu; if ($more) { Send-Escape $more } }
     $failures
 }

@@ -420,6 +420,8 @@ final class NativeShell {
     var sidebarDragging = false
     /// sidebarPanelDragging moves the sidebar panel's top edge, setting its height (NativeShell+SidebarPanel).
     var sidebarPanelDragging = false
+    /// sidebarPanelDragOrigin is where a drag on the panel's edge began and the page height in points shown then.
+    var sidebarPanelDragOrigin: (y: Int32, shown: Double)?
     var menuBarHighlight: Int?
     var highlightBrush = CreateSolidBrush(0x784F26)
     /// closeSessionCoalesced swallows a second Close Session chord right after one dismissed an overlay; arm64 can deliver two.

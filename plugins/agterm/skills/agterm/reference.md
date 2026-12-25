@@ -1388,7 +1388,7 @@ error keeps those names for compatibility.
   window; `sidebar.projection.*` act on the page's window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
-  page shown on another Mac), `insert` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
+  page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
@@ -2387,8 +2387,8 @@ expect points to convert to columns without one.
 HTML file in a panel docked at the bottom of a window's sidebar, above its footer. One panel per window; an open on
 a window that has one replaces it. `--all-windows` opens an independent copy in every window open now (windows
 opened later are not affected) and is refused beside `--window`; it prints `opened in N window(s)`. A single open returns
-the page id as `pageID`. `--height` is a positive whole number of points (default 180), shown at most 40% of the sidebar; the page scrolls
-inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
+the page id as `pageID`. `--height` is a positive whole number of points (default 180); the panel shows less of it where the
+session list would get under 160 points, and the page scrolls inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
 
 The panel takes clicks (buttons, tabs, `data-agterm`) and never the keyboard: typing stays with whatever had it, and a
 text field in the page takes no typing, paste or drop, so a panel page uses buttons for input. A command that
@@ -2397,14 +2397,15 @@ takes a session and names none acts on the window's selected session and is refu
 apply), and its other own-overlay commands are refused.
 
 `sidebar panel reload|close|collapse|expand [--window W]` reload the file, close the panel, fold it to its header
-(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one. The header's
-context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
+(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one.
+`sidebar panel height N [--window W]` sets the height without reloading the page or unfolding it, as dragging the line
+above the header does, and answers the same without a panel. The header's context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
 a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
 
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
-the windows viewing its sessions. The iPhone app pins the panels under its session list, a tab per window, folded
-until opened there; a page loads, and a `--js` one runs its scripts, on the phone only while unfolded, and reloads when
-the panel does. A command from the phone must name what it acts on by id: a session command its session, a `surface.*`
+the windows viewing its sessions. With **Sidebar panels** on in the iPhone app's Settings (off by default), the app
+pins the panels under its session list, a tab per window, folded until opened there; a page loads, and a `--js` one
+runs its scripts, on the phone only while unfolded, and reloads when the panel does. A command from the phone must name what it acts on by id: a session command its session, a `surface.*`
 command its surface id from `tree`, a `workspace.*` command (bar `new` and `filter`) its workspace, `recent.open` its entry. With no id, only a window, or
 `active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`. `active` is refused
 as the `workspace` of `session.move`, `session.companion.promote` and `msg.send` too; `root` as the target of a
@@ -2508,7 +2509,7 @@ a server pane cannot message each other yet: a Mac send to a server row is rejec
 
 ## insert
 
-`agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)` (`insert`, args `window`, `page` or `ask`,
+`agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)` (`insert`, `insert.submit` with `--submit`, args `window`, `page` or `ask`,
 `text`) types text into the focused text field of an HTML page or a question dialog through the native typing path:
 it replaces the selection and the page gets `beforeinput` and `input`, so a page that keeps a draft keeps it.
 
@@ -2527,6 +2528,11 @@ it replaces the selection and the page gets `beforeinput` and `input`, so a page
   was lost after the request went out; the field may hold the whole text, so check before retrying. Never fall back
   to `session type` or `session paste` on 1 or 2: the target may be stale. Exit 64: usage. Each refusal names its
   check; the texts are in the [command reference](https://agterm.com/commands#insert).
+- `--submit` (pages only, refused with `--ask`) presses Return in the field once it holds the text, after the window, page
+  and focus checks pass again: a chat box sends, a form submits, a plain textarea gets a line break. Exit 0 then also means Return was
+  pressed, not what the page did with it. Exit 3: the field holds the text but Return was not pressed, `ok: false` with
+  `result.insert = "unsubmitted"`; never send the text again. Exit 2 after a lost reply can include the Return. An app
+  too old for it refuses and types nothing.
 - No tree field: the reply is the read-back. It never reaches a pty and nothing falls back to `session type`. It runs
   on the Mac that draws the page or question, an attached session's included; agterm-server and page bridges refuse it.
 
@@ -2585,16 +2591,13 @@ accepts the file: a chord the menu bar does not carry still shows only in `keyma
 - `menu[]` — the key equivalents the menu bar carries: `chord`, the owning `menu`, the item `title`, its
   `selector`, and `enabled: false` when the item is disabled. agterm's own items report `menuAction:`;
   anything else is an AppKit-supplied item. Nested submenus are included, attributed to their top-level
-  menu. A disabled item's chord is INERT — AppKit consumes the key and fires nothing, including a
-  same-chord sibling — so an entry marked `enabled: false` explains a dead binding by itself.
+  menu. A disabled menu item cannot execute its action through AppKit.
 
-**`actions` and `menu` can disagree, and that is what this command is for.** SwiftUI rebuilds the menu
-lazily, on activation or key dispatch, so right after `keymap reload` a chord can be correct in `actions`
-and stale in `menu`. It also resolves a chord collision with a stock macOS item (Close All, Minimize, Hide,
-Quit, the Edit commands) by unbinding agterm's own item; agterm takes such a chord back from the stock
-item, so that mismatch is transient too. If a keybinding "does not work" while `actions` looks right,
-compare the two lists: find the action's `chord`, then look for that chord in `menu` and check which
-item carries it.
+**Diagnosing a shortcut.** Check `diagnostics` and look up the binding in `actions` or `commands`.
+With a terminal pane focused, the keyboard monitor checks the loaded keymap and live action
+availability directly. For example, a pane focus action requires a split. A missing or stale menu
+shortcut alone cannot explain a failure there. Use `menu` to inspect the shortcuts AppKit handles,
+including in native text fields. After a reload, SwiftUI can refresh the menu later than the keymap.
 
 Two built-ins are legitimately absent from `menu`, both delivered by a key monitor rather than a menu
 item: `undo_close` (⌘Z by default), so native undo keeps working in the rename, palette and Settings
@@ -2684,8 +2687,11 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 (`map ctrl+a>s toggle_split`) leaves the action with NO menu shortcut — its shipped default is gone, not
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
-the action on the shortcut it shipped with. Every single-chord alternative of `undo_close` goes to a focused
-page instead of reopening the session; a leader sequence still fires there.
+the action on the shortcut it shipped with. Native text fields use AppKit's normal menu and editing
+shortcuts. Custom commands, leaders and secondary bindings pause there. Focused pages get first chance
+at primary menu shortcuts, including navigation. agterm keeps `close_session`, `toggle_overlay`,
+`reload_page` and `toggle_fullscreen` under its control. Focused pages keep native undo
+for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;
 base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`,
@@ -2694,8 +2700,9 @@ or `f1` through `f20`. A key typed with Shift is written `shift+<base>`
 not the shifted glyph. `+`/`>` can't be a bare key token (they are the separators), though those keys are
 bindable via `shift+=`/`shift+.`. A `map` line may not bind a bare, modifier-less arrow (`map left …`) —
 a built-in rides an always-on menu key-equivalent, so a bare arrow would swallow the key everywhere;
-any modifier makes it bindable. Some chords are reserved (the Ctrl-Tab switcher, Ctrl-1/2 pane focus)
-and cannot be bound. On Apple keyboards, hold Fn/Globe or enable standard function keys in
+any modifier makes it bindable. The switcher reserves Tab with Control held. Ctrl+1 and Ctrl+2
+always use the physical number-row keys for pane focus, even if you remap the pane actions.
+On Apple keyboards, hold Fn/Globe or enable standard function keys in
 System Settings to send F1-F12 instead of media keys.
 Chords are spelled in Latin. A layout that cannot type ASCII (Russian, Greek) matches every chord by
 physical key position; any other layout matches the character it types, and a chord holding `cmd` the

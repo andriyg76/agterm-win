@@ -484,6 +484,7 @@ extension NativeShell {
         guard y >= titleBar.contentTop else { return false }
         if onSidebarPanelEdge(x: x, y: y) {
             sidebarPanelDragging = true
+            beginSidebarPanelDrag(y: y)
             SetCapture(window)
             return true
         }
@@ -530,6 +531,7 @@ extension NativeShell {
             sidebarPanelDragging = false
             ReleaseCapture()
             sidebarPanelResizeDrag(y: point(lParam).y, ended: true)
+            sidebarPanelDragOrigin = nil
             return true
         }
         _ = dragDivider(lParam)
