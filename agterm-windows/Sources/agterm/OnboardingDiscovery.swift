@@ -10,14 +10,35 @@ enum OnboardingDiscovery {
     struct Found {
         var distributions: [String]
         var running: Set<String>
+        var serverVersions: [String: String]
         var docker: OnboardingPlaces.Docker
         var sshHosts: [String]
     }
 
     static let dockerTimeout = 3.0
 
-    nonisolated static func find() -> Found {
-        Found(distributions: WSLRegistry.distributionNames(), running: runningDistributions(), docker: docker(), sshHosts: sshHosts())
+    nonisolated static func find(conf: RemotesConf) -> Found {
+        let running = runningDistributions()
+        return Found(distributions: WSLRegistry.distributionNames(), running: running, serverVersions: serverVersions(running, conf: conf),
+                     docker: docker(), sshHosts: sshHosts())
+    }
+
+    /// serverVersions asks each running distribution with a remotes.conf record for its agterm-server's version, the way
+    /// `server install` does; a stopped one is never asked, since asking would start it.
+    nonisolated static func serverVersions(_ running: Set<String>, conf: RemotesConf) -> [String: String] {
+        let records = running.compactMap { name in conf.records.first { $0.kind == .wsl && $0.target == name && $0.on == nil }.map { (name, $0.name) } }
+        let found = Output()
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: records.count) { index in
+            let (name, record) = records[index]
+            guard let argv = try? RemoteSession.controlCommand(host: record, arguments: ["version"], remotes: .current),
+                  let ran = bounded(argv.map(WindowsCommandLine.quoted).joined(separator: " "), timeout: 4), ran.code == 0,
+                  let version = ServerInstall.installedVersion(versionReply: ran.output) else { return }
+            lock.lock()
+            found.versions[name] = version
+            lock.unlock()
+        }
+        return found.versions
     }
 
     /// runningDistributions asks LxssManager, which starts nothing, for the distributions running now.
@@ -89,6 +110,7 @@ enum OnboardingDiscovery {
 
     private final class Output: @unchecked Sendable {
         var data = Data()
+        var versions: [String: String] = [:]
     }
 
     /// bounded runs `commandLine` hidden and returns its exit code and output, nil when it did not end within `timeout`

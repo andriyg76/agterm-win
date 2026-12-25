@@ -191,7 +191,7 @@ extension NativeShell {
             return
         }
         DispatchQueue.global().async {
-            let found = OnboardingDiscovery.find()
+            let found = OnboardingDiscovery.find(conf: conf)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { [weak self] in
                     self?.presentPlaces(found, conf: conf, extraHosts: extraHosts, ticked: ticked)
@@ -202,8 +202,8 @@ extension NativeShell {
 
     private func presentPlaces(_ found: OnboardingDiscovery.Found, conf: RemotesConf, extraHosts: [String], ticked: Set<String>) {
         let hosts = found.sshHosts + extraHosts.filter { !found.sshHosts.contains($0) }
-        let places = OnboardingPlaces.places(distributions: found.distributions, running: found.running, docker: found.docker,
-                                             sshHosts: hosts, conf: conf)
+        let places = OnboardingPlaces.places(distributions: found.distributions, running: found.running, serverVersions: found.serverVersions,
+                                             docker: found.docker, sshHosts: hosts, conf: conf)
         var dialog = AppDialog(title: "Where do you work?", message: """
             agterm runs sessions on this PC and in the places you pick here. With agterm-server there, sessions keep running \
             when you close agterm, and you can come back to them from another PC.

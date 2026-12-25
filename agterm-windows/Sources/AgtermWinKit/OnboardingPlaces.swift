@@ -76,9 +76,10 @@ public enum OnboardingPlaces {
     }
 
     /// places are the step's rows in order: Windows, WSL distributions, Docker, then ssh hosts. A distribution, container
-    /// or host remotes.conf already names keeps that record's name.
-    public static func places(distributions: [String], running: Set<String>, docker: Docker, sshHosts: [String],
-                              conf: RemotesConf) -> [Place] {
+    /// or host remotes.conf already names keeps that record's name. `serverVersions` are the agterm-server versions running
+    /// distributions answered with.
+    public static func places(distributions: [String], running: Set<String>, serverVersions: [String: String] = [:], docker: Docker,
+                              sshHosts: [String], conf: RemotesConf) -> [Place] {
         var rows = [Place(id: "windows", label: "Windows", detail: "PowerShell, cmd, Git Bash. Always on", kind: .windows, enabled: false)]
         func existing(_ kind: RemotesConf.Kind, _ target: String) -> String? {
             conf.records.first { $0.kind == kind && $0.target == target && $0.on == nil }?.name
@@ -86,8 +87,12 @@ public enum OnboardingPlaces {
         for name in distributions {
             let isRunning = running.contains(name)
             let record = existing(.wsl, name)
-            rows.append(Place(id: "wsl:\(name)", label: name,
-                              detail: isRunning ? "WSL. Checking agterm-server…" : "WSL. agterm-server will be installed if it is missing",
+            let detail = if let version = serverVersions[name] {
+                "WSL, running. agterm-server \(version) is installed"
+            } else {
+                "WSL\(isRunning ? ", running" : ""). agterm-server will be installed if it is missing"
+            }
+            rows.append(Place(id: "wsl:\(name)", label: name, detail: detail,
                               kind: .wsl(running: isRunning), record: record ?? name, existing: record != nil))
         }
         switch docker {
