@@ -862,10 +862,16 @@ $shellCases["overlay-page-js"] = {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
         $body = [Text.Encoding]::UTF8.GetBytes($html)
         while ($true) {
-            $client = $listener.AcceptTcpClient(); $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
-            while ($reader.ReadLine()) { }
-            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
-            $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $stream.Flush(); $client.Close()
+            # Stop-Job cannot interrupt a blocked AcceptTcpClient or ReadLine: page-isolation waited 121 s on one
+            if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
+            $client = $listener.AcceptTcpClient()
+            $client.ReceiveTimeout = 2000
+            try {
+                $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+                while ($reader.ReadLine()) { }
+                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
+                $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $stream.Flush()
+            } catch { } finally { $client.Close() }
         }
     }
     $failures = @()
@@ -907,16 +913,21 @@ function Start-HitServer([string]$Dir) {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
         $loads = 0
         while ($true) {
+            # polled, as in the page-js server above
+            if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
             $client = $listener.AcceptTcpClient()
-            $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
-            $line = $reader.ReadLine()
-            while ($reader.ReadLine()) { }
-            if ($line -like "GET / *") { Add-Content -Path $hits -Value "hit"; $loads++ }
-            $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><title>esc page</title><body style='font:20px sans-serif'><h1>agterm page</h1><p>loaded $loads times</p><input id=f placeholder=field></body>")
-            $status = if ($line -like "GET / *") { "200 OK" } else { "404 Not Found" }
-            $payload = if ($line -like "GET / *") { $body } else { [byte[]]@() }
-            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n")
-            $stream.Write($head, 0, $head.Length); $stream.Write($payload, 0, $payload.Length); $stream.Flush(); $client.Close()
+            $client.ReceiveTimeout = 2000
+            try {
+                $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+                $line = $reader.ReadLine()
+                while ($reader.ReadLine()) { }
+                if ($line -like "GET / *") { Add-Content -Path $hits -Value "hit"; $loads++ }
+                $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><title>esc page</title><body style='font:20px sans-serif'><h1>agterm page</h1><p>loaded $loads times</p><input id=f placeholder=field></body>")
+                $status = if ($line -like "GET / *") { "200 OK" } else { "404 Not Found" }
+                $payload = if ($line -like "GET / *") { $body } else { [byte[]]@() }
+                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n")
+                $stream.Write($head, 0, $head.Length); $stream.Write($payload, 0, $payload.Length); $stream.Flush()
+            } catch { } finally { $client.Close() }
         }
     }
     [pscustomobject]@{ Url = "http://127.0.0.1:$port/"; Hits = { @(Get-Content -Path $hits -ErrorAction SilentlyContinue | Where-Object { $_ }).Count }.GetNewClosure(); Job = $job }
