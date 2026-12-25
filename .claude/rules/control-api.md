@@ -271,7 +271,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `workspace.new`, `.rename`, `.delete`, `.select`, `.go`, `.move`, `.focus`, `.filter`, `.flag`, `.collapse`,
   `.expand`, `.tint`, `.default-dir` (agterm-win fork delta, `HostAdapters/WorkspaceDefaultDirectory.swift`)
 - `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.close.checked`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
-  `.split.close`, `.swap`, `.lead`,
+  `.split.close`, `.split.close.pane`, `.swap`, `.lead`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
   `.flag`, `.snooze`, `.unsnooze`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
@@ -520,6 +520,10 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   value, which is shared with `session.scratch`/`sidebar` and cannot express close (a hidden split is
   already `off`). Idempotent: a session with no right pane answers ok. The palette's Close Split is the
   GUI twin, a row gated on `hasSplit` without a key binding.
+- `session.split.close.pane` (CLI `session split close --pane-id`) closes the pane a token names, its own command because an
+  older app would drop the token and close its right pane. `AppStore.closePane` refuses unless the pane is one of two, so
+  it never closes a session; a named primary is finalized first and `promoteSplit` moves the other pane up. Read back
+  through `hasSplit` and `paneID`.
 - `session.swap` exchanges the two terminals' physical positions and primary/split roles. Require
   `hasSplit`, not `isSplit`, so hidden splits work; briefly poll a missing surface slot, then return
   `session not realized`. Focus follows the terminal, while axis and ratio stay with the layout. Pane
@@ -2510,7 +2514,7 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
 - A request on a row attached from another host whose effect belongs to the origin runs THERE, through
   `ControlServer.attachedRoute`: `session.terminate` (`session close --terminate`; a local or server window row
   closes as `session.close` does), `session.restart`, a pinned `zmx.kill` (`zmx.kill.pane` on the origin's pane
-  token), Convert to Companion, Duplicate, `session.split` and `.split.close`, `session.scratch`, and
+  token), Convert to Companion, Duplicate, `session.split`, `.split.close` and `.split.close.pane`, `session.scratch`, and
   `session.restore` (an agterm-server origin replays the pin itself; a server window's row sends it through
   `RemoteCatalogActions.restore`). `AttachedForward` owns each origin argv, run once through `RemoteSession.controlCommand`
   from a worker: never retried, never done locally instead, and an answer that does not decode is reported as
@@ -2520,7 +2524,9 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   name a pane of the origin's layout, and a pinned kill sends the role that pane holds on the origin. A batch
   terminate sends one close per origin and closes here, in every window, only the rows the origin reports in
   `closed` (`AppStore.closeExactly`), so a companion it did not end stays at top level; a partial result names
-  what failed and what closed. Restart is forwarded only to an origin advertising
+  what failed and what closed. A bare Close Split goes as `session.split.close.pane` with the origin's token of the
+  pane shown on the right here, since Swap Panes on this Mac leaves the origin's order alone; with no split here it
+  runs here. Restart is forwarded only to an origin advertising
   `PresentationHub.restartRespawnKind`, and its receipt names this Mac's pane.
 - The viewer attaches what its origin adds after the attach (`applyRemoteLayout`, `RemoteAttachLines`): a pane in
   the layout with no mapping, into an empty split slot, including one a removal frees later

@@ -1425,6 +1425,14 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">remoteSessionID</span>.
               </p>
             </div>
+            <p>
+              <code>--pane-id</code> closes the pane with that id (<code>$AGTERM_PANE_ID</code>) instead, whichever side
+              it is on; when it is the primary, the other pane takes its place. It is refused, with nothing closed,
+              unless that pane is one of the session's two. On a session attached from another host, both forms end the
+              pane on that host: the plain one the pane shown on the right here, which <code>session swap</code> can make
+              the left one there. <code>--pane-id</code> there takes this Mac's id, the <code>paneID</code> of a
+              <code>tree</code> surface, since <code>$AGTERM_PANE_ID</code> in the pane is the other host's.
+            </p>
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
