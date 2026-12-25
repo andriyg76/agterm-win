@@ -53,7 +53,7 @@ struct ForkActionTests {
         #expect(Action.goToSnoozed.rawValue == "go_to_snoozed")
         #expect(Action.exposeWindow.rawValue == "expose_window")
         #expect(Action.reloadPage.rawValue == "reload_page")
-        #expect(Action.bindable.count == 72)
+        #expect(Action.bindable.count == 74)
     }
 
     @Test func rejectsUnknownName() {
@@ -168,6 +168,7 @@ struct ForkActionTests {
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
             .exposeWindow: nil,
+            .previousVisibleSession: nil, .nextVisibleSession: nil,
         ]
         #expect(expected.count == Action.bindable.count)
         for action in Action.bindable {
@@ -225,7 +226,7 @@ struct ForkActionTests {
             .renameWindow, .deleteWindow, .renameWorkspace, .deleteWorkspace, .renameSession, .duplicateSession, .newCompanion,
             .duplicateCompanion,
             .convertCompanion,
-            .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
+            .clearStatus, .previousVisibleSession, .nextVisibleSession, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
             .previousWindow, .nextWindow, .exposeWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
             .newRemoteSession, .newRootSession, .pairPhone,
