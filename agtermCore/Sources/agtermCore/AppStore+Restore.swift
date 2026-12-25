@@ -25,18 +25,16 @@ extension AppStore {
     /// nothing-to-write cases the command layer already rejects (an unknown id, the scratch pane).
     @discardableResult
     public func setRestoreCommand(_ value: String?, pane: StatusPane, forSession id: UUID) -> Bool {
-        guard let session = session(withID: id) else { return false }
-        let field: ReferenceWritableKeyPath<Session, String?>
-        switch pane {
-        case .left: field = \.restoreCommand
-        case .right: field = \.splitRestoreCommand
-        case .scratch: return false
+        guard let session = session(withID: id), pane != .scratch else { return false }
+        // no key path: a write through one called a null pointer in the Windows release build (--static-swift-stdlib)
+        func put(_ command: String?) {
+            if pane == .left { session.restoreCommand = command } else { session.splitRestoreCommand = command }
         }
-        let previous = session[keyPath: field]
+        let previous = pane == .left ? session.restoreCommand : session.splitRestoreCommand
         guard previous != value else { return true }
-        session[keyPath: field] = value
+        put(value)
         guard saveChecked() else {
-            session[keyPath: field] = previous
+            put(previous)
             return false
         }
         return true

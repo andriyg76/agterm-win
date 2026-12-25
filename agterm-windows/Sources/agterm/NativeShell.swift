@@ -3760,7 +3760,8 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.unreadableSettingsNotice, NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.defaultShellNotice, NativeUpdates.shared.notice,
+        [NativeApp.unreadableSettingsNotice, NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.agentHooksNotice, NativeApp.defaultShellNotice,
+         NativeUpdates.shared.notice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice {
                 guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }
@@ -5652,6 +5653,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
 // MARK: control
 
 extension NativeShell: NativeControlHost {
+    var agentHooks: AgentHookEngine? { NativeApp.agentHooks }
+
     func holdCompanionFollow(_ host: String) { NativeCompanionFollower.shared.hold(host) }
 
     func releaseCompanionFollow(_ host: String) { NativeCompanionFollower.shared.release(host) }

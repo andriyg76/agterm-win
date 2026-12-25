@@ -27,6 +27,11 @@ public enum ConfigPaths {
         configDirectory.appendingPathComponent("hooks.conf")
     }
 
+    /// agentHooksPath is `<dir>/agent_hooks.conf` within a resolved config directory.
+    public static func agentHooksPath(configDirectory: URL) -> URL {
+        configDirectory.appendingPathComponent("agent_hooks.conf")
+    }
+
     /// remotesPath is `<dir>/remotes.conf` within a resolved config directory.
     public static func remotesPath(configDirectory: URL) -> URL {
         configDirectory.appendingPathComponent("remotes.conf")

@@ -16,7 +16,8 @@ extension AgentHooksSetup {
 
     /// cursorHooks replaces agterm's entries in each event's list and keeps the user's around them. A file that is not
     /// Cursor's `{"version": 1, "hooks": {…}}` shape is refused.
-    public static func cursorHooks(existing: String?, folder: String, posix: Bool = false) -> Result<(text: String, changed: Bool), Refusal> {
+    public static func cursorHooks(existing: String?, folder: String, posix: Bool = false,
+                                   form: Form = .adapter) -> Result<(text: String, changed: Bool), Refusal> {
         let script = posix ? cursorPosixScript : cursorScript
         var root: [String: Any] = ["version": 1]
         if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -31,8 +32,14 @@ extension AgentHooksSetup {
         }
         for (event, action) in cursorEvents {
             guard let entries = (hooks[event] ?? [[String: Any]]()) as? [[String: Any]] else { return .failure(refusal) }
-            let kept = entries.filter { !(($0["command"] as? String).map { isAdapter($0, script: script, actions: cursorActions, posix: posix) } ?? false) }
-            hooks[event] = kept + [["command": adapterCommand(folder: folder, script: script, action: action, posix: posix), "timeout": timeout]]
+            let kept = entries.filter { entry in
+                !((entry["command"] as? String).map {
+                    isAdapter($0, script: script, actions: cursorActions, posix: posix) || (!posix && isHook($0, agent: "cursor"))
+                } ?? false)
+            }
+            let line = posix ? adapterCommand(folder: folder, script: script, action: action, posix: true)
+                : entry(form, folder: folder, agent: "cursor", event: Self.event(event), script: script, arguments: action, powerShell: true)
+            hooks[event] = kept + [["command": line, "timeout": timeout]]
         }
         root["hooks"] = hooks
         if root["version"] == nil { root["version"] = 1 }

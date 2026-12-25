@@ -1522,6 +1522,31 @@ private final class EventReadScript: @unchecked Sendable {
 
 /// An in-process unix-socket server for the round-trip tests: binds a short temp path, accepts one
 /// connection, reads the request line, records it, and writes back a canned `ControlResponse`.
+struct AgentHookDeadlineTests {
+    @Test func anAgtermThatTakesTheConnectionAndNeverAnswersReleasesTheHook() throws {
+        let path = NSTemporaryDirectory() + "agterm-mute-\(UUID().uuidString.prefix(8)).sock"
+        let fd = systemSocket()
+        defer { close(fd); unlink(path) }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        let pathBytes = path.utf8CString
+        withUnsafeMutablePointer(to: &addr.sun_path) { dst in
+            dst.withMemoryRebound(to: CChar.self, capacity: pathBytes.count) { buf in
+                pathBytes.withUnsafeBufferPointer { src in buf.update(from: src.baseAddress!, count: src.count) }
+            }
+        }
+        let bound = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        try #require(bound == 0 && listen(fd, 4) == 0)
+        let started = Date()
+        let reply = AgentHook.exchange(ControlRequest(cmd: .agentHook, target: "S"), with: SocketClient(path: path, callTimeout: 5),
+                                       within: 0.2)
+        #expect(reply == nil)
+        #expect(Date().timeIntervalSince(started) < 1)
+    }
+}
+
 final class StubServer: @unchecked Sendable {
     let path: String
     private let canned: Data?

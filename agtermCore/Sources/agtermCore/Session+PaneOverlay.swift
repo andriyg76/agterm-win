@@ -2,16 +2,16 @@ import Foundation
 
 extension Session {
     /// The pane's overlay, nil when that pane has none.
-    public func paneOverlay(_ pane: OverlayPane) -> PaneOverlay? { self[keyPath: pane.overlaySlot] }
+    public func paneOverlay(_ pane: OverlayPane) -> PaneOverlay? { pane == .left ? leftOverlay : rightOverlay }
 
     /// The pane overlay's surface, nil before the factory realizes it or after teardown.
     public func paneOverlaySurface(_ pane: OverlayPane) -> (any TerminalSurface)? {
-        self[keyPath: pane.surfaceSlot]
+        pane == .left ? leftOverlaySurface : rightOverlaySurface
     }
 
     /// The pane overlay program's exit status, surviving the overlay's close so
     /// `session.overlay.result --pane` can report it; nil until one exits or after the next open on that pane.
-    public func paneOverlayExitCode(_ pane: OverlayPane) -> Int? { self[keyPath: pane.exitCodeSlot] }
+    public func paneOverlayExitCode(_ pane: OverlayPane) -> Int? { pane == .left ? leftOverlayExitCode : rightOverlayExitCode }
 
     /// The panes with an overlay up, ordered left then right — the `paneOverlays` tree read-back source.
     public var openPaneOverlays: [OverlayPane] {
@@ -101,17 +101,18 @@ extension Session {
         if let replica { onReplicaOverlayClosed?(replica.job) }
     }
 
-    /// The pane-slot writers, paired with the `paneOverlay*` readers through `OverlayPane`'s key paths.
+    /// The pane-slot writers, paired with the `paneOverlay*` readers. They assign directly: a write through a key path
+    /// called a null pointer in the Windows release build (--static-swift-stdlib).
     public func setPaneOverlay(_ overlay: PaneOverlay?, pane: OverlayPane) {
-        self[keyPath: pane.overlaySlot] = overlay
+        if pane == .left { leftOverlay = overlay } else { rightOverlay = overlay }
     }
 
     public func setPaneOverlaySurface(_ surface: (any TerminalSurface)?, pane: OverlayPane) {
-        self[keyPath: pane.surfaceSlot] = surface
+        if pane == .left { leftOverlaySurface = surface } else { rightOverlaySurface = surface }
     }
 
     public func setPaneOverlayExitCode(_ code: Int?, pane: OverlayPane) {
-        self[keyPath: pane.exitCodeSlot] = code
+        if pane == .left { leftOverlayExitCode = code } else { rightOverlayExitCode = code }
     }
 
     /// Frees BOTH pane overlays; the whole-session form of `teardownPaneOverlay(_:)`, called wherever the

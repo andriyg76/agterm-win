@@ -59,19 +59,21 @@ enum ServerRestore {
         let shell = (panes.shellPath as NSString).lastPathComponent
         var programs = 0, changed = false
         for session in store.workspaces.flatMap(\.sessions) where !session.ended && session.content == .terminal {
-            var targets: [(UUID, ReferenceWritableKeyPath<Session, [String]?>)] = [(session.paneIdentity, \.foregroundCommand)]
-            if session.hasSplit, let split = session.splitPaneIdentity { targets.append((split, \.splitForegroundCommand)) }
-            for (identity, field) in targets where session.daemonBackedPanes.contains(identity) && !panes.isRestarting(identity) {
+            // no key paths: a write through one called a null pointer in the Windows release build (--static-swift-stdlib)
+            var targets: [(UUID, split: Bool)] = [(session.paneIdentity, false)]
+            if session.hasSplit, let split = session.splitPaneIdentity { targets.append((split, true)) }
+            for (identity, split) in targets where session.daemonBackedPanes.contains(identity) && !panes.isRestarting(identity) {
                 guard let leader = leaders[panes.zmxName(for: identity)] else { continue }
+                let current = split ? session.splitForegroundCommand : session.foregroundCommand
                 let value: [String]?
                 switch capture(observe(leader, shell), shell: shell) {
-                case .keep: value = session[keyPath: field]
+                case .keep: value = current
                 case .none: value = nil
                 case .program(let argv): value = argv
                 }
                 if value != nil { programs += 1 }
-                if session[keyPath: field] != value {
-                    session[keyPath: field] = value
+                if current != value {
+                    if split { session.splitForegroundCommand = value } else { session.foregroundCommand = value }
                     changed = true
                 }
             }

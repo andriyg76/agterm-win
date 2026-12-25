@@ -28,8 +28,16 @@ $shellCases["restore-rerun"] = {
     if ($mode.configured -ne "rerun" -or $mode.active -ne "rerun") { $failures += "restore mode reads $($mode | ConvertTo-Json -Compress)" }
     $pinging = New-PowerShellSession $state
     $denied = New-PowerShellSession $state
-    if (-not $pinging -or -not $denied -or -not (Wait-Prompt $state $pinging) -or -not (Wait-Prompt $state $denied)) {
+    $pinned = New-PowerShellSession $state
+    if (-not $pinging -or -not $denied -or -not $pinned -or -not (Wait-Prompt $state $pinging) -or -not (Wait-Prompt $state $denied) -or
+        -not (Wait-Prompt $state $pinned)) {
         return $failures + @("the sessions never reached their prompts")
+    }
+    # a pin is written through session.restore, which the release build once crashed on
+    $pin = Invoke-Ctl $state @("session", "restore", "ping.exe -n 600 127.0.0.1", "--target", $pinned)
+    $node = (Invoke-Ctl $state @("tree")).result.tree.workspaces.sessions | Where-Object { $_.id -eq $pinned }
+    if (-not $pin.ok -or $node.restoreCommand -ne "ping.exe -n 600 127.0.0.1") {
+        return $failures + @("session restore replied $($pin | ConvertTo-Json -Compress), the tree reads '$($node.restoreCommand)'")
     }
     Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.1`r", "--target", $pinging) | Out-Null
     Invoke-Ctl $state @("session", "type", "timeout.exe /t 600`r", "--target", $denied) | Out-Null
@@ -58,6 +66,10 @@ $shellCases["restore-rerun"] = {
         if (-not (Test-Pinging $state $pinging 20)) {
             $failures += "the relaunch did not re-run ping: '$((Invoke-Ctl $state @("session", "text", "--target", $pinging)).result.text)'"
         }
+        if (-not (Test-Pinging $state $pinned 20)) {
+            $failures += "the relaunch did not run the pinned line: '$((Invoke-Ctl $state @("session", "text", "--target", $pinned)).result.text)'"
+        }
+        if (-not (Invoke-Ctl $state @("session", "restore", "--clear", "--target", $pinned)).ok) { $failures += "session restore --clear failed" }
         if ($bash -and -not (Test-Pinging $state $bash 20)) {
             $failures += "the relaunch did not re-run ping in Git Bash: '$((Invoke-Ctl $state @("session", "text", "--target", $bash)).result.text)'"
         }
