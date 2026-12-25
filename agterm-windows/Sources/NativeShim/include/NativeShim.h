@@ -468,8 +468,12 @@ int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, ui
 // NT_PAGE_STATE to the top-level window, which reads it back.
 #define NT_PAGE_STATE 0x8105
 // `data_folder` is the WebView2 user data folder; null keeps WebView2's default beside the executable.
-// a page not `persistent` runs InPrivate, so nothing it stores outlives it.
-void *nt_page_create(void *parent, const uint16_t *data_folder, int32_t persistent);
+// NT_PAGE_SHARED runs InPrivate beside the other shared pages; NT_PAGE_SAVED keeps the saved profile;
+// NT_PAGE_ISOLATED runs InPrivate in a browser and folder of its own under `data_folder`, removed after it.
+#define NT_PAGE_SHARED 0
+#define NT_PAGE_SAVED 1
+#define NT_PAGE_ISOLATED 2
+void *nt_page_create(void *parent, const uint16_t *data_folder, int32_t mode);
 // nt_browser_clear removes all website data the persistent pages' profile under `data_folder` holds, then calls `done`
 // on this thread with 0, or with the failing HRESULT.
 typedef void (*nt_browser_cleared_fn)(void *context, int32_t result);
