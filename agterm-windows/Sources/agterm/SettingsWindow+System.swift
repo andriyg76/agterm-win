@@ -47,8 +47,9 @@ extension SettingsWindow {
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 322, 340, 36, id: Control.sshAgentState.rawValue)
         add("BUTTON", "Turn On Agent…", Self.push, 380, 324, 112, 26, id: Control.sshEnableAgent.rawValue)
         add("BUTTON", "Which agent?", Self.push, 380, 354, 112, 26, id: Control.sshAgentGuide.rawValue)
-        add("STATIC", "Windows' own ssh-agent needs nothing installed; 1Password, Bitwarden, KeePassXC, Pageant and Gpg4win "
-            + "can serve its pipe instead.", Int32(SS_NOPREFIX), 28, 358, 340, 54)
+        // true in every state, also when Windows' own agent is not installed
+        add("STATIC", "1Password, Bitwarden, KeePassXC, Pageant or Gpg4win can be the SSH agent instead.", Int32(SS_NOPREFIX),
+            28, 366, 340, 54)
         refreshSshState()
     }
 
@@ -59,8 +60,9 @@ extension SettingsWindow {
                            id: Control.defaultTerminal.rawValue)
         check(terminal, original.defaultTerminal)
         if !state.canChoose { EnableWindow(terminal, false) }
-        add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 98, 340, 52, id: Control.defaultTerminalState.rawValue)
-        add("BUTTON", "Windows Settings…", Self.push, 380, 100, 112, 26, id: Control.defaultTerminalSettings.rawValue)
+        add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 98, 312, 52, id: Control.defaultTerminalState.rawValue)
+        // wider than the other buttons, so its label keeps a margin; the right edge lines up with theirs
+        add("BUTTON", "Windows Settings…", Self.push, 352, 100, 140, 26, id: Control.defaultTerminalSettings.rawValue)
     }
 
     static func defaultTerminalText(_ state: DefaultTerminal.State) -> String {
