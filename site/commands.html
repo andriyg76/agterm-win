@@ -4763,9 +4763,10 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">diagnostics</span> (line and message, not just the
                 count), and <span style="font-family: &quot;Fragment Mono&quot;, monospace">menu</span> — the key equivalents the menu
                 bar carries, nested submenus included, each with its selector and marked
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">enabled: false</span> when the item is disabled and its
-                chord therefore inert. The action and menu lists can disagree, which is how you tell a keymap problem from a menu one
-                when a binding will not fire. App-global; takes no target or arguments.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">enabled: false</span> when the item is disabled. With a
+                terminal focused, agterm checks the loaded keymap and action availability directly, even if the menu shows a
+                different chord. Use <span style="font-family: &quot;Fragment Mono&quot;, monospace">menu</span> to inspect the
+                shortcuts AppKit handles. App-global; takes no target or arguments.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Each custom command reports <span style="font-family: &quot;Fragment Mono&quot;, monospace">repeats</span> (true only when a
