@@ -50,14 +50,29 @@ struct AskPanelRows {
         return max(choice, columns.check + columns.detail)
     }
 
-    /// layout places the rows from `top` across `width` and returns their bottom.
-    mutating func layout(_ rows: [AppDialog.Row], x: Int32, top: Int32, width: Int32, _ metrics: Metrics) -> Int32 {
+    /// Placed is where the rows ended: their bottom, how many show from the first one asked for, and how many more there are
+    /// to scroll to.
+    struct Placed {
+        var bottom: Int32
+        var visible: Int
+        var hidden: Int
+    }
+
+    /// layout places the rows from `first` at `top` across `width`, as many as fit in `room` and at least one.
+    mutating func layout(_ rows: [AppDialog.Row], x: Int32, top: Int32, width: Int32, first: Int = 0, room: Int32 = .max,
+                         _ metrics: Metrics) -> Placed {
         let columns = Self.columns(rows, metrics)
         items = []
         var y = top
-        for (index, row) in rows.enumerated() {
-            if index > 0 { y += row.kind == .check ? metrics.cell / 2 : metrics.cell }
+        let start = min(max(first, 0), max(rows.count - 1, 0))
+        var visible = 0
+        for index in rows.indices.dropFirst(start) {
+            let row = rows[index]
+            let space = index > start ? (row.kind == .check ? metrics.cell / 2 : metrics.cell) : 0
             let height = metrics.lineHeight + (row.kind == .check ? 0 : metrics.cell)
+            guard visible == 0 || y + space + height - top <= room else { break }
+            y += space
+            visible += 1
             let frame = RECT(left: x, top: y, right: x + width, bottom: y + height)
             switch row.kind {
             case .segments, .list:
@@ -75,7 +90,7 @@ struct AskPanelRows {
             }
             y += height
         }
-        return y
+        return Placed(bottom: y, visible: visible, hidden: start == 0 && visible == rows.count ? 0 : rows.count - visible)
     }
 
     /// Colors are what the panel paints with.

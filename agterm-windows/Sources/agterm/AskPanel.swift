@@ -39,7 +39,7 @@ final class AskPanel {
     private var other: HWND?
     private var layout = Layout()
     private var anchor = NativeOverlay.Rect(x: 0, y: 0, width: 1, height: 1)
-    /// firstRow is the first choice the list shows while it is too tall for the panel.
+    /// firstRow is the first choice or form row the panel shows while they are too tall for it.
     private var firstRow = 0
     /// formRows are an app dialog's form rows as laid out now.
     private var formRows = AskPanelRows()
@@ -166,6 +166,7 @@ final class AskPanel {
         let shift = GetKeyState(VK_SHIFT) < 0, control = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0
         if hwnd == panel.window, let run = panel.formRun, let rowKey = Self.rowKey(virtualKey, shift: shift), !control, !alt,
            run.press(rowKey) != .unhandled {
+            panel.keepFormFocusInView()
             InvalidateRect(panel.window, nil, false)
             return true
         }
@@ -269,6 +270,18 @@ final class AskPanel {
         InvalidateRect(window, nil, false)
     }
 
+    /// keepFormFocusInView scrolls a long form so the row with the keyboard shows.
+    fileprivate func keepFormFocusInView() {
+        guard layout.hiddenRows > 0, let focus = formRun?.rows.focus else { return }
+        if focus < firstRow {
+            firstRow = focus
+        } else if focus >= firstRow + layout.visibleRows {
+            firstRow = focus - layout.visibleRows + 1
+        }
+        firstRow = min(max(firstRow, 0), layout.hiddenRows)
+        layout = measure()
+    }
+
     private func keepCursorInView() {
         guard layout.hiddenRows > 0, let cursor = slot.draft?.cursor else { return }
         if cursor < firstRow {
@@ -369,9 +382,6 @@ final class AskPanel {
             layout.message = Frame(x: pad, y: y, width: inner, height: size.height)
             y += size.height
         }
-        if let run = formRun {
-            y = formRows.layout(run.rows.rows, x: pad, top: y + gap, width: inner, rowMetrics)
-        }
         // buttons: one shared width in a row, else their own widths in a row, or a column of the panel's width when neither
         // fits beside the footnote
         let shared = rowWidth + footnoteWidth <= inner
@@ -381,6 +391,14 @@ final class AskPanel {
         let heights = zip(labels, widths).map { measure($0, font: font, width: $1 - 2 * buttonPad.x, prefix: true).height + 2 * buttonPad.y }
         let buttonsHeight = vertical ? heights.reduce(0, +) + cell * Int32(max(heights.count - 1, 0)) : heights.max() ?? 0
         let maxHeight = max(anchor.height - 2 * cell, lineHeight * 4)
+        if let run = formRun {
+            // the rows that fit from firstRow, as a choice list shows them, the rest scrolled into view
+            let room = max(maxHeight - (y + gap) - (gap + buttonsHeight + pad), lineHeight)
+            let placed = formRows.layout(run.rows.rows, x: pad, top: y + gap, width: inner, first: firstRow, room: room, rowMetrics)
+            layout.visibleRows = placed.visible
+            layout.hiddenRows = placed.hidden
+            y = placed.bottom
+        }
         let fixed = y + gap + buttonsHeight + pad
         var formTop = y
         switch ask.form {

@@ -122,14 +122,15 @@ $shellCases["welcome-look"] = {
     $failures
 }
 
-# The places step lists the hosts of the user's ssh config, following Include and leaving out patterns, and ticks none.
+# The places step lists the hosts of the user's ssh config, following Include and leaving out patterns, and ticks none. A
+# long list scrolls inside a card that stays on the screen.
 $shellPreparations["welcome-places"] = {
     param($state)
     Set-Content (Join-Path $state "native.json") '{"lastOnboardingStep":3}'
     $ssh = Join-Path $state "ssh-home\.ssh"
     New-Item -ItemType Directory -Force (Join-Path $ssh "conf.d") | Out-Null
     Set-Content (Join-Path $ssh "config") "Host build-box *.corp`n  HostName 10.0.0.1`nInclude conf.d/*`nMatch host other`n"
-    Set-Content (Join-Path $ssh "conf.d\a") "Host alpha ?eta`n"
+    Set-Content (Join-Path $ssh "conf.d\a") ("Host alpha ?eta`n" + ((1..20 | % { "Host many-$_`n" }) -join ""))
 }
 $shellLaunches["welcome-places"] = @{ CaseWaits = $true; Environment = {
     param($state)
@@ -150,6 +151,12 @@ $shellCases["welcome-places"] = {
         $failures += "Windows is not ticked and fixed"
     }
     foreach ($host_ in "build-box", "alpha") { if ($boxes[$host_] -and (& $checked $boxes[$host_])) { $failures += "$host_ is ticked in advance" } }
+    if (-not $boxes["many-20"]) { $failures += "no many-20 row" }
+    Add-Type -AssemblyName System.Windows.Forms
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($card, [ref]$rect) | Out-Null
+    $work = [System.Windows.Forms.Screen]::FromHandle($card).WorkingArea
+    if ($rect.Top -lt $work.Top -or $rect.Bottom -gt $work.Bottom) { $failures += "the card outgrew the screen: $($rect.Top)..$($rect.Bottom) in $($work.Top)..$($work.Bottom)" }
     [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     if (-not (Wait-Until { Test-Settled $Shell 5 } 5)) { $failures += "Skip did not settle the places step" }
     if (Test-Path (Join-Path $Shell.State "config\remotes.conf")) {
