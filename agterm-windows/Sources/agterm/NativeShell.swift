@@ -1223,6 +1223,19 @@ final class NativeShell {
     private lazy var shown = SettingsWindow.Values(appearance: settings.appearance, points: terminalPoints,
                                                     notifications: settings.notifications, general: settings.general)
 
+    /// previewDensity is the onboarding's sidebar density on trial, nil for the kept one.
+    var previewDensity: SidebarDensity?
+
+    /// previewLook shows `look` in this window without keeping it, as Settings' preview does; nil shows the kept settings.
+    func previewLook(_ look: OnboardingLook?) {
+        previewDensity = look?.density
+        applyAppearance(.init(appearance: look?.appearance ?? settings.appearance, points: look?.points ?? settings.fontPoints,
+                              notifications: settings.notifications, general: settings.general))
+        applySidebarDensity()
+        layout()
+        invalidateTitleBar()
+    }
+
     /// applyAppearance draws every terminal with `values`, without saving them.
     private func applyAppearance(_ values: SettingsWindow.Values) {
         let refit = TerminalAppearance.use(values.appearance)

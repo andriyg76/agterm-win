@@ -291,6 +291,27 @@ int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *inst
                       uint32_t staleButtons, int32_t token);
 // nt_ask_dialog_close takes down the open card `nt_ask_dialog` showed with `token`, unanswered; nothing when none is open.
 void nt_ask_dialog_close(int32_t token);
+// nt_dialog_row is a form row of nt_ask_dialog_rows: segments (kind 0) are a few push-like radio buttons, a list (1) a
+// drop-down list, a check (2) a check box labelled `label` with a dim `detail` beside it. `value` is the chosen option or
+// 1 for a ticked box, in and out; a row that is not `enabled` is shown disabled.
+typedef struct nt_dialog_row {
+    int32_t kind;
+    const uint16_t *label;
+    const uint16_t *detail;
+    const uint16_t *const *options;
+    int32_t optionCount;
+    int32_t value;
+    int32_t enabled;
+} nt_dialog_row;
+// nt_dialog_row_changed runs on the card's thread as the user changes row `row` to `value`, before any answer.
+typedef void (*nt_dialog_row_changed)(void *context, int32_t row, int32_t value);
+// nt_ask_dialog_rows is nt_ask_dialog with `rowCount` form `rows` under the content instead of its field, list and check
+// box, `changed` told of each change, the card at the right of its owner when `aside`, and a dim `footnote` at the
+// footer's left (null: none). Returns the picked index, -2 for a card `token` closed, the rows' values in `rows`.
+int32_t nt_ask_dialog_rows(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                           const uint16_t *const *buttons, int32_t count, int32_t initial, int32_t cancel, nt_dialog_row *rows,
+                           int32_t rowCount, nt_dialog_row_changed changed, void *context, int32_t aside,
+                           const uint16_t *footnote, int32_t token);
 // nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that
 // opens the matching `targets` URL or path and keeps the card open, an `action` button when it is not null, and `close`,
 // which Enter, Esc and the close box press. It returns 1 when `action` was pressed, else 0.

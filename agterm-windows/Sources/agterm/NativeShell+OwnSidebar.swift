@@ -58,7 +58,7 @@ extension NativeShell {
         // rows take the whole width while they fit, and leave the scroll bar its strip only while it shows (#829)
         let points = Double(sidebarWidth) * 96 / Double(max(dpi, 1))
         func laidOut(width: Double) -> SidebarLayout {
-            let metrics = SidebarLayout.Metrics(fontSize: ownFontSize, density: settings.interface.density, width: max(width, 40),
+            let metrics = SidebarLayout.Metrics(fontSize: ownFontSize, density: previewDensity ?? settings.interface.density, width: max(width, 40),
                                                 icons: !(hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons)),
                                                 chevrons: !hidden.contains(.workspaceChevrons), addSession: !hidden.contains(.workspaceAddSession))
             return SidebarLayout(roots.map { node($0.item) }, metrics: metrics, measure: NativeSidebarMeasure.shared)

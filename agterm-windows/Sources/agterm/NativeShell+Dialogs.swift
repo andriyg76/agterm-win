@@ -10,18 +10,20 @@ import agtermCore
 extension NativeShell {
     /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is
     /// never out of sight.
-    func present(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
-        _ = presentDismissible(dialog, then: then)
+    func present(_ dialog: AppDialog, changed: ((AppDialog.Row) -> Void)? = nil, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
+        _ = presentDismissible(dialog, changed: changed, then: then)
     }
 
     /// presentDismissible is `present` that returns what takes the dialog down unanswered, `then` running with no button.
-    func presentDismissible(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void) -> () -> Void {
+    /// `changed` runs as the user changes one of the dialog's rows, before the answer.
+    func presentDismissible(_ dialog: AppDialog, changed: ((AppDialog.Row) -> Void)? = nil,
+                            then: @escaping (AppDialog.Answer) -> Void) -> () -> Void {
         guard settings.interface.dialog == .terminal, let window else {
             let owner = window
             let token = AppDialogs.nextToken()
             let card = AppDialogs.Dismissal()
             MainQueue.modal {
-                then(card.dismissed ? AppDialog.Answer(buttonID: nil) : AppDialogs.classic(dialog, owner: owner, token: token))
+                then(card.dismissed ? AppDialog.Answer(buttonID: nil) : AppDialogs.classic(dialog, owner: owner, token: token, changed: changed))
             }
             return {
                 card.dismissed = true
@@ -29,7 +31,8 @@ extension NativeShell {
             }
         }
         if IsIconic(window) { ShowWindow(window, SW_RESTORE) }
-        let run = appDialogs.enqueue(dialog, controller: pickController, open: { AppDialogs.open($0, owner: window) }, then: then)
+        let run = appDialogs.enqueue(dialog, controller: pickController, open: { AppDialogs.open($0, owner: window) }, changed: changed,
+                                     then: then)
         interactionsChanged(follow: false)
         return { [weak self] in
             guard let self else { return }
@@ -70,7 +73,8 @@ enum AppDialogs {
     }
 
     /// classic runs `dialog` as the modal card; `token` lets `nt_ask_dialog_close` take it down unanswered.
-    static func classic(_ dialog: AppDialog, owner: HWND?, token: Int32 = 0) -> AppDialog.Answer {
+    static func classic(_ dialog: AppDialog, owner: HWND?, token: Int32 = 0, changed: ((AppDialog.Row) -> Void)? = nil) -> AppDialog.Answer {
+        if !dialog.rows.isEmpty { return classicRows(dialog, owner: owner, token: token, changed: changed) }
         let labels = dialog.buttons.map { Array($0.label.utf16) + [0] }
         let check = dialog.check.map { Array($0.utf16) + [0] }
         let field = dialog.field.map { Array($0.value.utf16) + [0] }
@@ -112,6 +116,74 @@ enum AppDialogs {
                                     choice: Int(choice))
     }
 
+    /// RowChanges carries a row dialog's `changed` through the card's C callback.
+    private final class RowChanges {
+        var rows: [AppDialog.Row]
+        let changed: ((AppDialog.Row) -> Void)?
+
+        init(rows: [AppDialog.Row], changed: ((AppDialog.Row) -> Void)?) {
+            self.rows = rows
+            self.changed = changed
+        }
+    }
+
+    /// classicRows runs a dialog with rows as the card, its links and other forms aside: the onboarding's steps have none.
+    private static func classicRows(_ dialog: AppDialog, owner: HWND?, token: Int32, changed: ((AppDialog.Row) -> Void)?) -> AppDialog.Answer {
+        let arena = WideArena()
+        let labels = dialog.buttons.map { Array($0.label.utf16) + [0] }
+        let box = RowChanges(rows: dialog.rows, changed: changed)
+        let callback: nt_dialog_row_changed = { context, row, value in
+            guard let context else { return }
+            let box = Unmanaged<RowChanges>.fromOpaque(context).takeUnretainedValue()
+            guard box.rows.indices.contains(Int(row)) else { return }
+            box.rows[Int(row)].value = Int(value)
+            box.changed?(box.rows[Int(row)])
+        }
+        var rows = dialog.rows.map { row in
+            nt_dialog_row(kind: row.kind == .segments ? 0 : row.kind == .list ? 1 : 2, label: arena.string(row.label),
+                          detail: row.detail.map(arena.string), options: arena.list(row.options), optionCount: Int32(row.options.count),
+                          value: Int32(row.value), enabled: row.enabled ? 1 : 0)
+        }
+        let picked = withExtendedLifetime(box) {
+            withWideStrings(labels) { buttons in
+                nt_ask_dialog_rows(UnsafeMutableRawPointer(owner), arena.string(dialog.caption),
+                                   dialog.message == nil ? nil : arena.string(dialog.title), arena.string(dialog.message ?? dialog.title),
+                                   buttons, Int32(labels.count), Int32(dialog.defaultIndex), Int32(dialog.cancelIndex), &rows, Int32(rows.count),
+                                   callback, Unmanaged.passUnretained(box).toOpaque(), dialog.placement == .aside ? 1 : 0,
+                                   dialog.footnote.map(arena.string), token)
+            }
+        }
+        withExtendedLifetime(arena) {}
+        return dialog.classicAnswer(picked: Int(picked), rowValues: rows.map { Int($0.value) })
+    }
+
+    /// WideArena holds NUL-terminated UTF-16 copies for a C call, freed with it.
+    private final class WideArena {
+        private var strings: [UnsafeMutablePointer<UInt16>] = []
+        private var lists: [UnsafeMutablePointer<UnsafePointer<UInt16>?>] = []
+
+        func string(_ text: String) -> UnsafePointer<UInt16> {
+            let units = Array(text.utf16) + [0]
+            let copy = UnsafeMutablePointer<UInt16>.allocate(capacity: units.count)
+            copy.initialize(from: units, count: units.count)
+            strings.append(copy)
+            return UnsafePointer(copy)
+        }
+
+        func list(_ texts: [String]) -> UnsafePointer<UnsafePointer<UInt16>?> {
+            let array = UnsafeMutablePointer<UnsafePointer<UInt16>?>.allocate(capacity: texts.count + 1)
+            for (index, text) in texts.enumerated() { array[index] = string(text) }
+            array[texts.count] = nil
+            lists.append(array)
+            return UnsafePointer(array)
+        }
+
+        deinit {
+            strings.forEach { $0.deallocate() }
+            lists.forEach { $0.deallocate() }
+        }
+    }
+
     /// open opens a link target, a URL or a path, as the classic card's link buttons do.
     static func open(_ target: String, owner: HWND?) {
         _ = ShellExecuteW(owner, Array("open".utf16) + [0], Array(target.utf16) + [0], nil, nil, SW_SHOWNORMAL)
@@ -125,122 +197,5 @@ enum AppDialogs {
     private static func withOptionalWide<Result>(_ text: [UInt16]?, _ body: (UnsafePointer<UInt16>?) -> Result) -> Result {
         guard let text else { return body(nil) }
         return text.withUnsafeBufferPointer { body($0.baseAddress) }
-    }
-}
-
-extension NativeShell {
-    func continueOnboarding() {
-        guard let completed = NativeApp.settings.lastOnboardingStep,
-              let step = OnboardingStep.next(after: completed, hooksOn: OnboardingStep.shouldInstallHooks(
-                  progress: completed, choice: NativeApp.settings.installAgentHooks)) else { return }
-        switch step {
-        case .agents: showWelcome()
-        case .system: showSystemStep()
-        }
-    }
-
-    /// showSystemStep offers agterm as Windows' default terminal and as the ssh:// links' handler, with the same
-    /// registrations Settings ▸ System makes, so either is undone there. Nothing is ticked in advance; Not now changes
-    /// nothing and still marks the step done.
-    private func showSystemStep() {
-        let isolated = Keys.isolatedState != nil
-        let terminal = DefaultTerminal.state
-        let links = SshLinkHandler.state
-        let offerTerminal = terminal != .agterm && terminal.canChoose
-        let offerLinks = links == .off
-        var buttons: [ControlAskButton] = []
-        if offerTerminal && offerLinks { buttons.append(ControlAskButton(id: "both", label: "Use agterm for both")) }
-        if offerTerminal { buttons.append(ControlAskButton(id: "terminal", label: offerLinks ? "Default terminal only" : "Use as default terminal")) }
-        if offerLinks { buttons.append(ControlAskButton(id: "links", label: offerTerminal ? "ssh:// links only" : "Open ssh:// links")) }
-        // nothing left to offer (both on, or neither possible here): the step is done without a screen
-        guard !buttons.isEmpty else {
-            NativeApp.settings.lastOnboardingStep = OnboardingStep.system.rawValue
-            NativeApp.saveSettings()
-            continueOnboarding()
-            return
-        }
-        buttons.append(ControlAskButton(id: "skip", label: "Not now"))
-        var notes = ["You can change either later in Settings → System."]
-        if offerLinks { notes.insert("Windows may ask once which app opens ssh:// links; pick agterm there.", at: 0) }
-        if offerTerminal { notes.insert("Programs started as administrator keep their own console window.", at: 0) }
-        var dialog = AppDialog(title: "agterm and Windows",
-            message: """
-            agterm can open console programs started outside a terminal (a .bat file, cmd from Run) as sessions, \
-            and open ssh:// links in a new session running ssh.
-
-            Default terminal: \(SettingsWindow.defaultTerminalText(terminal))
-            ssh:// links: \(SettingsWindow.sshLinkStateText(links))
-
-            \(notes.joined(separator: "\n"))
-            """, buttons: buttons, defaultID: nil, cancelID: "skip")
-        dialog.hasDefault = false
-        present(dialog) { [weak self] answer in
-            guard let choice = answer.buttonID else { return }
-            NativeApp.settings.lastOnboardingStep = OnboardingStep.system.rawValue
-            NativeApp.saveSettings()
-            var results: [String] = []
-            if isolated, choice != "skip" {
-                results.append("Nothing is registered in isolated instances.")
-            } else if offerTerminal, choice == "both" || choice == "terminal", !DefaultTerminal.register() {
-                results.append("agterm could not become the default terminal: \(SettingsWindow.defaultTerminalText(DefaultTerminal.state))")
-            }
-            if !isolated, offerLinks, choice == "both" || choice == "links" {
-                if !SshLinkHandler.register() {
-                    results.append("agterm could not register for ssh:// links: \(SettingsWindow.sshLinkStateText(SshLinkHandler.state))")
-                } else if case .registered = SshLinkHandler.state {
-                    results.append(SettingsWindow.sshLinkStateText(SshLinkHandler.state))
-                }
-            }
-            self?.finishWelcome(results.joined(separator: "\n\n"))
-        }
-    }
-
-    private func showWelcome() {
-        let firstRun = NativeApp.settings.lastOnboardingStep == 0
-        let dialog = AppDialog(title: firstRun ? FirstRunWelcome.title : "Agent hooks and skill",
-            message: """
-            Status hooks update agent settings and shell profiles so the sidebar can show agent activity. \
-            Codex runs new hooks only once you approve them: type /hooks in Codex.
-
-            The skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.
-
-            You can install either later in Settings → Agent Status.
-            """, buttons: [
-                ControlAskButton(id: "both", label: "Install both"),
-                ControlAskButton(id: "hooks", label: "Hooks only"),
-                ControlAskButton(id: "skill", label: "Skill only"),
-                ControlAskButton(id: "skip", label: "Skip"),
-            ], defaultID: "both", cancelID: "skip")
-        present(dialog) { [weak self] answer in
-            guard let choice = answer.buttonID else { return }
-            let hooks = choice == "both" || choice == "hooks"
-            let skill = choice == "both" || choice == "skill"
-            // Commit the choice and progress together before running either installer.
-            let canInstallHooks = hooks && Keys.isolatedState == nil
-            NativeApp.settings.installAgentHooks = canInstallHooks
-            NativeApp.settings.lastOnboardingStep = OnboardingStep.agents.rawValue
-            NativeApp.saveSettings()
-            let outcome = skill ? installAgentSkill() : nil
-            let message = outcome.map { $0.title + "\n" + $0.text } ?? ""
-            if canInstallHooks {
-                installAgentHooks(version: NativeApp.version) { [weak self] result in
-                    self?.finishWelcome(message.isEmpty ? result : result + "\n\n" + message)
-                }
-            } else if hooks {
-                self?.finishWelcome("Agent hooks are unavailable in isolated instances." + (skill ? "\n\n" + message : ""))
-            } else {
-                self?.finishWelcome(message)
-            }
-        }
-    }
-
-    private func finishWelcome(_ message: String) {
-        if message.isEmpty {
-            continueOnboarding()
-        } else {
-            present(.notice(message)) { [weak self] answer in
-                if answer.buttonID != nil { self?.continueOnboarding() }
-            }
-        }
     }
 }

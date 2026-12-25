@@ -37,6 +37,11 @@ public struct AppDialog: Equatable, Sendable {
     public var qr: [[Bool]]?
     /// staleQR ties `qr` to the field's text it was made for.
     public var staleQR: StaleQR?
+    /// rows are form rows under the message; the answer's `rows` holds their values by id.
+    public var rows: [Row] = []
+    public var placement = Placement.center
+    /// footnote is dim text at the left of the buttons, as "Step 1 of 4".
+    public var footnote: String?
     /// messageBoxIDs gives the classic card's OK and Cancel the command ids `MessageBoxW` gives them, which the
     /// integration tests send; other buttons are numbered from 100.
     public var messageBoxIDs = false
@@ -145,11 +150,12 @@ public struct AppDialog: Equatable, Sendable {
     }
 
     /// classicAnswer is the card's answer: the button at `picked`, or a dismissal for an index out of range.
-    public func classicAnswer(picked: Int, checked: Bool = false, text: String? = nil, choice: Int = -1) -> Answer {
+    public func classicAnswer(picked: Int, checked: Bool = false, text: String? = nil, choice: Int = -1, rowValues: [Int] = []) -> Answer {
         guard buttons.indices.contains(picked) else { return Answer(buttonID: nil) }
         let options = choices?.choices ?? []
         return Answer(buttonID: buttons[picked].id, checked: checked, text: field == nil ? nil : text,
-                      choice: options.indices.contains(choice) ? options[choice].id : nil)
+                      choice: options.indices.contains(choice) ? options[choice].id : nil,
+                      rows: Dictionary(zip(rows.map(\.id), rowValues), uniquingKeysWith: { first, _ in first }))
     }
 
     /// classicChoice is the index of the radio item the card starts with checked, -1 for none.
@@ -189,12 +195,12 @@ public struct AppDialog: Equatable, Sendable {
     }
 
     /// answer reads the slot's result: a button by id, Esc as `cancelID`, an administrative cancel as a dismissal.
-    public func answer(_ result: ControlAskResult) -> Answer {
+    public func answer(_ result: ControlAskResult, rows values: [String: Int] = [:]) -> Answer {
         switch result.result {
         case .answered:
             guard let id = result.id, buttons.contains(where: { $0.id == id }) else { return Answer(buttonID: nil) }
             return Answer(buttonID: id, checked: choices == nil && result.selected?.contains(Self.checkID) == true,
-                          text: field == nil ? nil : result.text, choice: choices == nil ? nil : result.selected?.first)
+                          text: field == nil ? nil : result.text, choice: choices == nil ? nil : result.selected?.first, rows: values)
         case .escaped: return Answer(buttonID: cancelID)
         case .pending, .cancelled: return Answer(buttonID: nil)
         }
@@ -207,12 +213,15 @@ public struct AppDialog: Equatable, Sendable {
         public let checked: Bool
         public let text: String?
         public let choice: String?
+        /// rows are the rows' values by id as they were answered, empty for a dismissal.
+        public let rows: [String: Int]
 
-        public init(buttonID: String?, checked: Bool = false, text: String? = nil, choice: String? = nil) {
+        public init(buttonID: String?, checked: Bool = false, text: String? = nil, choice: String? = nil, rows: [String: Int] = [:]) {
             self.buttonID = buttonID
             self.checked = checked
             self.text = text
             self.choice = choice
+            self.rows = rows
         }
     }
 }

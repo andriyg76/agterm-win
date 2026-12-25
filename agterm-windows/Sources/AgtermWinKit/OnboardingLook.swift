@@ -1,0 +1,76 @@
+import Foundation
+import agtermCore
+
+/// OnboardingLook is the onboarding's "Make it look right" step: four of Settings ▸ Appearance's choices as dialog rows.
+/// The window shows each change as a preview, the way Settings' own does, so `settings` keeps its values until Next.
+public struct OnboardingLook: Equatable, Sendable {
+    public enum Mode: Int, CaseIterable, Sendable { case followWindows, alwaysDark }
+
+    public enum Size: Int, CaseIterable, Sendable {
+        case smaller, normal, larger
+
+        public var points: Float {
+            switch self {
+            case .smaller: NativeMenu.defaultPoints - 1
+            case .normal: NativeMenu.defaultPoints
+            case .larger: NativeMenu.defaultPoints + 2
+            }
+        }
+    }
+
+    public var appearance: Appearance
+    public var points: Float
+    public var density: SidebarDensity
+
+    public init(appearance: Appearance, points: Float, density: SidebarDensity) {
+        self.appearance = appearance
+        self.points = points
+        self.density = density
+    }
+
+    /// mode is nil while the appearance is neither, as a profile that never chose one is.
+    public var mode: Mode? {
+        appearance.alwaysDark ? .alwaysDark : appearance.followsSystem ? .followWindows : nil
+    }
+
+    public var size: Size? { Size.allCases.first { $0.points == points } }
+
+    public static let modeLabels = ["Follow Windows", "Always dark"]
+    public static let sizeLabels = ["Smaller", "Normal", "Larger"]
+    public static let densityLabels = ["Compact", "Normal"]
+    public static let defaultTheme = "agterm default"
+
+    /// rows are the step's rows for this look; `themes` are the theme catalog's names, after the built-in colors.
+    public func rows(themes: [String]) -> [AppDialog.Row] {
+        [
+            AppDialog.Row(id: "mode", kind: .segments, label: "Mode", options: Self.modeLabels, value: mode?.rawValue ?? -1),
+            AppDialog.Row(id: "theme", kind: .list, label: "Theme", options: [Self.defaultTheme] + themes,
+                          value: appearance.theme.flatMap { themes.firstIndex(of: $0) }.map { $0 + 1 } ?? 0),
+            AppDialog.Row(id: "size", kind: .segments, label: "Text size", options: Self.sizeLabels, value: size?.rawValue ?? -1),
+            AppDialog.Row(id: "sidebar", kind: .segments, label: "Sidebar", options: Self.densityLabels,
+                          value: density == .compact ? 0 : 1),
+        ]
+    }
+
+    /// setting is this look with `row` at its new value. A theme picked here is the light and the dark mode theme both, so
+    /// switching the mode never shows another one than the row names.
+    public func setting(_ row: AppDialog.Row, themes: [String]) -> Self {
+        var next = self
+        switch row.id {
+        case "mode":
+            guard let mode = Mode(rawValue: row.value) else { break }
+            next.appearance.followsSystem = mode == .followWindows
+            next.appearance.alwaysDark = mode == .alwaysDark
+        case "theme":
+            let name = row.value > 0 && row.value <= themes.count ? themes[row.value - 1] : nil
+            next.appearance.theme = name
+            next.appearance.darkTheme = name
+        case "size":
+            if let size = Size(rawValue: row.value) { next.points = size.points }
+        case "sidebar":
+            next.density = row.value == 0 ? .compact : .standard
+        default: break
+        }
+        return next
+    }
+}

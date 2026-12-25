@@ -10,27 +10,45 @@ struct OnboardingStepTests {
         #expect(OnboardingStep.progress(saved: 99, welcomeShown: nil, hasPriorState: false) == 99)
     }
 
-    @Test func resumeInReleaseOrder() {
-        var completed = 0
-        for step in OnboardingStep.allCases {
-            #expect(OnboardingStep.next(after: completed) == step)
-            completed = step.rawValue
+    private func walk(_ start: OnboardingProgress, hooksOn: Bool = false, stopAfter: OnboardingStep? = nil)
+        -> (shown: [OnboardingStep], progress: OnboardingProgress) {
+        var progress = start
+        var shown: [OnboardingStep] = []
+        while let step = OnboardingStep.next(progress, hooksOn: hooksOn) {
+            shown.append(step)
+            progress = progress.settling(step)
+            if step == stopAfter { break }
         }
-        #expect(OnboardingStep.next(after: completed) == nil)
-        #expect(OnboardingStep.next(after: Int.max) == nil)
+        return (shown, progress)
     }
 
-    @Test func aProfileThatSkippedTheHooksIsOfferedThemOnceMoreThenTheSystemStep() {
-        let migrated = OnboardingStep.progress(saved: nil, welcomeShown: true, hasPriorState: true)
-        #expect(OnboardingStep.next(after: migrated) == .agents)
-        #expect(OnboardingStep.next(after: 0) == .agents)
-        #expect(OnboardingStep.next(after: 1) == .agents)
-        #expect(OnboardingStep.next(after: 2) == .system)
-        #expect(OnboardingStep.next(after: 3) == nil)
-        // hooks agterm keeps up to date leave only the system step to ask
-        #expect(OnboardingStep.next(after: 0, hooksOn: true) == .system)
-        #expect(OnboardingStep.next(after: 1, hooksOn: true) == .system)
-        #expect(OnboardingStep.allCases.map(\.rawValue) == OnboardingStep.allCases.map(\.rawValue).sorted())
+    @Test func aNewProfileSeesLookThenPlacesThenAgentsThenSystem() {
+        let run = walk(OnboardingProgress(last: 0))
+        #expect(run.shown == [.look, .places, .agents, .system])
+        #expect(OnboardingStep.remaining(OnboardingProgress(last: 0)) == run.shown)
+        #expect(run.progress == OnboardingProgress(last: 5))
+        #expect(run.progress.savedDone == nil)
+    }
+
+    @Test func anInterruptedNewProfileResumesWhereItStoppedAndOlderBuildsStillShowTheirSteps() {
+        let afterLook = walk(OnboardingProgress(last: 0), stopAfter: .look).progress
+        // 0.49 builds read only the number: still 0, so they show their welcome and keep hooks off until answered
+        #expect(afterLook.last == 0 && afterLook.savedDone == [4])
+        #expect(walk(OnboardingProgress(last: afterLook.last, done: afterLook.savedDone)).shown == [.places, .agents, .system])
+
+        let afterAgents = walk(OnboardingProgress(last: 0), stopAfter: .agents).progress
+        #expect(afterAgents.last == 2 && afterAgents.savedDone == [4, 5])
+        #expect(walk(OnboardingProgress(last: 2, done: [4, 5])).shown == [.system])
+    }
+
+    @Test func anExistingOrRolledBackProfileNeverSeesLookAndSettlesPlacesOnce() {
+        // finished 0.49.2 (3), the agents step only (2), the original welcome only (1); a 0.49 build drops `done`
+        #expect(walk(OnboardingProgress(last: 3)).shown == [.places])
+        #expect(walk(OnboardingProgress(last: 3)).progress == OnboardingProgress(last: 5))
+        #expect(walk(OnboardingProgress(last: 2)).shown == [.places, .system])
+        #expect(walk(OnboardingProgress(last: 1)).shown == [.places, .agents, .system])
+        #expect(walk(OnboardingProgress(last: 1), hooksOn: true).shown == [.places, .system])
+        #expect(OnboardingStep.next(OnboardingProgress(last: 5)) == nil)
     }
 
     @Test func hookInstallRespectsWelcomeAndRetriesMigratedProfiles() {

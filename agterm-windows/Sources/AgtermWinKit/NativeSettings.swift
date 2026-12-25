@@ -65,6 +65,18 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var general = GeneralSettings()
     public var interface = InterfaceSettings()
     public var lastOnboardingStep: Int?
+    /// onboardingDone are onboarding steps settled out of ID order, above `lastOnboardingStep` (agtermCore
+    /// `OnboardingProgress`); 0.49 builds drop the key.
+    public var onboardingDone: [Int]?
+
+    /// onboarding is the saved onboarding progress, nil before the launch that first records it.
+    public var onboarding: OnboardingProgress? {
+        get { lastOnboardingStep.map { OnboardingProgress(last: $0, done: onboardingDone) } }
+        set {
+            lastOnboardingStep = newValue?.last
+            onboardingDone = newValue?.savedDone
+        }
+    }
     /// nil preserves updates for existing hook installations predating the welcome.
     public var installAgentHooks: Bool?
     public var agentStatus = AgentStatusSettings()
@@ -204,6 +216,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         general = try container.decodeIfPresent(GeneralSettings.self, forKey: .general) ?? GeneralSettings()
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
         lastOnboardingStep = try container.decodeIfPresent(Int.self, forKey: .lastOnboardingStep)
+        onboardingDone = try container.decodeIfPresent([Int].self, forKey: .onboardingDone)
         installAgentHooks = try container.decodeIfPresent(Bool.self, forKey: .installAgentHooks)
         agentStatus = try container.decodeIfPresent(AgentStatusSettings.self, forKey: .agentStatus) ?? AgentStatusSettings()
         keyMapping = try container.decodeIfPresent(KeyMappingSettings.self, forKey: .keyMapping) ?? KeyMappingSettings()
@@ -236,6 +249,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(general, forKey: .general)
         try container.encode(interface, forKey: .interface)
         try container.encodeIfPresent(lastOnboardingStep, forKey: .lastOnboardingStep)
+        try container.encodeIfPresent(onboardingDone, forKey: .onboardingDone)
         try container.encodeIfPresent(installAgentHooks, forKey: .installAgentHooks)
         try container.encode(agentStatus, forKey: .agentStatus)
         try container.encode(keyMapping, forKey: .keyMapping)
@@ -258,7 +272,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, interface, agentStatus, lastOnboardingStep, installAgentHooks, keyMapping, frame, maximized, fullscreen, placements,
+        case fontPoints, appearance, notifications, general, interface, agentStatus, lastOnboardingStep, onboardingDone, installAgentHooks, keyMapping, frame, maximized, fullscreen, placements,
              localSessions, selectedLocal, defaultProfile, remoteDefaultProfiles,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates,
              phoneIdleMinutes, pairingSshd, phonesUseTheme
