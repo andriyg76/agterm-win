@@ -16,6 +16,24 @@ function Test-Settled($Shell, [int]$Step) {
     $saved.lastOnboardingStep -ge $Step -or @($saved.onboardingDone) -contains $Step
 }
 
+# Save-RegionSnapshot takes the screen under `$Windows` together, as the user sees them.
+function Save-RegionSnapshot($Shell, [string]$Label, [IntPtr[]]$Windows) {
+    try {
+        $left = $top = [int]::MaxValue; $right = $bottom = [int]::MinValue
+        foreach ($window in $Windows) {
+            $rect = New-Object AgtermWin32+Rect
+            [AgtermWin32]::GetWindowRect($window, [ref]$rect) | Out-Null
+            $left = [Math]::Min($left, $rect.Left); $top = [Math]::Min($top, $rect.Top)
+            $right = [Math]::Max($right, $rect.Right); $bottom = [Math]::Max($bottom, $rect.Bottom)
+        }
+        $bitmap = New-Object System.Drawing.Bitmap ([Math]::Max(1, $right - $left)), ([Math]::Max(1, $bottom - $top))
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $graphics.CopyFromScreen($left, $top, 0, 0, $bitmap.Size)
+        $graphics.Dispose()
+        Save-Bitmap $bitmap (Join-Path $Shell.Dir "$Label.png")
+    } catch { Write-Host "region snapshot $Label failed: $_" }
+}
+
 # Dismiss-WelcomeScreen waits for the next onboarding screen in either dialog style, snapshots it as `$Name`, answers
 # its cancel button (Skip or Not now) and waits for native.json to record `$Step` settled (a step with nothing to offer
 # passes on at once).
@@ -31,6 +49,8 @@ function Dismiss-WelcomeScreen($Shell, [string]$Name, [int]$Step) {
         $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 30
         if (-not $card) { return "no $Name card" }
         Save-Snapshot $Shell $Name $card
+        # the look card stands beside the window it previews, so its shot shows the two together
+        if ($Name -like "*-look") { Save-RegionSnapshot $Shell "$Name-window" @($window, $card) }
         [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
         if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($card) } 5)) { return "$Name card stayed open" }
     }
