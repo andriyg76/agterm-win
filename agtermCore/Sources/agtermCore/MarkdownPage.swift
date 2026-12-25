@@ -149,7 +149,8 @@ public enum MarkdownPage {
     /// filesystem; one it refuses on the folder's own drive or share is resolved too, since Windows spells one
     /// folder both `ANDRIJ~1` and long.
     static func localPath(_ reference: String, folder: String) -> String? {
-        guard let candidate = lexicalPath(reference, folder: folder) ?? onSameVolume(reference, as: folder),
+        // Windows keeps a NUL in the resolved name, so `.env\0.md` passed as markdown and opening it read `.env`
+        guard !reference.contains("\0"), let candidate = lexicalPath(reference, folder: folder) ?? onSameVolume(reference, as: folder),
               let root = lexicalForm(folder).map({ styled(LinkPolicy.lexicallyNormalizedAbsolutePath($0), as: folder) }) else { return nil }
         let file = real(candidate)
         return strictlyInside(real(root), file) ? file : nil
