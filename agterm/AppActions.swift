@@ -733,6 +733,7 @@ final class AppActions {
                                    args: ControlArgs(mode: shown ? "on" : "off", axis: axis?.rawValue))
         if forwardAttached(split, row: session.id, in: store, action: "Split") { return }
         store.toggleSplit(session.id, axis: axis)
+        if !shown { session.choosePane(split: session.splitFocused) }
         focusSplitPane(session, wantSplit: session.splitFocused)
     }
 
@@ -833,7 +834,7 @@ final class AppActions {
     /// sidebar and title bar follow and a hidden split swaps which pane shows maximized. No-op with no split.
     func setSplitFocus(_ toSplit: Bool, of session: Session) {
         guard session.hasSplit else { return }
-        session.splitFocused = toSplit
+        session.choosePane(split: toSplit)
         focusSplitPane(session, wantSplit: toSplit)
     }
 
