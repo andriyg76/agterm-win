@@ -847,7 +847,7 @@ void build(Card &card) {
     frame(card);
     // an edit draws its text outside WM_PAINT, with no alpha, which would let Mica through it: a card with a field stays solid
     // rows' statics and the footnote sit on two backgrounds, which Mica's keyed painting does not tell apart
-    if (!spec.field && spec.rowCount == 0) mica::enable(card.dialog, MARGINS{-1, -1, -1, -1});
+    if (!spec.field && spec.rowCount == 0 && !(spec.footnote && *spec.footnote)) mica::enable(card.dialog, MARGINS{-1, -1, -1, -1});
     DWORD textStyle = SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL;
     if (spec.instruction && *spec.instruction) card.instruction = add(card, L"Static", spec.instruction, textStyle, instructionId);
     if (spec.content && *spec.content) card.content = add(card, L"Static", spec.content, textStyle, contentId);
