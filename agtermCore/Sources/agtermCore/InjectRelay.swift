@@ -94,6 +94,9 @@ public enum InjectFrame: Equatable, Sendable {
     case resize(stream: Int, columns: Int, rows: Int)
     /// close ends a stream from either side; `reason` is said to the viewer.
     case close(stream: Int, reason: String?)
+    /// lost ends a viewer's stream because its terminal went offline, which the pane comes back from: the attach
+    /// exits as a dropped ssh link does (`lostStatus`), so the client attaches it again rather than ending it.
+    case lost(stream: Int, reason: String)
     /// ack returns `bytes` of a stream's data that reached its viewer, the credit the terminal sends against.
     case ack(stream: Int, bytes: Int)
     case ping
@@ -107,6 +110,13 @@ public enum InjectFrame: Equatable, Sendable {
     /// pingInterval is how often each side pings; silenceLimit is how long either takes silence for a dead connection.
     public static let pingInterval: TimeInterval = 10
     public static let silenceLimit: TimeInterval = 30
+    /// lostStatus is ssh's own failure status, the one a remote pane's client waits on and attaches again after.
+    public static let lostStatus: Int32 = 255
+
+    /// offlineRefusal is the attach refusal for a terminal that is offline but still listed.
+    public static func offlineRefusal(host: String) -> String { "\(host) is offline; its panes come back when it reconnects" }
+
+    public static func isOfflineRefusal(_ text: String) -> Bool { text.hasSuffix(" is offline; its panes come back when it reconnects") }
 }
 
 extension InjectFrame: Codable {
@@ -137,6 +147,7 @@ extension InjectFrame: Codable {
                            rows: try container.decode(Int.self, forKey: .rows))
         case "close":
             self = .close(stream: try container.decode(Int.self, forKey: .stream), reason: try container.decodeIfPresent(String.self, forKey: .reason))
+        case "lost": self = .lost(stream: try container.decode(Int.self, forKey: .stream), reason: try container.decode(String.self, forKey: .reason))
         case "ack": self = .ack(stream: try container.decode(Int.self, forKey: .stream), bytes: try container.decode(Int.self, forKey: .bytes))
         case "ping": self = .ping
         case "pong": self = .pong
@@ -180,6 +191,10 @@ extension InjectFrame: Codable {
             try container.encode("close", forKey: .kind)
             try container.encode(stream, forKey: .stream)
             try container.encodeIfPresent(reason, forKey: .reason)
+        case .lost(let stream, let reason):
+            try container.encode("lost", forKey: .kind)
+            try container.encode(stream, forKey: .stream)
+            try container.encode(reason, forKey: .reason)
         case .ack(let stream, let bytes):
             try container.encode("ack", forKey: .kind)
             try container.encode(stream, forKey: .stream)

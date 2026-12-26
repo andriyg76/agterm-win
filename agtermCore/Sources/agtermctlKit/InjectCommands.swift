@@ -184,7 +184,7 @@ final class InjectPusher: @unchecked Sendable {
             lock.withLock { consoles.removeValue(forKey: stream) }?.close()
             settle(stream, acked: nil)
         case .ack(let stream, let bytes): settle(stream, acked: bytes)
-        case .pong, .hello, .catalog: break
+        case .pong, .hello, .catalog, .lost: break
         }
     }
 
@@ -329,6 +329,7 @@ enum InjectAttach {
             try bridge.open(ControlRequest(cmd: .injectAttach, target: daemon, args: args))
         } catch {
             StandardError.write("agtermctl: \(error)\n")
+            if InjectFrame.isOfflineRefusal(String(describing: error)) { return InjectFrame.lostStatus }
             return RelayRun.runFallback(fallback) ?? 1
         }
         UnixSocket.setTimeouts(fd, read: 0, write: 0)
@@ -360,6 +361,7 @@ enum InjectAttach {
         var reader = InjectLineReader()
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
         var reason: String?
+        var status: Int32 = 0
         reading: while true {
             let count = buffer.withUnsafeMutableBytes { UnixSocket.read(fd, $0.baseAddress!, $0.count) }
             guard count > 0, let lines = reader.append(Data(buffer[0..<count])) else { break }
@@ -369,13 +371,16 @@ enum InjectAttach {
                 case .close(_, let why)?:
                     reason = why
                     break reading
+                case .lost(_, let why)?:
+                    (reason, status) = (why, InjectFrame.lostStatus)
+                    break reading
                 default: continue
                 }
             }
         }
         console.leaveRaw()
         if let reason { StandardError.write("agterm: \(reason)\n") }
-        return 0
+        return status
     }
 }
 

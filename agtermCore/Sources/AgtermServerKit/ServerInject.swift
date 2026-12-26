@@ -148,7 +148,10 @@ final class ServerInject: @unchecked Sendable {
         case .zmxPresent, .injectAccept, .injectAttach, .catalogSubscribe, .catalogOp, .tree, .version: return nil
         default: break
         }
-        let named = [request.target, request.args?.window] + (request.args?.targets ?? []).map(Optional.some)
+        // a session created in, next to or under a pushed row would be the terminal's too: refused by name, not created
+        let args = request.args
+        let named = [request.target, args?.window, args?.workspace, args?.after, args?.before, args?.parent]
+            + (args?.targets ?? []).map(Optional.some)
         for id in named.compactMap({ $0.flatMap(UUID.init(uuidString:)) }) {
             if let owner = owner(of: id) {
                 return "this belongs to \(owner.host), which shows it here; change it on \(owner.host)"
@@ -247,7 +250,7 @@ final class ServerInject: @unchecked Sendable {
                 stream.viewer.close()
             }
         case .ping: connection.send(.pong)
-        case .pong, .welcome, .resize, .open, .hello, .refused, .ack: break
+        case .pong, .welcome, .resize, .open, .hello, .refused, .ack, .lost: break
         }
         return true
     }
@@ -278,7 +281,7 @@ final class ServerInject: @unchecked Sendable {
         }
         for stream in ended {
             stream.queue.async {
-                stream.viewer.send(.close(stream: 0, reason: "the terminal's connection to this server was lost"))
+                stream.viewer.send(.lost(stream: 0, reason: "the terminal's connection to this server was lost"))
                 stream.viewer.close()
             }
         }
@@ -294,7 +297,7 @@ final class ServerInject: @unchecked Sendable {
         guard let name, !name.isEmpty else { return "inject.attach requires a daemon" }
         return lock.withLock {
             guard let pusher = pushers[id] else { return "no terminal \(id) pushes to this server" }
-            guard pusher.connection != nil else { return "\(pusher.host) is offline" }
+            guard pusher.connection != nil else { return InjectFrame.offlineRefusal(host: pusher.host) }
             return InjectRelay.daemon(named: name, in: pusher.workspaces) == nil ? "\(pusher.host) does not list that pane" : nil
         }
     }
