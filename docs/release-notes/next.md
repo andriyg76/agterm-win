@@ -1,3 +1,9 @@
+## Fixes
+
+- **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show
+  "Reconnecting…" and an error before saying that the session ended, since the server still listed it for up to a second
+  or two.
+
 ## Infrastructure
 
 - **Every build carries its own agterm-server** (#903). A build between releases installs the agterm-server built from
