@@ -3,10 +3,13 @@
 #define NOMINMAX
 #include <windows.h>
 #include <tlhelp32.h>
+#include <restartmanager.h>
 #include <winternl.h>
 
 #include <stdlib.h>
 #include <string.h>
+
+#include <vector>
 
 extern "C" void nt_process_snapshot(nt_process_fn each, void *context) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -38,4 +41,31 @@ extern "C" int32_t nt_process_command_line(uint32_t pid, uint16_t *out, int32_t 
     }
     CloseHandle(process);
     return length;
+}
+
+// nt_file_holders asks the Restart Manager which processes have `path` open, and copies up to `capacity` of their ids into
+// `pids`. It returns how many there are, or -1 when Windows would not say.
+extern "C" int32_t nt_file_holders(const uint16_t *path, uint32_t *pids, int32_t capacity) {
+    DWORD session = 0;
+    WCHAR key[CCH_RM_SESSION_KEY + 1] = {};
+    if (RmStartSession(&session, 0, key) != ERROR_SUCCESS) return -1;
+    int32_t count = -1;
+    LPCWSTR files[] = {reinterpret_cast<LPCWSTR>(path)};
+    if (RmRegisterResources(session, 1, files, 0, nullptr, 0, nullptr) == ERROR_SUCCESS) {
+        UINT needed = 0, have = 0;
+        DWORD reasons = 0;
+        DWORD result = RmGetList(session, &needed, &have, nullptr, &reasons);
+        if (result == ERROR_SUCCESS) {
+            count = 0;
+        } else if (result == ERROR_MORE_DATA) {
+            std::vector<RM_PROCESS_INFO> info(needed);
+            have = needed;
+            if (RmGetList(session, &needed, &have, info.data(), &reasons) == ERROR_SUCCESS) {
+                count = static_cast<int32_t>(have);
+                for (UINT i = 0; i < have && static_cast<int32_t>(i) < capacity; i++) pids[i] = info[i].Process.dwProcessId;
+            }
+        }
+    }
+    RmEndSession(session);
+    return count;
 }
