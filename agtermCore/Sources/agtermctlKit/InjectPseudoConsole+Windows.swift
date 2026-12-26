@@ -43,6 +43,8 @@ final class InjectPseudoConsole: @unchecked Sendable {
         var startup = STARTUPINFOEXW()
         startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
         startup.lpAttributeList = attributes
+        // without this a child of a process whose standard handles are redirected writes there, not to the console
+        startup.StartupInfo.dwFlags = DWORD(STARTF_USESTDHANDLES)
         var info = PROCESS_INFORMATION()
         var line = Array(commandLine.utf16) + [0]
         let folder = directory.map { Array($0.utf16) + [0] }
