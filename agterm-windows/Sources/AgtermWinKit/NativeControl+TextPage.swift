@@ -103,7 +103,10 @@ extension NativeControl {
             let forward: Bool
             switch request {
             case .query(let text): store.setTextSearch(page.id, query: text); return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
-            case .close: store.setTextSearch(page.id, query: ""); return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            case .close:
+                store.setTextSearch(page.id, query: "")
+                host.textPageHideSearch(id)
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             case .next: forward = true
             case .previous: forward = false
             }
@@ -120,7 +123,7 @@ extension NativeControl {
             guard step.count > 0 else { return Self.failure(TextChangesFailure.noChanges.message) }
             return answer("\(step.current) of \(step.count)")
         case .files(let file):
-            if case .failure(let failure) = store.textChangesPage(id, pane: nil) { return Self.failure(failure.message) }
+            if case .failure(let failure) = store.textFilesPage(id, pane: nil) { return Self.failure(failure.message) }
             guard let step = await host.textPageGo(id, file: file), let path = step.path else {
                 return Self.failure(TextChangesFailure.noFile(file).message)
             }

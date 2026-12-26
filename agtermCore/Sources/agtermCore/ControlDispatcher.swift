@@ -73,7 +73,8 @@ public struct ControlDispatcher {
         case .logLevel:
             // agterm-win and agterm-server answer it before dispatch, for their own logs
             return ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue))
-        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand:
+        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelHeight,
+                .sidebarPanelAttach:
             return dispatchSidebarPanelCommand(request)
         case .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete:
             return dispatchSidebarProjectionCommand(request)
@@ -104,6 +105,8 @@ public struct ControlDispatcher {
             return dispatchRecentCommand(request)
         case .browserClear, .browserLinks:
             return await dispatchBrowserCommand(request)
+        case .browserProfile:
+            return ControlResponse(ok: false, error: "browser.profile is not available on macOS")
         case .serverUpdates:
             return dispatchServerUpdates(request)
         case .updateCheck:
@@ -131,7 +134,7 @@ public struct ControlDispatcher {
             return ControlResponse(ok: false, error: "invalid request: agent.hook is not taken by this agterm")
         case .questionAnswer, .questionPresence:
             return dispatchQuestionCommand(request)
-        case .insert:
+        case .insert, .insertSubmit:
             return await dispatchInsert(request)
         case .msgSend, .msgRead, .msgAck:
             return dispatchMessageCommand(request)
@@ -275,7 +278,7 @@ public struct ControlDispatcher {
             return actions.selectSession(request.target, window: request.args?.window, reveal: request.args?.noReveal != true)
         case .sessionGo:
             guard let dir = (request.args?.to).flatMap(SessionNavigation.init(wire:)) else {
-                return ControlResponse(ok: false, error: "session.go requires --to next|prev|first|last|next-attention|prev-attention|back|forward|N")
+                return ControlResponse(ok: false, error: "session.go requires --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N")
             }
             return actions.goSession(window: request.args?.window, direction: dir)
         case .sessionClose:

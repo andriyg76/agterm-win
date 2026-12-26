@@ -167,6 +167,8 @@ final class NativeOrigin: CatalogStreamHost {
             })
             let created = OriginCatalog(window: id, options: options)
             created.projection.evidence = evidence
+            // a phone's sidebar.panel.attach has no page server here yet (upstream #1372)
+            created.servesPanel = false
             catalogs[id] = created
             return created
         }()

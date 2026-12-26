@@ -119,7 +119,7 @@ extension SettingsWindow {
         general.inheritGlobalGhosttyConfig = checked(.inheritGhostty) ? true : nil
         general.workspaceRowClickExpands = checked(.workspaceRowClick) ? nil : false
         general.scrollLines = min(max(spinValue(.scrollArrows), GeneralSettings.scrollLineRange.lowerBound), GeneralSettings.scrollLineRange.upperBound)
-        // Settings ▸ System's ssh choices are kept with General's (#909)
+        // Settings ▸ SSH's choices are kept with General's (#909)
         systemGeneral(&general)
         return general
     }

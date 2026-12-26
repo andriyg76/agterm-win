@@ -16,7 +16,7 @@ public enum NativeMenu {
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
              sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow,
-             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, developerDocumentation, retryConnection, reloadPage,
+             snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed, firstSession, lastSession, previousVisibleSession, nextVisibleSession, developerDocumentation, retryConnection, reloadPage,
              performanceCounters, logLevel
 
         public var title: String {
@@ -104,6 +104,8 @@ public enum NativeMenu {
             case .sessionForward: "Forward"
             case .firstSession: "First Session"
             case .lastSession: "Last Session"
+            case .previousVisibleSession: "Previous Visible Session"
+            case .nextVisibleSession: "Next Visible Session"
             case .developerDocumentation: "Developer Documentation…"
             case .recreateContainer: "Recreate Container…"
             case .openLog: "Open Log"
@@ -754,7 +756,9 @@ public enum NativeMenu {
                 .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0 || view.attentionAcrossWindows, shortcuts),
                 .command(.nextAttention, enabled: sessionCount > 0 || view.attentionAcrossWindows, shortcuts),
-                .command(.firstSession, enabled: sessionCount > 1, shortcuts), .command(.lastSession, enabled: sessionCount > 1, shortcuts), .separator,
+                .command(.firstSession, enabled: sessionCount > 1, shortcuts), .command(.lastSession, enabled: sessionCount > 1, shortcuts),
+                .command(.previousVisibleSession, enabled: sessionCount > 0, shortcuts),
+                .command(.nextVisibleSession, enabled: sessionCount > 0, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }

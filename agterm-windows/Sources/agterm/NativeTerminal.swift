@@ -999,18 +999,21 @@ final class NativeTerminal {
 
     /// shortcut is what a key chord does: the fixed editing chords (WindowsKeymap.reserved; Ctrl+C copies only
     /// while there is a selection), then the keymap. A window command does nothing in a window without a sidebar.
-    private func shortcut(_ key: Int32) -> Shortcut? {
+    private func shortcut(_ key: Int32, repeating: Bool) -> Shortcut? {
         guard let chord = Keys.chord(virtualKey: key) else { return nil }
         if let command = WindowsKeymap.fixedCommand(for: chord, hasSelection: hasSelection), command != .closeWindow,
            command != .settings || onWindowCommand != nil {
-            return .command(command)
+            return !repeating || WindowsKeymap.fixedCommandRepeats(command) ? .command(command) : .consumed
         }
-        switch Keys.keymap.press(chord) {
+        switch Keys.keymap.press(chord, repeating: repeating) {
         case .command(let command):
-            // reload_page acts only on a page in front (F5 by default); otherwise the key stays the program's
-            if command == .reloadPage, NativeApp.shell(for: GetAncestor(window, UINT(GA_ROOT)))?.pageReloadTarget == nil { return nil }
+            // reload_page acts only on a page in front (F5 by default), and a window command only in a window with one;
+            // otherwise the key stays the program's, and so do its repeats
+            let reloadsNothing = command == .reloadPage && NativeApp.shell(for: GetAncestor(window, UINT(GA_ROOT)))?.pageReloadTarget == nil
             let fontCommand = [.fontBigger, .fontSmaller, .fontReset].contains(command)
-            return onWindowCommand != nil || fontCommand ? .command(command) : nil
+            if !reloadsNothing, onWindowCommand != nil || fontCommand { return .command(command) }
+            if !repeating { Keys.keymap.passedOn(chord) }
+            return nil
         case .custom(let command): return .custom(command)
         case .consumed: return .consumed
         case .pass: return nil
@@ -1033,7 +1036,7 @@ final class NativeTerminal {
             return true
         }
         let modifiers = modifiers
-        if let shortcut = shortcut(key) {
+        if let shortcut = shortcut(key, repeating: repeating) {
             // TranslateMessage already queued the chord's WM_CHAR (^C, ^V, ^_), which must not type
             dropQueuedCharacters()
             switch shortcut {

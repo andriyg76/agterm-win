@@ -85,6 +85,46 @@ $shellCases["restore-rerun"] = {
     $failures
 }
 
+$shellPreparations["restore-reopen-pin"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "rerun"}}'
+}
+
+# upstream d8067a258: a session reopened from Recent Closed runs its pane's `session restore` pin, as a launch does; one
+# with no pin comes back at a plain prompt and never replays what it ran
+$shellCases["restore-reopen-pin"] = {
+    param($Shell)
+    $state = $Shell.State
+    $failures = @()
+    $pinned = New-PowerShellSession $state @("--name", "pinned")
+    $plain = New-PowerShellSession $state @("--name", "plain")
+    if (-not $pinned -or -not $plain -or -not (Wait-Prompt $state $pinned) -or -not (Wait-Prompt $state $plain)) {
+        return @("the sessions never reached their prompts")
+    }
+    $pin = Invoke-Ctl $state @("session", "restore", "ping.exe -n 600 127.0.0.1", "--target", $pinned)
+    if (-not $pin.ok) { return @("session restore replied $($pin | ConvertTo-Json -Compress)") }
+    Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.1`r", "--target", $plain) | Out-Null
+    if (-not (Test-Pinging $state $plain 15)) { return @("ping never answered in the plain session") }
+    if (Test-Pinging $state $pinned 3) { $failures += "the pin ran in the session it was written for" }
+
+    foreach ($id in $pinned, $plain) {
+        Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+        if (-not (Wait-Until { if (@(Get-SessionNodes $state | % { $_.id }) -notcontains $id) { $true } } 10)) { $failures += "session close left $id open" }
+        $open = Invoke-Ctl $state @("recent", "open")
+        if (-not $open.ok) { $failures += "recent open failed: $($open.error)"; continue }
+        if (-not (Wait-Until { Get-SessionNodes $state | ? { $_.id -eq $id } } 10)) { $failures += "recent open did not bring $id back"; continue }
+    }
+    if (-not (Test-Pinging $state $pinned 20)) {
+        $failures += "the reopened session did not run its pin: '$((Invoke-Ctl $state @("session", "text", "--target", $pinned)).result.text)'"
+    }
+    if (-not (Wait-Prompt $state $plain)) { $failures += "the reopened plain session did not come back at a prompt" }
+    elseif (Test-Pinging $state $plain 5) { $failures += "the reopened plain session replayed its captured ping" }
+    $node = (Invoke-Ctl $state @("tree")).result.tree.workspaces.sessions | Where-Object { $_.id -eq $pinned }
+    if ($node.restoreCommand -ne "ping.exe -n 600 127.0.0.1") { $failures += "the reopened session lost its pin: '$($node.restoreCommand)'" }
+    Save-Snapshot $Shell "reopened"
+    $failures
+}
+
 $shellCases["restore-live"] = {
     param($Shell)
     $state = $Shell.State

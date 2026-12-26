@@ -1,16 +1,14 @@
 ﻿# agterm-win integration tests
 
 The cases launch the real window and read the terminal's text back, so they need an interactive desktop.
-Build, fetch, and stage a self-contained app folder first (`stage.ps1` builds agterm-sh, which needs Go, and the
-Windows agterm-server of this commit; the Linux one comes from `-ServerAssets`, built on Linux with
-`scripts/server-package.sh <arch> <version>`, and the cases that install it on a Linux host need it):
+Build, fetch, and stage a self-contained app folder first (`stage.ps1` builds agterm-sh, which needs Go):
 
 ```powershell
 cd agterm-windows
+powershell -ExecutionPolicy Bypass -File scripts\fetch-server.ps1
 powershell -ExecutionPolicy Bypass -File scripts\fetch-ghostty-vt.ps1
-powershell -ExecutionPolicy Bypass -File scripts\fetch-zmx.ps1
 swift build
-powershell -ExecutionPolicy Bypass -File scripts\stage.ps1 -Output $env:TEMP\agterm-win-stage -ServerAssets <the Linux tarballs>
+powershell -ExecutionPolicy Bypass -File scripts\stage.ps1 -Output $env:TEMP\agterm-win-stage
 ```
 
 Run on the current desktop (windows open and close on their own; leave them be):
@@ -71,6 +69,10 @@ and the receiver's own `msg read --ack`; `server-panes` repeats it between a ser
 field and the ask panel (arrows, Enter, Esc, hotkeys, a typed query or field), and reads each outcome back through
 `pick result` and `ask result`, the tree's `pickPending`/`askPending` and the session node's `ask`.
 
+`command-coverage-cases.ps1` (`cover-*`) runs once each agtermctl command no other case calls (workspace, session
+move/seen/collapse/convert, visibility, overlay toggle/copy, font, background, msg read/ack, pick open, zmx
+screen/kill/prune), reads its effect back from the tree and checks the app is still running.
+
 `title-bar-cases.ps1` sends the window the messages Windows sends its title bar (hit tests, clicks, presses on
 minimize, maximize and close), then reads the outcome back and checks the pixels the bar painted.
 
@@ -107,6 +109,8 @@ passed and are recorded in `cases.json` under `skipped`.
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `restore-autosave` | Re-run commands with no quit or capture: the autosave (every 5 minutes, 3 s via `AGTERM_WIN_FOREGROUND_AUTOSAVE_SECONDS`) saves each pane's program, a killed app re-runs it, and a pane whose folder is gone comes back at a prompt (#659) | always |
+| `restore-reopen-pin` | Re-run commands: a session closed and reopened with `recent open` runs its `session restore` pin, and one with no pin comes back at a plain prompt without replaying its program (upstream d8067a258) | always |
+| `visible-steps` | Previous / Next Visible Session: both sit in the Navigate menu, and a step from the menu or `session go --to next-visible` skips a folded workspace's sessions while plain `next` does not; an empty workspace draws no fold triangle; snapshots of the sidebar with pink and red tints and of the Navigate menu (upstream #1389, 06bade7b7, 4605ae4eb) | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
 | `click-file-opener` | a keymap `open *.md` rule runs instead of the page for a Ctrl+clicked markdown path, with the file in `AGT_PATH` (#443) | always |
 | `docker-server-click-file` | a path Ctrl+clicked in a server pane opens the Linux server's page here through `link.click`, and a path the server lacks opens nothing (`server-click-cases.ps1`, #443) | skip without Docker |
@@ -129,8 +133,9 @@ passed and are recorded in `cases.json` under `skipped`.
 | `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server, its `docker-` twin over ssh in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
 | `phone-cli` | `agtermctl phone list`, `push`, `upgrade` (changed, then current, #626), `remove` and the `pair`/`redeem` refusals, a chosen sshd's Windows paths included (#625), on a keys file of the case's own (`AGTERM_SSH_FIXTURE` under the `ssh-fixture` test hook), the push book in the state directory (`phone-cases.ps1`, #489) | always |
 | `jump-list` | the taskbar Jump List (#833): the list names every task, and each task's `agterm.exe --task` hands it to the running instance and ends: New Session adds a session, Recent Sessions opens the recent-sessions menu, Sessions Needing Attention opens and closes its picker, Quick Terminal and Dashboard toggle, New Window opens a window (`jump-list-cases.ps1`, under the `jump-list` test hook) | always |
-| `ssh-link` | `ssh://` links (#909): `agterm.exe --url` hands a link to the running instance, which opens a session named after it running ssh, held on the error of a closed port; a link carrying an option opens nothing; a Ctrl+click on a printed link opens one; Settings > System keeps Run ssh in (`ssh-link-cases.ps1`) | always |
+| `ssh-link` | `ssh://` links (#909): `agterm.exe --url` hands a link to the running instance, which opens a session named after it running ssh, held on the error of a closed port; a link carrying an option opens nothing; a Ctrl+click on a printed link opens one; Settings > SSH keeps Run ssh in (`ssh-link-cases.ps1`) | always |
 | `ssh-link-agent` | with the agent offers on and Windows' ssh-agent stopped, an ssh:// link first offers to turn the agent on; Not Now opens the session (`ssh-link-cases.ps1`; skipped when the runner's agent runs) | always |
+| `ssh-agent-missing`, `ssh-agent-stopped`, `ssh-agent-running` | Settings ▸ SSH ▸ Windows SSH agent with the `ssh-agent` test hook standing in for the agent: missing disables the switch and Turn On Agent…, keeps the switch's saved value on Save and lets a link open without an offer; stopped offers Turn On Agent… and a link offers it; running keeps the switch on with nothing to turn on; the machine's service is never touched (`ssh-link-cases.ps1`) | always |
 | `default-terminal` | agterm as Windows' default terminal (#908): Settings > System writes the handoff chain, a cmd.exe started with its own console opens as a session that shows its output and takes typing, closing the session ends cmd, and turning it off gives `HKCU\Console\%%Startup` back; the runner's own values are put back whatever happens (`default-terminal-cases.ps1`) | always |
 | `welcome-classic`, `welcome-terminal`, `welcome-update`, `welcome-hooks-on` | onboarding in both dialog styles: a new profile gets its look (step 4), then where it works (step 5), the agent hooks and skill (step 2, Skip turns hooks off) and the default terminal and ssh:// links (step 3); a profile that skipped the hooks before 0.49.2 (step 1) starts at where it works; a profile with hooks on gets only where it works and the system screen, which leaves its hooks on; every run ends at step 5 with nothing waiting; Not now registers nothing, nor does the isolated instance (`welcome-cases.ps1`) | always |
 | `welcome-look` | the look step on trial: Larger and Compact show at once, a setting saved meanwhile (`browser links`) writes the kept text size and density, and Skip keeps none of it (`welcome-cases.ps1`) | always |

@@ -177,6 +177,7 @@ extension NativeShell {
         // another click on the same row, a double click's second press above all, drops the fold its first press left waiting;
         // a click on another row leaves it
         ownRowFold[entry.id, default: 0] += 1
+        lastRowClick = ProcessInfo.processInfo.systemUptime
         switch SidebarLayout.click(hit.part, double: point.kind == 2, isWorkspace: entry.isWorkspace, hasChildren: entry.hasChildren,
                                    rowClickExpands: settings.general.rowClickExpands) {
         case .fold: ownFold(tag, expanded: !entry.expanded)

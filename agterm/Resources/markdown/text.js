@@ -9,6 +9,8 @@
   const log = source.dataset.log !== undefined;
   const table = source.dataset.table !== undefined;
   const expandable = table || source.dataset.jsonl !== undefined;
+  // a markdown page: render.js has already drawn the document, and its headings stand where a diff's files do
+  const markdown = source.dataset.markdown !== undefined;
   // a laid-out page: each file line's first shown line, then the shown line count; the lines of a table record
   // broken over several all start on its one row
   const records = source.dataset.records ? source.dataset.records.split(',').map(Number) : null;
@@ -30,12 +32,15 @@
     }
   };
   const parsed = ansi(text);
-  text = parsed.plain;
-  const rows = !log && source.dataset.diff !== undefined ? diffRows(text.split('\n')) : null;
+  text = markdown ? page.textContent : parsed.plain;
+  const rows = !log && !markdown && source.dataset.diff !== undefined ? diffRows(text.split('\n')) : null;
   // a patch with no unified hunk (context, normal or combined format) keeps the diff grammar; a colored patch
   // shows the diff renderer's bands and syntax, which say what git's colors do
-  if (rows && rows.some((row) => row.kind !== '')) renderDiff(text.split('\n'), rows); else render(parsed, language);
+  if (rows && rows.some((row) => row.kind !== '')) renderDiff(text.split('\n'), rows); else if (!markdown) render(parsed, language);
   pre.appendChild(code);
+  // what Find searches: the code element, or the whole drawn markdown
+  const content = markdown ? page : code;
+  if (markdown) document.body.classList.add('agterm-markdown');
 
   const scroller = document.scrollingElement || document.documentElement;
   const send = (body) => {
@@ -92,7 +97,11 @@
 
   let following = false;
   const logControls = log ? startLog() : null;
-  if (!log) {
+  if (markdown) {
+    const anchor = Number(source.dataset.anchor);
+    if (Number.isFinite(anchor)) scrollTo(anchor);
+  }
+  if (!log && !markdown) {
     const count = slotCount();
     const gutter = document.createElement('div');
     gutter.className = 'agterm-gutter';
@@ -144,8 +153,8 @@
     if (Number.isInteger(top) && top >= 0 && top < count) scrollTo(top ? rowTop(slotStart(top)) - cover() : 0);
   }
   const changes = rows ? startChanges(rows) : null;
-  const files = rows ? startFiles() : null;
-  const wrapper = startWrap();
+  const files = markdown ? startHeadings() : rows ? startFiles() : null;
+  const wrapper = markdown ? null : startWrap();
   const expander = !log && expandable ? startExpand() : null;
   finder.start();
   window.addEventListener('keydown', keys);
@@ -437,7 +446,7 @@
     // every text node under the code element and where it starts in its text, rebuilt with each render
     const mapNodes = () => {
       nodes = [];
-      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
       const found = [];
       let at = 0;
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -899,18 +908,28 @@
     return api;
   }
 
-  function startFiles() {
-    let sections = [];
-    try { sections = JSON.parse(source.dataset.sections || '[]'); } catch (_) {}
+  // a markdown page lists its headings where a diff lists its files, with the same button, filter and keys
+  function startHeadings() {
+    const headings = Array.from(page.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    const sections = headings.map((heading) => ({ path: heading.textContent.trim(), heading }));
+    const topOf = (section) => section.heading.getBoundingClientRect().top + scroller.scrollTop;
+    return startFiles(sections, topOf, { one: 'Heading', many: 'Headings', rtl: false });
+  }
+
+  function startFiles(headings, headingTop, names) {
+    let sections = headings || [];
+    if (!headings) try { sections = JSON.parse(source.dataset.sections || '[]'); } catch (_) {}
     if (!Array.isArray(sections) || !sections.length) return null;
+    const noun = names || { one: 'File', many: 'Files', rtl: true };
 
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'agterm-files';
-    button.title = 'Files (f)';
+    button.title = `${noun.many} (f)`;
     button.setAttribute('aria-haspopup', 'listbox');
     const name = document.createElement('span');
     name.className = 'agterm-file-path';
+    if (!noun.rtl) name.style.direction = 'ltr';
     const place = document.createElement('span');
     place.className = 'agterm-file-place';
     button.append(name, place, glyph('M3.5 5.5 8 10l4.5-4.5'));
@@ -922,7 +941,7 @@
     menu.hidden = true;
     const field = document.createElement('input');
     field.type = 'text';
-    field.placeholder = 'Filter files';
+    field.placeholder = `Filter ${noun.many.toLowerCase()}`;
     field.spellcheck = false;
     field.autocomplete = 'off';
     const list = document.createElement('div');
@@ -932,17 +951,17 @@
     document.body.append(menu);
 
     const style = getComputedStyle(pre);
-    const topOf = (section) => page.offsetTop + pre.offsetTop + parseFloat(style.paddingTop)
-      + rowStart(section.line) * parseFloat(style.lineHeight);
+    const topOf = headingTop || ((section) => page.offsetTop + pre.offsetTop + parseFloat(style.paddingTop)
+      + rowStart(section.line) * parseFloat(style.lineHeight));
     // a picked file stays current while the view stays where the pick left it, since a short last file cannot
     // scroll its header up to the bar
     let pin = null;
     let current = 0;
     const draw = () => {
       // the marks keep a leading or trailing slash or dot on its side in the right-to-left box that cuts the left end
-      name.textContent = `‎${sections[current].path}‎`;
+      name.textContent = noun.rtl ? `‎${sections[current].path}‎` : sections[current].path;
       place.textContent = `${current + 1}/${sections.length}`;
-      button.setAttribute('aria-label', `File ${current + 1} of ${sections.length}: ${sections[current].path}`);
+      button.setAttribute('aria-label', `${noun.one} ${current + 1} of ${sections.length}: ${sections[current].path}`);
       publish({ files: report() });
     };
     const report = () => ({ count: sections.length, current: current + 1, path: sections[current].path });
@@ -1010,7 +1029,7 @@
       if (!shown.length) {
         const empty = document.createElement('div');
         empty.className = 'agterm-files-empty';
-        empty.textContent = 'no matching files';
+        empty.textContent = `no matching ${noun.many.toLowerCase()}`;
         list.append(empty);
         return;
       }
@@ -1219,7 +1238,7 @@
       if (event.key === ']' && changes) { changes.step(true); return true; }
       if (event.key === '[' && changes) { changes.step(false); return true; }
       if (event.key === 'f' && files) { files.open(); return true; }
-      if (event.key === 'w') { wrapper.toggle(); return true; }
+      if (event.key === 'w' && wrapper) { wrapper.toggle(); return true; }
       if (event.key === 'e' && expander) { expander.toggle(); return true; }
       if (!logControls) return false;
       if (event.key === 'F') { logControls.toggle(); return true; }
@@ -1232,13 +1251,16 @@
 
   window.agtermTextSearchSet = (query, revision, typed) => finder.set(query, revision, typed === true);
   window.agtermTextSearchStep = (forward, query, revision) => finder.step(forward, query, revision);
-  window.agtermTextSetWrap = (value) => wrapper.set(value === true);
+  window.agtermTextSetWrap = (value) => wrapper && wrapper.set(value === true);
   window.agtermTextChangeStep = (forward) => (changes ? changes.step(forward) : { count: 0, current: 0 });
   window.agtermTextFileGo = (target) => (files && files.goTo(String(target))) || { count: 0, current: 0 };
   window.agtermTextNavigation = () => ({ top: scroller.scrollTop, entered: changes ? changes.picked() : false,
-                                         file: files ? files.pinned() : 0, line: log ? 0 : topSlot(),
+                                         file: files ? files.pinned() : 0, line: log || markdown ? 0 : topSlot(),
                                          focused: document.activeElement === finder.field,
                                          start: finder.field.selectionStart, end: finder.field.selectionEnd });
+  window.agtermTextHideSearch = () => {
+    if (document.activeElement === finder.field) finder.field.blur();
+  };
   window.agtermTextFocusSearch = () => {
     finder.field.focus();
     finder.field.select();

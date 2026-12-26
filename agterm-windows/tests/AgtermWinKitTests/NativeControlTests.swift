@@ -121,6 +121,7 @@ private final class FakeHost: NativeControlHost {
     }
 
     var navigationOrder: [UUID] { localSessions.map(\.id) }
+    var shownSessionIDs: Set<UUID> = []
     var navigationHistory = NavigationHistory()
     var statuses: [UUID: AgentStatus] = [:]
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
@@ -255,6 +256,7 @@ private final class FakeHost: NativeControlHost {
 
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
+    var webPagesShared = false
     var leadRefusal: String?
     var leads: [(UUID, StatusPane)] = []
     var coveredPanes: Set<UUID> = []
@@ -271,6 +273,7 @@ private final class FakeHost: NativeControlHost {
         return clearRefusal
     }
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
+    func setWebPagesShared(_ shared: Bool) { webPagesShared = shared }
     var serverUpdates = ServerUpdatePolicy.ask
     func setServerUpdates(_ policy: ServerUpdatePolicy) { serverUpdates = policy }
     var sidebarDensity = SidebarDensity.standard
@@ -397,6 +400,8 @@ private final class FakeHost: NativeControlHost {
     func textPageStore(_ id: UUID) -> AppStore? { localStore.session(withID: id) == nil ? nil : localStore }
     func textPageStep(_ id: UUID, forward: Bool, changes: Bool) async -> TextPageStep? { textSteps.isEmpty ? nil : textSteps.removeFirst() }
     func textPageGo(_ id: UUID, file: String) async -> TextPageStep? { textSteps.isEmpty ? nil : textSteps.removeFirst() }
+    func textPageHideSearch(_ id: UUID) {}
+    var pageZoom: Double { 1 }
     func textPageChanged(_ id: UUID) { textChanges.append(id) }
 
     func closeOverlay(_ id: UUID) {
@@ -1255,6 +1260,16 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next")), host).result?.id == a.uuidString)
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "2")), host).result?.id == b.uuidString)
         #expect(!(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "sideways")), host).ok))
+    }
+
+    @Test func visibleGoStepsOnlyThroughTheRowsTheSidebarShows() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b"), c = host.add("c")
+        host.shownSessionIDs = [a, c]
+        host.selectedSession = a
+        #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next-visible")), host).result?.id == c.uuidString)
+        host.selectedSession = b
+        #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "prev-visible")), host).result?.id == a.uuidString)
     }
 
     @Test func backAndForwardStepTheWindowsHistoryAndTheTreeReportsThem() async throws {
@@ -2705,6 +2720,26 @@ struct NativeControlSidebarPanelTests {
         #expect(await panel(.sidebarPanelClose, host).ok)
         #expect(await node(host) == nil)
         #expect(await panel(.sidebarPanelClose, host).error == AppStore.noSidebarPanel)
+    }
+
+    @Test func heightKeepsThePageAndTheFoldAndRefusesNoPanelOrNoPoints() async {
+        let host = FakeHost()
+        var height = ControlArgs()
+        height.height = 90
+        #expect(await panel(.sidebarPanelHeight, host, height).error == AppStore.noSidebarPanel)
+        var args = ControlArgs()
+        args.html = FileManager.default.temporaryDirectory.appendingPathComponent("panel.html").path
+        #expect(await panel(.sidebarPanelOpen, host, args).ok)
+        let page = host.localStore.sidebarPanel?.overlay.id
+        #expect(await panel(.sidebarPanelCollapse, host).ok)
+        #expect(await panel(.sidebarPanelHeight, host, height).ok)
+        #expect(await node(host)?.height == 90)
+        #expect(await node(host)?.collapsed == true)
+        #expect(host.localStore.sidebarPanel?.overlay.id == page)
+        height.height = 0
+        #expect(await panel(.sidebarPanelHeight, host, height).error == "height must be a positive number of points")
+        #expect(await panel(.sidebarPanelHeight, host).error == "height must be a positive number of points")
+        #expect(await node(host)?.height == 90)
     }
 
     @Test func aServerWindowThatIsNotOpenTakesNoPanel() async {

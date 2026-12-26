@@ -20,6 +20,8 @@ C-boundary concurrency before changing the bridge.
 - The iPhone app follows the Mac's visual rules: order, icons, labels, colors and status marks.
   A difference needs a reason that comes from iOS or from data the phone is not sent; a phone or sidebar change
   checks the other side.
+- Keep keyboard handling for particular languages simple.
+  Special cases such as Vietnamese input are best effort when full support would add significant complexity.
 - A change to how the phone feels under the finger (scrolling, gestures, animation) is judged by Eugene on an
   ad-hoc build on his phone (`.claude/rules/local-builds.md`), installed as soon as a candidate exists;
   simulator numbers only size it.
@@ -52,7 +54,8 @@ C-boundary concurrency before changing the bridge.
 - For each hideable titlebar/sidebar element, ask whether it should join host-free `InterfaceElement` and
   Settings > Interface. Never add that preference without approval.
   A control enabled there stays visible and is disabled when it cannot act; never show or hide it by state.
-  The one exception is the update button: it shows only while an update is waiting, and disappears otherwise.
+  Two exceptions: the update button shows only while an update is waiting, and a workspace's triangle only while the
+  workspace has rows.
 - The HTML overlay displays a page over a session; it is not a browser.
   Moving within what the page was opened with is in scope: an HTML file's grant folder, a markdown file's link
   root, a URL page's origin, and any origin for a `--browse` page; a terminal click may replace a hidden clicked page.

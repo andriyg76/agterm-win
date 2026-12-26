@@ -8,6 +8,7 @@ import agtermCore
 extension NativeControl {
     static let sidebarPanelCommands: Set<agtermCore.Command> = [
         .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand,
+        .sidebarPanelHeight,
     ]
 
     public static let serverWindowPanelRefusal = "the server window is not open"
@@ -24,6 +25,9 @@ extension NativeControl {
             let allWindows = args?.allWindows == true
             if allWindows, args?.window != nil { return failure("--all-windows and --window are exclusive") }
             open = (html, height, allWindows)
+        }
+        if request.cmd == .sidebarPanelHeight, (args?.height ?? 0) <= 0 {
+            return failure("height must be a positive number of points")
         }
         func panel(_ html: String, height: Int) -> SidebarPanel {
             SidebarPanel(overlay: HtmlOverlay(source: .file(path: html, grantRoot: args?.cwd), javascript: args?.javascript == true),
@@ -60,6 +64,9 @@ extension NativeControl {
             guard store.sidebarPanel != nil else { return failure(AppStore.noSidebarPanel) }
             if let refusal = store.reloadSidebarPanel() { return failure(refusal.message) }
             target.reloadSidebarPanel()
+        case .sidebarPanelHeight:
+            // keeps the page loaded and a folded panel folded, as a drag on its edge does
+            guard store.setSidebarPanelHeight(args?.height ?? 0) else { return failure(AppStore.noSidebarPanel) }
         default:
             guard store.setSidebarPanelCollapsed(request.cmd == .sidebarPanelCollapse) else { return failure(AppStore.noSidebarPanel) }
         }

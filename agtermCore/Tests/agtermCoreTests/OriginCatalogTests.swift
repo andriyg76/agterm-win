@@ -46,6 +46,16 @@ final class OriginCatalogTests {
         return await catalog.book.serve(ControlRequest(cmd: cmd, target: target, args: args), opID: opID, host: host)
     }
 
+    // agterm-win cannot answer sidebar.panel.attach, so its catalog offers no panel a phone would fail to load
+    @Test func aHostThatServesNoPanelLeavesItOutOfTheCatalog() {
+        let page = HtmlOverlay(source: .file(path: "/tmp/docs/limits.html", grantRoot: "/tmp/docs"))
+        store.openSidebarPanel(SidebarPanel(overlay: page, height: 170, collapsed: false))
+        #expect(catalog.hub.snapshot().panel?.page == page.id)
+
+        catalog.servesPanel = false
+        #expect(catalog.hub.snapshot().panel == nil)
+    }
+
     // an operation resuming after its window reopened once saved the closed store over the new one's file
     @Test func anOperationResumingAfterAReopenSavesThroughTheReopenedStore() async throws {
         let (pending, resume) = try await suspendedRename()

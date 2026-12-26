@@ -185,7 +185,14 @@ private func claimStateDirectory() {
     }
     log(.error, "agterm-win not starting: \(reason)")
     Startup.abandon()
-    _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
+    // a launch COM made for a console hand-over (#908) ends at once: nobody asked for this window, and a dialog would keep
+    // the process (and its files) until dismissed. It turns the hand-over down first, so Windows opens the program in its
+    // own console right away rather than after waiting out the class this process would never register.
+    if CommandLine.arguments.contains(where: { ["-embedding", "/embedding"].contains($0.lowercased()) }) {
+        DefaultTerminal.refuse()
+    } else {
+        _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
+    }
     exit(1)
 }
 
@@ -313,6 +320,7 @@ MainActor.assumeIsolated {
 
 var message = MSG()
 while GetMessageW(&message, nil, 0, 0) {
+    if MainActor.assumeIsolated({ SettingsWindow.current?.undoClose(message) == true }) { continue }
     // Tab, Enter and Esc move through Settings' controls as in a dialog
     if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
     if let addPhone = MainActor.assumeIsolated({ AddPhoneWindow.current?.handle }), IsDialogMessageW(addPhone, &message) { continue }
