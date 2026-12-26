@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win: системний термінал Windows</title>
+    <meta
+      name="description"
+      content="Зробіть agterm-win системним терміналом Windows 11: консольні програми, запущені поза терміналом, відкриваються як сесії в agterm. Як увімкнути, що лишається окремо і як повернути все назад."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win: системний термінал Windows" />
+    <meta
+      property="og:description"
+      content="Зробіть agterm-win системним терміналом Windows 11: консольні програми, запущені поза терміналом, відкриваються як сесії в agterm. Як увімкнути, що лишається окремо і як повернути все назад."
+    />
+    <meta property="og:image" content="../assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/default-terminal" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/default-terminal" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/default-terminal" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=14" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="./#install" class="keep">встановлення</a>
+          <a href="./#features">можливості</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">рецепти</a>
+          <a href="./#agents">API керування</a>
+          <a href="gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../default-terminal" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="default-terminal" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win · посібник</div>
+        <h1>agterm як системний термінал Windows</h1>
+        <p class="lede">
+          Консольна програма, запущена поза терміналом (файл <code>.bat</code>, <code>cmd</code> з вікна «Виконати»,
+          інструмент, що відкриває консоль), відкривається новою сесією в agterm, а не в консольному вікні. Потрібні
+          Windows 11 і agterm-win 0.49.3 або новіший, з інсталятора чи портативний.
+        </p>
+        <p class="toc">
+          <a href="#turn-on">Як увімкнути</a> · <a href="#outside">Що лишається окремо</a> · <a href="#back">Як повернути назад</a>
+        </p>
+      </div>
+
+      <section id="turn-on">
+        <div class="wrap">
+          <h2><a class="anchor" href="#turn-on">Як увімкнути</a></h2>
+          <p class="sub">Вимкнено, доки ви не виберете самі.</p>
+          <ul>
+            <li><strong>В agterm:</strong> увімкніть Settings ▸ System ▸ <em>Open console programs in agterm</em> і натисніть Save.</li>
+            <li><strong>Під час першого запуску:</strong> agterm один раз запропонує це разом із <a href="ssh#links">посиланнями ssh://</a>.</li>
+            <li><strong>В інсталяторі:</strong> позначте задачу <em>Open console programs in agterm (Windows' default terminal)</em>.</li>
+          </ul>
+          <p><img src="../assets/crops/settings-default-terminal.webp" width="774" height="215" loading="lazy" alt="Settings ▸ System в agterm: увімкнено Open console programs in agterm, поруч кнопка налаштувань самої Windows" /></p>
+          <p>Вибір діє лише для вашого облікового запису Windows і не потребує прав адміністратора. Якщо agterm не запущено,
+            Windows запустить його сама.</p>
+        </div>
+      </section>
+
+      <section id="outside">
+        <div class="wrap">
+          <h2><a class="anchor" href="#outside">Що лишається окремо</a></h2>
+          <ul>
+            <li><strong>Програми, запущені від імені адміністратора,</strong> мають власне консольне вікно.</li>
+            <li><strong>Windows 10</strong> не вміє передавати консолі іншому терміналу.</li>
+            <li><strong>Версія з Microsoft Store</strong> поки не може бути системним терміналом.</li>
+            <li><strong>Якщо agterm-server працює на самій Windows,</strong> такі програми відкриваються у звичайній консолі
+              Windows. Сервер у WSL, Docker чи на іншому хості на це не впливає.</li>
+            <li>Така сесія закінчується разом з agterm: вона не працює далі у фоні, як
+              <a href="./#keep-work">жива сесія</a>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="back">
+        <div class="wrap">
+          <h2><a class="anchor" href="#back">Як повернути назад</a></h2>
+          <ul>
+            <li>Вимкніть те саме налаштування або видаліть agterm: повернеться попередній системний термінал.</li>
+            <li>Або виберіть інший термінал у Windows: цю сторінку відкриває кнопка <em>Windows Settings…</em> поруч із
+              налаштуванням. Вибір, зроблений там, agterm не змінює.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт для Windows термінала <a href="https://agterm.com">agterm</a> від Umputun, з дизайном інтерфейсу за мотивами <a href="https://github.com/yeroo/agwinterm">agwinterm</a> і підходом до хостів з <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
