@@ -22,6 +22,12 @@
   into a terminal's text keeps the keyboard there, and a field you chose yourself, such as a page, the find bar or a
   rename, keeps it too.
 - **Shift+Esc closes the palettes and the Attention list.** An Esc pressed while Shift was still down left them open.
+- **A held shortcut steps once for every repeat, also on a busy machine.** Holding Ctrl+Alt+Right could stop a session
+  short of where the held key should have taken it, about one time in ten (more on a loaded machine): when a session
+  switch took longer than the key's repeat, Windows merged the repeats that came meanwhile into one, and agterm stepped
+  once for all of them. It now takes all of them in one switch, so a long hold neither loses steps nor goes on stepping
+  after the key is up; a session it passes over is not visited and keeps its unseen mark. A shortcut that does not
+  repeat still runs once.
 
 ## Infrastructure
 
@@ -37,3 +43,4 @@ Fixes
 - agtermctl insert --submit presses Return only in the field that took the text.
 - A question that came while the window was behind takes the keyboard when the window comes forward.
 - Shift+Esc closes the palettes and the Attention list.
+- A held shortcut steps once for every repeat, also on a busy machine.

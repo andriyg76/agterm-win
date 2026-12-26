@@ -104,6 +104,9 @@ final class NativeTerminal {
     /// onWindowCommand takes the commands a terminal inside a window passes up (New and Close Session, Quit); without
     /// it those shortcuts are not taken and Quit closes the terminal's own window.
     var onWindowCommand: ((NativeMenu.Command) -> Void)?
+    /// onWindowSteps takes a session step a held key's merged repeats ask for `steps` times at once, and answers whether
+    /// it could: one switch to where those steps lead rather than one switch for each. Nil, or false, runs it once.
+    var onWindowSteps: ((NativeMenu.Command, Int) -> Bool)?
     /// onFontSize takes a font command's new size, for a window that sizes all its terminals together.
     var onFontSize: ((Float) -> Void)?
     /// onLink takes a Ctrl+clicked web link or path and whether Shift was held; without it only a web link opens, in the browser.
@@ -995,6 +998,8 @@ final class NativeTerminal {
         case custom(CustomCommand)
         /// consumed is a key the keymap took without a command: a leader, or the key that abandoned one.
         case consumed
+
+        var command: NativeMenu.Command? { if case .command(let command) = self { command } else { nil } }
     }
 
     /// shortcut is what a key chord does: the fixed editing chords (WindowsKeymap.reserved; Ctrl+C copies only
@@ -1020,8 +1025,11 @@ final class NativeTerminal {
         }
     }
 
-    /// key sends what a non-character key types; false leaves the key to Windows (Alt+F4, Alt+Space).
-    fileprivate func key(_ key: Int32, repeating: Bool) -> Bool {
+    /// key sends what a non-character key types; false leaves the key to Windows (Alt+F4, Alt+Space). `count` is the
+    /// message's repeat count: Windows merges a held key's repeats into one message while the window is busy (a session
+    /// switch on a loaded machine). A session step takes them all in one switch, so a long hold neither loses steps nor
+    /// queues switches that would go on after the key is up; any other repeating command runs once per message.
+    fileprivate func key(_ key: Int32, repeating: Bool, count: Int = 1) -> Bool {
         if repeating, key == heldKey {
             dropQueuedCharacters()
             return true
@@ -1039,11 +1047,13 @@ final class NativeTerminal {
         if let shortcut = shortcut(key, repeating: repeating) {
             // TranslateMessage already queued the chord's WM_CHAR (^C, ^V, ^_), which must not type
             dropQueuedCharacters()
-            switch shortcut {
-            case .command(let command): perform(command)
-            case .custom(let command): NativeApp.runCustomCommand(command, from: self)
-            case .consumed: break
+            // the merged repeats go through the keymap as repeats: only a command that repeats steps further
+            if case .command(let command) = shortcut, count > 1, let onWindowSteps {
+                var steps = 1
+                while steps < count, self.shortcut(key, repeating: true)?.command == command { steps += 1 }
+                if steps > 1, onWindowSteps(command, steps) { return true }
             }
+            run(shortcut)
             return true
         }
         // app shortcuts stay the app's; any other press in a pane whose question waits on the phone list hands it back
@@ -1089,6 +1099,14 @@ final class NativeTerminal {
         onKeystroke?(.other)
         onUserInput?(.other)
         return true
+    }
+
+    private func run(_ shortcut: Shortcut) {
+        switch shortcut {
+        case .command(let command): perform(command)
+        case .custom(let command): NativeApp.runCustomCommand(command, from: self)
+        case .consumed: break
+        }
     }
 
     private func dropQueuedCharacters() {
@@ -1422,7 +1440,10 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
             native.restartBlink()
             native.perfKeyPressed(wParam)
             let repeating = lParam & (1 << 30) != 0
-            return native.key(Int32(truncatingIfNeeded: wParam), repeating: repeating) ? 0 : DefWindowProcW(window, message, wParam, lParam)
+            // a window that falls behind a held key gets its repeats merged into one message, counted in the low word
+            let count = max(Int(lParam & 0xFFFF), 1)
+            return native.key(Int32(truncatingIfNeeded: wParam), repeating: repeating, count: count) ? 0
+                : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_CHAR):
             native.character(UInt16(truncatingIfNeeded: wParam), alt: false)
             return 0

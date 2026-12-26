@@ -276,6 +276,11 @@ final class NativeShell {
     /// terminalClickAt is when a click into one of the window's terminals activated it (GetTickCount64), 0 once
     /// cameToFront read it: the window that click brings forward keeps the keyboard there.
     var terminalClickAt: UInt64 = 0
+    /// heldSteps is how many steps the session step running now takes: more than 1 only inside `windowSteps`.
+    var heldSteps = 1
+    /// testStepDelay is how long a session step holds the window after it switches under the slow-session-step test hook
+    static let testStepDelay = TestHooks.enabled(.slowSessionStep)
+        ? DWORD(ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_STEP_MS"].flatMap { Int($0) }.map { max(0, min($0, 5000)) } ?? 0) : 0
     /// pickSeedQuery is the query the shown pick opened with while it is unedited: its `--select` seed holds until
     /// then, since the field's own change notices arrive after the first list.
     private var pickSeedQuery: String?
@@ -1132,6 +1137,7 @@ final class NativeShell {
     func makeTerminal() -> NativeTerminal {
         let terminal = NativeTerminal(parent: window, points: terminalPoints)
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        terminal.onWindowSteps = { [unowned self] in windowSteps($0, $1) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         wirePaste(terminal)
         terminal.setDPI(dpi)
@@ -2534,8 +2540,19 @@ final class NativeShell {
         return session?.pageOverlay?.hidden ?? session?.overlay?.state.hidden
     }
 
+    /// windowSteps runs a session step `steps` times in one switch, for a held key whose repeats Windows merged: the
+    /// selection moves that far in the sidebar's order, as that many separate steps would, and only the session it lands
+    /// on is shown. False for any other command, which the terminal then runs once.
+    func windowSteps(_ command: NativeMenu.Command, _ steps: Int) -> Bool {
+        guard [.nextSession, .previousSession, .nextVisibleSession, .previousVisibleSession].contains(command) else { return false }
+        heldSteps = max(steps, 1)
+        defer { heldSteps = 1 }
+        windowCommand(command)
+        return true
+    }
+
     func windowCommand(_ command: NativeMenu.Command) {
-        log("native shell: \(command)")
+        log(heldSteps > 1 ? "native shell: \(command) x\(heldSteps)" : "native shell: \(command)")
         userMoves += 1
         defer { userMoves -= 1 }
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
@@ -2571,12 +2588,26 @@ final class NativeShell {
                 closeFromUI(selected)
             }
         case .nextSession, .previousSession:
-            if let next = SessionSidebar.neighbor(of: selected, in: tagged, forward: command == .nextSession) {
+            var next: Foundation.UUID?
+            for _ in 0..<heldSteps {
+                guard let step = SessionSidebar.neighbor(of: next ?? selected, in: tagged, forward: command == .nextSession) else { break }
+                next = step
+            }
+            if let next {
                 select(next)
                 focus()
+                if Self.testStepDelay > 0 { Sleep(Self.testStepDelay) }
             }
         case .nextVisibleSession, .previousVisibleSession:
-            if let next = SessionSidebar.visibleNeighbor(of: selected, in: tagged, shown: shownSessionIDs, forward: command == .nextVisibleSession) {
+            let shown = shownSessionIDs
+            var next: Foundation.UUID?
+            for _ in 0..<heldSteps {
+                // a step with nowhere further to go keeps the last one, as a separate press past it would
+                guard let step = SessionSidebar.visibleNeighbor(of: next ?? selected, in: tagged, shown: shown,
+                                                                forward: command == .nextVisibleSession) else { break }
+                next = step
+            }
+            if let next {
                 select(next)
                 focus()
             }
@@ -3338,6 +3369,7 @@ final class NativeShell {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        terminal.onWindowSteps = { [unowned self] in windowSteps($0, $1) }
         wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         terminal.onExit = { [unowned self, weak frame] code in
@@ -6342,6 +6374,7 @@ extension NativeShell: NativeControlHost {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        terminal.onWindowSteps = { [unowned self] in windowSteps($0, $1) }
         wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         // weak: the frame owns the terminal that holds these

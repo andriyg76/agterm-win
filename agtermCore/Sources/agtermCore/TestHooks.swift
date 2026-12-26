@@ -17,6 +17,9 @@ public enum TestHook: String, CaseIterable, Sendable {
     /// `AGTERM_WIN_TEST_SSH_AGENT` (missing, stopped or running) stands in for Windows' SSH agent as Settings ▸ System and
     /// an `ssh://` link find it, so a case covers each state without touching the machine's ssh-agent service
     case sshAgent = "ssh-agent"
+    /// `AGTERM_WIN_TEST_STEP_MS` milliseconds a Windows session step holds the window after it switches, so a held key's
+    /// repeats queue up and Windows merges them on any machine, as on a loaded one
+    case slowSessionStep = "slow-session-step"
 }
 
 /// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names, in every build.
