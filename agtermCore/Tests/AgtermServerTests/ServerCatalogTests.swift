@@ -311,6 +311,39 @@ struct ServerCatalogTests {
         #expect(rev == snapshot.rev + 1)
     }
 
+    @Test func aSubscriberRightAfterAShellExitsDoesNotGetItsSession() async throws {
+        let exited = try await newSession(), live = try await newSession(), lost = try await newSession()
+        let record = { (session: Session) in ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: 0, leaderPID: 7) }
+        harness.observer.apply([record(exited), record(live), record(lost)], listedAt: Date().addingTimeInterval(1))
+        FileManager.default.createFile(atPath: harness.panes.exitRecord(exited.paneIdentity), contents: nil)
+        harness.runner.records = [record(live)]
+        let observer = harness.observer
+        harness.actions.streams.freshListing = { await observer.listing() }
+        harness.actions.streams.freshListingLimit = .seconds(300)
+        var fds: [Int32] = [-1, -1]
+        #expect(socketpair(AF_UNIX, UnixSocket.streamType, 0, &fds) == 0)
+        defer { close(fds[1]) }
+        let viewer = fds[1]
+        // ceilings: the full run holds the main actor for minutes, and each step here waits on it
+        var timeout = timeval(tv_sec: 300, tv_usec: 0)
+        setsockopt(viewer, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        try sendNoSignal(viewer, try CatalogCodec.encode(.hello(CatalogHello(version: 1))))
+
+        #expect(harness.actions.streams.adopt(fds[0], request: ControlRequest(cmd: .catalogSubscribe),
+                                              response: ControlResponse(ok: true), written: true))
+        let opening = await offPool { [Self.readFrame(viewer), Self.readFrame(viewer)] }
+
+        guard case .snapshot(let snapshot)? = opening[1] else {
+            Issue.record("unexpected opening \(opening)")
+            return
+        }
+        let rows = Dictionary(uniqueKeysWithValues: snapshot.workspaces.flatMap(\.sessions).map { ($0.id, $0) })
+        #expect(rows[exited.id] == nil)
+        #expect(rows[live.id]?.fields.lifecycle == .live)
+        // a daemon gone with no exit record is lost, not exited: the row stays, ended, which a phone reads as gone
+        #expect(rows[lost.id]?.fields.lifecycle == .ended)
+    }
+
     @Test func eachServerRunHasItsOwnEpoch() throws {
         let other = try ServerHarness()
 
