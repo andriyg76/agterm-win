@@ -35,8 +35,14 @@ public enum PageShortcutKeys {
     }
 
     /// chord reads `script`'s message, nil for any other message or a key the keymap has no name for.
-    public static func chord(fromMessage json: String) -> Chord? {
-        guard let press = try? JSONDecoder().decode(Message.self, from: Data(json.utf8)).agtermPageChord else { return nil }
-        return WindowsKeymap.chord(virtualKey: press.key, control: press.ctrl, alt: press.alt, shift: press.shift, win: false)
+    public static func chord(fromMessage json: String) -> Chord? { press(fromMessage: json)?.chord }
+
+    /// press is `chord(fromMessage:)` with the virtual key and modifiers (1 Ctrl, 2 Alt, 4 Shift) the message names,
+    /// which the host checks against a press the browser saw before it runs the chord.
+    public static func press(fromMessage json: String) -> (chord: Chord, key: Int32, mods: Int32)? {
+        guard let press = try? JSONDecoder().decode(Message.self, from: Data(json.utf8)).agtermPageChord,
+              let chord = WindowsKeymap.chord(virtualKey: press.key, control: press.ctrl, alt: press.alt, shift: press.shift, win: false)
+        else { return nil }
+        return (chord, press.key, (press.ctrl ? 1 : 0) | (press.alt ? 2 : 0) | (press.shift ? 4 : 0))
     }
 }

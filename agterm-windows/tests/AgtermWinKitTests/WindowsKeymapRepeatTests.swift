@@ -75,4 +75,10 @@ struct WindowsKeymapRepeatTests {
         #expect(PageShortcutKeys.chord(fromMessage: #"{"agtermPageChord":{"key":17,"ctrl":true,"alt":false,"shift":false}}"#) == nil)
         #expect(PageShortcutKeys.script.contains("e.repeat") && PageShortcutKeys.script.contains("defaultPrevented"))
     }
+
+    @Test func aPageChordMessageNamesTheKeyAndModifiersTheHostChecks() {
+        let press = PageShortcutKeys.press(fromMessage: #"{"agtermPageChord":{"key":90,"ctrl":true,"alt":false,"shift":true}}"#)
+        #expect(press?.key == 90 && press?.mods == 5 && press?.chord == chord("z", [.control, .shift]))
+        #expect(PageShortcutKeys.press(fromMessage: #"{"agtermPageChord":{"key":75,"ctrl":false,"alt":true,"shift":false}}"#)?.mods == 2)
+    }
 }

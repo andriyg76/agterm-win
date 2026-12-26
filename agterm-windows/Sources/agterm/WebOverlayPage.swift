@@ -304,8 +304,9 @@ final class WebOverlayPage: OverlayPage {
                 onReload?()
             } else if token == 0, json == PageEscapeKeys.findMessage {
                 onFind?()
-            } else if token == 0, let chord = PageShortcutKeys.chord(fromMessage: json) {
-                onChord?(chord)
+            } else if token == 0, let press = PageShortcutKeys.press(fromMessage: json) {
+                // a page's own script can post this message: only a chord the browser saw pressed runs
+                if nt_page_took_key(page, press.key, press.mods) != 0 { onChord?(press.chord) }
             } else if token == 0, let zoom = Self.zoom(json) {
                 onZoom?(zoom)
             } else if token == 0 {
