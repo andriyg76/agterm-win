@@ -4,6 +4,9 @@ import Testing
 
 @MainActor
 struct PhonePushTests {
+    // every wait's bound: a full parallel run on a loaded Windows VM held main-actor work back for minutes
+    nonisolated static let patience: Duration = .seconds(600)
+
     actor Relay {
         var alerts: [PhonePush.Alert] = []
         var answer: PhonePush.Answer = .sent
@@ -27,7 +30,7 @@ struct PhonePushTests {
         }
 
         func taken(_ count: Int) async -> Bool {
-            let deadline = ContinuousClock.now + .seconds(120)
+            let deadline = ContinuousClock.now + PhonePushTests.patience
             while alerts.count < count, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
@@ -36,7 +39,7 @@ struct PhonePushTests {
     }
 
     // resumed by the settle itself: in a full parallel run the main actor queues PhonePush's task behind every other
-    // suite's main-actor work for tens of seconds, so a polling deadline failed there and hung on Windows
+    // suite's main-actor work for minutes, so a polling deadline failed there and hung on Windows
     @MainActor
     final class Settled {
         private var count = 0
@@ -56,7 +59,7 @@ struct PhonePushTests {
             guard count < awaited else { return true }
             let target = awaited
             let guardrail = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(120))
+                try? await Task.sleep(for: PhonePushTests.patience)
                 self?.expire(target)
             }
             defer { guardrail.cancel() }
@@ -77,7 +80,7 @@ struct PhonePushTests {
 
         func wait() async -> Bool {
             waiting += 1
-            let deadline = ContinuousClock.now + .seconds(120)
+            let deadline = ContinuousClock.now + PhonePushTests.patience
             while !opened, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
@@ -96,7 +99,7 @@ struct PhonePushTests {
         func wait() async {
             waiting += 1
             let mine = waiting
-            let deadline = ContinuousClock.now + .seconds(120)
+            let deadline = ContinuousClock.now + PhonePushTests.patience
             while released < mine, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
@@ -105,7 +108,7 @@ struct PhonePushTests {
 
         func drain() async -> Bool {
             released = waiting
-            let deadline = ContinuousClock.now + .seconds(120)
+            let deadline = ContinuousClock.now + PhonePushTests.patience
             while resumed < waiting, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
@@ -115,7 +118,7 @@ struct PhonePushTests {
         func pass() async -> Bool {
             let target = waiting
             released = target
-            let deadline = ContinuousClock.now + .seconds(120)
+            let deadline = ContinuousClock.now + PhonePushTests.patience
             while waiting == target, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
@@ -612,7 +615,7 @@ struct PhonePushTests {
         let gate = Gate()
         push.paneQuiet = { _, _ in await gate.wait() }
         for index in 0...PhonePush.inFlightLimit { block(try session("s\(index)")) }
-        let deadline = ContinuousClock.now + .seconds(120)
+        let deadline = ContinuousClock.now + PhonePushTests.patience
         while gate.waiting < PhonePush.inFlightLimit, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
