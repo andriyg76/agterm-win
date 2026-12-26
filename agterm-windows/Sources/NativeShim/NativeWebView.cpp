@@ -3,7 +3,10 @@
 #include "../../vendor/webview2/include/WebView2.h"
 #include <wrl.h>
 
+#include "NativeBuffer.h"
+
 #include <shlwapi.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,12 +37,15 @@ struct PageResource {
   ComPtr<ICoreWebView2Deferral> deferral;
 };
 
+const wchar_t *const kFocusFind = L"window.agtermTextFocusSearch && window.agtermTextFocusSearch()";
+
 struct PageView {
   HWND parent = nullptr;
   HWND host = nullptr;
   ComPtr<ICoreWebView2Controller> controller;
   ComPtr<ICoreWebView2> web;
   int32_t state = 0; // 0 loading, 1 loaded, 2 failed
+  bool findPending = false; // Ctrl+F came while loading: Find takes the keys once the document has drawn it
   wchar_t error[256]{};
   wchar_t title[512]{};
   bool canGoBack = false, canGoForward = false;
@@ -48,6 +54,10 @@ struct PageView {
   wchar_t *pendingHtml = nullptr;
   wchar_t dataFolder[MAX_PATH]{};
   bool persistent = false;
+  // an isolated page runs InPrivate on a profile of its own (`p<pid>-<profile>`) in the shared browser (takeProfile)
+  bool isolated = false;
+  unsigned profile = 0;
+  ComPtr<ICoreWebView2Environment> env;
   bool pendingFile = false;
   wchar_t *scripts = nullptr;
   wchar_t *startScript = nullptr;
@@ -69,20 +79,34 @@ struct PageView {
   // a failed page's keys are the app's (nt_page_keys_off): the host keeps the focus and the document gets none
   bool keysOff = false;
   bool webFocused = false;
+  // the last Ctrl or Alt key the browser saw pressed (nt_page_took_key): a page's chord message counts only for it
+  UINT pressedKey = 0;
+  int32_t pressedMods = 0;
+  ULONGLONG pressedAt = 0;
+  // the zoom the app set (nt_page_zoom); a change WebView2 reports away from it is the user's Ctrl+wheel or Ctrl+plus/minus
+  double zoom = 1;
 };
 
 constexpr UINT kPageRefocus = WM_APP + 0x52;
 
-// a page that keeps no login runs InPrivate, so its cookies and storage end with it, as a Mac's non-persistent store does;
-// a persistent page takes the saved default profile that nt_browser_clear empties
+// a page that keeps no login runs InPrivate, so its cookies and storage end with its browser; InPrivate pages of one
+// profile share them, so a page that must not see another's (NT_PAGE_ISOLATED) gets a profile of its own. A persistent
+// page takes the saved default profile that nt_browser_clear empties
 HRESULT createController(PageView *view, ICoreWebView2Environment *env, ICoreWebView2CreateCoreWebView2ControllerCompletedHandler *done) {
+  if (view->persistent) return env->CreateCoreWebView2Controller(view->host, done);
+  // a runtime that cannot open a page InPrivate refuses it rather than open it on the saved profile
   ComPtr<ICoreWebView2Environment10> env10;
   ComPtr<ICoreWebView2ControllerOptions> options;
-  if (!view->persistent && SUCCEEDED(env->QueryInterface(IID_PPV_ARGS(&env10))) &&
-      SUCCEEDED(env10->CreateCoreWebView2ControllerOptions(&options)) && SUCCEEDED(options->put_IsInPrivateModeEnabled(TRUE))) {
-    return env10->CreateCoreWebView2ControllerWithOptions(view->host, options.Get(), done);
+  HRESULT hr = env->QueryInterface(IID_PPV_ARGS(&env10));
+  if (SUCCEEDED(hr)) hr = env10->CreateCoreWebView2ControllerOptions(&options);
+  if (SUCCEEDED(hr)) hr = options->put_IsInPrivateModeEnabled(TRUE);
+  wchar_t name[32];
+  if (SUCCEEDED(hr) && view->isolated) {
+    bool named = _snwprintf_s(name, 32, _TRUNCATE, L"p%lu-%u", GetCurrentProcessId(), view->profile) >= 0;
+    hr = named ? options->put_ProfileName(name) : E_FAIL;
   }
-  return env->CreateCoreWebView2Controller(view->host, done);
+  if (FAILED(hr)) return hr;
+  return env10->CreateCoreWebView2ControllerWithOptions(view->host, options.Get(), done);
 }
 
 void changed(PageView *view) { PostMessageW(GetAncestor(view->host, GA_ROOT), NT_PAGE_STATE, 0, 0); }
@@ -288,6 +312,111 @@ void fileUri(wchar_t *out, size_t outChars, const wchar_t *path) {
   }
 }
 
+void removeTree(const wchar_t *folder) {
+  wchar_t from[MAX_PATH + 2]{};
+  wcsncpy_s(from, MAX_PATH, folder, _TRUNCATE); // double-null terminated
+  SHFILEOPSTRUCTW op{};
+  op.wFunc = FO_DELETE;
+  op.pFrom = from;
+  op.fFlags = FOF_NO_UI;
+  SHFileOperationW(&op);
+}
+
+// An isolated page's profile `p<pid>-<n>` is InPrivate, so nothing of it outlives its browser in memory, but WebView2
+// still makes a folder for it, EBWebView\WV2Profile_p<pid>-<n>. A name is never given twice: an InPrivate profile of the
+// same name in a live browser can still hold the data of a page that closed, and the process id keeps another agterm on
+// the same folder from taking it. A browser's exit removes the folders of its pages' profiles (watchProfile); the first
+// isolated page of a run removes those of processes no longer running, and the `pages` folders of builds before this.
+unsigned profileNext = 0;
+struct ProfileBrowser {
+  UINT32 pid = 0;
+  ComPtr<ICoreWebView2Environment5> env;
+  EventRegistrationToken token{};
+  shim::Buffer<unsigned> numbers;
+};
+shim::Buffer<ProfileBrowser *> profileBrowsers;
+
+bool running(DWORD pid) {
+  HANDLE process = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+  DWORD code = 0;
+  bool alive = process && GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+  if (process) CloseHandle(process);
+  return alive;
+}
+
+void sweepProfiles(const wchar_t *base) {
+  wchar_t pattern[MAX_PATH], folder[MAX_PATH];
+  if (_snwprintf_s(folder, MAX_PATH, _TRUNCATE, L"%ls\\pages", base) >= 0) removeTree(folder);
+  if (_snwprintf_s(pattern, MAX_PATH, _TRUNCATE, L"%ls\\EBWebView\\WV2Profile_p*", base) < 0) return;
+  WIN32_FIND_DATAW found{};
+  HANDLE find = FindFirstFileW(pattern, &found);
+  if (find == INVALID_HANDLE_VALUE) return;
+  do {
+    if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+    DWORD pid = wcstoul(found.cFileName + wcslen(L"WV2Profile_p"), nullptr, 10);
+    if (running(pid)) continue;
+    if (_snwprintf_s(folder, MAX_PATH, _TRUNCATE, L"%ls\\EBWebView\\%ls", base, found.cFileName) >= 0) removeTree(folder);
+  } while (FindNextFileW(find, &found));
+  FindClose(find);
+}
+
+// takeProfile gives an isolated page its number; the run's first also sweeps what earlier runs left
+unsigned takeProfile(const wchar_t *base) {
+  if (profileNext == 0) sweepProfiles(base);
+  return ++profileNext;
+}
+
+// watchProfile records the browser a page's profile lives in, once its controller exists, so that browser's exit
+// removes the profile's folder
+void watchProfile(PageView *view) {
+  UINT32 pid = 0;
+  if (!view->web || FAILED(view->web->get_BrowserProcessId(&pid)) || !pid) return;
+  ProfileBrowser *browser = nullptr;
+  for (auto *known : profileBrowsers) {
+    if (known->pid == pid) browser = known;
+  }
+  if (!browser) {
+    ComPtr<ICoreWebView2Environment5> env5;
+    if (!view->env || FAILED(view->env.As(&env5))) return;
+    browser = new ProfileBrowser();
+    browser->pid = pid;
+    browser->env = env5;
+    wchar_t *base = _wcsdup(view->dataFolder);
+    HRESULT added = env5->add_BrowserProcessExited(
+        Callback<ICoreWebView2BrowserProcessExitedEventHandler>([browser, base](ICoreWebView2Environment *, IUnknown *) -> HRESULT {
+          for (unsigned n : browser->numbers) {
+            wchar_t folder[MAX_PATH];
+            if (_snwprintf_s(folder, MAX_PATH, _TRUNCATE, L"%ls\\EBWebView\\WV2Profile_p%lu-%u", base, GetCurrentProcessId(), n) >= 0) {
+              removeTree(folder);
+            }
+          }
+          browser->env->remove_BrowserProcessExited(browser->token);
+          for (size_t i = 0; i < profileBrowsers.size(); ++i) {
+            if (profileBrowsers[i] != browser) continue;
+            profileBrowsers.remove(i);
+            break;
+          }
+          delete browser;
+          free(base);
+          return S_OK;
+        }).Get(),
+        &browser->token);
+    if (FAILED(added)) {
+      free(base);
+      delete browser;
+      return;
+    }
+    profileBrowsers.push(browser);
+  }
+  browser->numbers.push(view->profile);
+}
+
+// focusFind hands a text page's Find the keys now, or once the page loading has finished
+static void focusFind(PageView *view) {
+  if (view->web && view->state == 1) view->web->ExecuteScript(kFocusFind, nullptr);
+  else view->findPending = true;
+}
+
 LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   if (msg == kPageSetup) {
     PageView *view = pageOf(hwnd);
@@ -304,7 +433,8 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             fail(view, L"WebView2 environment failed", result);
             return S_OK;
           }
-          return createController(
+          view->env = env;
+          HRESULT created = createController(
               view, env,
               Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                   [view, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
@@ -316,6 +446,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     ComPtr<ICoreWebView2> web;
                     controller->get_CoreWebView2(&web);
                     view->web = web;
+                    if (view->isolated) watchProfile(view);
                     controller->put_IsVisible(TRUE);
                     RECT bounds{0, 0, 0, 0};
                     GetClientRect(view->host, &bounds);
@@ -341,11 +472,32 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                 args->get_VirtualKey(&key);
                                 args->get_PhysicalKeyStatus(&status);
                                 bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                                if ((kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) &&
+                                    !status.WasKeyDown && (ctrl || alt)) {
+                                  view->pressedKey = key;
+                                  view->pressedMods = (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0);
+                                  view->pressedAt = GetTickCount64();
+                                }
                                 bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
-                                if (reload && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                // and Ctrl+F is agterm's Find, never WebView2's own find bar
+                                bool find = ctrl && !alt && !shift && key == 'F';
+                                // WebView2's own Ctrl+0 goes back to the factor the app last set, not to actual size
+                                if (ctrl && !alt && !shift && (key == '0' || key == VK_NUMPAD0) &&
+                                    (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
                                   args->put_Handled(TRUE);
                                   if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
-                                    enqueue(view, 0, L"{\"agtermPageReload\":true}");
+                                    enqueue(view, 0, L"{\"agtermPageZoom\":1.0000}");
+                                  }
+                                  return S_OK;
+                                }
+                                if ((reload || find) && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                  bool first = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown;
+                                  // the browser holds the next keys until Handled is set, so a script sent first focuses a text
+                                  // page's Find before them; through the host it came after a fast typist's first letters
+                                  if (first && find) focusFind(view);
+                                  args->put_Handled(TRUE);
+                                  if (first) {
+                                    enqueue(view, 0, find ? L"{\"agtermPageFind\":true}" : L"{\"agtermPageReload\":true}");
                                   }
                                   return S_OK;
                                 }
@@ -372,6 +524,18 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             })
                             .Get(),
                         &keyToken);
+                    controller->put_ZoomFactor(view->zoom);
+                    EventRegistrationToken zoomToken{};
+                    controller->add_ZoomFactorChanged(
+                        Callback<ICoreWebView2ZoomFactorChangedEventHandler>([view](ICoreWebView2Controller *sender, IUnknown *) -> HRESULT {
+                          double factor = 1;
+                          if (FAILED(sender->get_ZoomFactor(&factor)) || fabs(factor - view->zoom) < 0.001) return S_OK;
+                          wchar_t json[64];
+                          swprintf_s(json, L"{\"agtermPageZoom\":%.4f}", factor);
+                          enqueue(view, 0, json);
+                          return S_OK;
+                        }).Get(),
+                        &zoomToken);
                     EventRegistrationToken gotFocusToken{}, lostFocusToken{};
                     controller->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
                                                  [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
@@ -494,12 +658,14 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                 view->state = 1;
                                 view->error[0] = 0;
                                 readLocation(view);
+                                if (view->findPending && view->web) view->web->ExecuteScript(kFocusFind, nullptr);
                               } else {
                                 COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                                 args->get_WebErrorStatus(&status);
                                 view->state = 2;
                                 swprintf_s(view->error, L"navigation failed (web error %d)", static_cast<int>(status));
                               }
+                              view->findPending = false;
                               changed(view);
                               return S_OK;
                             })
@@ -540,6 +706,8 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     return S_OK;
                   })
                   .Get());
+          if (FAILED(created)) fail(view, L"WebView2 controller failed", created);
+          return S_OK;
         });
     // a failure returned here never reaches the handler
     HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, view->dataFolder[0] ? view->dataFolder : nullptr,
@@ -601,7 +769,7 @@ void ensureHostClass() {
 
 } // namespace
 
-extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_t persistent) {
+extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_t mode) {
   ensureHostClass();
   HWND parentHwnd = static_cast<HWND>(parent);
   HWND host = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"agterm-page", nullptr,
@@ -611,14 +779,25 @@ extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_
   auto *view = new PageView();
   view->parent = parentHwnd;
   view->host = host;
-  if (dataFolder) wcscpy_s(view->dataFolder, reinterpret_cast<const wchar_t *>(dataFolder));
-  view->persistent = persistent != 0;
+  view->persistent = mode == NT_PAGE_SAVED;
+  bool unplaced = false;
+  if (mode == NT_PAGE_ISOLATED && !dataFolder) {
+    // a profile of its own needs the folder its browser keeps them in
+    unplaced = true;
+  } else if (dataFolder) {
+    wcscpy_s(view->dataFolder, reinterpret_cast<const wchar_t *>(dataFolder));
+    if (mode == NT_PAGE_ISOLATED) {
+      view->isolated = true;
+      view->profile = takeProfile(view->dataFolder);
+    }
+  }
   if (!reservePage(host, view)) {
     delete view;
     DestroyWindow(host);
     return nullptr;
   }
-  PostMessageW(host, kPageSetup, 0, 0);
+  if (unplaced) fail(view, L"no folder of its own for the page", E_INVALIDARG);
+  else PostMessageW(host, kPageSetup, 0, 0);
   return host;
 }
 
@@ -627,6 +806,9 @@ extern "C" void nt_page_destroy(void *page) {
   PageView *view = pageOf(host);
   if (view) {
     if (view->controller) view->controller->Close();
+    view->controller.Reset();
+    view->web.Reset();
+    view->env.Reset();
     free(view->pendingHtml);
     free(view->scripts);
     free(view->startScript);
@@ -673,6 +855,22 @@ extern "C" void nt_page_keys_off(void *page, int32_t off) {
   if (!holds) return;
   if (view->keysOff) SetFocus(host);
   else if (view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+}
+
+extern "C" void nt_page_zoom(void *page, double factor) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  view->zoom = factor;
+  if (view->controller) view->controller->put_ZoomFactor(factor);
+}
+
+extern "C" int32_t nt_page_took_key(void *page, int32_t key, int32_t mods) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return 0;
+  bool took = view->pressedKey != 0 && view->pressedKey == static_cast<UINT>(key) && view->pressedMods == mods &&
+              GetTickCount64() - view->pressedAt < 1500;
+  view->pressedKey = 0;
+  return took ? 1 : 0;
 }
 
 extern "C" int32_t nt_page_web_focused(void *page) {
@@ -744,6 +942,10 @@ extern "C" void nt_page_navigate_url(void *page, const uint16_t *url) {
   wcscpy_s(view->pendingUrl, reinterpret_cast<const wchar_t *>(url));
   view->state = 0;
   if (view->web) view->web->Navigate(view->pendingUrl);
+}
+
+extern "C" void nt_page_focus_find(void *page) {
+  if (PageView *view = pageOf(static_cast<HWND>(page))) focusFind(view);
 }
 
 extern "C" int32_t nt_page_state(void *page) {

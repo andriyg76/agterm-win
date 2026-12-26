@@ -384,6 +384,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-agent-pause-cases.ps1")
 . (Join-Path $PSScriptRoot "server-panel-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
+. (Join-Path $PSScriptRoot "command-coverage-cases.ps1")
 . (Join-Path $PSScriptRoot "phone-cases.ps1")
 . (Join-Path $PSScriptRoot "remote-open-cases.ps1")
 . (Join-Path $PSScriptRoot "remote-list-cases.ps1")
@@ -428,3 +429,5 @@ function Invoke-ShellCase([string]$Name) {
 }
 . (Join-Path $PSScriptRoot "sidebar-projection-cases.ps1")
 . (Join-Path $PSScriptRoot "insert-cases.ps1")
+. (Join-Path $PSScriptRoot "visible-steps-cases.ps1")
+. (Join-Path $PSScriptRoot "held-keys-cases.ps1")

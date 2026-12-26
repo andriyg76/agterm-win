@@ -1,5 +1,5 @@
 # The sidebar panel (umputun/agterm#1261, #770): an HTML file page docked above the sidebar footer, folded, shown again,
-# reloaded, resized by dragging its top edge (#795), restored with its window and closed, each step read back from
+# reloaded, resized by dragging its top edge (#795) and with `sidebar panel height` within upstream's limits, restored with its window and closed, each step read back from
 # tree.sidebarPanel.
 # Dot-sourced by shell-cases.ps1.
 
@@ -78,8 +78,41 @@ $shellCases["sidebar-panel"] = {
         $p = Get-SidebarPanel $state
         if ([Math]::Abs($p.height - 200) -gt 3 -or $p.id -ne $panel.id) { $failures += "after the drag the panel reads $($p | ConvertTo-Json -Compress)" }
     }
-    $draggedHeight = (Get-SidebarPanel $state).height
     Save-Snapshot $Shell "panel-dragged"
+
+    Note "sidebar panel height N keeps the page, and the session list keeps 160 pt (upstream c563e5be8)"
+    $window = Get-ShellWindow $Shell
+    $scale = [AgtermWin32]::GetDpiForWindow($window) / 96.0
+    $reply = Invoke-Ctl $state @("sidebar", "panel", "height", "120")
+    $p = Get-SidebarPanel $state
+    if (-not $reply.ok -or $p.height -ne 120 -or $p.id -ne $panel.id -or $p.state -ne "loaded") {
+        $failures += "sidebar panel height 120 replied $($reply | ConvertTo-Json -Compress), panel $($p | ConvertTo-Json -Compress)"
+    }
+    $reply = Invoke-Ctl $state @("sidebar", "panel", "height", "5000")
+    Start-Sleep -Milliseconds 600
+    if (-not $reply.ok -or (Get-SidebarPanel $state).height -ne 5000) { $failures += "sidebar panel height 5000 replied $($reply | ConvertTo-Json -Compress)" }
+    $frame = Get-SidebarPanelFrame $Shell
+    $sidebar = [AgtermWin32]::VisibleChildren($window, "agterm-sidebar") | Select-Object -First 1
+    if ($frame -and $sidebar) {
+        $list = (Get-Rect $sidebar).Bottom - (Get-Rect $sidebar).Top
+        if ($list -lt [int](158 * $scale)) { $failures += "a 5000 pt panel left the session list $list px at scale $scale" }
+    } else { $failures += "no panel frame or sidebar to measure (frame $frame, sidebar $sidebar)" }
+    Save-Snapshot $Shell "panel-height-tall"
+    Invoke-Ctl $state @("sidebar", "panel", "collapse") | Out-Null
+    Invoke-Ctl $state @("sidebar", "panel", "height", "150") | Out-Null
+    $p = Get-SidebarPanel $state
+    if (-not $p.collapsed -or $p.height -ne 150) { $failures += "height on a folded panel left $($p | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("sidebar", "panel", "expand") | Out-Null
+    $zero = Invoke-Ctl $state @("sidebar", "panel", "height", "0")
+    if ($zero.ok) { $failures += "sidebar panel height 0 replied $($zero | ConvertTo-Json -Compress)" }
+
+    Note "a drag down stops at 40 pt"
+    Start-Sleep -Milliseconds 600
+    $dragged = Invoke-SidebarPanelDrag (Get-ShellWindow $Shell) -300
+    if ($dragged -is [string]) { $failures += $dragged }
+    elseif ([Math]::Abs((Get-SidebarPanel $state).height - 40) -gt 3) { $failures += "a drag down 300 pt left height $((Get-SidebarPanel $state).height), not 40" }
+    Save-Snapshot $Shell "panel-drag-floor"
+    $draggedHeight = (Get-SidebarPanel $state).height
 
     Note "restart the app with the panel folded"
     Invoke-Ctl $state @("sidebar", "panel", "collapse") | Out-Null

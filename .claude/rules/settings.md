@@ -221,8 +221,9 @@ paths:
   System shutdown, restart, and logout skip quit confirmation so `applicationWillTerminate` can capture
   commands and flush stores. Force quit preserves earlier snapshots/cwd but skips this exit path.
   Replay arms ONLY on a launch restore: `session(from:launchRestore:)` copies
-  `foregroundCommand`/`splitForegroundCommand` (like the pending override) under `launchRestore` alone,
-  so a mid-run window reopen or Reopen Closed Item comes back a plain shell.
+  `foregroundCommand`/`splitForegroundCommand` under `launchRestore` alone, so a mid-run window reopen or
+  Recent Closed reopen never replays a capture. `session(from:)` arms the `session.restore` pins on every
+  rebuild, both reopens included, since the rebuilt session gets new surfaces.
   Consumption is one-shot AND durable, and that rests on WHERE the launch arms it.
   `session(from:launchRestore:)` seeds the TRANSIENT `pendingForegroundCommand`/
   `pendingSplitForegroundCommand`, which `snapshot()` does not serialize, and leaves the persisted fields
@@ -314,9 +315,10 @@ paths:
   A `hiddenByDefault` case (`backForward`, `workspaceName`, `customCommands`, `overlayToggle` and `snoozed`) is governed by
   `shownInterfaceElements` instead, the same shape with the opposite sense, and its name in the hidden list is ignored. Attention
   has its separate default-off setting.
-  `updates` is the one state-shown control (CLAUDE.md): its button sits at the far right outside the group counts and
+  `updates` is one of the two state-shown controls (CLAUDE.md): its button sits at the far right outside the group counts and
   shows only while `UpdateFlow.showsIcon` holds, a scheduled find Sparkle left to it; hiding the element hides the
   button and leaves Sparkle silent until Check for Updates, `update check` or a later launch's check.
+  The other is a workspace's triangle, shown only while the workspace has rows ([[sidebar]]).
   `Info.plist` sets `SUAllowsAutomaticUpdates` false: Sparkle's silent download bypasses its user driver on the find,
   so the button stays hidden while the staged update waits for a quit or Sparkle's week-long impatient re-offer.
   `workspaceName` leads the identity as `workspace — session — window`, looked up from the ACTIVE SESSION

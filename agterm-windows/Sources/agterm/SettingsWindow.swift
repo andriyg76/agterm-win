@@ -33,7 +33,7 @@ final class SettingsWindow {
         var unreadableSettings: String?
         /// restorePicked is whether a restore mode is chosen, which an unreadable settings file needs before any save.
         var restorePicked = true
-        /// sshLinks is Settings ▸ System's Open ssh:// links in agterm: whether agterm is registered for the scheme (#909).
+        /// sshLinks is Settings ▸ SSH's Open ssh:// links in agterm: whether agterm is registered for the scheme (#909).
         var sshLinks = false
         /// wslDistributions are the WSL distributions Run ssh in lists; shown, never edited.
         var wslDistributions: [String] = []
@@ -58,6 +58,8 @@ final class SettingsWindow {
     private let preview: (Values) -> Void
     private let finish: (Values?) -> Void
     private(set) var window: HWND?
+    /// owner is the agterm window Settings opened over, nil when it opened over none.
+    private(set) var owner: HWND?
     private var tabs: HWND?
     private var pages: [[HWND?]] = SettingsTab.allCases.map { _ in [] }
     private var faces: [Face: HFONT] = [:]
@@ -95,6 +97,7 @@ final class SettingsWindow {
         case acrossWindows, autoFollow, autoFollowAway, toolbarMode
         case sshLinks, sshLinkState, sshDefaultApps, sshRunIn, sshContainer, sshClientState, sshInstallClient, sshAgentOffers
         case sshAgentState, sshEnableAgent, sshInstallGuide, sshAgentGuide, defaultTerminal, defaultTerminalState, defaultTerminalSettings
+        case webPages, webPagesClear, webPagesState
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -146,6 +149,7 @@ final class SettingsWindow {
     }
 
     private func create(owner: HWND?) {
+        self.owner = owner
         let instance = GetModuleHandleW(nil)
         let className = Array("agterm-settings".utf16) + [0]
         className.withUnsafeBufferPointer { name in
@@ -195,6 +199,7 @@ final class SettingsWindow {
             case .agentStatus: addAgentStatus()
             case .keyMapping: addKeyMapping()
             case .phones: addPhones()
+            case .ssh: addSsh()
             case .system: addSystem()
             }
         }
@@ -392,6 +397,9 @@ private let settingsWindowProcedure: WNDPROC = { window, message, wParam, lParam
                 SettingsWindow.current?.showPage()
             }
             return 0
+        case UINT(WM_ACTIVATE):
+            if wParam & 0xFFFF != WPARAM(WA_INACTIVE) { SettingsWindow.current?.phonesActivated() }
+            return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_DPICHANGED):
             if let suggested = UnsafePointer<RECT>(bitPattern: UInt(lParam)) {
                 SettingsWindow.current?.dpiChanged(UInt32(wParam >> 16 & 0xFFFF), suggested: suggested.pointee)

@@ -86,6 +86,13 @@ enum NativeApp {
         self.version = version
         let loaded = NativeSettings.loadChecked(from: url)
         settings = loaded.settings
+        // markdown pages search and list their headings in the text viewer's bar (text.js markdown mode)
+        AppStore.searchesMarkdown = true
+        PageOverlayFrame.zoom = PageOverlayFrame.bounded(settings.general.pageZoom ?? 1)
+        PageOverlayFrame.onZoom = { zoom in
+            NativeApp.settings.general.pageZoom = zoom == 1 ? nil : zoom
+            NativeApp.saveSettings()
+        }
         settingsUnreadable = !loaded.restoreModeKnown
         if settingsUnreadable { log(.error, "native shell: \(url.path) could not be read; no settings are saved until a restore mode is picked") }
         let directory = stateDirectory
@@ -894,7 +901,7 @@ enum NativeApp {
                                                                   .windowZoom, .windowMinimize, .windowExpose, .windowTint, .zmxRelay]
     /// appCommands take no window, so a server window in front must not name itself on them
     // app-wide: a server window in front must not stamp its id on them, which they refuse (remote.list: #713)
-    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
+    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .browserProfile, .serverUpdates,
                                                                .hooksReload, .hooksList, .remoteList]
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or

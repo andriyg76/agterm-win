@@ -31,14 +31,24 @@ extension NativeShell {
     private var shownSidebarPanel: SidebarPanel? { panelStore?.sidebarPanel }
 
     /// sidebarPanelHeight is the panel's band above a `column` pixels tall sidebar: its strip while folded, else the strip
-    /// and the requested height, at most `SidebarPanel.maxShare` of the column as on a Mac.
+    /// and `SidebarPanel.shownHeight` of the requested height, as on a Mac, so the session list keeps
+    /// `SidebarPanel.minListHeight`.
     func sidebarPanelHeight(column: Int32) -> Int32 {
         guard let panel = shownSidebarPanel, sidebarShown, column > 0 else { return 0 }
         let strip = PageStrip.height(dpi: dpi)
-        let page = scaled(Int32(clamping: min(panel.height, 10_000)))
-        let cap = max(Int32(Double(column) * SidebarPanel.maxShare), strip)
-        return min(panel.collapsed ? strip : strip + page, cap, column)
+        guard !panel.collapsed else { return min(strip, column) }
+        let shown = SidebarPanel.shownHeight(Double(panel.height), room: sidebarPanelRoom(column: column))
+        return min(strip + pixels(shown), column)
     }
+
+    /// sidebarPanelRoom is the page height in points a `column` pixels tall sidebar has for the panel: what is left after
+    /// the panel's strip and the session list's `SidebarPanel.minListHeight`.
+    func sidebarPanelRoom(column: Int32) -> Double {
+        points(column - PageStrip.height(dpi: dpi)) - SidebarPanel.minListHeight
+    }
+
+    private func pixels(_ points: Double) -> Int32 { Int32((points * Double(dpi) / 96).rounded()) }
+    private func points(_ pixels: Int32) -> Double { Double(pixels) * 96 / Double(dpi) }
 
     /// placeSidebarPanel shows the store's panel in `rect`, making its page for a new panel and dropping the old one's.
     func placeSidebarPanel(_ rect: RECT) {
@@ -104,34 +114,41 @@ extension NativeShell {
         return onSidebarPanelEdge(x: point.x, y: point.y)
     }
 
-    /// sidebarPanelResizeDrag sets the page's height in points from the edge's position `y`, within what the panel can
-    /// show, saving it when the drag `ended`.
+    /// sidebarPanelResizeDrag sets the page's height from the edge's position `y` with `SidebarPanel.draggedHeight`, as a
+    /// Mac's drag does: up from the height shown when the drag began at `sidebarPanelDragOrigin`, within the room the
+    /// session list leaves, saving it when the drag `ended`.
     func sidebarPanelResizeDrag(y: Int32, ended: Bool) {
-        guard let view = sidebarPanelView, let store = panelStore, store.sidebarPanel != nil else { return }
-        let strip = PageStrip.height(dpi: dpi)
-        let column = view.rect.bottom - contentSpan.top
-        let most = max(Int32(Double(column) * SidebarPanel.maxShare) - strip, 1)
-        let pixels = min(max(view.rect.bottom - y - strip, scaled(Self.sidebarPanelLeast)), most)
-        let points = max(Int((Double(pixels) * 96 / Double(dpi)).rounded()), 1)
-        store.setSidebarPanelHeight(points, save: ended)
+        guard let view = sidebarPanelView, let store = panelStore, let panel = store.sidebarPanel else { return }
+        let room = sidebarPanelRoom(column: view.rect.bottom - contentSpan.top)
+        let origin = sidebarPanelDragOrigin ?? (y, SidebarPanel.shownHeight(Double(panel.height), room: room))
+        if let height = SidebarPanel.draggedHeight(from: origin.shown, rise: points(origin.y - y), room: room) {
+            store.setSidebarPanelHeight(height, save: ended)
+        } else if ended {
+            store.setSidebarPanelHeight(panel.height)
+        }
         if ended { sidebarPanelChanged() } else { layout() }
     }
 
-    /// sidebarPanelLeast is the page height in points a drag leaves at least, so the panel never shrinks to its strip.
-    static let sidebarPanelLeast: Int32 = 40
+    /// beginSidebarPanelDrag notes where a drag on the panel's edge began and the page height shown then.
+    func beginSidebarPanelDrag(y: Int32) {
+        guard let view = sidebarPanelView, let panel = shownSidebarPanel else { return }
+        let room = sidebarPanelRoom(column: view.rect.bottom - contentSpan.top)
+        sidebarPanelDragOrigin = (y, SidebarPanel.shownHeight(Double(panel.height), room: room))
+    }
 
     // MARK: page
 
     private func makeSidebarPanelView(_ page: HtmlOverlay) -> SidebarPanelView {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
-                                     tooltip: tooltip) { [weak self] in
+                                     sharedProfile: webPagesShared, tooltip: tooltip) { [weak self] in
             guard let self else { return }
             panelStore?.closeSidebarPanel()
             sidebarPanelChanged()
         }
         frame.applyTheme(PageTheme.theme(NativeTerminal.theme))
         frame.onNavigate = { [weak self] in self?.sidebarPanelButton($0) }
-        frame.onEscape = { [weak self] in self?.focus() }
+        frame.web.onEscape = { [weak self] in self?.focus() }
+        frame.web.onChord = { [weak self] in self?.pageChord($0) }
         let view = SidebarPanelView(id: page.id, frame: frame)
         sidebarPanelView = view
         loadSidebarPanelPage(view, page)
@@ -142,8 +159,8 @@ extension NativeShell {
     private func loadSidebarPanelPage(_ view: SidebarPanelView, _ page: HtmlOverlay) {
         switch page.source {
         case .file(let path, let grant):
-            view.frame.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: false))
-            view.frame.onMessage = { [weak self, weak view] json in
+            view.frame.web.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: false))
+            view.frame.web.onMessage = { [weak self, weak view] json in
                 guard let self, let view else { return }
                 sidebarPanelBridgeRequest(view, file: path, grant: grant, json: json)
             }
@@ -151,7 +168,7 @@ extension NativeShell {
         case .unreadable(let reason):
             let text = reason.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
-            view.frame.load(html: "<p style=\"font: 12px 'Segoe UI'; text-align: center\">\(text)</p>")
+            view.frame.web.load(html: "<p style=\"font: 12px 'Segoe UI'; text-align: center\">\(text)</p>")
         default:
             break
         }
@@ -219,7 +236,7 @@ extension NativeShell {
                     script = WindowsHtmlBridgeScripts.replyScript(id: message.id, response: await NativeApp.handle(request))
                 }
             }
-            _ = await frame.execute(script)
+            _ = await frame.web.execute(script)
         }
     }
 }

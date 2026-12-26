@@ -233,4 +233,30 @@ struct SidebarRevealStateTests {
         store.noteSidebarExpansion(reveal.syncedExpansion(store: store))
         #expect(!store.isCurrentWorkspaceCollapsed)
     }
+
+    @Test("a companion under a folded parent in a folded workspace shows until the selection leaves, the saved folds untouched")
+    @MainActor
+    func revealedGroupsFoldBackOnceTheSelectionLeaves() throws {
+        let away = Session(initialCwd: "/"), parent = Session(initialCwd: "/")
+        let folded = Workspace(name: "folded", sessions: [parent], isExpanded: false)
+        let store = AppStore(workspaces: [Workspace(name: "", sessions: [away], isRoot: true), folded],
+                             persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)),
+                             paneFinalizer: nil, headless: true)
+        let companion = try #require(store.addSession(toWorkspace: folded.id, cwd: "/", select: false, parentID: parent.id))
+        parent.isExpanded = false
+        var reveal = SidebarRevealState()
+        _ = store.selectSession(companion.id, recordsHistory: false)
+        store.setSidebarMode(.flagged)
+        let flagged = reveal.reveal(companion.id, in: store)
+        #expect(!flagged && reveal.revealed.isEmpty)
+        store.setSidebarMode(.tree)
+        let opened = reveal.reveal(companion.id, in: store)
+        #expect(opened)
+        #expect(reveal.revealed == [folded.id, parent.id] && !folded.isExpanded && !parent.isExpanded)
+        let stays = reveal.left(store, holdsSelection: true)
+        #expect(stays.isEmpty)
+        _ = store.selectSession(away.id, recordsHistory: false)
+        let left = reveal.left(store, holdsSelection: true)
+        #expect(left == [folded.id, parent.id])
+    }
 }

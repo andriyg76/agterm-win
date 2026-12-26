@@ -13,8 +13,15 @@ function Invoke-AgtermCodexResumePin {
     $where = @('--target', $env:AGTERM_SESSION_ID)
     if ($env:AGTERM_PANE_ID) { $where += @('--pane-id', $env:AGTERM_PANE_ID) }
     if ($env:AGTERM_SOCKET) { $where += @('--socket', $env:AGTERM_SOCKET) }
+    # a caller's Stop would turn agterm's stderr into a terminating error before the refusal is read
+    $ErrorActionPreference = 'Continue'
     try {
-        & $agtermCtl session restore @Restore @where *> $null
+        $reply = @(& $agtermCtl session restore @Restore @where 2>&1 | ForEach-Object -Process { "$_" })
+        # agterm refuses a pin for a shell it cannot restore; said once, since every launch there is refused alike
+        if ($LASTEXITCODE -ne 0 -and -not (Get-Variable -Name AgtermCodexResumePinWarned -Scope Global -ValueOnly -ErrorAction SilentlyContinue)) {
+            Set-Variable -Name AgtermCodexResumePinWarned -Scope Global -Value $true
+            Write-Warning -Message "codex-resume: agterm did not pin this pane's restore line, so a restart will not resume it: $($reply -join ' ')"
+        }
     } catch {
         Write-Verbose -Message "codex-resume: session restore failed: $_"
     }

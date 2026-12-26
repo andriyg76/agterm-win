@@ -408,6 +408,284 @@ $shellCases["overlay-local-markdown"] = {
     $failures
 }
 
+# a markdown page is a text viewer's: the control search and its read-back, a heading jump, Ctrl+F into the page's own
+# Find, the heading list on f, and a control close that clears the search (#862)
+$shellCases["overlay-markdown-find"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $notes = Join-Path $Shell.Dir "find.md"
+    Set-Content -Path $notes -Encoding utf8 -Value @(
+        "# Release notes", "", "The fix list below.", "", "## Tests", "", "- 412 passed after the fix", "",
+        "## Fixes", "", "- fix one", "- fix two", "", "## Known issues", "", "- none")
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $notes, "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the markdown page never loaded: $($open | ConvertTo-Json -Compress)") }
+    $failures = @()
+    $view = { (Get-Node $state $id).htmlOverlays[0].markdownView }
+    $search = Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id)
+    if (-not $search.ok) { $failures += "search replied $($search | ConvertTo-Json -Compress)" }
+    $found = Wait-Until { $v = & $view; if ($v.search.matches -gt 0) { $v.search } } 15
+    if (-not $found -or $found.matches -ne 5) { $failures += "the search read back $(& $view | ConvertTo-Json -Compress)" }
+    $next = Invoke-Ctl $state @("session", "overlay", "search", "--next", "--target", $id)
+    if ($next.result.text -ne "2 of 5") { $failures += "search next replied $($next | ConvertTo-Json -Compress)" }
+    $go = Invoke-Ctl $state @("session", "overlay", "files", "--go", "3", "--target", $id)
+    if ($go.result.text -ne "3 of 4: Fixes") { $failures += "files --go replied $($go | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { (& $view).files.current -eq 3 } 10)) { $failures += "the heading read back $(& $view | ConvertTo-Json -Compress)" }
+    Save-Snapshot $Shell "markdown-search"
+
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return $failures + @("could not bring the window forward for real input") }
+    $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return $failures + @("no visible page frame") }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    [AgtermInput]::Press(0x46)
+    Start-Sleep -Milliseconds 500
+    Save-Snapshot $Shell "markdown-headings"
+    [AgtermInput]::Press(0x1B)
+    Start-Sleep -Milliseconds 300
+    if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("Esc in the heading list closed the page") }
+
+    # Ctrl+F puts the keys in the page's Find, never the terminal's find bar under it
+    # typed at once, as a user does: the first letters must not reach the page before its Find has the keys
+    [AgtermInput]::Chord([byte]0x46, $false, $false)
+    foreach ($key in [byte[]](0x54, 0x45, 0x53, 0x54)) { [AgtermInput]::Press($key) }
+    if (-not (Wait-Until { (& $view).search.query -eq "test" } 10)) {
+        $failures += "typing after Ctrl+F left the search $(& $view | ConvertTo-Json -Compress) (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
+    }
+    Save-Snapshot $Shell "markdown-ctrl-f"
+    Invoke-Ctl $state @("session", "overlay", "search", "--close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (& $view).search } 10)) { $failures += "search --close left $(& $view | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# a generated page (text, markdown, diff) reports no title, not the name of the file agterm wrote it to (#862)
+$shellCases["overlay-generated-title"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $files = @{
+        text = @("notes.log", @("one", "two"))
+        markdown = @("notes.md", @("# Notes", "", "body"))
+        diff = @("notes.patch", @("diff --git a/a.txt b/a.txt", "--- a/a.txt", "+++ b/a.txt", "@@ -1 +1 @@", "-old", "+new"))
+    }
+    $failures = @()
+    foreach ($kind in "text", "markdown", "diff") {
+        $path = Join-Path $Shell.Dir $files[$kind][0]
+        Set-Content -Path $path -Encoding utf8 -Value $files[$kind][1]
+        $flag = if ($kind -eq "markdown") { "--markdown" } else { "--text" }
+        $open = Invoke-Ctl $state @("session", "overlay", "open", $flag, $path, "--target", $id)
+        $page = if ($open.ok) { Wait-PageLoaded $state $id }
+        if (-not $page) { $failures += "the $kind page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+        # the title settles after the load; give a wrong one time to show
+        Start-Sleep -Milliseconds 800
+        $title = (Get-Node $state $id).htmlOverlays[0].title
+        if ($title) { $failures += "the $kind page reports the title '$title'" }
+        Save-Snapshot $Shell "generated-title-$kind"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
+    $failures
+}
+
+# Ctrl+F on a diff page puts the keys in the page's Find, and the terminal's find bar under it stays shut (#862)
+$shellCases["overlay-diff-ctrl-f"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $patch = Join-Path $Shell.Dir "find.patch"
+    Set-Content -Path $patch -Encoding utf8 -Value @(
+        "diff --git a/app.swift b/app.swift", "--- a/app.swift", "+++ b/app.swift", "@@ -1,3 +1,3 @@", " let a = 1",
+        "-let ready = false", "+let ready = true", " let b = 2")
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $patch, "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the diff page never loaded: $($open | ConvertTo-Json -Compress)") }
+    $query = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real input") }
+    $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return @("no visible page frame") }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    # typed at once; on a diff a lost E would also have toggled the expanded context
+    [AgtermInput]::Chord([byte]0x46, $false, $false)
+    foreach ($key in [byte[]](0x52, 0x45, 0x41, 0x44, 0x59)) { [AgtermInput]::Press($key) }
+    $failures = @()
+    if (-not (Wait-Until { (& $query) -eq "ready" } 10)) {
+        $failures += "typing after Ctrl+F left the search '$(& $query)' (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
+    }
+    Save-Snapshot $Shell "diff-ctrl-f"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# letters typed at once after Ctrl+F land in the page's Find on every text format, page keys (e, f, n, /) included, and a
+# second Ctrl+F selects what Find holds; on a page still loading they reach neither the page's keys nor the terminal, and
+# a Ctrl+F after the load gives Find the keys; an --html page's Ctrl+F does nothing (#862)
+function Send-PageKeys([IntPtr]$Window, [byte[]]$Keys, [switch]$Find) {
+    if ($Find) { [AgtermInput]::Chord([byte]0x46, $false, $false) }
+    foreach ($key in $Keys) { [AgtermInput]::Press($key) }
+}
+function Click-Page([IntPtr]$Window) {
+    $frame = [AgtermWin32]::VisibleChildren($Window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return $false }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    $true
+}
+$shellCases["overlay-find-typing"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real input") }
+    $terminal = { [string](Invoke-Ctl $state @("session", "text", "--target", $id)).result.text }
+    $query = {
+        $p = (Get-Node $state $id).htmlOverlays[0]
+        $s = if ($p.text) { $p.text.search } elseif ($p.markdownView) { $p.markdownView.search } else { $null }
+        if ($s) { [string]$s.query } else { "" }
+    }
+    $diff = @("diff --git a/app.swift b/app.swift", "--- a/app.swift", "+++ b/app.swift", "@@ -1,3 +1,3 @@", " let a = 1",
+              "-let ready = false", "+let ready = true", " let b = 2")
+    $pages = [ordered]@{
+        text = @("--text", "notes.txt", @("fen one", "two"))
+        log = @("--text", "run.log", @("fen one", "two"))
+        diff = @("--text", "find.patch", $diff)
+        markdown = @("--markdown", "notes.md", @("# Notes", "", "fen one"))
+    }
+    $failures = @()
+    # e f n / : each also a page key when Find does not have the keyboard; the keypad's / is / on every layout
+    $letters = [byte[]](0x45, 0x46, 0x4E, 0x6F)
+    foreach ($kind in $pages.Keys) {
+        $flag, $name, $lines = $pages[$kind]
+        $path = Join-Path $Shell.Dir $name
+        Set-Content -Path $path -Encoding utf8 -Value $lines
+        $open = Invoke-Ctl $state @("session", "overlay", "open", $flag, $path, "--target", $id)
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the $kind page never loaded"; continue }
+        if (-not (Click-Page $window)) { $failures += "no visible $kind page frame"; continue }
+        Send-PageKeys $window $letters -Find
+        if (-not (Wait-Until { (& $query) -eq "efn/" } 10)) { $failures += "$kind`: typing after Ctrl+F left the search '$(& $query)'" }
+        $page = (Get-Node $state $id).htmlOverlays[0]
+        if ($page.text.expand) { $failures += "$kind`: a typed e reached the page and expanded the context" }
+        Send-PageKeys $window ([byte[]](0x58)) -Find
+        if (-not (Wait-Until { (& $query) -eq "x" } 10)) { $failures += "$kind`: a second Ctrl+F did not select the search, it reads '$(& $query)'" }
+        Save-Snapshot $Shell "find-typing-$kind"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
+    if ((& $terminal) -match "efn|EFN") { $failures += "the letters reached the terminal: $(& $terminal)" }
+
+    # a page still loading: a large diff, keys sent as soon as its frame shows
+    $big = Join-Path $Shell.Dir "big.patch"
+    $body = New-Object System.Text.StringBuilder
+    [void]$body.AppendLine("diff --git a/big.txt b/big.txt"); [void]$body.AppendLine("--- a/big.txt"); [void]$body.AppendLine("+++ b/big.txt")
+    for ($h = 0; $h -lt 4000; $h++) {
+        [void]$body.AppendLine("@@ -$($h * 10 + 1),3 +$($h * 10 + 1),3 @@"); [void]$body.AppendLine(" context line $h")
+        [void]$body.AppendLine("-old value $h ready"); [void]$body.AppendLine("+new value $h ready"); [void]$body.AppendLine(" context after $h")
+    }
+    [IO.File]::WriteAllText($big, $body.ToString())
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $big, "--target", $id)
+    if (-not $open.ok) { return $failures + @("the big diff did not open: $($open | ConvertTo-Json -Compress)") }
+    if (-not (Wait-Until { [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1 } 20)) { return $failures + @("the big diff showed no frame") }
+    $loadedBefore = (Get-Node $state $id).htmlOverlays[0].state -eq "loaded"
+    Click-Page $window | Out-Null
+    Send-PageKeys $window $letters -Find
+    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the big diff never loaded") }
+    Start-Sleep -Milliseconds 500
+    $page = (Get-Node $state $id).htmlOverlays[0]
+    if ($page.text.expand) { $failures += "loading: a typed e reached the page and expanded the context" }
+    if ((& $terminal) -match "efn|EFN") { $failures += "loading: the letters reached the terminal" }
+    # under a full CPU load Find can miss the keys of a Ctrl+F made before the page loaded; the next one gives them (#862)
+    Send-PageKeys $window ([byte[]](0x51)) -Find
+    if (-not (Wait-Until { (& $query) -match "q$" } 10)) { $failures += "loading: a Ctrl+F after the load did not give Find the keys, the search reads '$(& $query)' (loaded before the keys: $loadedBefore, focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')" }
+    Save-Snapshot $Shell "find-typing-loading"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+
+    # an --html page: Ctrl+F does nothing; its own field keeps what is typed
+    $html = Join-Path $Shell.Dir "form.html"
+    Set-Content -Path $html -Encoding utf8 -Value '<!doctype html><title>form</title><input id="f" autofocus><script>document.getElementById("f").focus()</script>'
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $html, "--js", "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the html page never loaded") }
+    Click-Page $window | Out-Null
+    Send-PageKeys $window ([byte[]](0x41, 0x42)) -Find
+    Start-Sleep -Milliseconds 800
+    $after = (Get-Node $state $id).htmlOverlays[0]
+    if (-not $after) { $failures += "Ctrl+F on an --html page closed it" }
+    elseif ($after.text -or $after.markdownView) { $failures += "Ctrl+F on an --html page opened a search: $($after | ConvertTo-Json -Compress)" }
+    if ((& $terminal) -match "\bab\b|AB") { $failures += "html: the letters reached the terminal" }
+    Save-Snapshot $Shell "find-typing-html"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# Ctrl+plus in a page zooms every page, as on a Mac: the tree reads the zoom, a page opened later shows it, Ctrl+0
+# goes back to actual size (#862)
+$shellCases["overlay-page-zoom"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $text = Join-Path $Shell.Dir "zoom.log"
+    Set-Content -Path $text -Encoding utf8 -Value @("one", "two", "three")
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $($open | ConvertTo-Json -Compress)") }
+    $zoom = { [double](Get-Node $state $id).htmlOverlays[0].zoom }
+    $failures = @()
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real input") }
+    $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return @("no visible page frame") }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    # WebView2's steps from actual size are 110%, 125%, 150%
+    # each press waits for its step to read back, so a slow app is not pressed past it
+    foreach ($step in 1.1, 1.25, 1.5) {
+        [AgtermInput]::Chord([byte]0xBB, $false, $false)
+        if (-not (Wait-Until { (& $zoom) -eq $step } 10)) { $failures += "Ctrl+plus toward $step left the zoom at $(& $zoom)"; break }
+    }
+    $zoomed = & $zoom
+    Save-Snapshot $Shell "page-zoom-150"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the second page never loaded") }
+    if ((& $zoom) -ne $zoomed) { $failures += "a page opened later reads zoom $(& $zoom), not $zoomed" }
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    [AgtermInput]::Chord([byte]0x30, $false, $false)
+    if (-not (Wait-Until { (& $zoom) -eq 1 } 10)) { $failures += "Ctrl+0 left the zoom at $(& $zoom)" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    # a web page takes the same keys: its scripts run, so the shim's handler must still own Ctrl+0
+    $html = Join-Path $Shell.Dir "zoom.html"
+    Set-Content -Path $html -Encoding utf8 -Value "<!doctype html><title>zoom</title><p>zoom</p>"
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $html, "--js", "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the web page never loaded") }
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    [AgtermInput]::Chord([byte]0xBB, $false, $false)
+    if (-not (Wait-Until { (& $zoom) -eq 1.1 } 10)) { $failures += "Ctrl+plus on a web page left the zoom at $(& $zoom)" }
+    [AgtermInput]::Chord([byte]0x30, $false, $false)
+    if (-not (Wait-Until { (& $zoom) -eq 1 } 10)) { $failures += "Ctrl+0 on a web page left the zoom at $(& $zoom)" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
 # a pdf page (#405): `--pdf` shows a checked file with page scripts off, since WebView2's PDF viewer otherwise runs the
 # file's JavaScript; this one's open action would raise an alert and fill its field with "JS RAN". Esc closes it as a
 # viewer, Open in Browser is refused, and a file that is not a PDF is refused before anything opens.
@@ -862,10 +1140,16 @@ $shellCases["overlay-page-js"] = {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
         $body = [Text.Encoding]::UTF8.GetBytes($html)
         while ($true) {
-            $client = $listener.AcceptTcpClient(); $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
-            while ($reader.ReadLine()) { }
-            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
-            $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $stream.Flush(); $client.Close()
+            # Stop-Job cannot interrupt a blocked AcceptTcpClient or ReadLine: page-isolation waited 121 s on one
+            if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
+            $client = $listener.AcceptTcpClient()
+            $client.ReceiveTimeout = 2000
+            try {
+                $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+                while ($reader.ReadLine()) { }
+                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
+                $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length); $stream.Flush()
+            } catch { } finally { $client.Close() }
         }
     }
     $failures = @()
@@ -907,16 +1191,21 @@ function Start-HitServer([string]$Dir) {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port); $listener.Start()
         $loads = 0
         while ($true) {
+            # polled, as in the page-js server above
+            if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
             $client = $listener.AcceptTcpClient()
-            $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
-            $line = $reader.ReadLine()
-            while ($reader.ReadLine()) { }
-            if ($line -like "GET / *") { Add-Content -Path $hits -Value "hit"; $loads++ }
-            $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><title>esc page</title><body style='font:20px sans-serif'><h1>agterm page</h1><p>loaded $loads times</p><input id=f placeholder=field></body>")
-            $status = if ($line -like "GET / *") { "200 OK" } else { "404 Not Found" }
-            $payload = if ($line -like "GET / *") { $body } else { [byte[]]@() }
-            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n")
-            $stream.Write($head, 0, $head.Length); $stream.Write($payload, 0, $payload.Length); $stream.Flush(); $client.Close()
+            $client.ReceiveTimeout = 2000
+            try {
+                $stream = $client.GetStream(); $reader = [IO.StreamReader]::new($stream)
+                $line = $reader.ReadLine()
+                while ($reader.ReadLine()) { }
+                if ($line -like "GET / *") { Add-Content -Path $hits -Value "hit"; $loads++ }
+                $body = [Text.Encoding]::UTF8.GetBytes("<!doctype html><title>esc page</title><body style='font:20px sans-serif'><h1>agterm page</h1><p>loaded $loads times</p><input id=f placeholder=field></body>")
+                $status = if ($line -like "GET / *") { "200 OK" } else { "404 Not Found" }
+                $payload = if ($line -like "GET / *") { $body } else { [byte[]]@() }
+                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nContent-Length: $($payload.Length)`r`nConnection: close`r`n`r`n")
+                $stream.Write($head, 0, $head.Length); $stream.Write($payload, 0, $payload.Length); $stream.Flush()
+            } catch { } finally { $client.Close() }
         }
     }
     [pscustomobject]@{ Url = "http://127.0.0.1:$port/"; Hits = { @(Get-Content -Path $hits -ErrorAction SilentlyContinue | Where-Object { $_ }).Count }.GetNewClosure(); Job = $job }

@@ -537,7 +537,7 @@
                 snoozed, the read side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session snooze</span>; macOS, agterm-server and agterm for Windows),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">parent</span> (a companion's parent session id, the read side of
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --parent</span>; omitted for a top-level session),
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> only for a parent whose companions are folded, the read
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> only for a parent whose companions are saved folded, the read
                 side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session collapse</span>/<span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">expand</span>; omitted otherwise),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">content</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">&quot;page&quot;</span> for a page session, the read side of
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --companion</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">--page</span>; omitted for a terminal session; such a node has no terminal, so
@@ -1084,7 +1084,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.id</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                Read the open/closed state back via the workspace node's
+                Read the saved fold back via the workspace node's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field
                 (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> when collapsed, omitted when expanded).
               </p>
@@ -1103,10 +1103,10 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.id</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                To toggle a workspace, read its <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field
+                To toggle a workspace's saved fold, read its <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field
                 off <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> first, then call
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">expand</span> or
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapse</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapse</span>. A workspace opened to reveal a session still reports its saved fold.
               </p>
             </div>
           </section>
@@ -1532,7 +1532,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">workspace filter on</span>.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Selecting another session opens the folded workspace or parent holding it and scrolls to it. If you fold
+                Selecting another session opens the folded workspace or parent holding it and scrolls to it; the group folds
+                again once it holds no selected session. If you fold
                 the active session away by hand, selecting it again leaves it folded.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-reveal</span> (wire <span style="font-family: &quot;Fragment Mono&quot;, monospace">noReveal</span>) skips that for this selection, also after the sidebar
                 is hidden and shown or changes mode, until another selection or a change of its parent. A plain
@@ -1594,16 +1595,21 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]
+                agtermctl session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.go</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Move the selection relative to the current one — there is no
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--target</span>. It operates over the visible,
-                filtered set: the flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is
-                applied, else all.
+                filtered set: the shown projection's sessions, else the flagged sessions in flagged mode, the marked workspaces'
+                sessions while the focus filter is applied, or all. Sessions hidden by a snooze are left out of every set.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">next</span>/<span style="font-family: &quot;Fragment Mono&quot;, monospace">prev</span>
-                wrap at the ends; <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-attention</span> /
+                wrap at the ends. <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-visible</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">prev-visible</span> also wrap but skip sessions in collapsed
+                workspaces and companions under folded parents. With the sidebar visible, steps follow the groups open on screen. The
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> field in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> reports the saved fold, so a step can enter a workspace marked
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span>. With the sidebar hidden, steps use saved folds but count the only focused workspace as open in
+                the ordinary tree. In Flagged, only the tree layout has workspace folds and companions never nest.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">next-attention</span> /
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">prev-attention</span> step only through sessions
                 needing attention (status
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">blocked</span> or
@@ -2263,7 +2269,8 @@
                 clearing it. A set or clear that changes the line shown emits
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree.changed</span>. A session attached from another Mac
                 also shows that Mac's line, and a line set here wins over it. Origin expiry clears the mirrored line; a line set
-                here remains until cleared or its own expiry.
+                here remains until cleared or its own expiry. A paired iPhone's session list shows the line whatever the setting
+                says.
               </p>
             </div>
 
@@ -2310,7 +2317,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">purple</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">gray</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">teal</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">pink</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">brown</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">indigo</span> or
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">mint</span>, the macOS system colors, so they follow light and dark mode, or a
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">mint</span>, the macOS system colors (pink is agterm's own, to stay apart from red), so they follow light and
+                dark mode, or a
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">#rrggbb</span> hex for any other color, which stays the same in both modes and reads back
                 lowercase with its <span style="font-family: &quot;Fragment Mono&quot;, monospace">#</span>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--on</span> picks what the color shows on:
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">icon</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">name</span> or
@@ -2403,7 +2411,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.restore</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Pin the command a pane re-runs on the next launch, overriding the captured foreground. Provide exactly one form: a
+                Pin the command a pane re-runs on the next launch, or when its closed session or window is reopened, overriding the captured foreground. Provide exactly one form: a
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">&lt;command&gt;</span> shell line to pin,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--none</span> to pin nothing (the pane restores a plain
                 shell, suppressing the captured command), or
@@ -2415,7 +2423,7 @@
                 else the pane's captured program, else its creation command.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                The override is written now and consumed on the <em>next</em> launch — it never touches the running session — and it is
+                The override is written now and consumed on the <em>next</em> launch, or when the closed session or its closed window is reopened — it never touches the running session — and it is
                 <em>sticky</em>: it stays set until cleared. It wins over the session's own
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --command</span> as well
                 as the captured foreground — a pinned line (or <span style="font-family: &quot;Fragment Mono&quot;, monospace">--none</span>)
@@ -2430,7 +2438,7 @@
                 session out of live mode. Deliberate pins bypass
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">restore-denylist.conf</span>,
                 since it names its command deliberately. A split hidden at quit keeps its identity and pin; showing it after
-                restart creates the pane and applies the saved policy. It exists for non-idempotent commands like
+                restart creates the pane and applies the saved policy. If the pin is changed before that pane's shell starts, the pane opens a plain shell this time and runs neither the old line nor the command it had before. It exists for non-idempotent commands like
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">claude --resume … --fork-session</span>:
                 a <span style="font-family: &quot;Fragment Mono&quot;, monospace">SessionStart</span> hook can rewrite it to the live
                 session id on every start so the next restart reattaches instead of forking.
@@ -4066,9 +4074,9 @@
             </h2>
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)
+                agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)
               </div>
-              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">insert</div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">insert, insert.submit</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Type TEXT, or the text read from stdin, into the focused text field of an HTML page or a question dialog, the
                 way typing does: it replaces the selection, and a page gets its <span style="font-family: &quot;Fragment Mono&quot;, monospace">beforeinput</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">input</span> events.
@@ -4087,12 +4095,25 @@
                 limits; an IME composition in progress is refused.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--submit</span> presses Return in the page's field once it holds the text, as the Return key does: a
+                chat box sends, a form submits, and a plain multi-line field gets a line break. The window, page and focus
+                checks run again right before the key. It is refused with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--ask</span>. It is sent as <span style="font-family: &quot;Fragment Mono&quot;, monospace">insert.submit</span>, so an
+                agterm without it refuses the command and types nothing.
+              </p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Exits 0 when the field holds the text; 1 when refused with nothing typed; 2 when delivery could not be
                 confirmed (focus moved, the check after typing failed, or the reply was lost): the field may hold the text,
                 so check it before retrying. Never send the text to a terminal instead. 64 on a usage error.
               </p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                With <span style="font-family: &quot;Fragment Mono&quot;, monospace">--submit</span>, 0 also means Return was pressed; what the page did with it is not reported. 3
+                means the field holds the text but Return was not pressed, because the window, the page or the focus
+                changed after typing: do not send the text again. On 2 after a lost reply, Return may have been pressed too.
+              </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                An unconfirmed reply is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unconfirmed</span>. Refusals name
+                An unconfirmed reply is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unconfirmed</span>. A
+                reply for exit 3 is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unsubmitted</span>
+                and the error <span style="font-family: &quot;Fragment Mono&quot;, monospace">text inserted, Return not pressed:</span> followed by the check that failed. Refusals name
                 the check: <span style="font-family: &quot;Fragment Mono&quot;, monospace">window is not the key window</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">session switcher is open</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">command palette is open</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">page is not on top</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask is not on top</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask is not pending in this window</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">field does not have focus</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">no text field is focused</span>,
@@ -4392,7 +4413,8 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.collapse</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Collapse every workspace except the current one, which stays expanded and is scrolled into view. Same
+                Collapse every workspace except the current one, if any, which keeps its saved fold and is shown expanded and
+                scrolled into view when listed. Same
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> selector and defaults as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">expand</span>. Idempotent; a graceful no-op under the flat
                 flagged list, and in either tree layout it applies to all workspaces, including those the view omits.
@@ -4435,7 +4457,8 @@
                 the window had. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and the page's bridge work as for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --html</span>, and the same grant checks apply; for the bridge's
                 targeting, see <a href="/docs#sidebar-panel" style="color: #b4cdf2">Sidebar panel</a>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--height</span> is the panel's height in points, a
-                positive whole number (default 180), shown at most 40% of the sidebar.
+                positive whole number (default 180); the panel shows less of it where the session list would get under
+                160 points.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--all-windows</span> opens an independent copy in every window open now and prints how many; it
                 cannot be combined with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>. A single open prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span> and returns the page id as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pageID</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>. The panel never takes keyboard focus, is saved with its window,
@@ -4474,6 +4497,19 @@
                 Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
                 Idempotent. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none. Read back from
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.collapsed</span>.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar panel height N [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.height</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Set the panel's height in points, a positive whole number, without reloading the page; a folded panel
+                stays folded. Dragging the line above the panel's header does the same. The panel shows less of it where
+                the session list would get under 160 points. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has
+                none. Read back from <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.height</span>, which reports the height asked for.
               </p>
             </div>
           </section>
@@ -4754,9 +4790,10 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">diagnostics</span> (line and message, not just the
                 count), and <span style="font-family: &quot;Fragment Mono&quot;, monospace">menu</span> — the key equivalents the menu
                 bar carries, nested submenus included, each with its selector and marked
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">enabled: false</span> when the item is disabled and its
-                chord therefore inert. The action and menu lists can disagree, which is how you tell a keymap problem from a menu one
-                when a binding will not fire. App-global; takes no target or arguments.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">enabled: false</span> when the item is disabled. With a
+                terminal focused, agterm checks the loaded keymap and action availability directly, even if the menu shows a
+                different chord. Use <span style="font-family: &quot;Fragment Mono&quot;, monospace">menu</span> to inspect the
+                shortcuts AppKit handles. App-global; takes no target or arguments.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Each custom command reports <span style="font-family: &quot;Fragment Mono&quot;, monospace">repeats</span> (true only when a
@@ -5054,7 +5091,7 @@
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">recent.open</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Reopen an entry by id or unique prefix, or the newest with no id, as File ▸ Reopen Last Closed Item does. The session comes
-                back under its own id, so a script holding that id can keep using it. It goes to <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>, or the frontmost
+                back under its own id, so a script holding that id can keep using it. In <span style="font-family: &quot;Fragment Mono&quot;, monospace">rerun</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">live</span> modes a new shell runs its pane's <span style="font-family: &quot;Fragment Mono&quot;, monospace">session restore</span> pin; a pane without one never replays its captured command. Inside the undo grace the running shell comes back instead. It goes to <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>, or the frontmost
                 window, unless another window already holds its session or workspace. The window is not raised.
                 <strong style="color: #b5bbc6">Returns</strong>
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.recentOpen</span> with the <span style="font-family: &quot;Fragment Mono&quot;, monospace">item</span> it reopened,
