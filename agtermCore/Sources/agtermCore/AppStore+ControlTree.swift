@@ -48,6 +48,7 @@ extension AppStore {
                 let idle = session.agentIndicator.status == .idle
                 let status = idle ? nil : session.agentIndicator.status.rawValue
                 let statusPane = idle ? nil : session.agentIndicator.statusPane?.rawValue
+                let beneath = session.openReviews.isEmpty ? nil : session.reportedIndicator
                 let attached = AttachedOrigin(session) != nil
                 let surfaces = TerminalZoomSurface.allCases.compactMap { surface -> ControlSurfaceNode? in
                     guard surface.isAvailable(in: session) else { return nil }
@@ -143,7 +144,8 @@ extension AppStore {
                                           snoozedUntil: activeSnooze(session)?.until.timeIntervalSince1970,
                                           snoozeEffectiveUntil: snoozeReturn(of: session)?.timeIntervalSince1970,
                                           snoozeWake: snoozeMode(of: session)?.rawValue,
-                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil,
+                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil, reviews: reviewNodes(session),
+                                          reportedStatus: beneath?.status.rawValue, reportedStatusPane: beneath?.statusPane?.rawValue,
                                           relayed: relayedChain(of: session))
             }
             return ControlWorkspaceNode(id: workspace.id.uuidString, name: workspace.name,

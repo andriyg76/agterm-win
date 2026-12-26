@@ -150,6 +150,7 @@ do {
     ServerLog.report("\(error)", .error)
     exit(1)
 }
+server.adoptReviews()
 ServerLog.report("serving \(configuration.socketPath)", .debug)
 if perfCountersAtStart { server.startPerfCounters() }
 

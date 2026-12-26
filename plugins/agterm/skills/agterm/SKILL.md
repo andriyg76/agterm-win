@@ -351,7 +351,8 @@ the socket are ready), `message` (mail queued for a pane; carries `paneID`, `fro
 `progress` (a pane's or program overlay's OSC 9;4 progress report or `session progress` write started, paused, errored, resumed or cleared; carries
 `pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
 `state`, an optional `percent` and a clear's `reason`; a percent-only change and a set/indeterminate switch emit nothing,
-so read `progress` on the tree for those; a clear carries no exit status); resume with paired `--run RUN --after SEQ`; and set
+so read `progress` on the tree for those; a clear carries no exit status), `review.opened`, `review.changed` and
+`review.ended` (carry `review`, `title`, `revision`, and at the end `outcome` and `by`); resume with paired `--run RUN --after SEQ`; and set
 page size with `--limit 1...1000`. The app retains 4,096 events for one process run. Cursor run changes,
 expiry, and ahead-of-tail errors are fatal and are never silently rebaselined. Once the stream holds a
 cursor, a refused connection is retried with that cursor for about 30 s before the stream exits.
@@ -754,6 +755,10 @@ with exit 2. `--no-block` returns an id for `ask result ID` or `ask cancel ID`; 
 match its owner. Tree exposes terminal asks on session nodes as `ask: {id, pane?}` and GUI asks as
 top-level `askPending`. See [reference.md](reference.md#ask) for result formats and command details.
 
+**review**: `review open FILE [--render] | --diff [REV] [-- PATH...]` shows a document, a diff or a rendered page for
+notes and answers, see [Asking for a review](#asking-for-a-review) · `review show|result ID` · `review note|answer ID ...` ·
+`review submit|cancel ID`.
+
 **quick** — `quick [show|hide|toggle]` (visibility; read back from the tree's `quickVisible`; a panel YOU open
 with `quick show` stays up when agterm loses focus, unlike one the user summoned by hotkey, so a following
 `quick type` / `quick text` / `surface zoom --target quick` still finds it) ·
@@ -964,6 +969,28 @@ agtermctl sidebar projection delete mine          # forget it; deleting the show
 - A view that follows status ("sessions with a recent status") rebuilds the list from `tree`'s `status` and
   `statusSince` on `events --kind status` and a timer; the `recent-projection` cookbook recipe does exactly that.
 
+## Asking for a review
+
+When the user should read something and comment on it (a plan, a draft, a diff, an HTML report), or when a question needs
+the text around it, open a review instead of asking in the terminal:
+
+```bash
+agtermctl review open plan.md --cards cards.json --wait     # exit 0 submitted, 2 cancelled, 1 error
+agtermctl review open --diff HEAD~1 --wait
+agtermctl review open report.html --render --wait
+```
+
+The user writes notes on lines and answers your cards; the command prints them. Cards are optional, in a JSON array:
+
+```json
+[{"kind": "question", "lines": "12", "text": "Where should the cache live?", "options": [{"label": "sqlite"}, {"label": "memory"}]}]
+```
+
+`remark` and `change` cards pin a comment and take no `options`. The id is printed on stderr. Run the wait in the background
+when your tool calls have a time limit; `review result ID --wait` picks it up again. When you edited the text for the user's notes,
+a next round can say what changed in `change` cards. A submit is feedback, never permission to push, post or merge.
+Formats: [reference.md](reference.md#review).
+
 ## Showing a markdown file rendered
 
 Render a `.md` or `.markdown` file as a themed page with `--markdown`, at 95% here:
@@ -1039,8 +1066,8 @@ Long lines of a text, log or diff page run off its right edge until wrapped:
 agtermctl session overlay wrap on --target "$AGTERM_SESSION_ID"   # off unwraps, toggle flips; prints the state
 ```
 
-The user wraps with the bar's Wrap button or `w`. A page opens unwrapped and keeps its choice until it closes. Read
-back `text.wrap`, true while wrapped and omitted otherwise.
+The user wraps with the bar's Wrap button or `w`. A page opens unwrapped, a review of text or a diff
+wrapped, and keeps its choice until it closes. Read back `text.wrap`, true while wrapped and omitted otherwise.
 
 A `.jsonl` or `.ndjson` file opens as written, one record per line, colored as JSON. To lay every record out over
 indented rows, numbered by its line in the file:
