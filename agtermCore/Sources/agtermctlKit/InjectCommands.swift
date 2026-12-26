@@ -257,9 +257,9 @@ enum InjectCatalogRead {
         guard let reply = next(), (try? JSONDecoder().decode(ControlResponse.self, from: reply))?.ok == true,
               let hello = try? CatalogCodec.encode(.hello(CatalogHello(version: CatalogCodec.version, windows: true))),
               StreamBridge.sendAll(fd, hello) else { return nil }
-        var order: [UUID]?
-        var snapshots: [UUID: CatalogSnapshot] = [:]
-        var chunks: [UUID: [Int: String]] = [:]
+        var order: [Foundation.UUID]?
+        var snapshots: [Foundation.UUID: CatalogSnapshot] = [:]
+        var chunks: [Foundation.UUID: [Int: String]] = [:]
         while let line = next() {
             guard let frame = try? JSONDecoder().decode(CatalogFrame.self, from: line) else { continue }
             switch frame {
