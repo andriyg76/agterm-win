@@ -103,8 +103,8 @@ public enum HtmlBridge {
                                                      .sidebarPanelExpand, .sidebarPanelHeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
                                                      .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
-    private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks, .serverUpdates,
-                                                   .recentList, .recentClear, .updateCheck]
+    private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
+                                                   .browserProfile, .serverUpdates, .recentList, .recentClear, .updateCheck]
     // they act on the frontmost window unless the page names one, so a page keeps driving the window in front
     private static let frontmost: Set<Command> = [.sidebarMode]
     // a target names no window for these (a remote session, dashboard cells, or nothing the command reads), so they still

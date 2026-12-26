@@ -55,11 +55,20 @@ extension NativeControl {
                     if let path = source.pdfPath, case .failure(let refusal) = PdfPage.check(path: path) {
                         return failure("session.overlay.open: \(refusal)")
                     }
+                    // Settings' shared web page profile opens every --url page as --persistent, and an --html page on the
+                    // same saved store (PageOverlayFrame)
+                    var persistent = args?.persistent ?? false
+                    if case .url = source, host.webPagesShared { persistent = true }
+                    let savedStore: Bool = switch source {
+                    case .url: persistent
+                    case .file: host.webPagesShared
+                    default: false
+                    }
                     // a Mac's persistent page gets no store while it is cleared
-                    if args?.persistent == true, case .url = source, host.browserClearing { return failure(BrowserClearError.clearing) }
+                    if savedStore, host.browserClearing { return failure(BrowserClearError.clearing) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            acceptFiles: args?.acceptFiles ?? false, fileDrops: args?.fileDrops ?? false,
-                                           chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
+                                           chromeless: args?.chromeless ?? false, persistent: persistent,
                                            browse: args?.browse ?? false, esc: esc, textLog: source.textPath == nil ? nil : textLog(args))
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }

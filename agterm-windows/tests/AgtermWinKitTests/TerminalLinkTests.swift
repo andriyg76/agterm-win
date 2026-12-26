@@ -30,6 +30,11 @@ struct TerminalLinkTests {
         #expect(url("go to www.example.org now", at: 8) == "https://www.example.org")
     }
 
+    @Test func anSshAddressIsALinkWhenALoginCanOpenIt() {
+        #expect(url("log in: ssh://dev@box:2222.", at: 12) == "ssh://dev@box:2222")
+        #expect(url("remote git+ssh://git@github.com/a/b.git", at: 12) == nil)
+    }
+
     @Test func otherSchemesAndBareWordsDoNotOpen() {
         #expect(url(#"file:///C:/Windows/notepad.exe"#, at: 3) == nil)
         #expect(url("example.org", at: 3) == nil)

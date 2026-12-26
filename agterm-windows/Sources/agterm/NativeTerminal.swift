@@ -294,8 +294,13 @@ final class NativeTerminal {
         let began = Date()
         let worker: @Sendable () -> Void = { [weak self] in
             let outcome: Result<PseudoConsole, Error> = Result {
-                try PseudoConsole(commandLine: commandLine, directory: directory, environment: environment, columns: columns, rows: rows,
-                                  onOutput: onOutput, onExit: onExit)
+                // a console Windows handed over (#908) already runs: the pane takes its handles instead of starting one
+                if let handoff = DefaultTerminal.take(commandLine) {
+                    return PseudoConsole(handoff: handoff, columns: columns, rows: rows, onOutput: onOutput, onExit: onExit)
+                }
+                if DefaultTerminal.isHandoff(commandLine) { throw PseudoConsole.Failure.handoffEnded }
+                return try PseudoConsole(commandLine: commandLine, directory: directory, environment: environment, columns: columns, rows: rows,
+                                         onOutput: onOutput, onExit: onExit)
             }
             nonisolated(unsafe) let launched = outcome
             DispatchQueue.main.async {

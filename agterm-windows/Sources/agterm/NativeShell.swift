@@ -295,6 +295,11 @@ final class NativeShell {
     /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
     var ownNoReveal: Foundation.UUID?
     var ownReveal: Foundation.UUID?
+    /// revealHeld is the session a `session select --no-reveal` selected, whose folded groups stay folded until it moves.
+    var revealHeld: Foundation.UUID?
+    /// lastRowClick is the uptime of the last click on a sidebar row, which a fold-back waits out.
+    var lastRowClick = -TimeInterval.infinity
+    var foldGeneration = 0
     private(set) var ownRenaming: Foundation.UUID?
     /// autoFollow is Settings ▸ Agent Status ▸ Auto-follow blocked sessions for this window.
     var autoFollow = AutoFollow()
@@ -1274,9 +1279,17 @@ final class NativeShell {
         }
     }
 
-    private func showSettings(tab: SettingsTab = .general) {
+    func showSettings(tab: SettingsTab = .general) {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         let openedPoints = terminalPoints
+        let openedSshLinks = SshLinkHandler.state != .off
+        let openedDefaultTerminal = DefaultTerminal.state == .agterm
+        SettingsWindow.clearWebData = { [unowned self] in
+            // Settings names the pages to close, not the core's `persistent`, a word someone who chose shared never saw
+            let open = PageOverlayFrame.savedStorePages
+            guard open == 0 || browserClearing else { return "close the \(open == 1 ? "1 page that uses" : "\(open) pages that use") saved data first" }
+            return await clearBrowser()
+        }
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: openedPoints,
                                                          notifications: settings.notifications, general: settings.general,
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
@@ -1285,7 +1298,9 @@ final class NativeShell {
                                                          phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
                                                          phonesUseTheme: settings.phonesUseTheme == true,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil,
-                                                         unreadableSettings: NativeApp.settingsUnreadable ? settingsURL.lastPathComponent : nil),
+                                                         unreadableSettings: NativeApp.settingsUnreadable ? settingsURL.lastPathComponent : nil,
+                                                         sshLinks: openedSshLinks, wslDistributions: WSLRegistry.distributionNames(),
+                                                         sshRemotes: remotes.filter(SshRunner.isRemote), defaultTerminal: openedDefaultTerminal),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
                             preview: { [unowned self] in applyAppearance($0) },
@@ -1302,6 +1317,14 @@ final class NativeShell {
                                 settings.pairingSshd = kept.pairingSshd
                                 settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
                                 settings.general = kept.general
+                                // Settings ▸ SSH registers agterm for ssh:// links or takes it off (#909)
+                                if kept.sshLinks != openedSshLinks, SshLinkHandler.state != .packaged {
+                                    if kept.sshLinks { SshLinkHandler.register() } else { SshLinkHandler.unregister() }
+                                }
+                                // and makes agterm Windows' default terminal or gives the choice back (#908)
+                                if kept.defaultTerminal != openedDefaultTerminal, DefaultTerminal.state.canChoose {
+                                    if kept.defaultTerminal { DefaultTerminal.register() } else { DefaultTerminal.unregister() }
+                                }
                                 // turning Active window only on shows this window's sidebar and hides the others', as on a Mac
                                 if kept.interface.activeWindowOnly, !settings.interface.activeWindowOnly { settings.sidebarVisible = true }
                                 settings.interface = kept.interface
@@ -1545,16 +1568,18 @@ final class NativeShell {
     /// newLocal adds a session running `command` to `workspace`, the current one when nil, where Settings ▸ General
     /// places a new session, and shows it.
     @discardableResult
-    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil, profile: String? = nil) -> Foundation.UUID? {
+    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil, profile: String? = nil,
+                  name: String? = nil, wait: Bool = false) -> Foundation.UUID? {
         // local sessions live in local windows: a server window's opens in the local window last in front
         if serverName != nil {
             let local = NativeApp.localForSession()
             NativeApp.raise(local)
-            return local.newLocal(command: command, cwd: cwd, profile: profile)
+            return local.newLocal(command: command, cwd: cwd, profile: profile, name: name, wait: wait)
         }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
+                                                  name: name, wait: wait,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
         let began = Date()
@@ -1744,6 +1769,12 @@ final class NativeShell {
     /// running `argv` first when Re-run commands replays one.
     func startPane(_ terminal: NativeTerminal, commandLine: String, directory: String?, environment: [String: String],
                    paneIdentity: Foundation.UUID?, run: PaneRun? = nil) {
+        // a console Windows handed over (#908) already runs: no Live sessions daemon and no shell integration can wrap it
+        if DefaultTerminal.isHandoff(commandLine) {
+            terminal.backedByZmx = false
+            terminal.reattach = nil
+            return terminal.start(commandLine)
+        }
         let environment = ShellIntegration.environment(for: commandLine, merging: environment)
         // without the claim, so a lead another client took and used stays theirs, as a Mac's Live pane
         if let paneIdentity, startUnderZmx(terminal, commandLine: commandLine, directory: directory, environment: environment,
@@ -2638,7 +2669,8 @@ final class NativeShell {
         case .collapseWorkspaces: structure(.sidebarCollapse, target: nil, args)
         case .toggleWorkspaceCollapse:
             guard let workspace, let named = namedWorkspace(workspace) else { return }
-            structure(named.isExpanded ? .workspaceCollapse : .workspaceExpand, target: workspace, args)
+            let open = SidebarReveal.of(storeOf(destination)).state.isOpen(workspace, saved: named.isExpanded)
+            structure(open ? .workspaceCollapse : .workspaceExpand, target: workspace, args)
         case .toggleFlaggedView: structure(.sidebarMode, target: nil, args)
         case .clearFlagged:
             let count = storeOf(destination).clearableFlagCount
@@ -2780,7 +2812,9 @@ final class NativeShell {
             state.workspaceSessions = store.workspaceHasSessions(workspace)
             state.allFlagged = state.workspaceSessions && store.workspaceAllFlagged(workspace)
         }
-        state.collapsed = workspace.flatMap { id in store.workspaces.first { $0.id == id } }?.isExpanded == false
+        // what the row shows, so the item's title says what it does to a revealed row
+        state.collapsed = workspace.flatMap { id in store.workspaces.first { $0.id == id } }
+            .map { !SidebarReveal.of(store).state.isOpen($0.id, saved: $0.isExpanded) } ?? false
         return state
     }
 
@@ -3364,7 +3398,7 @@ final class NativeShell {
             }
         }
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: slot.page,
-                                     tooltip: tooltip) { [weak self] in
+                                     sharedProfile: webPagesShared, tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
         frame.applyTheme(pageTheme(sessionID, store: server.remote.store))
@@ -3904,6 +3938,9 @@ final class NativeShell {
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
         ([localStore] + servers.map(\.remote.store)).forEach { $0.useFlaggedLayout(layout) }
+        // a session moved into a folded group stays in view, as a new selection does
+        revealSelection(changed: false)
+        noteSidebarOpen()
         let unseen = settings.notifications.unseenCount ? serverUnseen : [:]
         let counting = settings.notifications.unseenCount
         let runtimes = Dictionary(uniqueKeysWithValues: locals.map { ($0.id, $0) })
@@ -4118,6 +4155,8 @@ final class NativeShell {
     func structure(_ cmd: agtermCore.Command, target: Foundation.UUID?, _ args: ControlArgs = ControlArgs(),
                    done: ((Foundation.UUID?) -> Void)? = nil, settled: (() -> Void)? = nil) {
         let request = ControlRequest(cmd: cmd, target: target?.uuidString, args: args)
+        // a fold or unfold asked of a revealed row shows the fold it saves, a server's row's included
+        if let target, [.workspaceCollapse, .workspaceExpand, .sessionCollapse, .sessionExpand].contains(cmd) { keptFold(target) }
         if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd), settled: settled) { return }
         let origin = selected, records = userMoves > 0
         Task { @MainActor in
@@ -4232,6 +4271,7 @@ final class NativeShell {
         placeSessions()
         let owner = locals.contains(where: { $0.id == id }) ? nil : server(of: id)
         for other in servers where other !== owner { other.remote.store.selectedSessionID = nil }
+        defer { revealSelection(changed: previous != id) }
         guard let owner, owner.remote.session(id) != nil else { return }
         owner.remote.store.selectedSessionID = id
         running = id
@@ -5994,7 +6034,12 @@ extension NativeShell: NativeControlHost {
         // --no-reveal: pushOwnSidebar keeps the sidebar's scroll where it is for this selection; selecting the session
         // already in view changes nothing, so the flag is not left waiting for a later selection of it
         ownNoReveal = reveals || id == selected ? nil : id
+        if !reveals, id != selected { revealHeld = id }
+        // a revealing select of the session already selected under --no-reveal opens its groups now
+        let reopen = reveals && id == selected && revealHeld == id
+        if reveals { revealHeld = nil }
         select(id, records: false)
+        if reopen { revealSelection(changed: true) }
     }
 
     /// terminal is the terminal showing `id`'s pane: a local session's own, or the server session's, in view or not.
@@ -6090,6 +6135,13 @@ extension NativeShell: NativeControlHost {
 
     func setLinkOpenMode(_ mode: LinkOpenMode) {
         settings.general.linkOpenMode = mode == .browser ? nil : mode.rawValue
+        saveSettings()
+    }
+
+    var webPagesShared: Bool { settings.general.webPagesShared ?? false }
+
+    func setWebPagesShared(_ shared: Bool) {
+        settings.general.webPagesShared = shared ? true : nil
         saveSettings()
     }
 
@@ -6352,7 +6404,7 @@ extension NativeShell: NativeControlHost {
 
     func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
-                                     tooltip: tooltip) { [weak self] in
+                                     sharedProfile: webPagesShared, tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
         frame.applyTheme(pageTheme(id, store: store))

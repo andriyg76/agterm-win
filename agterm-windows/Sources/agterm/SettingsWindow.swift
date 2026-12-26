@@ -33,6 +33,14 @@ final class SettingsWindow {
         var unreadableSettings: String?
         /// restorePicked is whether a restore mode is chosen, which an unreadable settings file needs before any save.
         var restorePicked = true
+        /// sshLinks is Settings ▸ SSH's Open ssh:// links in agterm: whether agterm is registered for the scheme (#909).
+        var sshLinks = false
+        /// wslDistributions are the WSL distributions Run ssh in lists; shown, never edited.
+        var wslDistributions: [String] = []
+        /// sshRemotes are the remotes.conf names Run ssh in lists; shown, never edited.
+        var sshRemotes: [String] = []
+        /// defaultTerminal is Settings ▸ System's Open console programs in agterm: agterm as Windows' default terminal (#908).
+        var defaultTerminal = false
     }
 
     /// Face is a control's font: body text, a section's heading, or a caption over a group of rows.
@@ -87,6 +95,9 @@ final class SettingsWindow {
         case phonesTheme, installHooks, copySshdFix, cursorStyle, cursorBlink, paneMute, paneMuteArrows, badgeReset
         case workspaceRowClick, activeWindowOnly, workspaceWeight, sidebarTint, snoozeWakeMode
         case acrossWindows, autoFollow, autoFollowAway, toolbarMode
+        case sshLinks, sshLinkState, sshDefaultApps, sshRunIn, sshContainer, sshClientState, sshInstallClient, sshAgentOffers
+        case sshAgentState, sshEnableAgent, sshInstallGuide, sshAgentGuide, defaultTerminal, defaultTerminalState, defaultTerminalSettings
+        case webPages, webPagesClear, webPagesState
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -188,6 +199,8 @@ final class SettingsWindow {
             case .agentStatus: addAgentStatus()
             case .keyMapping: addKeyMapping()
             case .phones: addPhones()
+            case .ssh: addSsh()
+            case .system: addSystem()
             }
         }
         building = -1
@@ -286,6 +299,8 @@ final class SettingsWindow {
         for (index, controls) in pages.enumerated() {
             for control in controls { ShowWindow(control, index == selected ? SW_SHOW : SW_HIDE) }
         }
+        // a control a page shows only in some states is hidden again after it
+        showSshContainer()
     }
 
     func addString(_ text: String, to control: HWND?, message: Int32) {
@@ -332,7 +347,8 @@ final class SettingsWindow {
         Values(appearance: appearance, points: points, notifications: notifications, general: general, interface: interface,
                agentStatus: agentStatus, keyMapping: keyMapping, blockedStatusSound: blockedSoundName, serverAtLaunch: serverAtLaunch,
                phoneIdleMinutes: phoneIdleMinutes, pairingSshd: pairingSshd, phonesUseTheme: phonesUseTheme,
-               restorePicked: row(.restoreMode) >= 0)
+               restorePicked: row(.restoreMode) >= 0, sshLinks: checked(.sshLinks), wslDistributions: original.wslDistributions,
+               sshRemotes: original.sshRemotes, defaultTerminal: checked(.defaultTerminal))
     }
 
     fileprivate func command(_ id: Int32, notification: Int32) {
@@ -342,7 +358,7 @@ final class SettingsWindow {
         default:
             if generalCommand(id, notification: notification) || appearanceCommand(id, notification: notification)
                 || notificationsCommand(id, notification: notification) || agentStatusCommand(id, notification: notification)
-                || phonesCommand(id, notification: notification) {
+                || phonesCommand(id, notification: notification) || systemCommand(id, notification: notification) {
                 return
             }
             _ = keyMappingCommand(id, notification: notification)

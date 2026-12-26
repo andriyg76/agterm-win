@@ -469,7 +469,7 @@ int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, ui
 #define NT_PAGE_STATE 0x8105
 // `data_folder` is the WebView2 user data folder; null keeps WebView2's default beside the executable.
 // NT_PAGE_SHARED runs InPrivate beside the other shared pages; NT_PAGE_SAVED keeps the saved profile;
-// NT_PAGE_ISOLATED runs InPrivate in a browser and folder of its own under `data_folder`, removed after it.
+// NT_PAGE_ISOLATED runs InPrivate on a profile of its own in the browser of `data_folder`.
 #define NT_PAGE_SHARED 0
 #define NT_PAGE_SAVED 1
 #define NT_PAGE_ISOLATED 2
@@ -559,6 +559,25 @@ void nt_process_snapshot(nt_process_fn each, void *context);
 // nt_process_command_line returns the UTF-16 length of process `pid`'s command line, copied into `out` when `capacity`
 // holds it, or -1 when it cannot be read.
 int32_t nt_process_command_line(uint32_t pid, uint16_t *out, int32_t capacity);
+
+// agterm as Windows' default terminal application (#908). nt_defterm_listen registers the class `clsid` (a "{…}" string)
+// that the console host named by HKCU\Console\%%Startup DelegationConsole creates for a console program started outside a
+// terminal, from a thread of its own; it returns the registration's HRESULT. Each handoff calls `callback` on a COM thread
+// with handles the app then owns: `input` the terminal writes, `output` it reads, `signal` it resizes and closes the
+// console through, `reference` and `server` the console host's, `client` the program, its startup title and its
+// SW_* show state (-1 when none was asked).
+typedef void (*nt_handoff_callback)(void *context, void *input, void *output, void *signal, void *reference, void *server,
+                                    void *client, const uint16_t *title, int32_t show);
+int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
+// nt_defterm_stop revokes the class, so the console host starts its own window again.
+void nt_defterm_stop(void);
+// nt_defterm_refuse registers the class only to turn down the hand-over that started this process, at once, so the console
+// host opens the program in its own window instead of waiting for a class that never comes; it returns once a hand-over
+// was refused or `wait_ms` passed, with the class revoked: the milliseconds until the refusal, -1 when none came, or
+// -2 when the class could not be registered.
+int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms);
+// nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
+uint32_t nt_windows_build(void);
 
 #ifdef __cplusplus
 }

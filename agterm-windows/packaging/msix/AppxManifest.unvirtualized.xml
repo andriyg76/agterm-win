@@ -3,11 +3,12 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 desktop4 desktop6 rescap">
+  IgnorableNamespaces="uap uap3 uap5 desktop4 desktop6 rescap">
   <Identity Name="{{IdentityName}}" Publisher="{{Publisher}}" Version="{{Version}}" ProcessorArchitecture="{{Architecture}}" />
   <Properties>
     <DisplayName>agterm</DisplayName>
@@ -33,6 +34,12 @@
             <uap5:ExecutionAlias Alias="agtermctl.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
+        <!-- ssh:// links open a session running ssh (#909); Windows passes the link in the parameters, which only uap3 takes -->
+        <uap3:Extension Category="windows.protocol" Executable="agterm.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:Protocol Name="ssh" Parameters="--url &quot;%1&quot;">
+            <uap:DisplayName>ssh link</uap:DisplayName>
+          </uap3:Protocol>
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

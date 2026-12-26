@@ -840,6 +840,26 @@ enum NativeApp {
         }
     }
 
+    /// openHandoff shows a console Windows handed agterm as its default terminal (#908) as a new session in the window in
+    /// front, named after the program's title.
+    static func openHandoff(_ handoff: ConsoleHandoff, command: String) {
+        let shell = localForSession()
+        if handoff.show != SW_SHOWMINNOACTIVE, handoff.show != SW_SHOWMINIMIZED, handoff.show != SW_MINIMIZE { raise(shell) }
+        let title = handoff.title.isEmpty ? "Console" : (handoff.title as NSString).lastPathComponent
+        if shell.newLocal(command: command, name: title) == nil {
+            log(.warn, "default terminal: no session for a handed-over console")
+            if DefaultTerminal.take(command) != nil { handoff.discard() }
+        }
+    }
+
+    /// openSshLink opens an `ssh://` link Windows handed agterm (#909) in the window in front, which comes forward.
+    static func openSshLink(_ raw: String) {
+        guard let link = SshLink.parse(raw) else { return log(.warn, "ssh links: refused a link agterm cannot pass to ssh safely") }
+        let shell = localForSession()
+        raise(shell)
+        shell.openSshLink(link)
+    }
+
     private static func startToasts() {
         let icon = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
             .appendingPathComponent("agterm.png")
@@ -874,7 +894,7 @@ enum NativeApp {
                                                                   .windowZoom, .windowMinimize, .windowExpose, .windowTint, .zmxRelay]
     /// appCommands take no window, so a server window in front must not name itself on them
     // app-wide: a server window in front must not stamp its id on them, which they refuse (remote.list: #713)
-    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
+    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .browserProfile, .serverUpdates,
                                                                .hooksReload, .hooksList, .remoteList]
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or
@@ -1156,6 +1176,11 @@ private let appWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_COPYDATA):
             // a Jump List task's process (#833): answered at once, run once the sender is free, as it may open a menu
+            if let link = JumpListHandOff.receivedLink(lParam) {
+                // an `ssh://` link Windows opened another agterm.exe with (#909)
+                DispatchQueue.main.async { NativeApp.openSshLink(link) }
+                return 1
+            }
             guard let task = JumpListHandOff.received(lParam) else { return 0 }
             DispatchQueue.main.async { NativeApp.perform(task) }
             return 1

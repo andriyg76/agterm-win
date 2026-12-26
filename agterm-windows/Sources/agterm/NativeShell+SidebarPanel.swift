@@ -140,7 +140,7 @@ extension NativeShell {
 
     private func makeSidebarPanelView(_ page: HtmlOverlay) -> SidebarPanelView {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
-                                     tooltip: tooltip) { [weak self] in
+                                     sharedProfile: webPagesShared, tooltip: tooltip) { [weak self] in
             guard let self else { return }
             panelStore?.closeSidebarPanel()
             sidebarPanelChanged()

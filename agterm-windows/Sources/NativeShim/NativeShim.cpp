@@ -10,6 +10,8 @@
 #include <wincodec.h>
 #include <ghostty/vt.h>
 
+#include "NativeBuffer.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,55 +57,7 @@ private:
     T *pointer = nullptr;
 };
 
-// a growable array of trivially copyable items; new items are zeroed, as std::vector value-initializes them
-template <typename T> class Buffer {
-public:
-    Buffer() = default;
-    Buffer(const Buffer &) = delete;
-    Buffer &operator=(const Buffer &) = delete;
-    ~Buffer() { free(items); }
-    T *data() const { return items; }
-    size_t size() const { return count; }
-    bool empty() const { return count == 0; }
-    T &operator[](size_t index) const { return items[index]; }
-    void clear() { count = 0; }
-    void reserve(size_t wanted) {
-        if (wanted <= capacity) return;
-        size_t next = greater<size_t>(wanted, capacity * 2);
-        auto grown = static_cast<T *>(realloc(items, next * sizeof(T)));
-        if (!grown) abort();
-        items = grown;
-        capacity = next;
-    }
-    void resize(size_t wanted) {
-        reserve(wanted);
-        if (wanted > count) memset(items + count, 0, (wanted - count) * sizeof(T));
-        count = wanted;
-    }
-    void push(T item) {
-        reserve(count + 1);
-        items[count++] = item;
-    }
-    void append(const T *source, size_t length) {
-        reserve(count + length);
-        memcpy(items + count, source, length * sizeof(T));
-        count += length;
-    }
-    void swap(Buffer &other) {
-        T *otherItems = other.items;
-        size_t otherCount = other.count, otherCapacity = other.capacity;
-        other.items = items;
-        other.count = count;
-        other.capacity = capacity;
-        items = otherItems;
-        count = otherCount;
-        capacity = otherCapacity;
-    }
-
-private:
-    T *items = nullptr;
-    size_t count = 0, capacity = 0;
-};
+using shim::Buffer;
 
 using Text = Buffer<wchar_t>;
 
