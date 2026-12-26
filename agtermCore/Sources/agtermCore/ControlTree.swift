@@ -54,6 +54,9 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// `overlay95` | `overlay75` | `overlay50`), the effective value, so the default reads `browser`. APP-WIDE, the read side of `browser.links`; nil
     /// in a host-produced tree and from an older server.
     public let linkOpenMode: String?
+    /// webPageProfile is `separate` or `shared`, the read side of `browser.profile`: whether every web page opens on the
+    /// saved store. APP-WIDE; agterm-win only (fork delta), nil elsewhere.
+    public let webPageProfile: String?
     /// The projected window's sidebar divider position in points - the read side of `sidebar.width`, and the
     /// only place it is reported. LIVE and `tree`-only, like every field below and like `sidebarMode`: the
     /// tree is the live per-window read surface, and nothing needs width discovery ACROSS windows, which is
@@ -136,7 +139,7 @@ public struct ControlTree: Codable, Sendable, Equatable {
                 dashboardFontMode: String? = nil, pickPending: String? = nil, askPending: String? = nil,
                 app: AppIdentity? = nil, liveReset: ControlLiveResetReadback? = nil,
                 indexUnsaved: Bool? = nil, snapshotUnsaved: Bool? = nil, linkOpenMode: String? = nil,
-                sidebarDensity: String? = nil, sidebarWorkspaceWeight: String? = nil, dialogStyle: String? = nil,
+                webPageProfile: String? = nil, sidebarDensity: String? = nil, sidebarWorkspaceWeight: String? = nil, dialogStyle: String? = nil,
                 appIcon: String? = nil, serverUpdates: String? = nil, canGoBack: Bool? = nil, canGoForward: Bool? = nil,
                 sidebarPanel: ControlSidebarPanelNode? = nil, snoozeWakeMode: String? = nil,
                 activeProjection: String? = nil, projections: [ControlSidebarProjectionNode]? = nil) {
@@ -154,6 +157,7 @@ public struct ControlTree: Codable, Sendable, Equatable {
         self.sidebarDensity = sidebarDensity
         self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
         self.linkOpenMode = linkOpenMode
+        self.webPageProfile = webPageProfile
         self.liveReset = liveReset
         self.indexUnsaved = indexUnsaved
         self.idleMs = idleMs

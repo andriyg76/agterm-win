@@ -14,8 +14,8 @@ struct WindowsKeymapTests {
         #if os(Windows)
         WindowsKeymap(text: "")
         #else
-        let chords = BuiltinAction.allCases.compactMap { action in action.windowsDefaultChord.map { (action, $0) } }
-        let unbound = Set(BuiltinAction.allCases.filter { $0.windowsDefaultChord == nil })
+        let chords = Action.allCases.compactMap { action in action.windowsDefaultChord.map { (action, $0) } }
+        let unbound = Set(Action.allCases.filter { $0.windowsDefaultChord == nil })
         return WindowsKeymap(keymap: Keymap(builtinOverrides: Dictionary(uniqueKeysWithValues: chords), commands: [],
                                             builtinUnbound: unbound), diagnostics: [], path: "keymap.conf")
         #endif

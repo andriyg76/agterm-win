@@ -6,6 +6,13 @@
 #agterm-page pre { flex: 1; overflow: visible; }
 .agterm-wrapped #agterm-page, .agterm-wrapped #agterm-page pre { min-width: 0; }
 .agterm-wrapped #agterm-page pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a markdown page keeps page.css's reading column under the bar */
+.agterm-markdown #agterm-page { display: block; max-width: 980px; min-width: 0; margin: 0 auto; padding: 20px 32px 40px; }
+.agterm-markdown #agterm-page pre {
+  margin: 0.9em 0; padding: 10px 14px; font-size: 13.5px; line-height: 1.45; white-space: pre; background: var(--tint);
+  border-radius: 6px; overflow-x: auto;
+}
+.agterm-markdown #agterm-page pre.agterm-frontmatter { white-space: pre-wrap; }
 .agterm-band {
   position: absolute; left: 0; right: 0; height: 20px; pointer-events: none;
   background: color-mix(in srgb, var(--agterm-color-11, #d9b45a) 22%, transparent);

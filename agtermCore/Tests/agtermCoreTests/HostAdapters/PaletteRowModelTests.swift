@@ -9,7 +9,7 @@ struct PalettePresentationTests {
 
     @Test("a bound catalog command carries its chord in kitty syntax")
     func actionWithChord() {
-        let row = PaletteRowModel.action(.newSession, in: PaletteContext(), chord: newSessionChord)
+        let row = PaletteRowModel.action(.newSession, in: ActionContext(), chord: newSessionChord)
 
         #expect(row.title == "New Session")
         #expect(row.shortcut == "ctrl+shift+t")
@@ -18,36 +18,36 @@ struct PalettePresentationTests {
 
     @Test("an unbound catalog command has no shortcut")
     func actionWithoutChord() {
-        #expect(PaletteRowModel.action(.editKeymap, in: PaletteContext(hasActiveSession: true), chord: nil)
+        #expect(PaletteRowModel.action(.editKeymap, in: ActionContext(hasActiveSession: true), chord: nil)
             == PaletteRowModel(title: "Edit Keymap"))
     }
 
     @Test("origin history remains available through the remote-window palette")
     func originHistoryEnablement() {
-        let connected = PaletteContext(hasRecentClosed: true, remoteWindow: true, remoteConnected: true)
-        #expect(!PaletteCommand.reopenRecent.isEnabled(in: connected))
+        let connected = ActionContext(hasRecentClosed: true, remoteWindow: true, remoteConnected: true)
+        #expect(!Action.reopenRecent.isEnabled(in: connected))
         #expect(PaletteRowModel.action(.reopenRecent, in: connected, chord: nil).enabled)
         for context in [
-            PaletteContext(hasRecentClosed: true, remoteWindow: true),
-            PaletteContext(remoteWindow: true, remoteConnected: true),
-            PaletteContext(hasRecentClosed: true, pickerActive: true, remoteWindow: true, remoteConnected: true)
+            ActionContext(hasRecentClosed: true, remoteWindow: true),
+            ActionContext(remoteWindow: true, remoteConnected: true),
+            ActionContext(hasRecentClosed: true, pickerActive: true, remoteWindow: true, remoteConnected: true)
         ] {
             #expect(!PaletteRowModel.action(.reopenRecent, in: context, chord: nil).enabled)
         }
     }
 
-    /// Two catalog titles flip with UI state, so a row must be built against the LIVE `PaletteContext`.
-    /// The context-free `PaletteCommand.title` left the palette offering "Flag Session" for an already
+    /// Two catalog titles flip with UI state, so a row must be built against the LIVE `ActionContext`.
+    /// The context-free `Action.title` left the palette offering "Flag Session" for an already
     /// flagged session and "Show Flagged Sessions" while the flagged view was already on; macOS passes
     /// the context for exactly this reason (`agterm/AppActions+Palette.swift`).
     @Test("a context-dependent catalog title flips with the UI state")
     func actionTitleFollowsContext() {
-        #expect(PaletteRowModel.action(.toggleFlag, in: PaletteContext(), chord: nil).title == "Flag Session")
-        #expect(PaletteRowModel.action(.toggleFlag, in: PaletteContext(activeSessionFlagged: true), chord: nil).title
+        #expect(PaletteRowModel.action(.toggleFlag, in: ActionContext(), chord: nil).title == "Flag Session")
+        #expect(PaletteRowModel.action(.toggleFlag, in: ActionContext(activeSessionFlagged: true), chord: nil).title
             == "Unflag Session")
-        #expect(PaletteRowModel.action(.toggleFlaggedView, in: PaletteContext(), chord: nil).title
+        #expect(PaletteRowModel.action(.toggleFlaggedView, in: ActionContext(), chord: nil).title
             == "Show Flagged Sessions")
-        #expect(PaletteRowModel.action(.toggleFlaggedView, in: PaletteContext(sidebarShowsFlaggedOnly: true),
+        #expect(PaletteRowModel.action(.toggleFlaggedView, in: ActionContext(sidebarShowsFlaggedOnly: true),
                                        chord: nil).title == "Show All Sessions")
     }
 
@@ -93,7 +93,7 @@ struct PalettePresentationTests {
     @Test("only a row with a badge or a shortcut gains the composite search key")
     func searchKeys() {
         #expect(PaletteRowModel(title: "Copy Selection").searchKeys == ["Copy Selection"])
-        #expect(PaletteRowModel.action(.dashboard, in: PaletteContext(), chord: dashboardChord).searchKeys
+        #expect(PaletteRowModel.action(.dashboard, in: ActionContext(), chord: dashboardChord).searchKeys
             == ["Dashboard", "Dashboard ctrl+shift+m"])
         #expect(PaletteRowModel.custom(CustomCommand(name: "Launch Failure", command: "false", shortcut: "")).searchKeys
             == ["Launch Failure", "Launch Failure custom"])

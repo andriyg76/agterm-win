@@ -149,7 +149,7 @@ struct NativeMenuTests {
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
                                                                                       .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow,
                                                                                       .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
-                                                                                      .firstSession, .lastSession, .developerDocumentation, .retryConnection,
+                                                                                      .firstSession, .lastSession, .previousVisibleSession, .nextVisibleSession, .developerDocumentation, .retryConnection,
                                                                                       .performanceCounters, .logLevel])
     }
 
@@ -393,6 +393,11 @@ struct NativeMenuTests {
         let tinted = try! #require(NativeMenu.structure(structure).first { $0.title == "Tint" }?.children)
         #expect(tinted.filter(\.checked).map(\.title) == ["Custom #ab12cd", "Icon and Name"])
         #expect(!NativeMenu.structure(NativeMenu.Structure(workspace: false)).contains { $0.title == "Tint" })
+    }
+
+    @Test func pinkIsAgtermsOwnSoItStaysApartFromRed() {
+        #expect(TintValue.named(.pink).rgb(dark: false) == 0xF050B0 && TintValue.named(.pink).rgb(dark: true) == 0xFF7AC6)
+        #expect(TintValue.named(.red).rgb(dark: false) == 0xFF3B30)
     }
 
     @Test func tintPicksRoundTripTheirMenuIds() {

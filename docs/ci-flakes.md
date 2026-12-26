@@ -554,6 +554,34 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The three probe timeout tests (both in this class and `ClaudeVersionProbeTests.testTimeoutKillsAHungCommand`)
   measure inside a detached task with `ContinuousClock`, keeping the 2 s bound.
 
+### `NativeTextPageTests.testPagingATableHidesNoRowUnderItsHeader`
+
+- **Symptom.** `XCTAssertEqual failed: ("98") is not equal to ("102")` on the last line, the top line after the
+  table switches to raw text.
+- **Runs.** Job 158922960426 (2026-12-23, PR #1375); probe run 51458822668, 1 of 60 repeats of the test alone and
+  1 of 3 full hosted runs, both with the same numbers.
+- **Cause, demonstrated.** The test scrolled to `rowTop(40)` before AppKit had laid row 40 out, and AppKit only
+  estimates the position of such a row. In both probe failures 17 characters were laid out and the row read 206;
+  in every passing run 1,173 were, and it read 812. The page then sat on estimated positions, so `topLine`
+  changed as they were corrected. The app settles a row before it reads its position, so it does not do this.
+- **Evidence.** Discarding the layout just before the read reproduces it on a developer Mac: the row reads 206
+  and the test fails with 103 against 106. With the fix it passes in the same state.
+- **Fix.** The test calls `settle(40)` before reading the row, as the app does.
+
+### `WindowAccessorTests`: the two quit drain tests fail together
+
+- **Symptom.** `XCTAssertEqual failed: ("1") is not equal to ("0")` in
+  `testAQuitDrainsRetiredSurfacesWhenItsLastWindowCloses`, then `("0") is not equal to ("1")` in
+  `testAWindowClosedBeforeQuitLeavesTheDrainToTermination`, after `quit left 1 retired surfaces whose threads had
+  not exited`.
+- **Runs.** 51211159998, attempt 1 (2026-12-23, PR #1327, issue #1344), the only one in 46 hosted runs checked.
+- **Cause, demonstrated in part.** One surface outlived the 1 s quit drain, and the second test counted it in its
+  baseline. Holding the first test's child stopped for 1.5 s reproduces both failures. Why the surface was late is
+  not known: the run's log archive shows its `login` gone 1 s before the drain gave up, so a slow child is ruled
+  out. The renderer waiting for a frame the runner's virtual GPU had not finished is an inference.
+- **Fix.** Each test checks its own surface instead of the shared count. One still retired after the drain must
+  have used the whole budget, and a second drain bounded at 30 s has to free it.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.

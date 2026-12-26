@@ -11,48 +11,23 @@ private nonisolated(unsafe) var pageFrames: [HWND: PageOverlayFrame] = [:]
 @MainActor
 final class PageOverlayFrame {
     private(set) var window: HWND?
-    private var page: UnsafeMutableRawPointer?
-    /// usesSavedStore is true for a page on the saved profile that `browser.clear` empties, as on a Mac.
-    let usesSavedStore: Bool
     static var savedStorePages: Int { pageFrames.values.filter(\.usesSavedStore).count }
+    /// zoom is the one zoom every page shows at, as a Mac's HtmlOverlayRegistry.zoom; onZoom saves a change the user made.
+    static var zoom = 1.0
+    static var onZoom: ((Double) -> Void)?
     private let tooltip: UnsafeMutableRawPointer?
     private let onClose: () -> Void
     /// onHide hides the page from its strip's Hide, with the page's own scope.
     var onHide: (() -> Void)?
     /// onNavigate takes the strip's other buttons: history, Reload, Open in Browser, Show in Explorer and Copy Link.
     var onNavigate: ((PageStrip.Button) -> Void)?
-    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscapeKeys.message`.
-    var onMessage: ((String) -> Void)?
-    /// fileDrop takes an `--accept-files` page's drops and pastes; its messages never reach `onMessage`.
-    var fileDrop: PageFileDrop?
-    /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscapeKeys).
-    var onEscape: (() -> Void)?
-    /// onReload takes F5 or Ctrl+R pressed in the page (`PageEscapeKeys.reloadMessage`).
-    var onReload: (() -> Void)?
-    /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
-    private var serve: ((String) async -> (mime: String, data: Data)?)?
-    private var servedPage: Foundation.UUID?
-    private var servesLocalFile = false
-    private var pending: [Int64: CheckedContinuation<String?, Never>] = [:]
-    // the executions `execute(_:within:)` gave up on, until their callers see it
-    private var timedOut: Set<Int64> = []
-    private var nextToken: Int64 = 1
-    /// generated is the file a generated document was written to, removed with the next one and with the frame.
-    private var generated: URL?
+    /// web is the WebView2 page under the strip, which a loader drives directly.
+    let web: WebOverlayPage
     private var strip: PageStrip.Content?
     private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
     private var inset: Int32 = 0
     private var hovered: Int?
-    /// styled is whether the page wears the theme as its look (`HtmlSource.themed`); theme is what it wears now.
-    private let styled: Bool
-    private var theme: HtmlOverlayTheme?
     private var pressed: Int?
-    /// overlay is what the page was opened with, which bounds where its links may go (HtmlNavigationPolicy).
-    private let overlay: HtmlOverlay
-    /// prompting and promptsSilenced are the Mac's: one question at a time, and none after the user declined one.
-    private var prompting = false
-    private var promptsSilenced = false
-
     private static let borderColor: UInt32 = 0x808080
 
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {
@@ -61,13 +36,19 @@ final class PageOverlayFrame {
         return wide
     }
 
-    init(parent: HWND?, dataFolder: URL, page overlay: HtmlOverlay, tooltip: UnsafeMutableRawPointer?, onClose: @escaping () -> Void) {
-        // only a URL page keeps a login, as a Mac's HtmlOverlayRegistry.storage
-        if overlay.persistent, case .url = overlay.source { usesSavedStore = true } else { usesSavedStore = false }
+    /// `sharedProfile` is Settings ▸ System's shared web pages as the page opens: every page with a document of its own
+    /// or a site's then takes the saved profile, so pages already open keep the one they opened with.
+    init(parent: HWND?, dataFolder: URL, page overlay: HtmlOverlay, sharedProfile: Bool, tooltip: UnsafeMutableRawPointer?,
+         onClose: @escaping () -> Void) {
+        let saved: Bool
+        switch overlay.source {
+        // a --persistent URL page keeps a login, as a Mac's HtmlOverlayRegistry.storage
+        case .url where overlay.persistent: saved = true
+        case .file, .url, .document, .replica: saved = sharedProfile
+        case .image, .markdown, .text, .pdf, .unreadable: saved = false
+        }
         self.tooltip = tooltip
         self.onClose = onClose
-        self.overlay = overlay
-        styled = overlay.source.themed(linked: overlay.replicaOf != nil)
         let instance = GetModuleHandleW(nil)
         let className = Self.nullTerminatedUTF16("agterm-page-overlay")
         className.withUnsafeBufferPointer { name in
@@ -82,27 +63,31 @@ final class PageOverlayFrame {
         let host = CreateWindowExW(0, className, nil, DWORD(WS_CHILD) | DWORD(WS_CLIPCHILDREN) | DWORD(WS_CLIPSIBLINGS),
                                    0, 0, 1, 1, parent, nil, instance, nil)
         window = host
-        if let host {
-            pageFrames[host] = self
-            page = Self.nullTerminatedUTF16(dataFolder.path).withUnsafeBufferPointer {
-                nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress, usesSavedStore ? 1 : 0)
-            }
-        }
+        web = WebOverlayPage(host: host, dataFolder: dataFolder, overlay: overlay, usesSavedStore: saved)
+        if let host { pageFrames[host] = self }
+        web.setZoom(Self.zoom)
+        web.onZoom = { Self.setZoom($0) }
     }
 
-    /// applyTheme gives later documents `theme`, as a Mac's HtmlOverlayPage.applyTheme does; true when the page wears
-    /// it as its look and so should show its document again. Nothing runs in the live document.
-    @discardableResult
-    func applyTheme(_ theme: HtmlOverlayTheme) -> Bool {
-        guard let page, theme != self.theme else { return false }
-        let first = self.theme == nil
-        self.theme = theme
-        let canvas = styled ? UInt32(theme.background.dropFirst(), radix: 16) ?? UInt32.max : UInt32.max
-        Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled)).withUnsafeBufferPointer {
-            nt_page_theme(page, $0.baseAddress, canvas)
-        }
-        return styled && !first
+    /// bounded keeps a zoom within the Mac's ladder, 50% to 300%.
+    static func bounded(_ zoom: Double) -> Double { zoom.isFinite ? min(3, max(0.5, zoom)) : 1 }
+
+    /// setZoom shows every page at `zoom`, as a zoom made in one page does on a Mac.
+    static func setZoom(_ zoom: Double) {
+        let zoom = bounded((zoom * 100).rounded() / 100)
+        Self.zoom = zoom
+        for frame in pageFrames.values { frame.page.setZoom(zoom) }
+        onZoom?(zoom)
     }
+
+    /// page is what the frame shows under its strip, whichever renderer draws it.
+    var page: any OverlayPage { web }
+    /// usesSavedStore is true for a page on the saved profile that `browser.clear` empties, as on a Mac.
+    var usesSavedStore: Bool { page.usesSavedStore }
+
+    /// applyTheme gives later documents `theme`; true when the page should show its document again (OverlayPage.applyTheme).
+    @discardableResult
+    func applyTheme(_ theme: HtmlOverlayTheme) -> Bool { page.applyTheme(theme) }
 
     /// place puts the frame at `rect`, `border` pixels around the strip and the page; a nil `strip` gives the page it all.
     func place(_ rect: NativeOverlay.Rect, border: Int32, shown: Bool, strip: PageStrip.Content?, colors: PageStrip.Colors) {
@@ -111,7 +96,7 @@ final class PageOverlayFrame {
         inset = max(border, 0)
         let width = max(rect.width - 2 * inset, 1), height = max(rect.height - 2 * inset, 1)
         let header = strip == nil ? 0 : min(PageStrip.height(dpi: dpi), max(height - 1, 0))
-        if let page { nt_page_move(page, inset, inset + header, width, height - header) }
+        page.move(x: inset, y: inset + header, width: width, height: height - header)
         if strip?.buttons != self.strip?.buttons { hovered = nil }
         self.strip = strip
         self.colors = colors
@@ -121,19 +106,27 @@ final class PageOverlayFrame {
 
     var shown: Bool { IsWindowVisible(window) }
 
-    func focus() {
-        if let page { nt_page_focus(page) }
-    }
+    func focus() { page.focus() }
 
-    /// keysOff is upstream #1176's failed page: while the page's model reads failed, the app's chords work over it, a
-    /// bare Esc or Ctrl+. closes it as `PageEscapeKeys`, and its document under the error gets no keys.
-    func keysOff(_ off: Bool) {
-        if let page { nt_page_keys_off(page, off ? 1 : 0) }
-    }
+    /// keysOff is upstream #1176's failed page (OverlayPage.keysOff).
+    func keysOff(_ off: Bool) { page.keysOff(off) }
 
     var hasFocus: Bool {
         guard let window, let focused = GetFocus() else { return false }
         return focused == window || IsChild(window, focused)
+    }
+
+
+    func address() -> URL? { page.address() }
+    var history: (back: Bool, forward: Bool) { page.history }
+    func go(back: Bool) -> Bool { page.go(back: back) }
+    func reload() { page.reload() }
+    func loadState() -> HtmlLoadState { page.loadState() }
+    func documentTitle() -> String? { page.documentTitle() }
+    func loadError() -> String? { page.loadError() }
+
+    static func drainAll() {
+        for frame in pageFrames.values { frame.web.drain() }
     }
 
     // MARK: strip
@@ -239,324 +232,13 @@ final class PageOverlayFrame {
         InvalidateRect(window, nil, false)
     }
 
-    func load(file path: String) {
-        guard let page else { return }
-        serveOrigin(nil)
-        let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
-        Self.nullTerminatedUTF16(normalized).withUnsafeBufferPointer {
-            nt_page_navigate_file(page, $0.baseAddress)
-        }
-    }
-
-    func load(url: URL) {
-        guard let page else { return }
-        serveOrigin(nil)
-        Self.nullTerminatedUTF16(url.absoluteString).withUnsafeBufferPointer {
-            nt_page_navigate_url(page, $0.baseAddress)
-        }
-    }
-
-    func load(html: String) {
-        guard let page else { return }
-        serveOrigin(nil)
-        Self.nullTerminatedUTF16(html).withUnsafeBufferPointer { nt_page_navigate_html(page, $0.baseAddress) }
-    }
-
-    /// load(page:path:serve:) loads HTML file page `id` from its own origin (HtmlPageAddress), where `serve` answers each
-    /// file it asks for, the page's own included.
-    /// `scripts` false runs none of the file's own scripts (no --js), as on a Mac.
-    func load(page id: Foundation.UUID, path: String, local: Bool, scripts: Bool,
-              serve: @escaping (String) async -> (mime: String, data: Data)?) {
-        guard let page, let url = HtmlPageAddress.url(page: id, path: path) else { return }
-        nt_page_served_scripts(page, scripts ? 1 : 0)
-        serveOrigin(url.host)
-        self.serve = serve
-        servedPage = id
-        servesLocalFile = local
-        Self.nullTerminatedUTF16(url.absoluteString).withUnsafeBufferPointer { nt_page_navigate_url(page, $0.baseAddress) }
-    }
-
-    private func serveOrigin(_ host: String?) {
-        guard let page else { return }
-        serve = nil
-        servedPage = nil
-        if let host {
-            Self.nullTerminatedUTF16(host).withUnsafeBufferPointer { nt_page_serve_host(page, $0.baseAddress) }
-        } else {
-            nt_page_serve_host(page, nil)
-        }
-    }
-
-    private func respond(_ resource: Int64, to address: String) {
-        guard let serve else { return reply(resource, nil) }
-        Task { @MainActor [weak self] in
-            let body = await serve(address)
-            self?.reply(resource, body)
-        }
-    }
-
-    private func reply(_ resource: Int64, _ body: (mime: String, data: Data)?) {
-        guard let page else { return }
-        let data = body?.data ?? Data()
-        Self.nullTerminatedUTF16(body?.mime ?? "").withUnsafeBufferPointer { mime in
-            data.withUnsafeBytes { bytes in
-                nt_page_respond(page, resource, body == nil ? 404 : 200, mime.baseAddress,
-                                bytes.bindMemory(to: UInt8.self).baseAddress, Int32(data.count))
-            }
-        }
-    }
-
-    /// load(document:) shows HTML the app generated. It goes through a file because NavigateToString stops at 2 MB,
-    /// under a text page's budget.
-    func load(document html: String) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(Self.generatedFolder, isDirectory: true)
-            .appendingPathComponent(UUID().uuidString + ".html")
-        do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(html.utf8).write(to: file, options: .atomic)
-        } catch {
-            load(html: html)
-            return
-        }
-        removeGenerated()
-        generated = file
-        load(file: file.path)
-    }
-
-    /// configure sets what every later navigation gets: `scripts` run once the DOM is parsed, whatever the document's
-    /// CSP, but their listeners only while `pageScripts`; `blockNetwork` refuses every request but the document.
-    func configure(scripts: String?, pageScripts: Bool, blockNetwork: Bool) {
-        guard let page else { return }
-        if let scripts {
-            Self.nullTerminatedUTF16(scripts).withUnsafeBufferPointer {
-                nt_page_configure(page, $0.baseAddress, pageScripts ? 1 : 0, blockNetwork ? 1 : 0)
-            }
-        } else {
-            nt_page_configure(page, nil, pageScripts ? 1 : 0, blockNetwork ? 1 : 0)
-        }
-    }
-
-    /// setStartScript sets the script every later document runs at creation, before its own; it needs page scripts.
-    func setStartScript(_ script: String?) {
-        guard let page else { return }
-        if let script {
-            Self.nullTerminatedUTF16(script).withUnsafeBufferPointer { nt_page_start_script(page, $0.baseAddress) }
-        } else {
-            nt_page_start_script(page, nil)
-        }
-    }
-
-    /// execute runs `script` in the top document and returns its result as JSON, or nil when it threw or the page went.
-    func execute(_ script: String) async -> String? {
-        guard let page else { return nil }
-        let token = nextToken
-        nextToken += 1
-        return await withCheckedContinuation { continuation in
-            pending[token] = continuation
-            Self.nullTerminatedUTF16(script).withUnsafeBufferPointer { nt_page_execute(page, $0.baseAddress, token) }
-        }
-    }
-
-    /// execute(_:within:) is `execute` given up on after `deadline`: nil when the page did not answer in time, the
-    /// reply otherwise. The wait is dropped, so a page that never answers keeps nothing pending.
-    func execute(_ script: String, within deadline: Duration) async -> String?? {
-        guard let page else { return .some(nil) }
-        let token = nextToken
-        nextToken += 1
-        let reply: String? = await withCheckedContinuation { continuation in
-            pending[token] = continuation
-            Self.nullTerminatedUTF16(script).withUnsafeBufferPointer { nt_page_execute(page, $0.baseAddress, token) }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: deadline)
-                guard let self, let continuation = pending.removeValue(forKey: token) else { return }
-                timedOut.insert(token)
-                continuation.resume(returning: nil)
-            }
-        }
-        return timedOut.remove(token) != nil ? nil : .some(reply)
-    }
-
-    /// webFocused is whether the page's document holds the keyboard and takes keys.
-    var webFocused: Bool { page.map { nt_page_web_focused($0) != 0 } ?? false }
-
-    /// devtools calls DevTools protocol `method` with the JSON `params`, given up on after `deadline` as `execute` is.
-    func devtools(_ method: String, params: String, within deadline: Duration) async -> String?? {
-        guard let page else { return .some(nil) }
-        let token = nextToken
-        nextToken += 1
-        let reply: String? = await withCheckedContinuation { continuation in
-            pending[token] = continuation
-            Self.nullTerminatedUTF16(method).withUnsafeBufferPointer { name in
-                Self.nullTerminatedUTF16(params).withUnsafeBufferPointer { nt_page_devtools(page, name.baseAddress, $0.baseAddress, token) }
-            }
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: deadline)
-                guard let self, let continuation = pending.removeValue(forKey: token) else { return }
-                timedOut.insert(token)
-                continuation.resume(returning: nil)
-            }
-        }
-        return timedOut.remove(token) != nil ? nil : .some(reply)
-    }
-
-    /// drain hands out what the page queued since the last NT_PAGE_STATE.
-    func drain() {
-        guard let page else { return }
-        var buffer = [UInt16](repeating: 0, count: 4096)
-        while true {
-            var token: Int64 = 0
-            let length = nt_page_take_message(page, &token, &buffer, Int32(buffer.count))
-            if length < 0 { return }
-            if Int(length) >= buffer.count {
-                buffer = [UInt16](repeating: 0, count: Int(length) + 1)
-                continue
-            }
-            let json = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
-            if token == 0, json == PageEscapeKeys.message {
-                onEscape?()
-            } else if token == 0, json == PageEscapeKeys.reloadMessage {
-                onReload?()
-            } else if token == 0 {
-                if fileDrop?.take(json) != true { onMessage?(json) }
-            } else if token == PageNewWindow.token {
-                newWindow(json)
-            } else if token < 0 {
-                respond(-token, to: json)
-            } else if let continuation = pending.removeValue(forKey: token) {
-                continuation.resume(returning: json == "null" ? nil : json)
-            }
-        }
-    }
-
-    /// newWindow decides a window the page asked for, which the shim never opens itself (#600).
-    private func newWindow(_ json: String) {
-        guard let request = PageNewWindow.parse(json) else { return }
-        let decision = request.decision(for: overlay)
-        log("page overlay: new window to \(HtmlSource.origin(of: request.url) ?? request.url.scheme ?? "?") "
-            + "(user: \(request.userActivated)): \(decision)")
-        guard decision == .openExternal, shown, !prompting, !promptsSilenced else { return }
-        prompting = true
-        AppDialogs.present(request.prompt, owner: window) { [weak self] answer in
-            guard let self else { return }
-            prompting = false
-            if answer.buttonID == PageNewWindow.open {
-                NativeTerminal.openInBrowser(request.url.absoluteString)
-            } else {
-                promptsSilenced = true
-            }
-        }
-    }
-
-    static func drainAll() {
-        for frame in pageFrames.values { frame.drain() }
-    }
-
-    private func removeGenerated() {
-        if let generated { try? FileManager.default.removeItem(at: generated) }
-        generated = nil
-    }
-
-    /// address is what the page shows now, nil before it shows anything or while it shows a document the app
-    /// generated, which stands for its source (HtmlPageLocation). A local file page's origin reads as its file; a server's
-    /// file has no address on this machine.
-    func address() -> URL? {
-        documentSource().flatMap(address(of:))
-    }
-
-    /// address(of:) is `address()` for a document address `text` the page reported, as a page read's script does.
-    func address(of text: String) -> URL? {
-        if let servedPage, let path = HtmlPageAddress.path(of: text, page: servedPage) {
-            return servesLocalFile ? URL(fileURLWithPath: WirePath.local(windows: path)) : nil
-        }
-        guard let url = URL(string: text) else { return nil }
-        // any document written to the generated folder stands for its source, not only the latest: a regenerated page
-        // (a theme change, a reload) still shows the one before it until its navigation commits (#730)
-        if url.isFileURL, url.deletingLastPathComponent().lastPathComponent.caseInsensitiveCompare(Self.generatedFolder) == .orderedSame {
-            return nil
-        }
-        return url
-    }
-
-    /// generatedFolder is the temporary folder `load(document:)` writes its documents to.
-    static let generatedFolder = "agterm-pages"
-
-    /// history is where the page's history can go.
-    var history: (back: Bool, forward: Bool) {
-        let bits = page.map { nt_page_history($0) } ?? 0
-        return (bits & 1 != 0, bits & 2 != 0)
-    }
-
-    /// go steps the history back or forward; false when there is nowhere to go.
-    func go(back: Bool) -> Bool {
-        guard let page else { return false }
-        return nt_page_go(page, back ? -1 : 1) != 0
-    }
-
-    /// reload reloads the page shown, as a browser's Reload does.
-    func reload() {
-        if let page { nt_page_reload(page) }
-    }
-
-    func loadState() -> HtmlLoadState {
-        guard let page else { return .failed }
-        switch nt_page_state(page) {
-        case 1: return .loaded
-        case 0: return .loading
-        default: return .failed
-        }
-    }
-
-    func documentTitle() -> String? {
-        guard let page, nt_page_state(page) == 1 else { return nil }
-        return Self.text(page, nt_page_title)
-    }
-
-    /// documentSource is the address of the document shown now, which a navigation the page started changes.
-    /// servedPath is the file the page shows from its own origin, nil while it shows anything else.
-    func servedPath() -> String? {
-        guard let servedPage, let text = documentSource() else { return nil }
-        return HtmlPageAddress.path(of: text, page: servedPage)
-    }
-
-    func documentSource() -> String? {
-        guard let page else { return nil }
-        return Self.text(page, nt_page_source)
-    }
-
-    func loadError() -> String? {
-        guard let page else { return "the page view could not be created" }
-        guard nt_page_state(page) == 2 else { return nil }
-        return Self.text(page, nt_page_error)
-    }
-
-    private static func text(_ page: UnsafeMutableRawPointer,
-                             _ read: (UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt16>?, Int32) -> Int32) -> String? {
-        var buffer = [UInt16](repeating: 0, count: 512)
-        var length = read(page, &buffer, Int32(buffer.count))
-        if length >= buffer.count {
-            buffer = [UInt16](repeating: 0, count: Int(length) + 1)
-            length = read(page, &buffer, Int32(buffer.count))
-        }
-        guard length > 0, length < buffer.count else { return nil }
-        return String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
-    }
-
     func destroy() {
-        fileDrop?.close()
-        fileDrop = nil
-        for continuation in pending.values { continuation.resume(returning: nil) }
-        pending = [:]
-        onMessage = nil
-        onEscape = nil
-        onReload = nil
         onHide = nil
         onNavigate = nil
         strip = nil
         updateTooltips()
-        removeGenerated()
-        if let page { nt_page_destroy(page) }
+        page.close()
         if let window { DestroyWindow(window) }
-        self.page = nil
         window = nil
     }
 }

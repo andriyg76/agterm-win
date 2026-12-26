@@ -81,7 +81,7 @@ Name: "iconcrimson"; Description: "Crimson (Debian)"; GroupDescription: "App ico
 Name: "iconnavy"; Description: "Navy (Fedora)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconocean"; Description: "Ocean (Alpine)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 Name: "iconlime"; Description: "Lime (Linux Mint)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
-; the same keys Settings > System writes (SshLinkHandler.swift, #909); the ssh scheme's own key only while no other app holds it
+; the same keys Settings > SSH writes (SshLinkHandler.swift, #909); the ssh scheme's own key only while no other app holds it
 Name: "sshlinks"; Description: "Open ssh:// links in agterm"; GroupDescription: "System:"; Flags: unchecked
 ; agterm as Windows' default terminal (#908): written in [Code], since it keeps the choice it replaces
 Name: "defaultterminal"; Description: "Open console programs in agterm (Windows' default terminal)"; GroupDescription: "System:"; Flags: unchecked
@@ -99,7 +99,7 @@ Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueData: "URL:s
 Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks; Check: SshSchemeFree
 Root: HKCU; Subkey: "Software\Classes\ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks; Check: SshSchemeFree
 Root: HKCU; Subkey: "Software\Classes\ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks; Check: SshSchemeFree
-; an uninstall takes away what Settings > System registered, without the task
+; an uninstall takes away what Settings > SSH and System registered, without the task
 Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "agterm"; Flags: uninsdeletevalue dontcreatekey
@@ -159,6 +159,7 @@ const
   WindowsDecides = '{00000000-0000-0000-0000-000000000000}';
   Startup = 'Console\%%Startup';
   Saved = 'Software\agterm\DefaultTerminal';
+  ChoiceFormat = '2';
 
 function ValueOr(Key, Name, Default: String): String;
 begin
@@ -215,9 +216,11 @@ begin
       if RegQueryStringValue(HKCU, Keys[I], '', Held) then
         RegWriteStringValue(HKCU, Saved + '\Displaced', Keys[I], Held);
   // the choice agterm replaces now, which a user may have changed in Windows since an earlier registration
+  // each value on its own, an absent one kept as '' (TerminalChoice's format 2), so uninstall leaves them as they were
   if CompareText(ValueOr(Startup, 'DelegationTerminal', ''), AgtermClsid) <> 0 then begin
-    RegWriteStringValue(HKCU, Saved, 'DelegationConsole', ValueOr(Startup, 'DelegationConsole', WindowsDecides));
-    RegWriteStringValue(HKCU, Saved, 'DelegationTerminal', ValueOr(Startup, 'DelegationTerminal', WindowsDecides));
+    RegWriteStringValue(HKCU, Saved, 'DelegationConsole', ValueOr(Startup, 'DelegationConsole', ''));
+    RegWriteStringValue(HKCU, Saved, 'DelegationTerminal', ValueOr(Startup, 'DelegationTerminal', ''));
+    RegWriteStringValue(HKCU, Saved, 'Format', ChoiceFormat);
   end;
   RegWriteStringValue(HKCU, 'Software\Classes\CLSID\' + AgtermClsid, '', 'agterm default terminal');
   RegWriteStringValue(HKCU, 'Software\Classes\CLSID\' + AgtermClsid + '\LocalServer32', '', '"' + ExpandConstant('{app}') + '\agterm.exe"');
@@ -226,6 +229,19 @@ begin
     RegWriteStringValue(HKCU, Keys[I], '', Data[I]);
   RegWriteStringValue(HKCU, Startup, 'DelegationConsole', OpenConsoleClsid);
   RegWriteStringValue(HKCU, Startup, 'DelegationTerminal', AgtermClsid);
+end;
+
+// RestoreChoice gives back one kept value of the choice, deleting it when it was absent; an earlier build kept an absent
+// value as WindowsDecides and wrote no Format, so such a zero is deleted too (the same to Windows), as in TerminalChoice
+procedure RestoreChoice(Name: String);
+var
+  Value: String;
+begin
+  Value := ValueOr(Saved, Name, '');
+  if (Value = '') or ((ValueOr(Saved, 'Format', '') <> ChoiceFormat) and (CompareText(Value, WindowsDecides) = 0)) then
+    RegDeleteValue(HKCU, Startup, Name)
+  else
+    RegWriteStringValue(HKCU, Startup, Name, Value);
 end;
 
 // UnregisterDefaultTerminal gives the choice back and puts back the shared keys agterm displaced, removing those it
@@ -242,9 +258,10 @@ begin
     Exit;
   end;
   SharedKeys(Keys, Data);
+  // a terminal the user picked since stays theirs
   if CompareText(ValueOr(Startup, 'DelegationTerminal', ''), AgtermClsid) = 0 then begin
-    RegWriteStringValue(HKCU, Startup, 'DelegationConsole', ValueOr(Saved, 'DelegationConsole', WindowsDecides));
-    RegWriteStringValue(HKCU, Startup, 'DelegationTerminal', ValueOr(Saved, 'DelegationTerminal', WindowsDecides));
+    RestoreChoice('DelegationConsole');
+    RestoreChoice('DelegationTerminal');
   end;
   for I := 0 to GetArrayLength(Keys) - 1 do
     if RegQueryStringValue(HKCU, Keys[I], '', Value) and (CompareText(Value, Data[I]) = 0) then begin

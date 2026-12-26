@@ -48,6 +48,8 @@ public protocol NativeControlHost: AnyObject {
     func performRemote(_ operation: RemoteOperation, window: UUID, select: Bool) async -> ControlResponse
     /// navigationOrder is the session rows the sidebar shows, in order, which `session.go` steps through.
     var navigationOrder: [UUID] { get }
+    /// shownSessionIDs is the session rows of `navigationOrder` the sidebar draws open, which the visible steps stop on.
+    var shownSessionIDs: Set<UUID> { get }
     /// navigationHistory is the window's Back/Forward history over every session its sidebar shows, local or a server's.
     var navigationHistory: NavigationHistory { get set }
     /// agentStatus is a session's status glyph: a local session's own, a server row's from its catalog.
@@ -131,6 +133,10 @@ public protocol NativeControlHost: AnyObject {
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
+    /// webPagesShared is Settings ▸ System ▸ Web pages opened by agents and scripts: every --url and --html page opens on
+    /// the saved store.
+    var webPagesShared: Bool { get }
+    func setWebPagesShared(_ shared: Bool)
     /// takeLead takes the lead of `pane` of session `id` from another client of its zmx daemon (`session.lead`); it
     /// answers the refusal, nil when the pane leads or is taking the lead.
     func takeLead(_ id: UUID, pane: StatusPane) -> String?
@@ -204,6 +210,8 @@ public protocol NativeControlHost: AnyObject {
     func textPageStep(_ id: UUID, forward: Bool, changes: Bool) async -> TextPageStep?
     /// textPageGo shows a diff page's file `file`, a number or a path; nil when the page has no such file.
     func textPageGo(_ id: UUID, file: String) async -> TextPageStep?
+    /// textPageHideSearch hides session `id`'s text page Find for a control close.
+    func textPageHideSearch(_ id: UUID)
     /// textPageChanged has session `id`'s page catch up with its model, and a server page report it to its origin.
     func textPageChanged(_ id: UUID)
     func resizeOverlay(_ id: UUID, sizePercent: Int?)
@@ -266,6 +274,8 @@ public protocol NativeControlHost: AnyObject {
     func panelHost(_ window: UUID) -> NativeControlHost?
     /// flaggedLayout is Settings ▸ General's flagged view layout, app-wide as on a Mac.
     var flaggedLayout: FlaggedViewLayout { get }
+    /// pageZoom is the zoom every page shows at, read back as `htmlOverlays[].zoom`.
+    var pageZoom: Double { get }
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
     func openDashboard(_ members: [DashboardMember], fontMode: DashboardFontMode)
     func closeDashboard()
@@ -395,7 +405,17 @@ public enum NativeControl {
         }
         if let page { return page }
         if let refusal = coveredRefusal(request, host: host) { return failure(refusal) }
-        if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
+        if NativeStructure.commands.contains(request.cmd) {
+            var request = request
+            // Settings' shared web page profile opens a --url page row as --persistent, as session.overlay.open does
+            if [.sessionPage, .sessionCompanionPage].contains(request.cmd) {
+                if request.args?.url != nil, host.webPagesShared { request.args?.persistent = true }
+                // a page row on the saved store gets none while it is cleared, as session.overlay.open refuses
+                let saved = request.args?.url != nil ? request.args?.persistent == true : request.args?.html != nil && host.webPagesShared
+                if saved, host.browserClearing { return failure(BrowserClearError.clearing) }
+            }
+            return await structure(request, host: host)
+        }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
         if sidebarPanelCommands.contains(request.cmd) { return sidebarPanel(request, host: host) }
         switch request.cmd {
@@ -417,7 +437,7 @@ public enum NativeControl {
                                              dashboardHighlighted: { dashboard?.highlighted?.controlRef },
                                              dashboardFontSize: { dashboard?.fontSize },
                                              dashboardFontMode: { dashboard.map { NativeDashboard.fontModeName($0.fontMode) } },
-                                             flaggedLayout: host.flaggedLayout,
+                                             flaggedLayout: host.flaggedLayout, htmlZoom: host.pageZoom,
                                              sidebarDensity: host.sidebarDensity,
                                              dialogStyle: host.dialogStyle,
                                              appIcon: host.appIcon,
@@ -650,6 +670,15 @@ public enum NativeControl {
                 host.setLinkOpenMode(mode)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
+        case .browserProfile:
+            if request.target != nil || request.args?.window != nil { return failure("browser.profile takes no target or --window") }
+            switch request.args?.mode {
+            case nil: break
+            case "separate": host.setWebPagesShared(false)
+            case "shared": host.setWebPagesShared(true)
+            case let raw?: return failure("invalid web page profile: \(raw) (separate or shared)")
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.webPagesShared ? "shared" : "separate"))
         case .serverUpdates:
             if request.target != nil || request.args?.window != nil { return failure("server.updates takes no target or --window") }
             if let raw = request.args?.mode {
@@ -748,7 +777,7 @@ public enum NativeControl {
             }
             host.setFlaggedLayout(layout)
             return ControlResponse(ok: true, result: ControlResult(text: layout.rawValue))
-        case .insert:
+        case .insert, .insertSubmit:
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("insert is not supported on Windows")
         default:
@@ -839,6 +868,9 @@ public enum NativeControl {
             next = SessionSidebar.attentionNeighbor(of: host.selectedSession, in: order, forward: direction == .nextAttention) {
                 AgentStatusSettings.stops(host.agentStatus(of: $0), includesActive: includesActive)
             } ?? host.selectedSession
+        case .nextVisible, .previousVisible:
+            next = SessionSidebar.visibleNeighbor(of: host.selectedSession, in: order, shown: host.shownSessionIDs,
+                                                  forward: direction == .nextVisible) ?? host.selectedSession
         case .first: next = order.first
         case .last: next = order.last
         case .position(let place): next = order.indices.contains(place - 1) ? order[place - 1] : nil
@@ -956,7 +988,8 @@ public enum NativeControl {
         let store = host.localStore
         let locals = Dictionary(host.localSessions.map { ($0.id.uuidString, $0) }) { first, _ in first }
         let shape = store.controlTree(paneForeground: { locals[$0.id.uuidString]?.foreground },
-                                      splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout)
+                                      splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout,
+                                      htmlZoom: host.pageZoom)
         let workspaces = shape.workspaces.map { workspace in
             ControlWorkspaceNode(id: workspace.id, name: workspace.name, active: workspace.active, focused: workspace.focused,
                                  collapsed: workspace.collapsed, tint: workspace.tint, tintOn: workspace.tintOn, root: workspace.root,
@@ -973,6 +1006,7 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
+                           webPageProfile: host.webPagesShared ? "shared" : "separate",
                            sidebarDensity: host.sidebarDensity.rawValue,
                            sidebarWorkspaceWeight: host.appearance.effectiveSidebarWorkspaceWeight.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,

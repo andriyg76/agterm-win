@@ -140,7 +140,7 @@ extension NativeShell {
     }
 
     /// showSystemStep offers agterm as Windows' default terminal and as the ssh:// links' handler, with the same
-    /// registrations Settings ▸ System makes, so either is undone there. Nothing is ticked in advance; Not now changes
+    /// registrations Settings ▸ SSH and Settings ▸ System make, so either is undone there. Nothing is ticked in advance; Not now changes
     /// nothing and still marks the step done.
     private func showSystemStep() {
         let isolated = Keys.isolatedState != nil
@@ -160,7 +160,7 @@ extension NativeShell {
             return
         }
         buttons.append(ControlAskButton(id: "skip", label: "Not now"))
-        var notes = ["You can change either later in Settings → System."]
+        var notes = ["You can change them later in Settings → SSH (ssh:// links) and Settings → System (default terminal)."]
         if offerLinks { notes.insert("Windows may ask once which app opens ssh:// links; pick agterm there.", at: 0) }
         if offerTerminal { notes.insert("Programs started as administrator keep their own console window.", at: 0) }
         var dialog = AppDialog(title: "agterm and Windows",

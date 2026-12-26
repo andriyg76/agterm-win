@@ -124,7 +124,7 @@ public struct SshLink: Equatable, Sendable {
     }
 }
 
-/// SshRunner is where Settings ▸ System runs the ssh a link starts: Windows' own OpenSSH, a WSL distribution, a Docker
+/// SshRunner is where Settings ▸ SSH runs the ssh a link starts: Windows' own OpenSSH, a WSL distribution, a Docker
 /// container, or a remote of `remotes.conf`, through the command agterm reaches it with. It is stored as `windows`,
 /// `wsl:<distribution>`, `docker:<container>` or `remote:<name>`.
 public enum SshRunner: Equatable, Sendable {
@@ -258,7 +258,7 @@ public enum SshLinkDialogs {
     public static func noClient(_ link: SshLink) -> AppDialog {
         AppDialog(title: "ssh is not installed",
                   message: "To open \(link.title), agterm needs ssh. Install Windows' OpenSSH Client (asks for administrator rights), "
-                      + "or run ssh in a WSL distribution, a Docker container or a remote from Settings > System.",
+                      + "or run ssh in a WSL distribution, a Docker container or a remote from Settings > SSH.",
                   buttons: [ControlAskButton(id: "install", label: "Install OpenSSH Client"),
                             ControlAskButton(id: "settings", label: "Run It Elsewhere…"),
                             ControlAskButton(id: "cancel", label: "Cancel")],
@@ -268,7 +268,7 @@ public enum SshLinkDialogs {
 
     /// noAgent offers to start Windows' SSH agent, which keeps an unlocked key so logins stop asking.
     public static func noAgent() -> AppDialog {
-        AppDialog(title: "Turn on the SSH agent?",
+        AppDialog(title: "Turn on the Windows SSH agent?",
                   message: "The SSH agent keeps your unlocked keys, so ssh logs in without asking for a password or passphrase every time. "
                       + "Windows ships it turned off; turning it on asks for administrator rights once.",
                   buttons: [ControlAskButton(id: "enable", label: "Turn On"), ControlAskButton(id: "skip", label: "Not Now")],

@@ -289,7 +289,7 @@ seconds on the same clock; persisted, omitted when no selection has been recorde
 session restored from a build that did not record it, so absence is not proof of never being used.
 Read it with `active`: an active session is selected right now),
 `parent` (a companion's parent session id, the read side of `session new --parent`; omitted for a
-top-level session), `collapsed` (true only for a parent whose companions are folded, the read side of
+top-level session), `collapsed` (true only for a parent whose companions are saved folded, the read side of
 `session collapse`/`expand`; omitted otherwise),
 `content` (`"page"` for a page session, the read side of `session overlay open --companion` or `--page`; omitted
 for a terminal session. Such a node has no terminal, so `realized` is false and `cwd` reports a companion's parent
@@ -307,7 +307,8 @@ A shell agterm does not recognize, outside its known set and your `$SHELL`, repo
 other program),
 `restoreCommand`/`splitRestoreCommand` (each pane's persisted restore-command override — the read side of
 `session restore`: omitted = no override (auto-capture), `""` = pinned to nothing (a plain shell), a
-command string = the shell line that runs on the next launch; reported from persisted state, so a read
+command string = the shell line that runs on the next launch or when the closed session or its window is
+reopened; reported from persisted state, so a read
 after the override already fired still reports what is pinned), `background` (the
 background spec set via `session background` — a `{kind, text?, imagePath?, colorHex?, opacity?, fit?,
 position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set),
@@ -362,7 +363,7 @@ sidebar iff `sidebarVisible && ((sidebarMode == "tree" && activeProjection == nu
 snooze))`, every term but the snooze on the same tree response — the sidebar hidden renders nothing, `flagged` mode renders NO workspace rows under
 the flat layout and, under the tree layout, the workspaces holding a flagged session whatever the filter
 says, a projection renders the workspaces holding one of its shown sessions whatever the filter says, `tree` mode with the filter OFF renders the whole tree regardless of membership, and only `tree`
-mode with the filter ON narrows visibility to the members), and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
+mode with the filter ON narrows visibility to the members), and `collapsed` (this workspace's saved fold, which a workspace opened to reveal a session keeps — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
 when expanded, so an all-expanded tree carries no `collapsed` keys), `tint`/`tintOn` (the workspace row's own
 tint, the read side of `workspace tint`; both omitted when untinted), `defaultDir` (where the workspace's new sessions
@@ -535,8 +536,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `collapsed` flag.
 - `workspace expand [--target] [--window W]` — expand ONE workspace's subtree (show its sessions);
   returns the workspace id. The inverse of `workspace collapse`, and the per-workspace counterpart of
-  `sidebar expand`. Idempotent. To TOGGLE a workspace, read its `collapsed` flag off `tree` first, then
-  call `expand` or `collapse`.
+  `sidebar expand`. Idempotent. To TOGGLE a workspace's saved fold, read its `collapsed` flag off `tree`
+  first, then call `expand` or `collapse`. A workspace opened to reveal a session
+  still reports its saved fold.
 
 ## session
 
@@ -748,18 +750,25 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   ended or the close was undone it errors `the close is no longer undoable`, and the sessions stay in Recent Closed
   for `recent open`. `--window` naming a server window runs it on that server. An app too old for it refuses with
   `the running app is too old for session undo`.
-- `session select [--no-reveal] [--target] [--window W]`. `--no-reveal` selects without opening the folded
-  workspace or parent that holds the session and without scrolling the sidebar (a hotkey to a companion kept
+- `session select [--no-reveal] [--target] [--window W]`. Selecting another session opens the folded workspace or
+  parent holding it, and that group folds again once it holds no selected session. `--no-reveal` selects without opening the folded
+  workspace or parent that holds the session and without scrolling to it (a hotkey to a companion kept
   folded away); it lasts until another selection, a plain `session select` of it included, or a change of its
   parent. An app predating it reveals as before.
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
-- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
+- `session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
-  flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
-  else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
-  first→last); first/last jump to the ends of that set; next-attention/prev-attention step only through the filtered
+  shown projection's sessions, else the flagged sessions in flagged mode, the marked workspaces' sessions while the
+  focus filter is applied, or all sessions (leaving the projection or flagged mode, or suspending the filter, restores
+  the full set). Sessions hidden by a snooze are left out of every set. next/prev wrap around at the ends (last→first,
+  first→last). next-visible/prev-visible also wrap but skip sessions in collapsed workspaces and companions under folded
+  parents. With the sidebar visible, steps follow the groups open on screen. The `collapsed` field in `tree` reports
+  the saved fold, so a step can enter a workspace marked `collapsed`. With the sidebar hidden, steps use saved folds
+  but count the only focused workspace as open in the ordinary tree.
+  In Flagged, only the tree layout has workspace folds and companions never nest. first/last jump to the ends of the filtered set.
+  next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
   `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the
   window's Back/Forward history (Cmd-[ / Cmd-]), skipping closed and filtered-out ones, and error
@@ -1096,7 +1105,7 @@ error keeps those names for compatibility.
   - The line is never saved: it is gone after a relaunch, a duplicate starts without it, and closing the
     session drops it. Undoing a close brings back a line without `--hide-after`, never a timed one.
   - Settings ▸ Interface ▸ Session info shows it Always (the default), in the flagged view only, or Off.
-    Hiding never clears the line.
+    Hiding never clears the line. A paired iPhone's session list shows the line whatever this setting says.
   - The tree reads back `info` (the source as sent), `infoMarkdown` and `infoHideAfter` (the configured
     seconds, not the time left), all omitted when there is no line. A set or clear that changes the line
     shown emits `tree.changed`.
@@ -1133,9 +1142,9 @@ error keeps those names for compatibility.
   ```
 - `session tint <COLOR|clear> [--on PARTS] [--target] [--window W]` - color the session's sidebar row so it
   stands out at a glance (red for production, green for dev). COLOR is
-  `red|orange|yellow|green|blue|purple|gray|teal|pink|brown|indigo|mint`, macOS system colors that follow light and
-  dark, or a `#rrggbb` hex (the `#` optional) for any other color, fixed in both modes and read back as lowercase
-  `#rrggbb`; the row menu shows a hex tint as a checked "Custom #rrggbb" entry. `session info` markup colors take
+  `red|orange|yellow|green|blue|purple|gray|teal|pink|brown|indigo|mint`, macOS system colors
+  (pink is agterm's own, to stay apart from red) that follow light and dark, or a `#rrggbb` hex (the `#` optional)
+  for any other color, fixed in both modes and read back as lowercase `#rrggbb`; the row menu shows a hex tint as a checked "Custom #rrggbb" entry. `session info` markup colors take
   the names only. `--on` is `icon`, `name` or `icon,name`; omitted, a recolor keeps
   the row's placement and an untinted row starts on the icon. `clear` removes the tint and refuses `--on`; the
   socket form (`mode` `set|clear`, `tint`, `tintOn` array) refuses a clear carrying either. Returns the session
@@ -1157,7 +1166,8 @@ error keeps those names for compatibility.
   suppressing the captured command), or `--clear` to drop the override and fall back to auto-capture.
   Tri-state, read back on the tree node as `restoreCommand` (main pane) / `splitRestoreCommand` (split
   pane): omitted = auto-capture, `""` = pinned to nothing, a command = the pinned line.
-  The override is written NOW and consumed on the next launch — it never touches the running session — and
+  The override is written NOW and consumed on the next launch, or when the closed session is reopened from
+  Recent Closed (Reopen Last Closed Item, Open Recent, `recent open`) or its closed window is opened again — it never touches the running session — and
   it is STICKY: it stays set until cleared. It wins over EVERYTHING else the pane could
   restore: the captured foreground AND the session's own `session new --command`, which a pinned line (or
   `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as a shell line
@@ -1174,7 +1184,8 @@ error keeps those names for compatibility.
   On agterm-win the line is in the pane's shell's own syntax, PowerShell, Git Bash or cmd; a session of
   any other shell (a WSL profile) is refused when it is set.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
-  the saved rerun policy. On a session attached from another Mac or agterm-server, or in a server's window, the
+  the saved rerun policy. Changing the pin before that pane's shell starts, after a launch or a reopen, opens a
+  plain shell there this time: neither the old line nor its captured or creation command runs. A hidden split whose shell already runs keeps running. On a session attached from another Mac or agterm-server, or in a server's window, the
   pin is set on the origin's pane.
   On agterm-server a lost daemon (a host reboot, `wsl --shutdown`) leaves the session Ended with its context kept;
   `session restart` without `--command` (the sidebar's Restart) brings back each pane in its directory running its
@@ -1363,7 +1374,7 @@ error keeps those names for compatibility.
   `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
   result or rejects with the error. What the page leaves out comes from where it sits NOW. A request with no
   target, targets or window gets defaults: a session command (every `session.*` name except `new`,
-  `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
+  `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run`, `overlay.page.serve` and `overlay.result` with a `page`, plus `notify`,
   `font.*`, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
   `session.overlay.*` command other than `open`, `result`, `copy` and `text` without `--pane` also gets the
   page's pane when the page sits on one;
@@ -1376,8 +1387,8 @@ error keeps those names for compatibility.
   defaults to `--current`. `sidebar` acts on the frontmost window, as does `sidebar.mode` unless the page names a
   window; `sidebar.projection.*` act on the page's window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
-  `session.companion.page.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
-  page shown on another Mac), `insert` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
+  `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
+  page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
@@ -2350,8 +2361,8 @@ window` when none is open. The GUI half (frontmost only) is View ▸ Expand Work
 "Expand Workspaces".
 
 `agtermctl sidebar collapse [--window W]` — collapse every workspace EXCEPT the current one (the same
-resolution as `--target active`), which stays expanded and is scrolled into view. Same `--window`
-selector and defaults as `expand`. Idempotent; a graceful no-op under the flat flagged list; a named-but-closed
+resolution as `--target active`), which keeps its saved fold and is shown expanded and scrolled into view
+when listed. Same `--window` selector and defaults as `expand`. Idempotent; a graceful no-op under the flat flagged list; a named-but-closed
 window errors, and `no open window` when none is open. The GUI half (frontmost only) is View ▸ Collapse
 Workspaces and the ⌃⇧P palette "Collapse Workspaces".
 
@@ -2376,8 +2387,8 @@ expect points to convert to columns without one.
 HTML file in a panel docked at the bottom of a window's sidebar, above its footer. One panel per window; an open on
 a window that has one replaces it. `--all-windows` opens an independent copy in every window open now (windows
 opened later are not affected) and is refused beside `--window`; it prints `opened in N window(s)`. A single open returns
-the page id as `pageID`. `--height` is a positive whole number of points (default 180), shown at most 40% of the sidebar; the page scrolls
-inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
+the page id as `pageID`. `--height` is a positive whole number of points (default 180); the panel shows less of it where the
+session list would get under 160 points, and the page scrolls inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
 
 The panel takes clicks (buttons, tabs, `data-agterm`) and never the keyboard: typing stays with whatever had it, and a
 text field in the page takes no typing, paste or drop, so a panel page uses buttons for input. A command that
@@ -2386,13 +2397,27 @@ takes a session and names none acts on the window's selected session and is refu
 apply), and its other own-overlay commands are refused.
 
 `sidebar panel reload|close|collapse|expand [--window W]` reload the file, close the panel, fold it to its header
-(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one. The header's
-context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
+(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one.
+`sidebar panel height N [--window W]` sets the height without reloading the page or unfolding it, as dragging the line
+above the header does, and answers the same without a panel. The header's context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
 a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
 
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
-the windows viewing its sessions. Where macOS lacks the WebKit switch that keeps the panel from taking focus, open
-and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
+the windows viewing its sessions. With **Sidebar panels** on in the iPhone app's Settings (off by default), the app
+pins the panels under its session list, a tab per window, folded until opened there; a page loads, and a `--js` one
+runs its scripts, on the phone only while unfolded, and reloads when the panel does. A command from the phone must name what it acts on by id: a session command its session, a `surface.*`
+command its surface id from `tree`, a `workspace.*` command (bar `new` and `filter`) its workspace, `recent.open` its entry. With no id, only a window, or
+`active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`. `active` is refused
+as the `workspace` of `session.move`, `session.companion.promote` and `msg.send` too; `root` as the target of a
+`workspace.*` command needs a `window`; `session.go` and `workspace.go` are always refused.
+A command for a window that names none acts on the panel's own. To name another, `window.*` takes it as the target and the rest
+(`sidebar.panel.*`, `sidebar.width`, `workspace.new`, `session.new`) as `window`; in the wrong field, or blank, it is refused.
+`sidebar`, `sidebar.mode`, `window.go`, `window.remote.dismiss` and `window.remote.reconnect` with no window act on the frontmost one;
+`sidebar` and `window.go` take no window at all.
+Creating or attaching a session needs no workspace, and `active` is accepted: `session.new` uses the window's current one unless a workspace
+or a neighbor places it, `zmx.attach` unless a workspace does or its parent is shown in exactly one place there. `session.remote.new` always
+lands in the current one: its `workspace` is on the other host.
+Where macOS lacks the WebKit switch that keeps the panel from taking focus, open and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
 powers at every launch, so point it only at files you trust.
 
 A page refreshes itself with its own JavaScript, or a script rewrites the file and reloads it, naming the window so a
@@ -2484,7 +2509,7 @@ a server pane cannot message each other yet: a Mac send to a server row is rejec
 
 ## insert
 
-`agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)` (`insert`, args `window`, `page` or `ask`,
+`agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)` (`insert`, `insert.submit` with `--submit`, args `window`, `page` or `ask`,
 `text`) types text into the focused text field of an HTML page or a question dialog through the native typing path:
 it replaces the selection and the page gets `beforeinput` and `input`, so a page that keeps a draft keeps it.
 
@@ -2503,6 +2528,11 @@ it replaces the selection and the page gets `beforeinput` and `input`, so a page
   was lost after the request went out; the field may hold the whole text, so check before retrying. Never fall back
   to `session type` or `session paste` on 1 or 2: the target may be stale. Exit 64: usage. Each refusal names its
   check; the texts are in the [command reference](https://agterm.com/commands#insert).
+- `--submit` (pages only, refused with `--ask`) presses Return in the field once it holds the text, after the window, page
+  and focus checks pass again: a chat box sends, a form submits, a plain textarea gets a line break. Exit 0 then also means Return was
+  pressed, not what the page did with it. Exit 3: the field holds the text but Return was not pressed, `ok: false` with
+  `result.insert = "unsubmitted"`; never send the text again. Exit 2 after a lost reply can include the Return. An app
+  too old for it refuses and types nothing.
 - No tree field: the reply is the read-back. It never reaches a pty and nothing falls back to `session type`. It runs
   on the Mac that draws the page or question, an attached session's included; agterm-server and page bridges refuse it.
 
@@ -2561,20 +2591,17 @@ accepts the file: a chord the menu bar does not carry still shows only in `keyma
 - `menu[]` — the key equivalents the menu bar carries: `chord`, the owning `menu`, the item `title`, its
   `selector`, and `enabled: false` when the item is disabled. agterm's own items report `menuAction:`;
   anything else is an AppKit-supplied item. Nested submenus are included, attributed to their top-level
-  menu. A disabled item's chord is INERT — AppKit consumes the key and fires nothing, including a
-  same-chord sibling — so an entry marked `enabled: false` explains a dead binding by itself.
+  menu. A disabled menu item cannot execute its action through AppKit.
 
-**`actions` and `menu` can disagree, and that is what this command is for.** SwiftUI rebuilds the menu
-lazily, on activation or key dispatch, so right after `keymap reload` a chord can be correct in `actions`
-and stale in `menu`. It also resolves a chord collision with a stock macOS item (Close All, Minimize, Hide,
-Quit, the Edit commands) by unbinding agterm's own item; agterm takes such a chord back from the stock
-item, so that mismatch is transient too. If a keybinding "does not work" while `actions` looks right,
-compare the two lists: find the action's `chord`, then look for that chord in `menu` and check which
-item carries it.
+**Diagnosing a shortcut.** Check `diagnostics` and look up the binding in `actions` or `commands`.
+With a terminal pane focused, the keyboard monitor checks the loaded keymap and live action
+availability directly. For example, a pane focus action requires a split. A missing or stale menu
+shortcut alone cannot explain a failure there. Use `menu` to inspect the shortcuts AppKit handles,
+including in native text fields. After a reload, SwiftUI can refresh the menu later than the keymap.
 
 Two built-ins are legitimately absent from `menu`, both delivered by a key monitor rather than a menu
-item: `undo_close` (⌘Z by default), so native text undo keeps working in the rename, palette and Settings
-fields, and `toggle_fullscreen` (⌃⌘F by default), because agterm ships no full screen menu item — macOS
+item: `undo_close` (⌘Z by default), so native undo keeps working in the rename, palette and Settings
+fields and in a focused page, and `toggle_fullscreen` (⌃⌘F by default), because agterm ships no full screen menu item — macOS
 adds its own, carrying `fn+f`. Their missing menu entries are expected and not a fault. So is an
 `alternates` entry: only an action's `chord` can reach the menu bar. `reload_page` (⌘R) is under `menu`
 only while a page is in front and no palette is open.
@@ -2660,7 +2687,11 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 (`map ctrl+a>s toggle_split`) leaves the action with NO menu shortcut — its shipped default is gone, not
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
-the action on the shortcut it shipped with.
+the action on the shortcut it shipped with. Native text fields use AppKit's normal menu and editing
+shortcuts. Custom commands, leaders and secondary bindings pause there. Focused pages get first chance
+at primary menu shortcuts, including navigation. agterm keeps `close_session`, `toggle_overlay`,
+`reload_page` and `toggle_fullscreen` under its control. Focused pages keep native undo
+for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;
 base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`,
@@ -2669,8 +2700,9 @@ or `f1` through `f20`. A key typed with Shift is written `shift+<base>`
 not the shifted glyph. `+`/`>` can't be a bare key token (they are the separators), though those keys are
 bindable via `shift+=`/`shift+.`. A `map` line may not bind a bare, modifier-less arrow (`map left …`) —
 a built-in rides an always-on menu key-equivalent, so a bare arrow would swallow the key everywhere;
-any modifier makes it bindable. Some chords are reserved (the Ctrl-Tab switcher, Ctrl-1/2 pane focus)
-and cannot be bound. On Apple keyboards, hold Fn/Globe or enable standard function keys in
+any modifier makes it bindable. The switcher reserves Tab with Control held. Ctrl+1 and Ctrl+2
+always use the physical number-row keys for pane focus, even if you remap the pane actions.
+On Apple keyboards, hold Fn/Globe or enable standard function keys in
 System Settings to send F1-F12 instead of media keys.
 Chords are spelled in Latin. A layout that cannot type ASCII (Russian, Greek) matches every chord by
 physical key position; any other layout matches the character it types, and a chord holding `cmd` the
@@ -2708,7 +2740,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `reload_page`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
-`first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
+`previous_visible_session`, `next_visible_session` (skip sessions in collapsed workspaces and companions under folded parents), `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `expose_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 
@@ -2843,8 +2875,8 @@ The 5-minute capture takes only a program running in its pane's own directory; a
 a split hidden in Re-run commands. The captured arguments are stored in the state directory.
 
 Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A daemon missing after
-a machine restart is recreated under the same name running the captured command. A pane comes back as a fresh shell
-when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
+a machine restart is recreated under the same name running the captured command. A pane with no pin comes back as a
+fresh shell when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
 refused by `restore-denylist.conf` or carries control bytes. A pane created with `--command` starts that command
 when nothing was captured or its directory is gone. A session or split that is explicitly deleted has its
 daemon killed after the undo grace period.
@@ -2924,7 +2956,8 @@ not reach, and that daemon may still be running.
 it. All three are required: this kills a backend process, reaches a pane no window is showing, and takes
 down every client attached to that daemon, so there is no sensible default for who is affected. Killing a
 shown split closes that split; killing a primary promotes its split survivor, or closes the session when
-there is none; a pane whose window is closed simply comes back as a fresh shell. None of these gets the
+there is none; a pane whose window is closed simply comes back as a fresh shell, which runs its `session restore`
+pin if it has one. None of these gets the
 three-second undo. It refuses a daemon already gone, one zmx could not read (forcing that can unlink a
 live daemon's socket and leave it running unreachable), and a session inside its undo window. Killing the
 daemon of the pane you are typing in can kill the calling `agtermctl` before it reads the reply.
@@ -3098,7 +3131,8 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   the pane takes asks and pages the same way, session-wide pages only while it leads the main pane, and never a pick or
   program overlay; a move reloads its page.
   When that Mac goes away, its work moves to the Mac that would take new work, or back to the origin; a page
-  keeps its result open, and one whose connection drops after loading is shown once more. The caller on the origin gets the
+  keeps its result open, and one whose connection drops after loading is shown once more. Closing the attached
+  session or its window there moves the page the same way; closing the page itself ends it. The caller on the origin gets the
   answer or the exit status as usual. A Mac leading one of the session's panes also forwards link clicks and
   status clears, as the presenter does. An origin or attached Mac whose agterm predates this sends everything to
   the presenter. Below, "the presenting Mac" is the Mac the work went to.
@@ -3229,7 +3263,9 @@ A row attached from another host and closed here is a `remote` entry: `host` nam
 holds its session id there. A list with no remote entries carries no `host` field.
 
 `agtermctl recent open [ID] [--window W] [--attach-pending]` — reopen the entry with that id or unique prefix, or the newest
-with no id. The session returns under its original id. It goes to `--window` or the frontmost window,
+with no id. The session returns under its original id, and in `rerun` and `live` modes a new shell runs its
+pane's `session restore` pin; a pane without one never replays its captured command. Inside the undo grace the
+running shell comes back instead. It goes to `--window` or the frontmost window,
 unless another window already holds its session or workspace; the window is not raised. Returns
 `result.recentOpen`: `item` (the entry, as `list` shows it), `window` (where it went) and `complete`,
 false when the entry is still in the list afterwards; a Mac answering a remote window adds `restored`, every row

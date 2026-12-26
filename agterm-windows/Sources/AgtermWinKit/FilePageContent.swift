@@ -8,6 +8,8 @@ public struct PageAssets: Sendable {
     public let style: String
     public let textScript: String
     public let textStyle: String
+    /// markdownTextScript draws a markdown page and then gives it the text viewer's bar, Find and heading list.
+    public let markdownTextScript: String
 
     /// bridge gives `text.js` the WebKit handler it posts to, carried over WebView2's channel.
     static let bridge = "window.webkit={messageHandlers:{agtermTextPage:{postMessage:b=>window.chrome.webview.postMessage(b)}}};"
@@ -24,6 +26,29 @@ public struct PageAssets: Sendable {
         let text = [highlight, read("text.js")]
         textScript = text.allSatisfy { !$0.isEmpty } ? Self.bridge + "\n" + (text + [PageEscapeKeys.script]).joined(separator: ";\n") : ""
         textStyle = style + "\n" + read("text.css")
+        markdownTextScript = markdownScript.isEmpty || textScript.isEmpty ? ""
+            : Self.bridge + "\n" + (markdown + [read("text.js"), PageEscapeKeys.script]).joined(separator: ";\n")
+    }
+}
+
+extension FilePageContent {
+    /// searchable makes a built markdown page a text viewer's: `text.js` in markdown mode with the search, the heading
+    /// in view and the scroll position the page had, as `TextPage.html` seeds a text page.
+    public func searchable(assets: PageAssets, search: TextPage.SearchState, file: Int?, anchor: Double?) -> FilePageContent {
+        var marker = #"<div id="agterm-text" hidden data-markdown data-revision="\#(search.revision)""#
+        if !search.query.isEmpty { marker += #" data-query="\#(Self.attribute(search.query))" data-current="\#(search.current)""# }
+        if let file, file > 0 { marker += #" data-file="\#(file)""# }
+        if let anchor, anchor.isFinite { marker += #" data-anchor="\#(anchor)""# }
+        marker += "></div>"
+        let page = #"<main id="agterm-page">"#
+        let styled = html.replacingOccurrences(of: "<style>\(assets.style)</style>", with: "<style>\(assets.textStyle)</style>")
+        return FilePageContent(html: styled.replacingOccurrences(of: page, with: marker + page),
+                               scripts: assets.markdownTextScript, blockNetwork: blockNetwork, pageScripts: pageScripts)
+    }
+
+    static func attribute(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }
 }
 

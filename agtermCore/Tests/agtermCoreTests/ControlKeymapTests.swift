@@ -7,12 +7,12 @@ import Testing
         let payload = ControlKeymap.project(keymap: Keymap(builtinOverrides: [:], commands: []),
                                             diagnostics: [], path: "/tmp/keymap.conf")
 
-        #expect(payload.actions.count == BuiltinAction.allCases.count)
-        #expect(payload.actions.map(\.action) == BuiltinAction.allCases.map(\.rawValue))
+        #expect(payload.actions.count == Action.bindable.count)
+        #expect(payload.actions.map(\.action) == Action.bindable.map(\.rawValue))
         #expect(payload.path == "/tmp/keymap.conf")
     }
 
-    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships Action.windowsDefaultChord
     @Test func reportsShippedDefaultsUnmarked() throws {
         let payload = ControlKeymap.project(keymap: Keymap(builtinOverrides: [:], commands: []),
                                             diagnostics: [], path: "/tmp/keymap.conf")
@@ -37,7 +37,7 @@ import Testing
     @Test func keylessActionsAppearWithNoChord() throws {
         let payload = ControlKeymap.project(keymap: Keymap(builtinOverrides: [:], commands: []),
                                             diagnostics: [], path: "/tmp/keymap.conf")
-        let keyless = BuiltinAction.allCases.filter { $0.defaultChord == nil }
+        let keyless = Action.bindable.filter { $0.defaultChord == nil }
         try #require(!keyless.isEmpty, "the fixture assumes some actions ship keyless")
 
         for action in keyless {
@@ -47,7 +47,7 @@ import Testing
     }
 
     // `overridden` compares CHORDS, not "is there a map line".
-    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships Action.windowsDefaultChord
     @Test func mappingAnActionToItsOwnDefaultIsNotAnOverride() throws {
         let parsed = parseKeymap("map cmd+w close_session\n")
         try #require(parsed.diagnostics.isEmpty, "an identity map is a clean line")
@@ -61,7 +61,7 @@ import Testing
     #endif
 
     @Test func mappingAKeylessActionCountsAsAnOverride() throws {
-        let keyless = try #require(BuiltinAction.allCases.first { $0.defaultChord == nil })
+        let keyless = try #require(Action.bindable.first { $0.defaultChord == nil })
         let keymap = Keymap(builtinOverrides: [keyless: Chord(mods: [.command], key: "y")], commands: [])
         let payload = ControlKeymap.project(keymap: keymap, diagnostics: [], path: "/tmp/keymap.conf")
         let row = try #require(payload.actions.first { $0.action == keyless.rawValue })
@@ -166,14 +166,14 @@ import Testing
         #expect(back.commands.first { $0.name == "x" }?.repeats == false)
     }
 
-    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships Action.windowsDefaultChord
     @Test func projectsAPipeFreeKeymapWithNoAlternatesAtAll() throws {
         let parsed = parseKeymap(pipeFreeKeymapFixture)
         let payload = ControlKeymap.project(keymap: parsed.keymap, diagnostics: parsed.diagnostics,
                                             path: "/tmp/keymap.conf")
 
         #expect(payload.actions.allSatisfy { $0.alternates == nil })
-        #expect(payload.actions.map(\.action) == BuiltinAction.allCases.map(\.rawValue))
+        #expect(payload.actions.map(\.action) == Action.bindable.map(\.rawValue))
         let chord: (String) -> String? = { name in payload.actions.first { $0.action == name }?.chord }
         #expect(chord("toggle_split") == "cmd+shift+e")
         #expect(chord("toggle_sidebar") == "t")

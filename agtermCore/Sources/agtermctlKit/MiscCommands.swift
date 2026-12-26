@@ -128,8 +128,30 @@ struct Hooks: ParsableCommand {
 struct Browser: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Saved browser storage of --persistent URL overlays, and where clicked links open.",
-        subcommands: [Clear.self, Links.self]
+        subcommands: [Clear.self, Links.self, Profile.self]
     )
+
+    /// `agtermctl browser profile [separate|shared]` (agterm for Windows): no mode reads the setting.
+    struct Profile: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Set or read whether web pages share one browser and your saved sign-ins (separate|shared). agterm for Windows.",
+            discussion: "separate (the default) opens every --url and --html page in a private profile of its own that keeps nothing; "
+                + "shared opens them all, a page from another host's session too, on the saved browser store, so a page "
+                + "signs in as you and two pages read each other's cookies and local storage. Clicked links always use the "
+                + "saved store. Pages already open keep the store they opened with; browser clear empties it."
+        )
+        @Argument(help: "Mode: separate or shared. Omit to read the current mode.") var mode: String?
+        @OptionGroup var options: BasicOptions
+
+        func validate() throws {
+            guard let mode else { return }
+            guard ["separate", "shared"].contains(mode) else { throw ValidationError("mode must be separate or shared") }
+        }
+
+        func makeRequest() throws -> ControlRequest {
+            ControlRequest(cmd: .browserProfile, args: mode.map { ControlArgs(mode: $0) })
+        }
+    }
 
     /// `agtermctl browser links [MODE]`: no mode reads the setting. App-wide, so no `--window`.
     struct Links: RequestCommand {
