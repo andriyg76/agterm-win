@@ -400,6 +400,8 @@ private final class FakeHost: NativeControlHost {
     func textPageStore(_ id: UUID) -> AppStore? { localStore.session(withID: id) == nil ? nil : localStore }
     func textPageStep(_ id: UUID, forward: Bool, changes: Bool) async -> TextPageStep? { textSteps.isEmpty ? nil : textSteps.removeFirst() }
     func textPageGo(_ id: UUID, file: String) async -> TextPageStep? { textSteps.isEmpty ? nil : textSteps.removeFirst() }
+    func textPageHideSearch(_ id: UUID) {}
+    var pageZoom: Double { 1 }
     func textPageChanged(_ id: UUID) { textChanges.append(id) }
 
     func closeOverlay(_ id: UUID) {
