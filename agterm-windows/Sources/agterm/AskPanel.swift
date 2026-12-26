@@ -456,13 +456,21 @@ final class AskPanel {
         case .center: blockX = pad + (inner - blockWidth) / 2
         case .right: blockX = pad + inner - blockWidth
         }
+        // a column keeps the footnote beside its first button when there is room, else above it
+        if case .app(let run) = slot, run.dialog.footnote != nil {
+            if !vertical {
+                layout.footnote = Frame(x: pad, y: y, width: max(blockX - pad - cell, 0), height: buttonsHeight)
+            } else if blockX - pad - cell >= footnoteWidth - cell * 2 {
+                layout.footnote = Frame(x: pad, y: y, width: blockX - pad - cell, height: heights.first ?? lineHeight)
+            } else {
+                layout.footnote = Frame(x: pad, y: y, width: inner, height: lineHeight)
+                y += lineHeight + cell / 2
+            }
+        }
         var buttonX = blockX, buttonY = y
         for (height, width) in zip(heights, widths) {
             layout.buttons.append(Frame(x: buttonX, y: vertical ? buttonY : y + (buttonsHeight - height) / 2, width: width, height: height))
             if vertical { buttonY += height + cell } else { buttonX += width + cell }
-        }
-        if case .app(let run) = slot, run.dialog.footnote != nil, !vertical {
-            layout.footnote = Frame(x: pad, y: y, width: max(blockX - pad - cell, 0), height: buttonsHeight)
         }
         y += buttonsHeight + pad
         layout.size = (inner + 2 * pad, min(y, anchor.height))
