@@ -3985,6 +3985,8 @@
                 or a dismissal result without either: Esc and Command-W on the interactive ask return
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"result":"escaped"}</span> with exit 3;
                 cancellation returns <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"result":"cancelled"}</span> with exit 2.
+              The pane actions list the physical Ctrl-1 and Ctrl-2 shortcuts under <code>alternates</code>
+              using the current layout's characters, unless a configured binding starts with that chord.
                 Index follows caller order. An answer exits 0, including No; failure exits 1.
                 Check the returned id before acting.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-block</span> prints
