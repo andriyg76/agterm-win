@@ -84,7 +84,8 @@ public enum SessionSidebar {
     }
 
     private static func workspaceItem(_ workspace: Workspace, store: AppStore, children: [Item]) -> Item {
-        Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: children, expanded: workspace.isExpanded,
+        Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: children,
+             expanded: SidebarReveal.of(store).state.isOpen(workspace.id, saved: workspace.isExpanded),
              tint: workspace.tint, icon: .workspace(focused: store.focusedWorkspaceIDs.contains(workspace.id)))
     }
 
@@ -98,7 +99,7 @@ public enum SessionSidebar {
 
     private static func row(_ session: Session, _ label: Label, store: AppStore, flagged: Bool, children: [Item]) -> Item {
         var item = Item(id: session.id, title: label.title, isWorkspace: false, ended: label.ended, children: children, status: label.status,
-                        info: label.info, expanded: session.isExpanded, tint: session.tint, icon: .session(session, in: store, flagged: flagged))
+                        info: label.info, expanded: SidebarReveal.of(store).state.isOpen(session.id, saved: session.isExpanded), tint: session.tint, icon: .session(session, in: store, flagged: flagged))
         item.tip = store.relayedChain(of: session)?.tooltip
         return item
     }

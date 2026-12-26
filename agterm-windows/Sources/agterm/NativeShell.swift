@@ -295,6 +295,11 @@ final class NativeShell {
     /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
     var ownNoReveal: Foundation.UUID?
     var ownReveal: Foundation.UUID?
+    /// revealHeld is the session a `session select --no-reveal` selected, whose folded groups stay folded until it moves.
+    var revealHeld: Foundation.UUID?
+    /// lastRowClick is the uptime of the last click on a sidebar row, which a fold-back waits out.
+    var lastRowClick = -TimeInterval.infinity
+    var foldGeneration = 0
     private(set) var ownRenaming: Foundation.UUID?
     /// autoFollow is Settings ▸ Agent Status ▸ Auto-follow blocked sessions for this window.
     var autoFollow = AutoFollow()
@@ -2638,7 +2643,8 @@ final class NativeShell {
         case .collapseWorkspaces: structure(.sidebarCollapse, target: nil, args)
         case .toggleWorkspaceCollapse:
             guard let workspace, let named = namedWorkspace(workspace) else { return }
-            structure(named.isExpanded ? .workspaceCollapse : .workspaceExpand, target: workspace, args)
+            let open = SidebarReveal.of(storeOf(destination)).state.isOpen(workspace, saved: named.isExpanded)
+            structure(open ? .workspaceCollapse : .workspaceExpand, target: workspace, args)
         case .toggleFlaggedView: structure(.sidebarMode, target: nil, args)
         case .clearFlagged:
             let count = storeOf(destination).clearableFlagCount
@@ -2780,7 +2786,9 @@ final class NativeShell {
             state.workspaceSessions = store.workspaceHasSessions(workspace)
             state.allFlagged = state.workspaceSessions && store.workspaceAllFlagged(workspace)
         }
-        state.collapsed = workspace.flatMap { id in store.workspaces.first { $0.id == id } }?.isExpanded == false
+        // what the row shows, so the item's title says what it does to a revealed row
+        state.collapsed = workspace.flatMap { id in store.workspaces.first { $0.id == id } }
+            .map { !SidebarReveal.of(store).state.isOpen($0.id, saved: $0.isExpanded) } ?? false
         return state
     }
 
@@ -3903,6 +3911,9 @@ final class NativeShell {
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
         ([localStore] + servers.map(\.remote.store)).forEach { $0.useFlaggedLayout(layout) }
+        // a session moved into a folded group stays in view, as a new selection does
+        revealSelection(changed: false)
+        noteSidebarOpen()
         let unseen = settings.notifications.unseenCount ? serverUnseen : [:]
         let counting = settings.notifications.unseenCount
         let runtimes = Dictionary(uniqueKeysWithValues: locals.map { ($0.id, $0) })
@@ -4117,6 +4128,8 @@ final class NativeShell {
     func structure(_ cmd: agtermCore.Command, target: Foundation.UUID?, _ args: ControlArgs = ControlArgs(),
                    done: ((Foundation.UUID?) -> Void)? = nil, settled: (() -> Void)? = nil) {
         let request = ControlRequest(cmd: cmd, target: target?.uuidString, args: args)
+        // a fold or unfold asked of a revealed row shows the fold it saves, a server's row's included
+        if let target, [.workspaceCollapse, .workspaceExpand, .sessionCollapse, .sessionExpand].contains(cmd) { keptFold(target) }
         if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd), settled: settled) { return }
         let origin = selected, records = userMoves > 0
         Task { @MainActor in
@@ -4231,6 +4244,7 @@ final class NativeShell {
         placeSessions()
         let owner = locals.contains(where: { $0.id == id }) ? nil : server(of: id)
         for other in servers where other !== owner { other.remote.store.selectedSessionID = nil }
+        defer { revealSelection(changed: previous != id) }
         guard let owner, owner.remote.session(id) != nil else { return }
         owner.remote.store.selectedSessionID = id
         running = id
@@ -5992,7 +6006,12 @@ extension NativeShell: NativeControlHost {
         // --no-reveal: pushOwnSidebar keeps the sidebar's scroll where it is for this selection; selecting the session
         // already in view changes nothing, so the flag is not left waiting for a later selection of it
         ownNoReveal = reveals || id == selected ? nil : id
+        if !reveals, id != selected { revealHeld = id }
+        // a revealing select of the session already selected under --no-reveal opens its groups now
+        let reopen = reveals && id == selected && revealHeld == id
+        if reveals { revealHeld = nil }
         select(id, records: false)
+        if reopen { revealSelection(changed: true) }
     }
 
     /// terminal is the terminal showing `id`'s pane: a local session's own, or the server session's, in view or not.
