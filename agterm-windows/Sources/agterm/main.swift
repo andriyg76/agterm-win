@@ -320,6 +320,7 @@ MainActor.assumeIsolated {
 
 var message = MSG()
 while GetMessageW(&message, nil, 0, 0) {
+    if MainActor.assumeIsolated({ SettingsWindow.current?.undoClose(message) == true }) { continue }
     // Tab, Enter and Esc move through Settings' controls as in a dialog
     if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
     if let addPhone = MainActor.assumeIsolated({ AddPhoneWindow.current?.handle }), IsDialogMessageW(addPhone, &message) { continue }

@@ -25,6 +25,8 @@ final class WebOverlayPage: OverlayPage {
     var onReload: (() -> Void)?
     /// onFind takes Ctrl+F pressed in the page (`PageEscapeKeys.findMessage`).
     var onFind: (() -> Void)?
+    /// onChord takes a chord pressed in the page outside its fields (`PageShortcutKeys`).
+    var onChord: ((Chord) -> Void)?
     /// onZoom takes a zoom the user made in the page with Ctrl+wheel or Ctrl+plus, minus or 0 (`nt_page_zoom`).
     var onZoom: ((Double) -> Void)?
     private var serve: ((String) async -> (mime: String, data: Data)?)?
@@ -78,7 +80,7 @@ final class WebOverlayPage: OverlayPage {
         let first = self.theme == nil
         self.theme = theme
         let canvas = styled ? UInt32(theme.background.dropFirst(), radix: 16) ?? UInt32.max : UInt32.max
-        Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled)).withUnsafeBufferPointer {
+        Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled) + ";\n" + PageShortcutKeys.script).withUnsafeBufferPointer {
             nt_page_theme(page, $0.baseAddress, canvas)
         }
         return styled && !first
@@ -302,6 +304,9 @@ final class WebOverlayPage: OverlayPage {
                 onReload?()
             } else if token == 0, json == PageEscapeKeys.findMessage {
                 onFind?()
+            } else if token == 0, let press = PageShortcutKeys.press(fromMessage: json) {
+                // a page's own script can post this message: only a chord the browser saw pressed runs
+                if nt_page_took_key(page, press.key, press.mods) != 0 { onChord?(press.chord) }
             } else if token == 0, let zoom = Self.zoom(json) {
                 onZoom?(zoom)
             } else if token == 0 {
@@ -438,6 +443,7 @@ final class WebOverlayPage: OverlayPage {
         onEscape = nil
         onReload = nil
         onFind = nil
+        onChord = nil
         onZoom = nil
         removeGenerated()
         if let page { nt_page_destroy(page) }

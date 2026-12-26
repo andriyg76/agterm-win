@@ -42,6 +42,13 @@ public struct WindowsKeymap: Sendable {
         reserved[chord].flatMap { [.quit, .settings].contains($0) ? $0 : nil }
     }
 
+    /// fixedCommandRepeats is whether a held fixed chord runs its command again on each repeat: Paste and its kin
+    /// repeat as native editing does (upstream e5e4db065 leaves Paste's repeats to AppKit); Quit, Settings and closing
+    /// the window run once per press.
+    public static func fixedCommandRepeats(_ command: NativeMenu.Command) -> Bool {
+        [.copy, .paste, .selectAll].contains(command)
+    }
+
     public static func fixedCommand(for chord: Chord, hasSelection: Bool) -> NativeMenu.Command? {
         if chord == Chord(mods: [.control], key: "c"), hasSelection { return .copy }
         return reserved[chord]
@@ -52,6 +59,8 @@ public struct WindowsKeymap: Sendable {
     public let path: String
     private var matcher: KeybindMatcher
     private let binds: [(keybind: Keybind, action: Action)]
+    /// held is the chord the last fresh press took and what that key's repeats do (`press(_:repeating:)`).
+    private var held: (chord: Chord, repeats: Press)?
     /// aliases are second shipped chords, each kept while its action is bound and nothing else in the file uses the chord.
     static let aliases: [(action: Action, chord: Chord)] = [
         (.closeSession, Chord(mods: [.control], key: "f4")), (.newSession, Chord(mods: [.control, .shift], key: "t")),
@@ -136,22 +145,56 @@ public struct WindowsKeymap: Sendable {
         case pass
     }
 
-    /// press feeds one chord; Esc abandons a pending leader.
-    public mutating func press(_ chord: Chord) -> Press {
+    /// press feeds one chord; Esc abandons a pending leader. `repeating` is a key Windows repeats while it is held
+    /// (bit 30 of a WM_KEYDOWN): as upstream e5e4db065's KeyboardMonitor, it repeats only a primary shortcut of an
+    /// `Action.isRepeatable` step (agtermCore's rule) that is not a function key; any other built-in, a custom command,
+    /// a leader and a sequence's tail run once per press, their repeats consumed. A repeat never advances the matcher,
+    /// so holding a leader cannot arm it again; a key no binding takes repeats as typing.
+    public mutating func press(_ chord: Chord, repeating: Bool = false) -> Press {
+        if repeating { return repeatOf(chord) }
         let pending = matcher.isArmed
         if pending, chord.mods.isEmpty, chord.key == "esc" {
             matcher.reset()
+            held = (chord, .consumed)
             return .consumed
         }
+        let press: Press, repeats: Press
         switch matcher.advance(chord) {
-        case .fired(.builtin(let action), _): return Self.command(for: action).map(Press.command) ?? .consumed
-        case .fired(.command(let id), _): return keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
-        case .armed: return .consumed
-        case .unmatched: return pending ? .consumed : .pass
+        case .fired(.builtin(let action), _):
+            press = Self.command(for: action).map(Press.command) ?? .consumed
+            repeats = !pending && action.isRepeatable && !bindableFunctionKeys.contains(chord.key) ? press : .consumed
+        case .fired(.command(let id), _):
+            press = keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
+            repeats = .consumed
+        case .armed: press = .consumed; repeats = .consumed
+        case .unmatched: press = pending ? .consumed : .pass; repeats = press
         }
+        held = press == .pass ? nil : (chord, repeats)
+        return press
     }
 
-    public mutating func cancel() { matcher.reset() }
+    /// repeatOf is what a held `chord`'s repeat does: what its press set, else consumed when a binding starts with the
+    /// chord (its press went elsewhere, such as to a page) and typing when none does.
+    private func repeatOf(_ chord: Chord) -> Press {
+        if let held, held.chord == chord { return held.repeats }
+        var probe = matcher
+        probe.reset()
+        if case .unmatched = probe.advance(chord) { return .pass }
+        return .consumed
+    }
+
+    /// isPrimary is whether `chord` alone runs `action`, as a Mac's menu equivalent does wherever the app has the keyboard.
+    public func isPrimary(_ chord: Chord, for action: Action) -> Bool {
+        binds.contains { $0.action == action && $0.keybind == [chord] }
+    }
+
+    public mutating func cancel() { matcher.reset(); held = nil }
+
+    /// passedOn records that the host gave `chord`'s press to the program after all, as F5 with no page in front or a
+    /// window command in a window without one: its repeats go to the program too.
+    public mutating func passedOn(_ chord: Chord) {
+        if let held, held.chord == chord { self.held = (chord, .pass) }
+    }
 
     /// chord is the keymap's name for a key press; nil for a key the grammar has no name for, modifiers included.
     public static func chord(virtualKey key: Int32, control: Bool, alt: Bool, shift: Bool, win: Bool) -> Chord? {

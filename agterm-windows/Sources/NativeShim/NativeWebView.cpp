@@ -76,6 +76,10 @@ struct PageView {
   // a failed page's keys are the app's (nt_page_keys_off): the host keeps the focus and the document gets none
   bool keysOff = false;
   bool webFocused = false;
+  // the last Ctrl or Alt key the browser saw pressed (nt_page_took_key): a page's chord message counts only for it
+  UINT pressedKey = 0;
+  int32_t pressedMods = 0;
+  ULONGLONG pressedAt = 0;
   // the zoom the app set (nt_page_zoom); a change WebView2 reports away from it is the user's Ctrl+wheel or Ctrl+plus/minus
   double zoom = 1;
 };
@@ -459,6 +463,12 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                 args->get_VirtualKey(&key);
                                 args->get_PhysicalKeyStatus(&status);
                                 bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                                if ((kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) &&
+                                    !status.WasKeyDown && (ctrl || alt)) {
+                                  view->pressedKey = key;
+                                  view->pressedMods = (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0);
+                                  view->pressedAt = GetTickCount64();
+                                }
                                 bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
                                 // and Ctrl+F is agterm's Find, never WebView2's own find bar
                                 bool find = ctrl && !alt && !shift && key == 'F';
@@ -837,6 +847,15 @@ extern "C" void nt_page_zoom(void *page, double factor) {
   if (!view) return;
   view->zoom = factor;
   if (view->controller) view->controller->put_ZoomFactor(factor);
+}
+
+extern "C" int32_t nt_page_took_key(void *page, int32_t key, int32_t mods) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return 0;
+  bool took = view->pressedKey != 0 && view->pressedKey == static_cast<UINT>(key) && view->pressedMods == mods &&
+              GetTickCount64() - view->pressedAt < 1500;
+  view->pressedKey = 0;
+  return took ? 1 : 0;
 }
 
 extern "C" int32_t nt_page_web_focused(void *page) {

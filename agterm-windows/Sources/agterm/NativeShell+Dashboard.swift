@@ -232,8 +232,8 @@ extension NativeShell {
     }
 
     /// dashboardKey answers a key while the grid has the keyboard: arrows move the highlight, Enter jumps, Esc closes,
-    /// and the keymap's chords run their commands.
-    func dashboardKey(_ key: Int32) -> Bool {
+    /// and the keymap's chords run their commands, a held one repeating only as `WindowsKeymap.press(_:repeating:)` lets it.
+    func dashboardKey(_ key: Int32, repeating: Bool = false) -> Bool {
         guard var open = dashboard else { return false }
         let direction: DashboardLayout.Direction? = switch key {
         case VK_LEFT: .left
@@ -259,10 +259,10 @@ extension NativeShell {
         default:
             guard let chord = Keys.chord(virtualKey: key) else { return false }
             if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
-                windowCommand(command)
+                if !repeating { windowCommand(command) }
                 return true
             }
-            switch Keys.keymap.press(chord) {
+            switch Keys.keymap.press(chord, repeating: repeating) {
             case .command(let command):
                 windowCommand(command)
                 return true
