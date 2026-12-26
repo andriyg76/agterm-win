@@ -517,6 +517,8 @@ void nt_page_start_script(void *page, const uint16_t *script);
 void nt_page_theme(void *page, const uint16_t *script, uint32_t background);
 /// nt_page_web_focused is whether the page's document holds the keyboard focus and takes keys.
 int32_t nt_page_web_focused(void *page);
+/// nt_page_zoom shows the page at `factor`; a zoom the user makes in the page comes back as {"agtermPageZoom":factor}.
+void nt_page_zoom(void *page, double factor);
 /// nt_page_devtools calls DevTools protocol `method` with the JSON `params`; its JSON result, "null" on a failure,
 /// arrives as a message carrying `token`.
 void nt_page_devtools(void *page, const uint16_t *method, const uint16_t *params, int64_t token);

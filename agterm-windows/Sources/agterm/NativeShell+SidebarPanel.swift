@@ -147,8 +147,8 @@ extension NativeShell {
         }
         frame.applyTheme(PageTheme.theme(NativeTerminal.theme))
         frame.onNavigate = { [weak self] in self?.sidebarPanelButton($0) }
-        frame.onEscape = { [weak self] in self?.focus() }
-        frame.onChord = { [weak self] in self?.pageChord($0) }
+        frame.web.onEscape = { [weak self] in self?.focus() }
+        frame.web.onChord = { [weak self] in self?.pageChord($0) }
         let view = SidebarPanelView(id: page.id, frame: frame)
         sidebarPanelView = view
         loadSidebarPanelPage(view, page)
@@ -159,8 +159,8 @@ extension NativeShell {
     private func loadSidebarPanelPage(_ view: SidebarPanelView, _ page: HtmlOverlay) {
         switch page.source {
         case .file(let path, let grant):
-            view.frame.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: false))
-            view.frame.onMessage = { [weak self, weak view] json in
+            view.frame.web.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: false))
+            view.frame.web.onMessage = { [weak self, weak view] json in
                 guard let self, let view else { return }
                 sidebarPanelBridgeRequest(view, file: path, grant: grant, json: json)
             }
@@ -168,7 +168,7 @@ extension NativeShell {
         case .unreadable(let reason):
             let text = reason.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
-            view.frame.load(html: "<p style=\"font: 12px 'Segoe UI'; text-align: center\">\(text)</p>")
+            view.frame.web.load(html: "<p style=\"font: 12px 'Segoe UI'; text-align: center\">\(text)</p>")
         default:
             break
         }
@@ -236,7 +236,7 @@ extension NativeShell {
                     script = WindowsHtmlBridgeScripts.replyScript(id: message.id, response: await NativeApp.handle(request))
                 }
             }
-            _ = await frame.execute(script)
+            _ = await frame.web.execute(script)
         }
     }
 }

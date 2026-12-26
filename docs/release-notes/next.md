@@ -37,6 +37,14 @@
   other's cookies and local storage (an `--html` page keeps an origin, and so a local storage, of its own), and a page from another host's session gets the same data. The choice applies to pages opened after
   Save; Clear Saved Data and `agtermctl browser clear` empty that data and refuse while a page on it is open. Either way
   the pages run in one browser, so a crash of it shows an error on every open page until it is opened again.
+- **Find and a heading list in markdown pages** (#862). A markdown page has the text viewer's bar: Find, and a list of
+  its headings in place of a diff's file list. `agtermctl session overlay search` and `session overlay files --go N|HEADING`
+  work on it, and the tree reports it under `htmlOverlays[].markdownView`. Server and shared pages work the same.
+- **Ctrl+F searches the page on top** (#862). Over a text, log, diff or markdown page, Ctrl+F opens that page's own
+  Find, never the terminal's find bar under it or the browser's; over any other page it does nothing.
+- **One zoom for every page** (#862). Ctrl+plus, Ctrl+minus, Ctrl+0 and Ctrl+wheel in a page zoom every page, as on a
+  Mac. The zoom, from 50% to 300%, is saved and read back as `htmlOverlays[].zoom`.
+- **`agtermctl session overlay search --close`** (#862) clears a page's Find and gives the keys back to the text.
 
 ## Fixes
 
@@ -69,6 +77,8 @@
   dark #ff7ac6), so a pink session stands apart from a red one in the sidebar.
 - **The Phones tab rechecks its sshd warning when Settings comes back to the front.** Fixing sshd in another window
   and returning to Settings now clears or updates the warning without reopening the tab.
+- **A text, markdown or diff page shows its file's name as its title** (#862). The page strip and the tree's
+  `htmlOverlays[].title` showed the temporary file agterm writes for such a page, a long name ending in `.html`.
 
 ## Store
 
@@ -81,6 +91,8 @@ New
 - Going to a session in a folded group shows it until the selection leaves.
 - Set the sidebar panel's height from agtermctl; the panel keeps room for the session list.
 - agtermctl insert can press Return after the text.
+- Web pages opened by agents and scripts keep their data apart, or share your sign-ins if you choose.
+- Markdown pages have Find and a heading list, and every page keeps one zoom.
 
 Fixes
 - A held shortcut no longer repeats anything but steps, such as next session or the font size.

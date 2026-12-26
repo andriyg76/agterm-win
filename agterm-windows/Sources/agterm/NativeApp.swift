@@ -86,6 +86,13 @@ enum NativeApp {
         self.version = version
         let loaded = NativeSettings.loadChecked(from: url)
         settings = loaded.settings
+        // markdown pages search and list their headings in the text viewer's bar (text.js markdown mode)
+        AppStore.searchesMarkdown = true
+        PageOverlayFrame.zoom = PageOverlayFrame.bounded(settings.general.pageZoom ?? 1)
+        PageOverlayFrame.onZoom = { zoom in
+            NativeApp.settings.general.pageZoom = zoom == 1 ? nil : zoom
+            NativeApp.saveSettings()
+        }
         settingsUnreadable = !loaded.restoreModeKnown
         if settingsUnreadable { log(.error, "native shell: \(url.path) could not be read; no settings are saved until a restore mode is picked") }
         let directory = stateDirectory
