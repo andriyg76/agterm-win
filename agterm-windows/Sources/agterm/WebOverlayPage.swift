@@ -25,6 +25,7 @@ final class WebOverlayPage: OverlayPage {
     var onReload: (() -> Void)?
     /// onFind takes Ctrl+F pressed in the page (`PageEscapeKeys.findMessage`).
     var onFind: (() -> Void)?
+    private var findInPage = false
     /// onChord takes a chord pressed in the page outside its fields (`PageShortcutKeys`).
     var onChord: ((Chord) -> Void)?
     /// onZoom takes a zoom the user made in the page with Ctrl+wheel or Ctrl+plus, minus or 0 (`nt_page_zoom`).
@@ -119,8 +120,9 @@ final class WebOverlayPage: OverlayPage {
 
     /// focusSearch hands the page the keys and puts them in its Find, which a text page's and a markdown page's script draw.
     func focusSearch() {
+        guard !findInPage else { return }
         focus()
-        Task { _ = await execute("window.agtermTextFocusSearch && window.agtermTextFocusSearch()") }
+        if let page { nt_page_focus_find(page) }
     }
 
     private var shown: Bool { host.map { IsWindowVisible($0) } ?? false }
@@ -303,7 +305,10 @@ final class WebOverlayPage: OverlayPage {
             } else if token == 0, json == PageEscapeKeys.reloadMessage {
                 onReload?()
             } else if token == 0, json == PageEscapeKeys.findMessage {
+                // the shim already focused the page's Find; a second focus here would select what was typed since
+                findInPage = true
                 onFind?()
+                findInPage = false
             } else if token == 0, let press = PageShortcutKeys.press(fromMessage: json) {
                 // a page's own script can post this message: only a chord the browser saw pressed runs
                 if nt_page_took_key(page, press.key, press.mods) != 0 { onChord?(press.chord) }

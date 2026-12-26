@@ -492,6 +492,8 @@ void nt_page_navigate_url(void *page, const uint16_t *url);
 /// nt_page_navigate_html loads UTF-16 document HTML in place (NavigateToString).
 void nt_page_navigate_html(void *page, const uint16_t *html);
 int32_t nt_page_state(void *page);
+/// nt_page_focus_find puts the keys in a text page's Find, at once or, on a page still loading, once it has loaded.
+void nt_page_focus_find(void *page);
 /// nt_page_title returns the UTF-16 length of the document title; writes it when `capacity` holds it all.
 int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_error is nt_page_title for the reason a failed page gives.
