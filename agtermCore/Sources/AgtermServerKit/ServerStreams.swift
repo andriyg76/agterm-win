@@ -289,7 +289,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
                 inject.acceptPusher(conn)
             } else {
                 inject.attach(conn, pusher: request.args?.window ?? "", daemon: request.target ?? "",
-                              columns: request.args?.width ?? 80, rows: request.args?.height ?? 24)
+                              columns: request.args?.width ?? 80, rows: request.args?.height ?? 24,
+                              lead: request.args?.relay?.lead.flatMap(ZmxLeadAttachment.init(assignments:))?.assignments)
             }
         case .zmxPresent:
             guard written, response.ok, let session = response.result?.id.flatMap(UUID.init(uuidString:)) else { return false }

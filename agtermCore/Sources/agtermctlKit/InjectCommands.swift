@@ -176,7 +176,8 @@ final class InjectPusher: @unchecked Sendable {
             lock.withLock { refusal = reason }
             welcomed.signal()
         case .ping: send(.pong)
-        case .open(let stream, let daemon, let columns, let rows): open(stream, daemon: daemon, columns: columns, rows: rows)
+        case .open(let stream, let daemon, let columns, let rows, let lead):
+            open(stream, daemon: daemon, columns: columns, rows: rows, lead: lead.flatMap(ZmxLeadAttachment.init(assignments:)))
         case .data(let stream, let bytes): lock.withLock { consoles[stream] }?.write(bytes)
         case .resize(let stream, let columns, let rows): lock.withLock { consoles[stream] }?.resize(columns: columns, rows: rows)
         case .close(let stream, _):
@@ -209,7 +210,7 @@ final class InjectPusher: @unchecked Sendable {
     }
 
     /// open attaches a pane this terminal pushed, never anything else, in a console of its own.
-    private func open(_ stream: Int, daemon: String, columns: Int, rows: Int) {
+    private func open(_ stream: Int, daemon: String, columns: Int, rows: Int, lead: ZmxLeadAttachment?) {
         guard let pane = lock.withLock({ InjectRelay.pane(daemon, in: workspaces) }) else {
             send(.close(stream: stream, reason: "\(host) does not list that pane"))
             return
@@ -218,7 +219,7 @@ final class InjectPusher: @unchecked Sendable {
         unacked[stream] = 0
         credit.unlock()
         do {
-            let console = try InjectPaneConsole(endpoint: pane.endpoint, daemon: daemon, columns: columns, rows: rows,
+            let console = try InjectPaneConsole(endpoint: pane.endpoint, daemon: daemon, columns: columns, rows: rows, lead: lead,
                                                 onOutput: { [weak self] bytes in _ = self?.sendData(stream, bytes) },
                                                 onExit: { [weak self] in
                 guard let self, lock.withLock({ consoles.removeValue(forKey: stream) }) != nil else { return }
@@ -317,6 +318,10 @@ enum InjectAttach {
         var args = ControlArgs()
         args.window = pusher
         (args.width, args.height) = (size.columns, size.rows)
+        let environment = ProcessInfo.processInfo.environment
+        let lead = [ZmxLeadAttachment.nonceVariable, ZmxLeadAttachment.claimVariable, ZmxLeadAttachment.reclaimVariable]
+            .compactMap { name in environment[name].map { "\(name)=\($0)" } }
+        if !lead.isEmpty { args.relay = ControlRelayRequest(kind: .attach, lead: lead) }
         let fd: Int32
         do {
             fd = try SocketClient(path: socket, callTimeout: 10).connect()
@@ -471,13 +476,18 @@ final class InjectPaneConsole: @unchecked Sendable {
     #if os(Windows)
     private let console: InjectPseudoConsole
 
-    init(endpoint: ControlZmxEndpoint, daemon: String, columns: Int, rows: Int,
+    init(endpoint: ControlZmxEndpoint, daemon: String, columns: Int, rows: Int, lead: ZmxLeadAttachment?,
          onOutput: @escaping @Sendable (Data) -> Void, onExit: @escaping @Sendable () -> Void) throws {
         var environment = ProcessInfo.processInfo.environment
         for (name, value) in [("ZMX_SESSION", ""), ("ZMX_SESSION_PREFIX", ""), ("ZMX_NO_DETACH_KEY", "1"),
                               ("ZMX_DIR", endpoint.socketDirectory)] {
             environment[name] = value
         }
+        // the lead is the viewer's alone: never one this pusher inherited from a pane of its own
+        for name in [ZmxLeadAttachment.nonceVariable, ZmxLeadAttachment.claimVariable, ZmxLeadAttachment.reclaimVariable] {
+            environment.removeValue(forKey: name)
+        }
+        environment.merge(lead?.environment ?? [:]) { $1 }
         environment.removeValue(forKey: "AGTERM_STATE_DIR")
         let host = ZmxSupport.hostDaemonName(daemon, opaque: true)
         let line = [endpoint.executable, "attach", host].map(WindowsCommandLine.quoted).joined(separator: " ")
@@ -489,7 +499,7 @@ final class InjectPaneConsole: @unchecked Sendable {
     func resize(columns: Int, rows: Int) { console.resize(columns: Int16(clamping: columns), rows: Int16(clamping: rows)) }
     func close() { console.close() }
     #else
-    init(endpoint: ControlZmxEndpoint, daemon: String, columns: Int, rows: Int,
+    init(endpoint: ControlZmxEndpoint, daemon: String, columns: Int, rows: Int, lead: ZmxLeadAttachment?,
          onOutput: @escaping @Sendable (Data) -> Void, onExit: @escaping @Sendable () -> Void) throws {
         throw Failure(description: "the prototype pushes from Windows only")
     }

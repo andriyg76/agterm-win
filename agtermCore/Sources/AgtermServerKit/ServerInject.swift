@@ -301,7 +301,7 @@ final class ServerInject: @unchecked Sendable {
 
     /// attach carries one viewer's attach over its pusher's connection until either side ends it. The viewer speaks
     /// the same frames, its stream number left 0.
-    func attach(_ fd: Int32, pusher id: String, daemon name: String, columns: Int, rows: Int) {
+    func attach(_ fd: Int32, pusher id: String, daemon name: String, columns: Int, rows: Int, lead: [String]? = nil) {
         UnixSocket.setTimeouts(fd, read: 0, write: Int(InjectFrame.silenceLimit))
         let viewer = Connection(fd: fd)
         let opened: (stream: Int, pusher: Connection, daemon: String)? = lock.withLock {
@@ -318,7 +318,7 @@ final class ServerInject: @unchecked Sendable {
             UnixSocket.closeSocket(fd)
             return
         }
-        opened.pusher.send(.open(stream: opened.stream, daemon: opened.daemon, columns: columns, rows: rows))
+        opened.pusher.send(.open(stream: opened.stream, daemon: opened.daemon, columns: columns, rows: rows, lead: lead))
         Thread { [self] in
             defer { UnixSocket.closeSocket(fd) }
             viewer.lines { frame in

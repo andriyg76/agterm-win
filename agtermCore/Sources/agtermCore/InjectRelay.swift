@@ -87,8 +87,9 @@ public enum InjectFrame: Equatable, Sendable {
     case welcome(version: Int)
     /// catalog replaces every workspace the terminal pushes.
     case catalog([CatalogWorkspace])
-    /// open asks the terminal to attach portable daemon `daemon` at the viewer's size.
-    case open(stream: Int, daemon: String, columns: Int, rows: Int)
+    /// open asks the terminal to attach portable daemon `daemon` at the viewer's size. `lead` is the viewer's
+    /// `ZMX_MANAGED*` assignments, which the terminal's zmx attach takes so it sends the viewer its role reports.
+    case open(stream: Int, daemon: String, columns: Int, rows: Int, lead: [String]?)
     case data(stream: Int, bytes: Data)
     case resize(stream: Int, columns: Int, rows: Int)
     /// close ends a stream from either side; `reason` is said to the viewer.
@@ -110,7 +111,7 @@ public enum InjectFrame: Equatable, Sendable {
 
 extension InjectFrame: Codable {
     private enum Keys: String, CodingKey {
-        case kind, id, host, version, workspaces, stream, daemon, columns, rows, data, reason, bytes
+        case kind, id, host, version, workspaces, stream, daemon, columns, rows, data, reason, bytes, lead
     }
 
     public init(from decoder: Decoder) throws {
@@ -123,7 +124,8 @@ extension InjectFrame: Codable {
         case "catalog": self = .catalog(try container.decode([CatalogWorkspace].self, forKey: .workspaces))
         case "open":
             self = .open(stream: try container.decode(Int.self, forKey: .stream), daemon: try container.decode(String.self, forKey: .daemon),
-                         columns: try container.decode(Int.self, forKey: .columns), rows: try container.decode(Int.self, forKey: .rows))
+                         columns: try container.decode(Int.self, forKey: .columns), rows: try container.decode(Int.self, forKey: .rows),
+                         lead: try container.decodeIfPresent([String].self, forKey: .lead))
         case "data":
             let text = try container.decode(String.self, forKey: .data)
             guard let bytes = Data(base64Encoded: text) else {
@@ -158,12 +160,13 @@ extension InjectFrame: Codable {
         case .catalog(let workspaces):
             try container.encode("catalog", forKey: .kind)
             try container.encode(workspaces, forKey: .workspaces)
-        case .open(let stream, let daemon, let columns, let rows):
+        case .open(let stream, let daemon, let columns, let rows, let lead):
             try container.encode("open", forKey: .kind)
             try container.encode(stream, forKey: .stream)
             try container.encode(daemon, forKey: .daemon)
             try container.encode(columns, forKey: .columns)
             try container.encode(rows, forKey: .rows)
+            try container.encodeIfPresent(lead, forKey: .lead)
         case .data(let stream, let bytes):
             try container.encode("data", forKey: .kind)
             try container.encode(stream, forKey: .stream)
