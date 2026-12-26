@@ -30,6 +30,10 @@ final class PaneObserver {
     /// onApplied runs after each listing is settled, which is when pane lifecycle and cwd change.
     var onApplied: (() -> Void)?
     private var loop: Task<Void, Never>?
+    /// running is the listing in flight and queued the one that begins after it, both shared by every caller
+    private var running: (id: Int, task: Task<Void, Never>)?
+    private var queued: (id: Int, task: Task<Void, Never>)?
+    private var listings = 0
 
     init(store: AppStore, panes: ServerPanes, cwd: @escaping (Int32) -> String? = ProcCwd.foreground,
          observe: @escaping (_ leader: Int32, _ shell: String?) -> RestartReplay.Observation = ProcReplay.observation,
@@ -47,7 +51,7 @@ final class PaneObserver {
         stopped = false
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.tick()
+                await self?.listing()
                 let listed = ContinuousClock.now
                 while !Task.isCancelled {
                     try? await Task.sleep(for: Self.interval)
@@ -72,13 +76,31 @@ final class PaneObserver {
         return now - listed >= wait
     }
 
+    /// listing returns once a listing that began after the call is applied or failed. Callers meanwhile share it,
+    /// and listings never overlap, so an older one is never applied over a newer one.
+    func listing() async {
+        if let queued { return await queued.task.value }
+        listings += 1
+        let id = listings, before = running?.task
+        // a subscriber waits on it, so it does not queue behind the rest of the pool's work
+        let task = Task(priority: .high) { [weak self] in
+            await before?.value
+            guard let self else { return }
+            if queued?.id == id { (running, queued) = (queued, nil) }
+            await tick()
+            if running?.id == id { running = nil }
+        }
+        if before == nil { running = (id, task) } else { queued = (id, task) }
+        await task.value
+    }
+
     /// tick lists the daemons off the main actor, since that waits on zmx, and applies the listing; a listing that
     /// failed changes nothing.
     func tick() async {
         let runner = panes.runner
         let began = Date()
         let listing = PerfCounters.now()
-        let result = await Task.detached(operation: { try? runner.list() }).value
+        let result = await Task.detached(priority: Task.currentPriority, operation: { try? runner.list() }).value
         guard !stopped else { return }
         failed = result == nil
         guard let records = result else { return }
