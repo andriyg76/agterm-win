@@ -8,11 +8,14 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <uxtheme.h>
 
 // The card: a modal dialog drawn in the chrome palette like agwinterm's, built from real child windows so UIA names
 // them and the integration tests drive them as before (docs/plans/20261202-windows-modern-ui.md).
 
 namespace {
+
+const wchar_t *wide16(const uint16_t *text) { return text ? reinterpret_cast<const wchar_t *>(text) : L""; }
 
 // the integration tests read MessageBox's text id, fill the prompt's field and press buttons with TDM_CLICK_BUTTON
 constexpr int contentId = 0xFFFF;
@@ -25,6 +28,11 @@ constexpr UINT clickButton = WM_USER + 102;
 constexpr UINT_PTR cardSubclass = 4;  // above the skin's (3)
 constexpr int maxButtons = 8;
 constexpr int maxChoices = 8;
+// a form row's controls are numbered firstRowId + row * rowIds + their index, below the choices' range
+constexpr int firstRowId = 0xF000;
+constexpr int rowIds = 8;
+constexpr int maxRows = 32;
+constexpr int maxSegments = 4;
 
 struct Spec {
     const wchar_t *caption = L"";
@@ -50,6 +58,13 @@ struct Spec {
     const wchar_t *qrNotice = nullptr;
     unsigned staleButtons = 0;  // bit per button index, disabled while the QR is stale
     int token = 0;  // nonzero: nt_ask_dialog_close(token) takes the card down
+    nt_dialog_row *rows = nullptr;  // form rows under the content, their values kept current as they change
+    int rowCount = 0;
+    nt_dialog_row_changed changed = nullptr;
+    void *context = nullptr;
+    bool aside = false;  // at the right of the owner, so what the rows change stays in sight
+    const wchar_t *footnote = nullptr;  // dim text at the footer's left
+    int focusRow = -1;  // the row whose control starts with the keyboard; -1: the usual first control
     wchar_t *answer = nullptr;
     int capacity = 0;
     int picked = -1;
@@ -62,6 +77,14 @@ struct Control {
     bool hot = false;
     bool isDefault = false;
     bool round = false;  // a radio item, else the check box
+    bool segment = false;  // a push-like radio item of a segments row
+};
+
+struct RowControls {
+    HWND label = nullptr, detail = nullptr, combo = nullptr, check = nullptr;
+    HWND segments[maxSegments]{};
+    Control segmentStates[maxSegments];
+    Control checkState;
 };
 
 struct Card {
@@ -77,6 +100,12 @@ struct Card {
     Control checkState;
     HWND radios[maxChoices]{};
     Control radioStates[maxChoices]{};
+    RowControls rows[maxRows];
+    HWND rowsHost = nullptr;  // holds the rows' controls and scrolls them when the card would outgrow the screen
+    int rowsScroll = 0, rowsContent = 0, rowsView = 0;
+    HWND tips = nullptr;  // names a row's label or detail the card cuts short
+    HWND footnote = nullptr;
+    HBRUSH footerBrush = nullptr;
     RECT fieldFrame{};
     RECT iconFrame{};
     RECT qrFrame{};
@@ -95,8 +124,10 @@ void colors(Card &card) {
     card.border = content.border;
     if (card.contentBrush) DeleteObject(card.contentBrush);
     if (card.fieldBrush) DeleteObject(card.fieldBrush);
+    if (card.footerBrush) DeleteObject(card.footerBrush);
     card.contentBrush = CreateSolidBrush(card.contentBg);
     card.fieldBrush = CreateSolidBrush(card.fieldBg);
+    card.footerBrush = CreateSolidBrush(card.footerBg);
 }
 
 void hover(HWND window, Control &state, UINT message) {
@@ -126,8 +157,35 @@ void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
                      index == card.spec->destructive);
 }
 
+// paintSegment draws a segments row's item: accent-filled while chosen, as a Fluent segmented control.
+void paintSegment(const Control &state, HWND box, HDC dc) {
+    Card &card = *state.card;
+    RECT client;
+    GetClientRect(box, &client);
+    draw::Colors palette = draw::colors(card.contentBg);
+    bool on = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED, enabled = IsWindowEnabled(box) != FALSE;
+    COLORREF fill = on ? palette.accent : state.hot && enabled ? palette.neutralHot : palette.field;
+    draw::Painter painter(dc, client);
+    painter.fill(client, card.contentBg);
+    painter.round(client, static_cast<float>(card.scaled(4)), fill, on ? palette.accent : palette.border, 1.0f);
+    if (GetFocus() == box && draw::showsFocus(box)) {
+        RECT ring = client;
+        InflateRect(&ring, -card.scaled(2), -card.scaled(2));
+        painter.ring(ring, static_cast<float>(card.scaled(3)), on ? palette.accentText : palette.text, static_cast<float>(card.scaled(1)) + 0.5f);
+    }
+    painter.end();
+    wchar_t text[128];
+    GetWindowTextW(box, text, 128);
+    draw::label(dc, card.body, on ? palette.accentText : enabled ? palette.text : palette.disabled, text, client,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
 void paintCheck(const Control &state, HWND box, HDC dc) {
     Card &card = *state.card;
+    if (state.segment) {
+        paintSegment(state, box, dc);
+        return;
+    }
     RECT client;
     GetClientRect(box, &client);
     mica::Keyed keyed(box, dc, client, card.contentBg);
@@ -225,6 +283,8 @@ LRESULT CALLBACK buttonProcedure(HWND button, UINT message, WPARAM wParam, LPARA
     return DefSubclassProc(button, message, wParam, lParam);
 }
 
+void showFocused(Card &card, HWND control);
+
 LRESULT CALLBACK checkProcedure(HWND box, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR data) {
     auto *state = reinterpret_cast<Control *>(data);
     switch (message) {
@@ -246,6 +306,7 @@ LRESULT CALLBACK checkProcedure(HWND box, UINT message, WPARAM wParam, LPARAM lP
     case WM_KILLFOCUS:
     case WM_UPDATEUISTATE: {
         LRESULT result = DefSubclassProc(box, message, wParam, lParam);
+        if (message == WM_SETFOCUS) showFocused(*state->card, box);
         InvalidateRect(box, nullptr, FALSE);
         return result;
     }
@@ -287,6 +348,132 @@ int labelWidth(HDC dc, HFONT font, HWND window) {
     return rect.right;
 }
 
+// tipCutRows gives each check row whose name or detail the card cuts short a tooltip with the whole text.
+void tipCutRows(Card &card, HDC dc, int checkColumn, int detailWidth) {
+    if (!card.tips) {
+        card.tips = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, card.dialog,
+                                    nullptr, GetModuleHandleW(nullptr), nullptr);
+        SetWindowTheme(card.tips, nt_chrome_is_dark() ? L"DarkMode_Explorer" : nullptr, nullptr);
+    }
+    for (int row = 0; row < card.spec->rowCount; ++row) {
+        const nt_dialog_row &spec = card.spec->rows[row];
+        if (spec.kind != 2) continue;
+        struct Part { HWND window; const uint16_t *text; bool cut; };
+        Part parts[] = {
+            {card.rows[row].check, spec.label, labelWidth(dc, card.body, card.rows[row].check) + card.scaled(32) > checkColumn - card.scaled(8)},
+            {card.rows[row].detail, spec.detail, card.rows[row].detail && labelWidth(dc, card.body, card.rows[row].detail) > detailWidth},
+        };
+        for (Part &part : parts) {
+            if (!part.window) continue;
+            TTTOOLINFOW tool{};
+            tool.cbSize = sizeof(tool);
+            tool.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+            tool.hwnd = card.dialog;
+            tool.uId = reinterpret_cast<UINT_PTR>(part.window);
+            SendMessageW(card.tips, TTM_DELTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+            if (!part.cut) continue;
+            tool.lpszText = const_cast<wchar_t *>(wide16(part.text));
+            SendMessageW(card.tips, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+        }
+    }
+}
+
+// scrollRows moves the rows to `position`, kept within the rows' room.
+void scrollRows(Card &card, int position) {
+    int most = card.rowsContent - card.rowsView;
+    if (position > most) position = most;
+    if (position < 0) position = 0;
+    if (position == card.rowsScroll) return;
+    int by = card.rowsScroll - position;
+    card.rowsScroll = position;
+    SetScrollPos(card.rowsHost, SB_VERT, position, TRUE);
+    ScrollWindowEx(card.rowsHost, 0, by, nullptr, nullptr, nullptr, nullptr, SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
+}
+
+// showFocused scrolls a row control that takes the keyboard into view.
+void showFocused(Card &card, HWND control) {
+    if (!card.rowsHost || GetParent(control) != card.rowsHost) return;
+    RECT rect;
+    GetWindowRect(control, &rect);
+    MapWindowPoints(nullptr, card.rowsHost, reinterpret_cast<POINT *>(&rect), 2);
+    if (rect.top < 0) {
+        scrollRows(card, card.rowsScroll + rect.top);
+    } else if (rect.bottom > card.rowsView) {
+        scrollRows(card, card.rowsScroll + rect.bottom - card.rowsView);
+    }
+}
+
+LRESULT CALLBACK rowsProcedure(HWND host, UINT message, WPARAM wParam, LPARAM lParam) {
+    auto *card = reinterpret_cast<Card *>(GetWindowLongPtrW(host, GWLP_USERDATA));
+    switch (message) {
+    case WM_NCCREATE:
+        SetWindowLongPtrW(host, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW *>(lParam)->lpCreateParams));
+        break;
+    // the rows' notifications and colors are the card's, as when the rows were its own children
+    case WM_COMMAND:
+    case WM_NOTIFY:
+    case WM_DRAWITEM:
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORBTN:
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX:
+        return SendMessageW(GetParent(host), message, wParam, lParam);
+    case WM_ERASEBKGND:
+        if (!card) break;
+        RECT client;
+        GetClientRect(host, &client);
+        FillRect(reinterpret_cast<HDC>(wParam), &client, card->contentBrush);
+        return 1;
+    case WM_VSCROLL: {
+        if (!card) break;
+        int line = card->scaled(32), position = card->rowsScroll;
+        switch (LOWORD(wParam)) {
+        case SB_LINEUP: position -= line; break;
+        case SB_LINEDOWN: position += line; break;
+        case SB_PAGEUP: position -= card->rowsView; break;
+        case SB_PAGEDOWN: position += card->rowsView; break;
+        case SB_TOP: position = 0; break;
+        case SB_BOTTOM: position = card->rowsContent; break;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION: {
+            SCROLLINFO scroll{};
+            scroll.cbSize = sizeof(scroll);
+            scroll.fMask = SIF_TRACKPOS;
+            GetScrollInfo(host, SB_VERT, &scroll);
+            position = scroll.nTrackPos;
+            break;
+        }
+        default: break;
+        }
+        scrollRows(*card, position);
+        return 0;
+    }
+    case WM_MOUSEWHEEL:
+        if (!card) break;
+        scrollRows(*card, card->rowsScroll - GET_WHEEL_DELTA_WPARAM(wParam) * card->scaled(32) * 3 / WHEEL_DELTA);
+        return 0;
+    default: break;
+    }
+    return DefWindowProcW(host, message, wParam, lParam);
+}
+
+HWND makeRowsHost(Card &card) {
+    static ATOM registered = 0;
+    if (!registered) {
+        WNDCLASSEXW rowsClass{};
+        rowsClass.cbSize = sizeof(rowsClass);
+        rowsClass.lpfnWndProc = rowsProcedure;
+        rowsClass.hInstance = GetModuleHandleW(nullptr);
+        rowsClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW, which is narrow without UNICODE
+        rowsClass.lpszClassName = L"agterm-card-rows";
+        registered = RegisterClassExW(&rowsClass);
+    }
+    HWND host = CreateWindowExW(WS_EX_CONTROLPARENT, L"agterm-card-rows", nullptr, WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 0,
+                                0, card.dialog, nullptr, GetModuleHandleW(nullptr), &card);
+    SetWindowTheme(host, nt_chrome_is_dark() ? L"DarkMode_Explorer" : nullptr, nullptr);
+    return host;
+}
+
 // place sizes the card for its text at `dpi` and puts it at `suggested`'s corner, or centered on its owner.
 void place(Card &card, const RECT *suggested) {
     card.dpi = GetDpiForWindow(card.dialog);
@@ -300,8 +487,21 @@ void place(Card &card, const RECT *suggested) {
     }
     for (int index = 0; index < card.spec->choiceCount; ++index) SendMessageW(card.radios[index], WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
     for (int index = 0; index < card.spec->count; ++index) SendMessageW(card.buttons[index], WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
+    bool checks = false;
+    for (int row = 0; row < card.spec->rowCount; ++row) {
+        RowControls &controls = card.rows[row];
+        HWND parts[] = {controls.label, controls.detail, controls.combo, controls.check};
+        for (HWND part : parts) {
+            if (part) SendMessageW(part, WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
+        }
+        for (HWND segment : controls.segments) {
+            if (segment) SendMessageW(segment, WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
+        }
+        checks = checks || card.spec->rows[row].kind == 2;
+    }
+    if (card.footnote) SendMessageW(card.footnote, WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
 
-    int margin = card.scaled(24), width = card.scaled(456), inner = width - 2 * margin;
+    int margin = card.scaled(24), width = card.scaled(checks ? 600 : 456), inner = width - 2 * margin;
     int room = ringRoom(card), height = card.scaled(32), gap = card.scaled(8);
     HDC dc = GetDC(card.dialog);
     int y = margin;
@@ -370,6 +570,81 @@ void place(Card &card, const RECT *suggested) {
         MoveWindow(card.verification, margin, y, inner, card.scaled(24), FALSE);
         y += card.scaled(24);
     }
+    // form rows: a label column, then the segments or the list; a check box with its detail at a second column wide enough
+    // for the longest name the card has room for. They sit in rowsHost, at its coordinates, scrolled by rowsScroll.
+    if (card.rowsHost) {
+        if (y > margin) y += card.scaled(16);
+        int rowsTop = y, checkColumn = card.scaled(176);
+        for (int row = 0; row < card.spec->rowCount; ++row) {
+            if (card.spec->rows[row].kind != 2) continue;
+            int wanted = labelWidth(dc, card.body, card.rows[row].check) + card.scaled(40);
+            if (wanted > checkColumn) checkColumn = wanted;
+        }
+        if (checkColumn > inner * 45 / 100) checkColumn = inner * 45 / 100;
+        int tops[maxRows]{}, content = 0;
+        for (int row = 0; row < card.spec->rowCount; ++row) {
+            int kind = card.spec->rows[row].kind;
+            content += row == 0 ? 0 : card.scaled(kind == 2 ? 4 : 10);
+            tops[row] = content;
+            content += card.scaled(kind == 2 ? 28 : 32);
+        }
+        // the work area less the caption, the frame and a footer of one row of buttons
+        HWND owner = GetWindow(card.dialog, GW_OWNER);
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
+        GetMonitorInfoW(MonitorFromWindow(owner ? owner : card.dialog, MONITOR_DEFAULTTONEAREST), &monitor);
+        int room = (monitor.rcWork.bottom - monitor.rcWork.top) - card.scaled(48) - rowsTop - (3 * margin + height);
+        int view = content <= room ? content : (room > card.scaled(96) ? room : card.scaled(96));
+        int most = content - view;
+        if (card.rowsScroll > most) card.rowsScroll = most;
+        if (card.rowsScroll < 0) card.rowsScroll = 0;
+        card.rowsContent = content;
+        card.rowsView = view;
+        for (int row = 0; row < card.spec->rowCount; ++row) {
+            const nt_dialog_row &spec = card.spec->rows[row];
+            RowControls &controls = card.rows[row];
+            int top = tops[row] - card.rowsScroll;
+            if (spec.kind == 2) {
+                int tall = card.scaled(28);
+                MoveWindow(controls.check, margin, top, checkColumn - card.scaled(8), tall, FALSE);
+                if (controls.detail) {
+                    int detailTall = card.scaled(20);
+                    MoveWindow(controls.detail, margin + checkColumn, top + (tall - detailTall) / 2, inner - checkColumn, detailTall, FALSE);
+                }
+                continue;
+            }
+            int column = card.scaled(112), tall = card.scaled(32), area = inner - column;
+            int labelTall = measure(dc, card.body, controls.label, column - card.scaled(8));
+            MoveWindow(controls.label, margin, top + (tall - labelTall) / 2, column - card.scaled(8), labelTall, FALSE);
+            if (controls.combo) {
+                MoveWindow(controls.combo, margin + column, top, area, card.scaled(300), FALSE);
+            } else {
+                // each item gets its label's width and an equal share of what is left, so a long label is not cut
+                // while a short one has room to spare; labels wider than the row split it by their widths
+                int count = spec.optionCount < maxSegments ? spec.optionCount : maxSegments;
+                int wanted[maxSegments]{}, total = 0;
+                for (int index = 0; index < count; ++index) total += wanted[index] = labelWidth(dc, card.body, controls.segments[index]) + card.scaled(24);
+                int left = margin + column, used = 0;
+                for (int index = 0; index < count; ++index) {
+                    used += wanted[index];
+                    int end = total <= area ? used + (area - total) * (index + 1) / count : area * used / total;
+                    int right = margin + column + end;
+                    MoveWindow(controls.segments[index], left, top, right - left - (index + 1 < count ? 1 : 0), tall, FALSE);
+                    left = right;
+                }
+            }
+        }
+        MoveWindow(card.rowsHost, 0, rowsTop, width, view, FALSE);
+        SCROLLINFO scroll{};
+        scroll.cbSize = sizeof(scroll);
+        scroll.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+        scroll.nMax = content - 1;
+        scroll.nPage = static_cast<UINT>(view);
+        scroll.nPos = card.rowsScroll;
+        SetScrollInfo(card.rowsHost, SB_VERT, &scroll, TRUE);
+        tipCutRows(card, dc, checkColumn, inner - checkColumn);
+        y = rowsTop + view;
+    }
     y += margin;
     card.footerTop = y;
 
@@ -380,14 +655,40 @@ void place(Card &card, const RECT *suggested) {
     }
     int slots = count < 2 ? 2 : count;
     int equal = (inner - gap * (slots - 1)) / slots;
+    int widths[maxButtons]{};
+    for (int index = 0; index < count; ++index) widths[index] = equal;
+    bool noteAbove = false;
+    if (card.footnote) {
+        // the footnote takes the footer's left: the buttons keep one shared natural width at the right, each its own
+        // width when the shared one leaves the footnote no room, and the footnote goes above them when even that does not
+        int natural = card.scaled(96), own = 0, note = labelWidth(dc, card.body, card.footnote) + gap;
+        for (int index = 0; index < count; ++index) {
+            int wanted = labelWidth(dc, card.body, footer[index]) + card.scaled(32);
+            if (wanted < card.scaled(96)) wanted = card.scaled(96);
+            widths[index] = wanted;
+            own += wanted + (index ? gap : 0);
+            if (wanted > natural) natural = wanted;
+        }
+        if (natural < equal) equal = natural;
+        bool shared = count * equal + (count - 1) * gap + note <= inner;
+        noteAbove = !shared && own + note > inner;
+        for (int index = 0; index < count && (shared || noteAbove); ++index) widths[index] = equal;
+    }
     bool fits = true;
-    for (int index = 0; index < count; ++index) fits = fits && labelWidth(dc, card.body, footer[index]) + card.scaled(24) <= equal;
+    for (int index = 0; index < count; ++index) fits = fits && labelWidth(dc, card.body, footer[index]) + card.scaled(24) <= widths[index];
     ReleaseDC(card.dialog, dc);
     y += margin;
+    if (card.footnote && (noteAbove || !fits)) {
+        MoveWindow(card.footnote, margin, y, inner, card.scaled(20), FALSE);
+        y += card.scaled(20) + gap;
+    }
     if (fits) {
-        x = margin + inner - (count * equal + (count - 1) * gap);
-        for (int index = 0; index < count; ++index, x += equal + gap) {
-            MoveWindow(footer[index], x - room, y - room, equal + 2 * room, height + 2 * room, FALSE);
+        int row = 0;
+        for (int index = 0; index < count; ++index) row += widths[index] + (index ? gap : 0);
+        x = margin + inner - row;
+        for (int index = 0; index < count; ++index) {
+            MoveWindow(footer[index], x - room, y - room, widths[index] + 2 * room, height + 2 * room, FALSE);
+            x += widths[index] + gap;
         }
         y += height;
     } else {
@@ -395,6 +696,16 @@ void place(Card &card, const RECT *suggested) {
             MoveWindow(footer[index], margin - room, y - room, inner + 2 * room, height + 2 * room, FALSE);
         }
         y -= gap;
+    }
+    if (card.footnote && fits && !noteAbove) {
+        int first = margin + inner;
+        for (int index = 0; index < count; ++index) {
+            RECT button;
+            GetWindowRect(footer[index], &button);
+            MapWindowPoints(nullptr, card.dialog, reinterpret_cast<POINT *>(&button), 2);
+            if (button.left + room < first) first = button.left + room;
+        }
+        MoveWindow(card.footnote, margin, y - height + (height - card.scaled(20)) / 2, first - margin - gap, card.scaled(20), FALSE);
     }
     y += margin;
 
@@ -415,6 +726,10 @@ void place(Card &card, const RECT *suggested) {
         if (!owner || IsIconic(owner) || !GetWindowRect(owner, &around)) around = monitor.rcWork;
         left = around.left + (around.right - around.left - frameWidth) / 2;
         top = around.top + (around.bottom - around.top - frameHeight) / 2;
+        if (card.spec->aside && owner && !IsIconic(owner)) {
+            left = around.right - frameWidth - card.scaled(32);
+            top = around.bottom - frameHeight - card.scaled(32);
+        }
         const RECT &work = monitor.rcWork;
         if (left + frameWidth > work.right) left = work.right - frameWidth;
         if (top + frameHeight > work.bottom) top = work.bottom - frameHeight;
@@ -456,6 +771,71 @@ void restale(Card &card) {
     InvalidateRect(card.dialog, &card.qrFrame, TRUE);
 }
 
+// changing is the card whose `changed` callback runs now, for nt_dialog_row_update.
+Card *changing = nullptr;
+
+// showRow hides or shows every control of `row`; its place in the layout stays.
+void showRow(Card &card, int row, bool hidden) {
+    RowControls &controls = card.rows[row];
+    HWND parts[] = {controls.label, controls.detail, controls.combo, controls.check};
+    for (HWND part : parts) {
+        if (part) ShowWindow(part, hidden ? SW_HIDE : SW_SHOWNA);
+    }
+    for (HWND segment : controls.segments) {
+        if (segment) ShowWindow(segment, hidden ? SW_HIDE : SW_SHOWNA);
+    }
+}
+
+// buildRows makes the controls of the spec's form rows, before the footnote and buttons in the tab order.
+// addRow makes a row control in the rows' host.
+HWND addRow(Card &card, const wchar_t *className, const wchar_t *text, DWORD style, int id) {
+    return CreateWindowExW(0, className, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, card.rowsHost,
+                           reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+}
+
+void buildRows(Card &card) {
+    Spec &spec = *card.spec;
+    for (int row = 0; row < spec.rowCount; ++row) {
+        const nt_dialog_row &form = spec.rows[row];
+        RowControls &controls = card.rows[row];
+        int id = firstRowId + row * rowIds;
+        DWORD disabled = form.enabled ? 0 : WS_DISABLED;
+        if (form.kind == 2) {
+            controls.check = addRow(card, L"Button", wide16(form.label), WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX | disabled, id);
+            controls.checkState.card = &card;
+            SetWindowSubclass(controls.check, checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&controls.checkState));
+            if (form.value == 1) SendMessageW(controls.check, BM_SETCHECK, BST_CHECKED, 0);
+            if (form.detail && *form.detail) controls.detail = addRow(card, L"Static", wide16(form.detail), SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS | SS_NOTIFY, -1);
+            if (form.hidden) showRow(card, row, true);
+            continue;
+        }
+        controls.label = addRow(card, L"Static", wide16(form.label), SS_LEFT | SS_NOPREFIX | WS_GROUP, -1);
+        if (form.kind == 1) {
+            controls.combo = addRow(card, L"ComboBox", L"", WS_TABSTOP | WS_GROUP | WS_VSCROLL | CBS_DROPDOWNLIST | disabled, id);
+            for (int index = 0; index < form.optionCount; ++index) {
+                SendMessageW(controls.combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide16(form.options[index])));
+            }
+            SendMessageW(controls.combo, CB_SETCURSEL, static_cast<WPARAM>(form.value), 0);
+            SetWindowTheme(controls.combo, nt_chrome_is_dark() ? L"DarkMode_CFD" : nullptr, nullptr);
+            if (form.hidden) showRow(card, row, true);
+            continue;
+        }
+        int count = form.optionCount < maxSegments ? form.optionCount : maxSegments;
+        for (int index = 0; index < count; ++index) {
+            // the chosen item, else the first, is the group's tab stop, as a radio group's is
+            bool stop = form.value == index || (form.value < 0 && index == 0);
+            controls.segments[index] = addRow(card, L"Button", wide16(form.options[index]),
+                                           BS_AUTORADIOBUTTON | (index == 0 ? WS_GROUP : 0) | (stop ? WS_TABSTOP : 0) | disabled, id + index);
+            controls.segmentStates[index].card = &card;
+            controls.segmentStates[index].segment = true;
+            SetWindowSubclass(controls.segments[index], checkProcedure, cardSubclass,
+                              reinterpret_cast<DWORD_PTR>(&controls.segmentStates[index]));
+            if (form.value == index) SendMessageW(controls.segments[index], BM_SETCHECK, BST_CHECKED, 0);
+        }
+        if (form.hidden) showRow(card, row, true);
+    }
+}
+
 void build(Card &card) {
     Spec &spec = *card.spec;
     SetWindowTextW(card.dialog, spec.caption);
@@ -467,7 +847,8 @@ void build(Card &card) {
     colors(card);
     frame(card);
     // an edit draws its text outside WM_PAINT, with no alpha, which would let Mica through it: a card with a field stays solid
-    if (!spec.field) mica::enable(card.dialog, MARGINS{-1, -1, -1, -1});
+    // rows' statics and the footnote sit on two backgrounds, which Mica's keyed painting does not tell apart
+    if (!spec.field && spec.rowCount == 0 && !(spec.footnote && *spec.footnote)) mica::enable(card.dialog, MARGINS{-1, -1, -1, -1});
     DWORD textStyle = SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL;
     if (spec.instruction && *spec.instruction) card.instruction = add(card, L"Static", spec.instruction, textStyle, instructionId);
     if (spec.content && *spec.content) card.content = add(card, L"Static", spec.content, textStyle, contentId);
@@ -493,6 +874,9 @@ void build(Card &card) {
         card.checkState.card = &card;
         SetWindowSubclass(card.verification, checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card.checkState));
     }
+    if (spec.rowCount > 0) card.rowsHost = makeRowsHost(card);
+    buildRows(card);
+    if (spec.footnote && *spec.footnote) card.footnote = add(card, L"Static", spec.footnote, SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, -1);
     for (int index = 0; index < spec.count; ++index) {
         card.buttons[index] = add(card, L"Button", spec.labels[index], WS_TABSTOP | BS_OWNERDRAW | (index == 0 ? WS_GROUP : 0), spec.ids[index]);
         card.states[index].card = &card;
@@ -507,6 +891,13 @@ void build(Card &card) {
     } else if (!first) {
         // no default: focus starts in the radio list, or on no button at all, so Enter picks nothing
         first = spec.choice >= 0 ? card.radios[spec.choice] : nullptr;
+    }
+    if (spec.focusRow >= 0 && spec.focusRow < spec.rowCount) {
+        const RowControls &row = card.rows[spec.focusRow];
+        int value = spec.rows[spec.focusRow].value;
+        HWND control = row.combo ? row.combo : row.check;
+        if (!control && value >= 0 && value < maxSegments) control = row.segments[value];
+        if (control && !spec.rows[spec.focusRow].hidden && spec.rows[spec.focusRow].enabled) first = control;
     }
     if (first) SendMessageW(card.dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(first), TRUE);
 }
@@ -538,6 +929,32 @@ INT_PTR answer(HWND dialog, LRESULT result) {
     return TRUE;
 }
 
+// rowChanged takes a row control's notification into its row's value and tells the caller of a change.
+void rowChanged(Card &card, int row, int part, int code) {
+    if (row >= card.spec->rowCount) return;
+    nt_dialog_row &form = card.spec->rows[row];
+    RowControls &controls = card.rows[row];
+    int value = form.value;
+    if (form.kind == 2 && code == BN_CLICKED) {
+        value = SendMessageW(controls.check, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1 : 0;
+    } else if (form.kind == 1 && code == CBN_SELCHANGE) {
+        value = static_cast<int>(SendMessageW(controls.combo, CB_GETCURSEL, 0, 0));
+    } else if (form.kind == 0 && code == BN_CLICKED && part < maxSegments && controls.segments[part]) {
+        if (SendMessageW(controls.segments[part], BM_GETCHECK, 0, 0) == BST_CHECKED) value = part;
+        // the tab stop follows the chosen item, so Tab comes back to it
+        for (int index = 0; index < maxSegments && controls.segments[index]; ++index) {
+            LONG style = GetWindowLongW(controls.segments[index], GWL_STYLE);
+            SetWindowLongW(controls.segments[index], GWL_STYLE, index == value ? style | WS_TABSTOP : style & ~WS_TABSTOP);
+        }
+    }
+    if (value == form.value) return;
+    form.value = value;
+    if (!card.spec->changed) return;
+    changing = &card;
+    card.spec->changed(card.spec->context, row, value);
+    changing = nullptr;
+}
+
 INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
     auto *card = reinterpret_cast<Card *>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (message == WM_INITDIALOG) {
@@ -552,10 +969,29 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
     case WM_ERASEBKGND:
         paintBackground(*card, reinterpret_cast<HDC>(wParam));
         return answer(dialog, 1);
+    case WM_CTLCOLORLISTBOX: {
+        // a list row's drop-down
+        auto dc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(dc, card->text);
+        SetBkColor(dc, card->fieldBg);
+        return reinterpret_cast<INT_PTR>(card->fieldBrush);
+    }
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT: {
         auto dc = reinterpret_cast<HDC>(wParam);
-        bool field = reinterpret_cast<HWND>(lParam) == card->field;
+        auto child = reinterpret_cast<HWND>(lParam);
+        if (child == card->footnote) {
+            SetTextColor(dc, draw::colors(card->footerBg).dim);
+            SetBkColor(dc, card->footerBg);
+            return reinterpret_cast<INT_PTR>(card->footerBrush);
+        }
+        for (int row = 0; row < card->spec->rowCount; ++row) {
+            if (child != card->rows[row].detail) continue;
+            SetTextColor(dc, draw::colors(card->contentBg).dim);
+            SetBkColor(dc, card->contentBg);
+            return reinterpret_cast<INT_PTR>(card->contentBrush);
+        }
+        bool field = child == card->field;
         SetTextColor(dc, card->text);
         SetBkColor(dc, field ? card->fieldBg : card->contentBg);
         return reinterpret_cast<INT_PTR>(field ? card->fieldBrush : card->contentBrush);
@@ -568,6 +1004,10 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
         if (id == fieldId) {
             if (code == EN_SETFOCUS || code == EN_KILLFOCUS) InvalidateRect(dialog, &card->fieldFrame, TRUE);
             if (code == EN_CHANGE) restale(*card);
+            return TRUE;
+        }
+        if (id >= firstRowId && id < firstRowId + maxRows * rowIds) {
+            rowChanged(*card, (id - firstRowId) / rowIds, (id - firstRowId) % rowIds, code);
             return TRUE;
         }
         if (code != BN_CLICKED || (id >= firstChoiceId && id < firstChoiceId + maxChoices)) return FALSE;
@@ -588,7 +1028,8 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
         releaseFonts(*card);
         if (card->contentBrush) DeleteObject(card->contentBrush);
         if (card->fieldBrush) DeleteObject(card->fieldBrush);
-        card->contentBrush = card->fieldBrush = nullptr;
+        if (card->footerBrush) DeleteObject(card->footerBrush);
+        card->contentBrush = card->fieldBrush = card->footerBrush = nullptr;
         return FALSE;
     }
     return FALSE;
@@ -719,6 +1160,32 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     return spec.initial >= 0 && spec.initial < spec.count ? spec.initial : 0;
 }
 
+extern "C" int32_t nt_ask_dialog_rows(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                                      const uint16_t *const *buttons, int32_t count, int32_t initial, int32_t cancel,
+                                      nt_dialog_row *rows, int32_t rowCount, nt_dialog_row_changed changed, void *context, int32_t aside,
+                                      const uint16_t *footnote, int32_t token, int32_t focusRow) {
+    Spec spec;
+    spec.caption = wide(caption);
+    spec.instruction = wide(instruction);
+    spec.content = wide(content);
+    spec.count = count < maxButtons ? count : maxButtons;
+    for (int index = 0; index < spec.count; ++index) {
+        spec.labels[index] = wide(buttons[index]);
+        spec.ids[index] = 100 + index;
+    }
+    spec.initial = initial;
+    spec.cancel = cancel < spec.count ? cancel : -1;
+    spec.rows = rows;
+    spec.rowCount = rows && rowCount > 0 ? (rowCount < maxRows ? rowCount : maxRows) : 0;
+    spec.changed = changed;
+    spec.context = context;
+    spec.aside = aside != 0;
+    spec.footnote = footnote ? wide(footnote) : nullptr;
+    spec.token = token;
+    spec.focusRow = focusRow;
+    return show(owner, spec);
+}
+
 extern "C" int32_t nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,
                                  const uint16_t *const *links, const uint16_t *const *targets, int32_t count, const uint16_t *action,
                                  const uint16_t *close) {
@@ -766,5 +1233,81 @@ extern "C" void nt_ask_dialog_close(int32_t token) {
             EndDialog(card->dialog, 2);
             return;
         }
+    }
+}
+
+extern "C" void nt_dialog_row_update(int32_t row, const uint16_t *label, int32_t value, int32_t hidden) {
+    Card *card = changing;
+    if (!card || row < 0 || row >= card->spec->rowCount) return;
+    nt_dialog_row &form = card->spec->rows[row];
+    RowControls &controls = card->rows[row];
+    const wchar_t *text = reinterpret_cast<const wchar_t *>(label);
+    if (text) SetWindowTextW(form.kind == 2 ? controls.check : controls.label, text);
+    form.value = value;
+    if (controls.combo) SendMessageW(controls.combo, CB_SETCURSEL, static_cast<WPARAM>(value), 0);
+    if (controls.check) SendMessageW(controls.check, BM_SETCHECK, value == 1 ? BST_CHECKED : BST_UNCHECKED, 0);
+    for (int index = 0; index < maxSegments && controls.segments[index]; ++index) {
+        SendMessageW(controls.segments[index], BM_SETCHECK, index == value ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+    if ((form.hidden != 0) != (hidden != 0)) {
+        form.hidden = hidden;
+        showRow(*card, row, hidden != 0);
+    }
+    InvalidateRect(card->dialog, nullptr, TRUE);
+}
+
+extern "C" void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int32_t rowCount) {
+    if (token == 0) return;
+    for (int index = 0; index < openCount; ++index) {
+        Card *card = openCards[index];
+        if (card->spec->token != token || !card->dialog) continue;
+        HWND focused = GetFocus();
+        bool rowHadFocus = false;
+        for (int row = 0; row < card->spec->rowCount; ++row) {
+            RowControls &controls = card->rows[row];
+            HWND parts[] = {controls.label, controls.detail, controls.combo, controls.check};
+            for (HWND part : parts) {
+                if (!part) continue;
+                rowHadFocus = rowHadFocus || part == focused;
+                DestroyWindow(part);
+            }
+            for (HWND segment : controls.segments) {
+                if (!segment) continue;
+                rowHadFocus = rowHadFocus || segment == focused;
+                DestroyWindow(segment);
+            }
+            controls = RowControls{};
+        }
+        card->spec->rows = rows;
+        card->spec->rowCount = rows && rowCount > 0 ? (rowCount < maxRows ? rowCount : maxRows) : 0;
+        buildRows(*card);
+        // the new rows come before the footnote and the buttons in the tab order, as build() made them
+        HWND after = HWND_TOP;
+        for (int row = 0; row < card->spec->rowCount; ++row) {
+            RowControls &controls = card->rows[row];
+            HWND parts[] = {controls.label, controls.check, controls.detail, controls.combo};
+            for (HWND part : parts) {
+                if (!part) continue;
+                SetWindowPos(part, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                after = part;
+            }
+            for (HWND segment : controls.segments) {
+                if (!segment) continue;
+                SetWindowPos(segment, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                after = segment;
+            }
+        }
+        RECT now;
+        GetWindowRect(card->dialog, &now);
+        place(*card, &now);
+        if (rowHadFocus) {
+            HWND first = nullptr;
+            for (int row = 0; row < card->spec->rowCount && !first; ++row) {
+                if (!card->spec->rows[row].enabled || card->spec->rows[row].hidden) continue;
+                first = card->rows[row].check ? card->rows[row].check : card->rows[row].combo ? card->rows[row].combo : card->rows[row].segments[0];
+            }
+            if (first) SendMessageW(card->dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(first), TRUE);
+        }
+        return;
     }
 }

@@ -1,3 +1,11 @@
+## New
+
+- **Onboarding sets up the look and the places you work** (#531). A new profile first picks its look: light or dark
+  mode, theme, text size, sidebar density and the dialog style, with the window behind showing each change. Then it
+  lists where sessions can run (WSL distributions, Docker containers and the hosts of the ssh config) and installs
+  agterm-server on the ones you tick. Nothing is ticked in advance, no ssh host is contacted before that, and Skip
+  changes nothing. An existing profile without an agterm-server sees the places step once.
+
 ## Fixes
 
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show

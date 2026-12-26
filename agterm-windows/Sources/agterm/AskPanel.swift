@@ -39,8 +39,11 @@ final class AskPanel {
     private var other: HWND?
     private var layout = Layout()
     private var anchor = NativeOverlay.Rect(x: 0, y: 0, width: 1, height: 1)
-    /// firstRow is the first choice the list shows while it is too tall for the panel.
+    /// firstRow is the first choice or form row the panel shows while they are too tall for it.
     private var firstRow = 0
+    /// formRows are an app dialog's form rows as laid out now.
+    private var formRows = AskPanelRows()
+    private var access = PanelAccess()
     /// onFinished runs once the ask was answered or dismissed here, for the shell to take the panel down.
     var onFinished: (() -> Void)?
 
@@ -99,8 +102,13 @@ final class AskPanel {
     func place(in anchor: NativeOverlay.Rect, shown: Bool) {
         self.anchor = anchor
         layout = measure()
-        let x = anchor.x + (anchor.width - layout.size.width) / 2
-        let y = anchor.y + (anchor.height - layout.size.height) / 2
+        var x = anchor.x + (anchor.width - layout.size.width) / 2
+        var y = anchor.y + (anchor.height - layout.size.height) / 2
+        if case .app(let run) = slot, run.dialog.placement == .aside {
+            // at the right, so the terminal and the sidebar it changes stay in sight
+            x = max(anchor.x, anchor.x + anchor.width - layout.size.width - cell * 3)
+            y = max(anchor.y, anchor.y + anchor.height - layout.size.height - cell * 3)
+        }
         SetWindowPos(window, nil, x, y, layout.size.width, layout.size.height,
                      UINT(SWP_NOACTIVATE) | UINT(shown ? SWP_SHOWWINDOW : SWP_HIDEWINDOW))
         if look.gui {
@@ -156,6 +164,12 @@ final class AskPanel {
               let panel = panels[hwnd] else { return false }
         let virtualKey = Int32(truncatingIfNeeded: message.wParam)
         let shift = GetKeyState(VK_SHIFT) < 0, control = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0
+        if hwnd == panel.window, let run = panel.formRun, let rowKey = Self.rowKey(virtualKey, shift: shift), !control, !alt,
+           run.press(rowKey) != .unhandled {
+            panel.keepFormFocusInView()
+            InvalidateRect(panel.window, nil, false)
+            return true
+        }
         let key: NativeAsk.Key?
         if hwnd == panel.editor, let kind = panel.editorKind {
             key = NativeAsk.editorKey(kind, virtualKey: virtualKey, shift: shift, control: control, alt: alt)
@@ -167,6 +181,23 @@ final class AskPanel {
         guard let key else { return hwnd == panel.window && !alt }
         panel.run(key)
         return true
+    }
+
+    /// formRun is the app dialog whose form rows the panel shows, nil for any other ask.
+    private var formRun: AppDialogRun? {
+        if case .app(let run) = slot, !run.dialog.rows.isEmpty { run } else { nil }
+    }
+
+    private static func rowKey(_ virtualKey: Int32, shift: Bool) -> DialogRows.Key? {
+        switch virtualKey {
+        case VK_UP: .up
+        case VK_DOWN: .down
+        case VK_LEFT: .left
+        case VK_RIGHT: .right
+        case VK_SPACE: .space
+        case VK_TAB: shift ? .backTab : .tab
+        default: nil
+        }
     }
 
     private var editorKind: NativeAsk.Editor? {
@@ -198,6 +229,10 @@ final class AskPanel {
         }
         if let row = layout.rows.first(where: { $0.frame.contains(x: x, y: y) }) {
             slot.updateDraft { $0.toggle(at: row.index) }
+            InvalidateRect(window, nil, false)
+        }
+        if let run = formRun, let hit = formRows.hit(x: x, y: y, run.rows) {
+            _ = run.set(hit.index, hit.value)
             InvalidateRect(window, nil, false)
         }
         focus()
@@ -233,6 +268,18 @@ final class AskPanel {
         guard field == other, let cursor = slot.draft?.cursor, cursor != otherIndex else { return }
         slot.updateDraft { $0.moveCursor(by: otherIndex - cursor) }
         InvalidateRect(window, nil, false)
+    }
+
+    /// keepFormFocusInView scrolls a long form so the row with the keyboard shows.
+    fileprivate func keepFormFocusInView() {
+        guard layout.hiddenRows > 0, let focus = formRun?.rows.focus else { return }
+        if focus < firstRow {
+            firstRow = focus
+        } else if focus >= firstRow + layout.visibleRows {
+            firstRow = focus - layout.visibleRows + 1
+        }
+        firstRow = min(max(firstRow, 0), layout.hiddenRows)
+        layout = measure()
     }
 
     private func keepCursorInView() {
@@ -272,6 +319,7 @@ final class AskPanel {
         var visibleRows = 0
         var hiddenRows = 0
         var buttons: [Frame] = []
+        var footnote: Frame?
     }
 
     private var cell: Int32 { look.gui ? scaled(8) : max(scaled(8), characterWidth) }
@@ -293,10 +341,14 @@ final class AskPanel {
         let labels = ask.buttons.map { NativeAsk.buttonLabel($0, destructive: !look.gui && $0.id == ask.destructiveID) }
         let natural = labels.map { measure($0, font: font, width: nil, prefix: true).width + 2 * buttonPad.x }
         let buttonWidth = natural.max() ?? 0
-        let rowWidth = buttonWidth * Int32(labels.count) + cell * Int32(max(labels.count - 1, 0))
+        let gaps = cell * Int32(max(labels.count - 1, 0))
+        let rowWidth = buttonWidth * Int32(labels.count) + gaps
+        let naturalRow = natural.reduce(0, +) + gaps
+        var footnoteWidth: Int32 = 0
+        if case .app(let run) = slot, let footnote = run.dialog.footnote { footnoteWidth = measure(footnote, font: font, width: nil).width + cell * 2 }
         let qrSide = qr.map { scaled(4) * Int32($0.count) } ?? 0
         var content = max(measure(ask.title, font: boldFont, width: nil).width, measure(ask.message ?? "", font: font, width: nil).width,
-                          rowWidth, qrSide)
+                          naturalRow + footnoteWidth, qrSide)
         let marker = measure(look.gui ? "◉ " : "(•) ", font: font, width: nil).width
         if case .choices(let list) = ask.form {
             for choice in list.choices {
@@ -305,6 +357,7 @@ final class AskPanel {
             }
             if let placeholder = list.other { content = max(content, marker + measure(placeholder, font: font, width: nil).width + cell * 4) }
         }
+        if let run = formRun { content = max(content, AskPanelRows.width(run.rows.rows, rowMetrics)) }
         let inner: Int32
         if ask.width != nil {
             inner = maxInner
@@ -329,12 +382,23 @@ final class AskPanel {
             layout.message = Frame(x: pad, y: y, width: inner, height: size.height)
             y += size.height
         }
-        // buttons: one shared width in a row, or a column of the panel's width when the row does not fit
-        let vertical = rowWidth > inner
+        // buttons: one shared width in a row, else their own widths in a row, or a column of the panel's width when neither
+        // fits beside the footnote
+        let shared = rowWidth + footnoteWidth <= inner
+        let vertical = !shared && naturalRow + footnoteWidth > inner
         let width = vertical ? min(buttonWidth, inner) : buttonWidth
-        let heights = labels.map { measure($0, font: font, width: width - 2 * buttonPad.x, prefix: true).height + 2 * buttonPad.y }
+        let widths = vertical || shared ? labels.map { _ in width } : natural
+        let heights = zip(labels, widths).map { measure($0, font: font, width: $1 - 2 * buttonPad.x, prefix: true).height + 2 * buttonPad.y }
         let buttonsHeight = vertical ? heights.reduce(0, +) + cell * Int32(max(heights.count - 1, 0)) : heights.max() ?? 0
         let maxHeight = max(anchor.height - 2 * cell, lineHeight * 4)
+        if let run = formRun {
+            // the rows that fit from firstRow, as a choice list shows them, the rest scrolled into view
+            let room = max(maxHeight - (y + gap) - (gap + buttonsHeight + pad), lineHeight)
+            let placed = formRows.layout(run.rows.rows, x: pad, top: y + gap, width: inner, first: firstRow, room: room, rowMetrics)
+            layout.visibleRows = placed.visible
+            layout.hiddenRows = placed.hidden
+            y = placed.bottom
+        }
         let fixed = y + gap + buttonsHeight + pad
         var formTop = y
         switch ask.form {
@@ -385,21 +449,36 @@ final class AskPanel {
             break
         }
         y += gap
-        let blockWidth = vertical ? width : rowWidth
+        let blockWidth = vertical ? width : widths.reduce(0, +) + gaps
         let blockX: Int32
         switch ask.align {
         case .left: blockX = pad
         case .center: blockX = pad + (inner - blockWidth) / 2
         case .right: blockX = pad + inner - blockWidth
         }
+        // a column keeps the footnote beside its first button when there is room, else above it
+        if case .app(let run) = slot, run.dialog.footnote != nil {
+            if !vertical {
+                layout.footnote = Frame(x: pad, y: y, width: max(blockX - pad - cell, 0), height: buttonsHeight)
+            } else if blockX - pad - cell >= footnoteWidth - cell * 2 {
+                layout.footnote = Frame(x: pad, y: y, width: blockX - pad - cell, height: heights.first ?? lineHeight)
+            } else {
+                layout.footnote = Frame(x: pad, y: y, width: inner, height: lineHeight)
+                y += lineHeight + cell / 2
+            }
+        }
         var buttonX = blockX, buttonY = y
-        for height in heights {
+        for (height, width) in zip(heights, widths) {
             layout.buttons.append(Frame(x: buttonX, y: vertical ? buttonY : y + (buttonsHeight - height) / 2, width: width, height: height))
             if vertical { buttonY += height + cell } else { buttonX += width + cell }
         }
         y += buttonsHeight + pad
         layout.size = (inner + 2 * pad, min(y, anchor.height))
         return layout
+    }
+
+    private var rowMetrics: AskPanelRows.Metrics {
+        AskPanelRows.Metrics(cell: cell, lineHeight: lineHeight, gui: look.gui, width: { [unowned self] in measure($0, font: font, width: nil).width })
     }
 
     private func placeEditors() {
@@ -517,6 +596,24 @@ final class AskPanel {
             fill(context, field.rect, fieldColor)
             frameRect(context, field.rect, look.border)
         }
+        if let run = formRun {
+            let accentText: UInt32 = look.gui ? (luminance(look.accent) > 0.55 ? 0x1A1A1A : 0xFFFFFF) : look.background
+            let colors = AskPanelRows.Colors(foreground: look.foreground, dim: look.dim, accent: look.gui ? look.accent : look.foreground,
+                                             accentText: accentText, focus: blend(look.foreground, look.background, 0.12),
+                                             field: blend(look.foreground, look.background, look.gui ? 0.08 : 0.0))
+            formRows.paint(run.rows, colors: colors, gui: look.gui, fill: { fill(context, $0, $1) }, text: { text, frame, color, flags in
+                SelectObject(context, font)
+                SetTextColor(context, ChromePalette.colorref(color))
+                var rect = frame
+                _ = withWide(text) { DrawTextW(context, $0, -1, &rect, flags) }
+            })
+        }
+        if case .app(let run) = slot, let footnote = run.dialog.footnote, let frame = layout.footnote {
+            var rect = frame.rect
+            SelectObject(context, font)
+            SetTextColor(context, ChromePalette.colorref(look.dim))
+            _ = withWide(footnote) { DrawTextW(context, $0, -1, &rect, UINT(DT_LEFT) | UINT(DT_VCENTER) | UINT(DT_SINGLELINE) | UINT(DT_NOPREFIX)) }
+        }
         if case .choices(let list) = ask.form, let draft = slot.draft {
             for row in layout.rows {
                 if row.index == draft.cursor { fill(context, row.frame.rect, blend(look.foreground, look.background, 0.12)) }
@@ -543,6 +640,7 @@ final class AskPanel {
             paintButton(ask.buttons[index], destructive: ask.buttons[index].id == ask.destructiveID,
                         highlighted: navigation.highlighted == index, enabled: enabled(index), in: frame, context: context)
         }
+        publishAccess()
     }
 
     private func paintButton(_ button: ControlAskButton, destructive: Bool, highlighted: Bool, enabled: Bool, in frame: Frame, context: HDC?) {
@@ -728,6 +826,76 @@ final class AskPanel {
     }
 }
 
+// MARK: UI Automation
+
+extension AskPanel {
+    /// publishAccess gives UI Automation what the panel shows: its title, text, form rows, choices and buttons, with the
+    /// element the keyboard is on.
+    private func publishAccess() {
+        guard let ask = slot.ask else { return }
+        var elements: [PanelAccess.Element] = []
+        var focus: Int?
+        func text(_ value: String?, _ frame: Frame?) {
+            if let value, !value.isEmpty, let frame { elements.append(.init(kind: .text, name: value, rect: frame.rect)) }
+        }
+        text(ask.message, layout.message)
+        text(staleNotice, layout.qr)
+        if let run = formRun {
+            for item in formRows.items where run.rows.rows.indices.contains(item.index) && !run.rows.rows[item.index].hidden {
+                let row = run.rows.rows[item.index]
+                let focused = run.rows.focus == item.index
+                switch row.kind {
+                case .segments:
+                    let group = elements.count
+                    elements.append(.init(kind: .group, name: row.label, rect: item.frame, enabled: row.enabled))
+                    if focused { focus = group }
+                    for (option, name) in row.options.enumerated() where item.parts.indices.contains(option) {
+                        if focused, row.value == option { focus = elements.count }
+                        elements.append(.init(kind: .radio, parent: group, name: name, rect: item.parts[option], on: row.value == option,
+                                              enabled: row.enabled, action: .row(item.index, value: option)))
+                    }
+                case .list:
+                    if focused { focus = elements.count }
+                    elements.append(.init(kind: .combo, name: row.label, value: row.options.indices.contains(row.value) ? row.options[row.value] : "",
+                                          rect: item.frame, enabled: row.enabled))
+                case .check:
+                    if focused { focus = elements.count }
+                    elements.append(.init(kind: .check, name: row.label, value: row.detail, rect: item.frame, on: row.value == 1,
+                                          enabled: row.enabled, action: .row(item.index, value: row.value == 1 ? 0 : 1)))
+                }
+            }
+        }
+        if case .choices(let list) = ask.form, let draft = slot.draft {
+            for (index, choice) in list.choices.enumerated() {
+                let frame = layout.rows.first { $0.index == index }?.frame.rect ?? RECT()
+                if index == draft.cursor { focus = elements.count }
+                elements.append(.init(kind: list.multiple ? .check : .radio, name: choice.label, value: choice.subtitle, rect: frame,
+                                      on: draft.selected.contains(choice.id), action: .choice(index)))
+            }
+        }
+        if case .app(let run) = slot { text(run.dialog.footnote, layout.footnote) }
+        for (index, frame) in layout.buttons.enumerated() where ask.buttons.indices.contains(index) {
+            if focus == nil, navigation.highlighted == index { focus = elements.count }
+            elements.append(.init(kind: .button, name: ask.buttons[index].label, accessKey: ask.buttons[index].hotkey, rect: frame.rect,
+                                  enabled: enabled(index), action: .button(index)))
+        }
+        access.publish(window, name: ask.title, elements: elements, focus: focus)
+    }
+
+    /// act does what a screen reader asked of element `index`, as the click or key it stands for would.
+    fileprivate func act(_ index: Int, generation: Int64) {
+        switch access.action(index, generation: generation) {
+        case .button(let button) where enabled(button):
+            finish { slot.answer(button) }
+            return
+        case .choice(let choice): slot.updateDraft { $0.toggle(at: choice) }
+        case .row(let row, let value): _ = formRun?.set(row, value)
+        default: return
+        }
+        InvalidateRect(window, nil, false)
+    }
+}
+
 private func withWide<Result>(_ text: String, _ body: (UnsafePointer<WCHAR>) -> Result) -> Result {
     let wide = Array(text.utf16) + [0]
     return wide.withUnsafeBufferPointer { body($0.baseAddress!) }
@@ -773,7 +941,14 @@ private let askPanelProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_CTLCOLOREDIT):
             return panel.editColors(HDC(bitPattern: UInt(wParam)))
+        case UINT(WM_GETOBJECT):
+            let answer = nt_panel_access_object(UnsafeMutableRawPointer(window), UInt(wParam), Int(lParam))
+            return answer != 0 ? LRESULT(answer) : DefWindowProcW(window, message, wParam, lParam)
+        case UINT(NT_PANEL_ACT):
+            panel.act(Int(wParam), generation: Int64(lParam))
+            return 0
         case UINT(WM_DESTROY):
+            PanelAccess.drop(window)
             panel.destroyed()
             return 0
         default:

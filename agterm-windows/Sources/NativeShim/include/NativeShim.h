@@ -291,6 +291,35 @@ int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *inst
                       uint32_t staleButtons, int32_t token);
 // nt_ask_dialog_close takes down the open card `nt_ask_dialog` showed with `token`, unanswered; nothing when none is open.
 void nt_ask_dialog_close(int32_t token);
+// nt_dialog_row is a form row of nt_ask_dialog_rows: segments (kind 0) are a few push-like radio buttons, a list (1) a
+// drop-down list, a check (2) a check box labelled `label` with a dim `detail` beside it. `value` is the chosen option or
+// 1 for a ticked box, in and out; a row that is not `enabled` is shown disabled.
+typedef struct nt_dialog_row {
+    int32_t kind;
+    const uint16_t *label;
+    const uint16_t *detail;
+    const uint16_t *const *options;
+    int32_t optionCount;
+    int32_t value;
+    int32_t enabled;
+    int32_t hidden;  // keeps its place in the layout, neither drawn nor reached
+} nt_dialog_row;
+// nt_dialog_row_changed runs on the card's thread as the user changes row `row` to `value`, before any answer.
+typedef void (*nt_dialog_row_changed)(void *context, int32_t row, int32_t value);
+// nt_dialog_row_update rewords row `row` of the card whose `changed` is running, gives it `value` and hides or shows it;
+// only from inside that callback.
+void nt_dialog_row_update(int32_t row, const uint16_t *label, int32_t value, int32_t hidden);
+// nt_ask_dialog_rows_reset gives the card `token` names a new set of rows in place of its own, keeping its place on
+// screen; `rows` must outlive the card.
+void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int32_t rowCount);
+// nt_ask_dialog_rows is nt_ask_dialog with `rowCount` form `rows` under the content instead of its field, list and check
+// box, `changed` told of each change, the card at the right of its owner when `aside`, and a dim `footnote` at the
+// footer's left (null: none), the keyboard on row `focusRow` (-1: the usual first control). Returns the picked index, -2
+// for a card `token` closed, the rows' values in `rows`.
+int32_t nt_ask_dialog_rows(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                           const uint16_t *const *buttons, int32_t count, int32_t initial, int32_t cancel, nt_dialog_row *rows,
+                           int32_t rowCount, nt_dialog_row_changed changed, void *context, int32_t aside,
+                           const uint16_t *footnote, int32_t token, int32_t focusRow);
 // nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that
 // opens the matching `targets` URL or path and keeps the card open, an `action` button when it is not null, and `close`,
 // which Enter, Esc and the close box press. It returns 1 when `action` was pressed, else 0.
@@ -463,6 +492,27 @@ intptr_t nt_hud_access_object(void *window, uintptr_t wParam, intptr_t lParam);
 // nt_hud_access_target is the target of link `index` of the content `generation` names, as UTF-16 units; 0 once the
 // panel's content changed, so an invoke that arrives late opens nothing.
 int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, uint16_t *out, int32_t capacity);
+
+// An ask panel in UI Automation (#834): a dialog named by its title, holding its elements in order, each group's members
+// right after it (`parent` is the group's index, -1 the panel). A button's Invoke, a check's Toggle and a radio's Select
+// post NT_PANEL_ACT (wParam the element's index, lParam the generation nt_panel_access_set returned) to the panel. `rect`
+// is in the panel's client pixels {left, top, right, bottom}; `value` is a list's value, else the element's help text;
+// `focus` is the element the keyboard is on, -1 none.
+#define NT_PANEL_ACT 0x8110
+enum { NT_PANEL_TEXT = 0, NT_PANEL_BUTTON = 1, NT_PANEL_CHECK = 2, NT_PANEL_RADIO = 3, NT_PANEL_GROUP = 4, NT_PANEL_COMBO = 5 };
+typedef struct nt_panel_element {
+    int32_t kind;
+    int32_t parent;
+    const uint16_t *name;
+    const uint16_t *value;
+    const uint16_t *access_key;
+    int32_t rect[4];
+    int32_t on;
+    int32_t enabled;
+} nt_panel_element;
+int64_t nt_panel_access_set(void *window, const uint16_t *name, const nt_panel_element *elements, int32_t count, int32_t focus);
+void nt_panel_access_drop(void *window);
+intptr_t nt_panel_access_object(void *window, uintptr_t wParam, intptr_t lParam);
 
 // Page overlays (WebView2) in a child HWND. `state` is 0 loading, 1 loaded, 2 failed; each change posts
 // NT_PAGE_STATE to the top-level window, which reads it back.

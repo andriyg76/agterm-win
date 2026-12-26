@@ -13,13 +13,34 @@ public final class AppDialogRun {
     let open: (String) -> Void
     private var completion: ((AppDialog.Answer) -> Void)?
     public fileprivate(set) var opened = false
+    /// rows are the dialog's rows as the panel has them now.
+    public var rows: DialogRows
+    /// changed runs after a row's value changes in the panel, with the row as it is now, and answers the rows as they
+    /// read after the change, nil when only that value changed.
+    public var changed: ((AppDialog.Row) -> [AppDialog.Row]?)?
 
     init(dialog: AppDialog, controller: PickController, open: @escaping (String) -> Void, then: @escaping (AppDialog.Answer) -> Void) {
         id = Self.idPrefix + UUID().uuidString
         self.dialog = dialog
         self.controller = controller
         self.open = open
+        rows = DialogRows(dialog.rows, focus: dialog.focusRow)
         completion = then
+    }
+
+    /// press applies a key to the rows and reports a changed value; `unhandled` leaves the key to the buttons.
+    public func press(_ key: DialogRows.Key) -> DialogRows.Outcome {
+        report(rows.press(key))
+    }
+
+    /// set gives the row at `index` `value`, as a click on it does.
+    public func set(_ index: Int, _ value: Int) -> DialogRows.Outcome {
+        report(rows.set(index, value))
+    }
+
+    private func report(_ outcome: DialogRows.Outcome) -> DialogRows.Outcome {
+        if case .changed(let index) = outcome, let now = changed?(rows.rows[index]) { rows.replace(now) }
+        return outcome
     }
 
     public var finished: Bool { completion == nil }
@@ -41,7 +62,7 @@ public final class AppDialogRun {
         }
         guard let ask = controller.pendingAsk, let result = ask.answer(buttonAt: index, draft: controller.askDraft) else { return }
         controller.resolveAsk(result)
-        finish(dialog.answer(result))
+        finish(dialog.answer(result, rows: rows.values))
     }
 
     func escape() {
@@ -65,8 +86,9 @@ public final class AppDialogQueue {
     /// enqueue adds `dialog`; `sync` shows it when its turn comes. `then` runs once, with the answer or a dismissal.
     @discardableResult
     public func enqueue(_ dialog: AppDialog, controller: PickController, open: @escaping (String) -> Void,
-                        then: @escaping (AppDialog.Answer) -> Void) -> AppDialogRun {
+                        changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil, then: @escaping (AppDialog.Answer) -> Void) -> AppDialogRun {
         let run = AppDialogRun(dialog: dialog, controller: controller, open: open, then: then)
+        run.changed = changed
         runs.append(run)
         return run
     }

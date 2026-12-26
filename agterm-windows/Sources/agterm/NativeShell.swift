@@ -511,6 +511,17 @@ final class NativeShell {
         return serverName == nil ? NativeShell.noSessionNotice : ""
     }
 
+    /// lookSample is a prompt and a `git status`, in the theme's own colors.
+    static let lookSample = "\u{1b}[32mPS C:\\src\\my-project>\u{1b}[0m git status\r\nOn branch \u{1b}[36mmain\u{1b}[0m\r\n"
+        + "Changes not staged for commit:\r\n  \u{1b}[31mmodified:   README.md\u{1b}[0m\r\n\r\n\u{1b}[32mPS C:\\src\\my-project>\u{1b}[0m "
+
+    /// showLookSample puts `lookSample` on the idle terminal while the onboarding's look step is up, so a window with no
+    /// session in view still shows what the step changes; false puts the idle notice back. A session in view hides the
+    /// idle terminal, sample and all.
+    func showLookSample(_ shown: Bool) {
+        if shown { idleDeck.primary.show(sample: Self.lookSample) } else if idleNoticeShown != nil { showIdleNotice() }
+    }
+
     /// showIdleNotice puts `idleNotice` on the idle terminal; refreshIdleNotice redraws it once shown when it changed.
     private func showIdleNotice() {
         idleNoticeShown = idleNotice
@@ -779,7 +790,7 @@ final class NativeShell {
         let channel = NativeUpdates.shared.channel, offered = NativeUpdates.shared.offeredVersion, info = appBuildInfo(serverVersion: version)
         let details = info.aboutDetails(channel: channel, offered: offered), update = offered.map { WindowsUpdates.aboutButton(version: $0) }
         let links = info.aboutLinks(licensesFolder: licensesFolder(), channel: channel)
-        guard settings.interface.dialog == .classic else {
+        guard shownDialogStyle == .classic else {
             // the terminal style draws no icon: the version lines and a row of link buttons
             let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: details,
                                   buttons: (update.map { [ControlAskButton(id: "update", label: $0)] } ?? []) + [ControlAskButton(id: "close", label: "Close")],
@@ -1229,6 +1240,19 @@ final class NativeShell {
     // what the terminals draw with now: the saved appearance, or Settings' preview while it is open
     private lazy var shown = SettingsWindow.Values(appearance: settings.appearance, points: terminalPoints,
                                                     notifications: settings.notifications, general: settings.general)
+
+    /// previewDensity is the onboarding's sidebar density on trial, nil for the kept one.
+    var previewDensity: SidebarDensity?
+
+    /// previewLook shows `look` in this window without keeping it, as Settings' preview does; nil shows the kept settings.
+    func previewLook(_ look: OnboardingLook?) {
+        previewDensity = look?.density
+        applyAppearance(.init(appearance: look?.appearance ?? settings.appearance, points: look?.points ?? settings.fontPoints,
+                              notifications: settings.notifications, general: settings.general))
+        applySidebarDensity()
+        layout()
+        invalidateTitleBar()
+    }
 
     /// applyAppearance draws every terminal with `values`, without saving them.
     private func applyAppearance(_ values: SettingsWindow.Values) {
