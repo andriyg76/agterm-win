@@ -779,7 +779,8 @@ and reads back from the tree's top-level `sidebarWidth`) ·
 `sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]` (a page of your own
 docked above the sidebar footer, one per window, replacing the one there; it takes clicks but never the keyboard,
 restores with its window, and reads back from the tree's top-level `sidebarPanel`) ·
-`sidebar panel reload|close|collapse|expand [--window W]`. Use it for something the user wants always in view, such
+`sidebar panel reload|close|collapse|expand [--window W]` · `sidebar panel height N [--window W]` (resize it
+without a reload). Use it for something the user wants always in view, such
 as agent usage limits; reference.md has the details.
 Visibility acts on the frontmost window; `sidebar mode`, `sidebar projection` and `sidebar expand`/`collapse`/`width`
 default to the frontmost but take a `--window` selector to target any open window.
@@ -794,11 +795,12 @@ overrides). `read` prints `ID from SENDER` then the body, oldest first, and remo
 the batch in one step. Mail is in memory only and is dropped when the pane closes or restarts. Read back
 `pendingMessages` on the tree surface and the `message` event. See [reference.md](reference.md#msg).
 
-**insert** — `insert --window W (--page ID | --ask ID) (TEXT | --stdin)` types text into the focused field of an
+**insert** — `insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)` types text into the focused field of an
 HTML page (`htmlOverlays[].id`) or a question (`ask` id), as typing does, only while that window is key, the page or
 question is on top and its field has the keyboard. On the Mac showing the field, `W` comes from `window list` and the page or ask id
 from `tree --window W --json`. Exit 1: refused, nothing typed; exit 2: unconfirmed, the field
-may hold the text, so check before retrying. Never fall back to `session type`/`session paste`: the target may be
+may hold the text, so check before retrying. `--submit` (pages only) then presses Return in the field; exit 3: the text
+is in, Return was not pressed, so never send the text again. Never fall back to `session type`/`session paste`: the target may be
 stale. See [reference.md](reference.md#insert).
 
 **font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the resulting size back from `tree` (`fontSize`/`splitFontSize`/`scratchFontSize` per pane). A pane under an HTML overlay zooms the page instead, read back as `htmlOverlays[].zoom`.

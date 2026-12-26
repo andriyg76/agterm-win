@@ -19,6 +19,13 @@
   `previous_visible_session` / `next_visible_session` keymap actions and `agtermctl session go --to prev-visible` /
   `--to next-visible` step through the sessions the sidebar shows, skipping the ones inside a folded workspace or under
   a folded session. They have no shortcut by default; bind one in the keymap.
+- **Set the sidebar panel's height from the command line** (upstream #1421). `agtermctl sidebar panel height N` sets the
+  panel's height in points without reloading its page, and a folded panel stays folded. Dragging the panel's top edge
+  and the command now keep to agterm's limits: the session list keeps at least 160 points, and a drag down stops at
+  40. The height is saved with the window.
+- **`agtermctl insert --submit` presses Return after the text** (upstream edb3af67e). In a page's field, once the text is in,
+  Return is pressed there as the Return key does, so a chat box sends it or a form submits. Exit 3 means the text went
+  in but Return was not pressed; do not insert it again.
 
 ## Fixes
 
@@ -54,6 +61,8 @@ New
 - agterm can be Windows' default terminal: console programs started outside a terminal open as agterm sessions.
 - ssh:// links open in agterm, through Windows' OpenSSH, WSL, a saved remote or a Docker container.
 - Steps to the previous or next session the sidebar shows, skipping folded groups.
+- Set the sidebar panel's height from agtermctl; the panel keeps room for the session list.
+- agtermctl insert can press Return after the text.
 
 Fixes
 - Markdown pages opened through a short Windows path show their pictures and links.

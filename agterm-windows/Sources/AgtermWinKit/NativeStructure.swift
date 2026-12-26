@@ -238,6 +238,7 @@ public struct NativeStructure: ControlActions {
     public func setWorkspaceExpansion(_ target: String?, window: String?, expanded: Bool) -> ControlResponse {
         withNamedWorkspace(target) { id in
             store.setWorkspaceExpanded(id, expanded: expanded)
+            SidebarReveal.of(store).state.fold([id])
             return ok(id)
         }
     }
@@ -274,15 +275,21 @@ public struct NativeStructure: ControlActions {
         ProjectionError.response { () throws(ProjectionError) in try store.deleteProjection(name) }
     }
 
-    /// expandSidebar opens every workspace; collapseSidebar folds all but the current one, as the Mac's do. The flat
-    /// flagged list has no workspace rows, so both leave it alone.
+    /// expandSidebar opens every workspace; collapseSidebar folds all but the current one, which it shows open and leaves
+    /// its saved fold, so it still folds once the selection leaves it, as the Mac's do. The flat flagged list has no
+    /// workspace rows, so both leave it alone.
     public func expandSidebar(window: String?) -> ControlResponse {
         if store.sidebarMode == .tree { store.setWorkspacesExpanded(Set(store.workspaces.map(\.id))) }
         return ControlResponse(ok: true)
     }
 
     public func collapseSidebar(window: String?) -> ControlResponse {
-        if store.sidebarMode == .tree { store.setWorkspacesExpanded(store.currentWorkspaceID.map { [$0] } ?? []) }
+        guard store.sidebarMode == .tree else { return ControlResponse(ok: true) }
+        let current = store.currentWorkspaceID
+        store.setWorkspacesExpanded(Set(store.workspaces.filter { $0.id == current && $0.isExpanded }.map(\.id)))
+        let reveal = SidebarReveal.of(store)
+        reveal.state.fold(reveal.state.transientlyExpandedWorkspaceIDs)
+        if let current { reveal.state.open(current, in: store) }
         return ControlResponse(ok: true)
     }
 
@@ -417,7 +424,8 @@ public struct NativeStructure: ControlActions {
 
     public func setSessionExpansion(_ target: String?, window: String?, expanded: Bool) -> ControlResponse {
         withSession(target) { id in
-            store.setSessionExpanded(id, expanded: expanded) ? ok(id) : failure("session has no companions")
+            SidebarReveal.of(store).state.fold([id])
+            return store.setSessionExpanded(id, expanded: expanded) ? ok(id) : failure("session has no companions")
         }
     }
 

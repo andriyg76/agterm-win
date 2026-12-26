@@ -113,6 +113,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarPanelReload = "sidebar.panel.reload"
     case sidebarPanelCollapse = "sidebar.panel.collapse"
     case sidebarPanelExpand = "sidebar.panel.expand"
+    case sidebarPanelHeight = "sidebar.panel.height"
     case sidebarPanelAttach = "sidebar.panel.attach"
     case sidebarProjectionSet = "sidebar.projection.set"
     case sidebarProjectionShow = "sidebar.projection.show"
@@ -216,6 +217,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case questionPresence = "question.presence"
     /// insert types text into the focused field of a page or ask the user is looking at, refusing anything else.
     case insert = "insert"
+    /// insertSubmit is `insert` into a page, then Return in the same field; its own command so an older app refuses it.
+    case insertSubmit = "insert.submit"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
     case recentClear = "recent.clear"
@@ -958,7 +961,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var remotes: ControlRemoteList?
     public var relay: ControlRelayCommand?
     /// insert is `unconfirmed` on an `insert` refusal sent after `insertText:` when delivery could not be
-    /// confirmed: the field may have changed.
+    /// confirmed: the field may have changed. `unsubmitted`: the field holds the text and Return was not pressed.
     public var insert: String?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,

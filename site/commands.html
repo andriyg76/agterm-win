@@ -4074,9 +4074,9 @@
             </h2>
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)
+                agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)
               </div>
-              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">insert</div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">insert, insert.submit</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Type TEXT, or the text read from stdin, into the focused text field of an HTML page or a question dialog, the
                 way typing does: it replaces the selection, and a page gets its <span style="font-family: &quot;Fragment Mono&quot;, monospace">beforeinput</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">input</span> events.
@@ -4095,12 +4095,25 @@
                 limits; an IME composition in progress is refused.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--submit</span> presses Return in the page's field once it holds the text, as the Return key does: a
+                chat box sends, a form submits, and a plain multi-line field gets a line break. The window, page and focus
+                checks run again right before the key. It is refused with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--ask</span>. It is sent as <span style="font-family: &quot;Fragment Mono&quot;, monospace">insert.submit</span>, so an
+                agterm without it refuses the command and types nothing.
+              </p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Exits 0 when the field holds the text; 1 when refused with nothing typed; 2 when delivery could not be
                 confirmed (focus moved, the check after typing failed, or the reply was lost): the field may hold the text,
                 so check it before retrying. Never send the text to a terminal instead. 64 on a usage error.
               </p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                With <span style="font-family: &quot;Fragment Mono&quot;, monospace">--submit</span>, 0 also means Return was pressed; what the page did with it is not reported. 3
+                means the field holds the text but Return was not pressed, because the window, the page or the focus
+                changed after typing: do not send the text again. On 2 after a lost reply, Return may have been pressed too.
+              </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                An unconfirmed reply is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unconfirmed</span>. Refusals name
+                An unconfirmed reply is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unconfirmed</span>. A
+                reply for exit 3 is <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok: false</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.insert</span> set to <span style="font-family: &quot;Fragment Mono&quot;, monospace">unsubmitted</span>
+                and the error <span style="font-family: &quot;Fragment Mono&quot;, monospace">text inserted, Return not pressed:</span> followed by the check that failed. Refusals name
                 the check: <span style="font-family: &quot;Fragment Mono&quot;, monospace">window is not the key window</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">session switcher is open</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">command palette is open</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">page is not on top</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask is not on top</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask is not pending in this window</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">field does not have focus</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">no text field is focused</span>,
@@ -4444,7 +4457,8 @@
                 the window had. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and the page's bridge work as for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --html</span>, and the same grant checks apply; for the bridge's
                 targeting, see <a href="/docs#sidebar-panel" style="color: #b4cdf2">Sidebar panel</a>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--height</span> is the panel's height in points, a
-                positive whole number (default 180), shown at most 40% of the sidebar.
+                positive whole number (default 180); the panel shows less of it where the session list would get under
+                160 points.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--all-windows</span> opens an independent copy in every window open now and prints how many; it
                 cannot be combined with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>. A single open prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span> and returns the page id as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pageID</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>. The panel never takes keyboard focus, is saved with its window,
@@ -4483,6 +4497,19 @@
                 Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
                 Idempotent. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none. Read back from
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.collapsed</span>.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl sidebar panel height N [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.height</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Set the panel's height in points, a positive whole number, without reloading the page; a folded panel
+                stays folded. Dragging the line above the panel's header does the same. The panel shows less of it where
+                the session list would get under 160 points. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has
+                none. Read back from <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.height</span>, which reports the height asked for.
               </p>
             </div>
           </section>
@@ -4763,9 +4790,10 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">diagnostics</span> (line and message, not just the
                 count), and <span style="font-family: &quot;Fragment Mono&quot;, monospace">menu</span> — the key equivalents the menu
                 bar carries, nested submenus included, each with its selector and marked
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">enabled: false</span> when the item is disabled and its
-                chord therefore inert. The action and menu lists can disagree, which is how you tell a keymap problem from a menu one
-                when a binding will not fire. App-global; takes no target or arguments.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">enabled: false</span> when the item is disabled. With a
+                terminal focused, agterm checks the loaded keymap and action availability directly, even if the menu shows a
+                different chord. Use <span style="font-family: &quot;Fragment Mono&quot;, monospace">menu</span> to inspect the
+                shortcuts AppKit handles. App-global; takes no target or arguments.
               </p>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Each custom command reports <span style="font-family: &quot;Fragment Mono&quot;, monospace">repeats</span> (true only when a
