@@ -24,7 +24,7 @@ public final class AppDialogRun {
         self.dialog = dialog
         self.controller = controller
         self.open = open
-        rows = DialogRows(dialog.rows)
+        rows = DialogRows(dialog.rows, focus: dialog.focusRow)
         completion = then
     }
 

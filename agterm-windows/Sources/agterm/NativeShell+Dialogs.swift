@@ -8,6 +8,13 @@ import agtermCore
 /// the window they belong to. Settings has no content area of its own, so its dialogs and those with no agterm window
 /// stay classic.
 extension NativeShell {
+    /// trialDialogStyle is the style the look step is trying, which every dialog takes until Next keeps it in the settings
+    /// or Skip drops it.
+    static var trialDialogStyle: DialogStyle?
+
+    /// shownDialogStyle is the style a dialog opens in now.
+    var shownDialogStyle: DialogStyle { Self.trialDialogStyle ?? settings.interface.dialog }
+
     /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is
     /// never out of sight.
     func present(_ dialog: AppDialog, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
@@ -30,7 +37,7 @@ extension NativeShell {
 
     func presentLive(_ dialog: AppDialog, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil,
                      then: @escaping (AppDialog.Answer) -> Void) -> LiveDialog {
-        guard settings.interface.dialog == .terminal, let window else {
+        guard shownDialogStyle == .terminal, let window else {
             let owner = window
             let token = AppDialogs.nextToken()
             let card = AppDialogs.Dismissal()
@@ -217,7 +224,8 @@ enum AppDialogs {
                                    dialog.message == nil ? nil : arena.string(dialog.title), arena.string(dialog.message ?? dialog.title),
                                    buttons, Int32(labels.count), Int32(dialog.defaultIndex), Int32(dialog.cancelIndex), card.native,
                                    Int32(card.rows.count), callback, Unmanaged.passUnretained(card).toOpaque(), dialog.placement == .aside ? 1 : 0,
-                                   dialog.footnote.map(arena.string), token)
+                                   dialog.footnote.map(arena.string), token,
+                                   Int32(dialog.focusRow.flatMap { id in card.rows.firstIndex { $0.id == id } } ?? -1))
             }
         }
         withExtendedLifetime(arena) {}

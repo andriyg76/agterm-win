@@ -64,6 +64,7 @@ struct Spec {
     void *context = nullptr;
     bool aside = false;  // at the right of the owner, so what the rows change stays in sight
     const wchar_t *footnote = nullptr;  // dim text at the footer's left
+    int focusRow = -1;  // the row whose control starts with the keyboard; -1: the usual first control
     wchar_t *answer = nullptr;
     int capacity = 0;
     int picked = -1;
@@ -891,6 +892,13 @@ void build(Card &card) {
         // no default: focus starts in the radio list, or on no button at all, so Enter picks nothing
         first = spec.choice >= 0 ? card.radios[spec.choice] : nullptr;
     }
+    if (spec.focusRow >= 0 && spec.focusRow < spec.rowCount) {
+        const RowControls &row = card.rows[spec.focusRow];
+        int value = spec.rows[spec.focusRow].value;
+        HWND control = row.combo ? row.combo : row.check;
+        if (!control && value >= 0 && value < maxSegments) control = row.segments[value];
+        if (control && !spec.rows[spec.focusRow].hidden && spec.rows[spec.focusRow].enabled) first = control;
+    }
     if (first) SendMessageW(card.dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(first), TRUE);
 }
 
@@ -1155,7 +1163,7 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
 extern "C" int32_t nt_ask_dialog_rows(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                                       const uint16_t *const *buttons, int32_t count, int32_t initial, int32_t cancel,
                                       nt_dialog_row *rows, int32_t rowCount, nt_dialog_row_changed changed, void *context, int32_t aside,
-                                      const uint16_t *footnote, int32_t token) {
+                                      const uint16_t *footnote, int32_t token, int32_t focusRow) {
     Spec spec;
     spec.caption = wide(caption);
     spec.instruction = wide(instruction);
@@ -1174,6 +1182,7 @@ extern "C" int32_t nt_ask_dialog_rows(void *owner, const uint16_t *caption, cons
     spec.aside = aside != 0;
     spec.footnote = footnote ? wide(footnote) : nullptr;
     spec.token = token;
+    spec.focusRow = focusRow;
     return show(owner, spec);
 }
 

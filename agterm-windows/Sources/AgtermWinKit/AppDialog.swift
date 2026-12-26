@@ -42,6 +42,8 @@ public struct AppDialog: Equatable, Sendable {
     public var placement = Placement.center
     /// footnote is dim text at the left of the buttons, as "Step 1 of 4".
     public var footnote: String?
+    /// focusRow is the id of the row that starts with the keyboard, as when a step is drawn again in the other style.
+    public var focusRow: String?
     /// messageBoxIDs gives the classic card's OK and Cancel the command ids `MessageBoxW` gives them, which the
     /// integration tests send; other buttons are numbered from 100.
     public var messageBoxIDs = false

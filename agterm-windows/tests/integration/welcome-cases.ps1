@@ -112,7 +112,7 @@ foreach ($welcomeCase in "welcome-classic", "welcome-terminal", "welcome-update"
 }
 
 # The look step on trial: a change shows at once and is not saved, even when something else saves settings meanwhile;
-# Skip puts the kept look back.
+# another dialog style draws the step again in it, the trial and the keyboard's row kept; Skip puts the kept look back.
 $shellLaunches["welcome-look"] = @{ CaseWaits = $true; Environment = { @{ AGTERM_TEST_HOOKS = "welcome" } } }
 $shellCases["welcome-look"] = {
     param($Shell)
@@ -134,11 +134,44 @@ $shellCases["welcome-look"] = {
     if ($during.general.linkOpenMode -ne "overlay75") { $failures += "the other setting was not saved" }
     if ($during.fontPoints -ne $before.fontPoints) { $failures += "a save during the trial wrote its text size $($during.fontPoints)" }
     if ($during.interface.sidebarDensity) { $failures += "a save during the trial wrote its sidebar density" }
+    Note "Terminal draws the step again as a panel, with the trial and the keyboard on Dialogs"
+    $terminal = $buttons | ? { [AgtermWin32]::TextOf($_) -eq "Terminal" } | Select-Object -First 1
+    if (-not $terminal) { return $failures + "the look card has no Terminal choice" }
+    [AgtermWin32]::SendMessageW($terminal, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($card) } 5)) { return $failures + "the classic card stayed up after Terminal" }
+    $window = Get-ShellWindow $Shell
+    $panel = Wait-Until { Get-AskPanel $window } 10
+    if (-not $panel) { return $failures + "no look panel after Terminal" }
+    Save-Snapshot $Shell "welcome-look-terminal" $window
+    try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { return $failures + "no UI Automation client: $_" }
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($panel)
+    $all = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))
+    $radio = { param($name) $all | ? { $_.Current.ControlType.ProgrammaticName -eq "ControlType.RadioButton" -and $_.Current.Name -eq $name } | Select-Object -First 1 }
+    foreach ($kept in "Larger", "Compact", "Terminal") {
+        $item = & $radio $kept
+        if (-not $item -or -not $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) {
+            $failures += "the panel lost the trial's $kept"
+        }
+    }
+    [AgtermPanelFocus]::Give($panel)
+    $focus = ($all | ? { $_.Current.HasKeyboardFocus } | Select-Object -First 1).Current.Name
+    if ($focus -notin "Dialogs", "Terminal") { $failures += "the panel's keyboard is on '$focus', not Dialogs" }
+    if ((Get-Saved $Shell.State).interface.dialogStyle) { $failures += "the trial style was saved" }
+    Note "Left goes back to Classic: the card again, the keyboard on Classic"
+    [AgtermWin32]::PostMessageW($panel, 0x0100, [IntPtr]0x25, [IntPtr]::Zero) | Out-Null  # VK_LEFT
+    $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 10
+    if (-not $card) { return $failures + "no look card after Classic" }
+    Save-Snapshot $Shell "welcome-look-classic-again" $card
+    $focused = Wait-Until { $f = [AgtermPanelFocus]::Focused($card); if ($f -ne [IntPtr]::Zero) { $f } } 5
+    if (-not $focused -or [AgtermWin32]::TextOf($focused) -ne "Classic") { $failures += "the card's keyboard is on '$(if ($focused) { [AgtermWin32]::TextOf($focused) })', not Classic" }
+    $larger = [AgtermWin32]::VisibleChildren($card, "Button") | ? { [AgtermWin32]::TextOf($_) -eq "Larger" } | Select-Object -First 1
+    if (-not $larger -or [AgtermWin32]::SendMessageW($larger, 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero) -ne 1) { $failures += "the card lost the trial's Larger" }
     Note "Skip keeps nothing of the trial"
     [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     if (-not (Wait-Until { Test-Settled $Shell 4 } 5)) { return $failures + "Skip did not settle the look step" }
     $after = Get-Saved $Shell.State
     if ($after.fontPoints -ne $before.fontPoints -or $after.interface.sidebarDensity) { $failures += "Skip kept the trial" }
+    if ($after.interface.dialogStyle) { $failures += "Skip kept the trial style $($after.interface.dialogStyle)" }
     $failures
 }
 
@@ -197,6 +230,16 @@ public static class AgtermPanelFocus {
         uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(window, IntPtr.Zero);
         bool attached = AttachThreadInput(mine, theirs, true);
         try { SetFocus(window); } finally { if (attached) AttachThreadInput(mine, theirs, false); }
+    }
+    [StructLayout(LayoutKind.Sequential)] struct GuiInfo {
+        public int size, flags; public IntPtr active, focus, capture, menuOwner, moveSize, caret; public int left, top, right, bottom;
+    }
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
+    // Focused is the control with the keyboard on the thread that owns `window`
+    public static IntPtr Focused(IntPtr window) {
+        var info = new GuiInfo { size = Marshal.SizeOf(typeof(GuiInfo)) };
+        GetGUIThreadInfo(GetWindowThreadProcessId(window, IntPtr.Zero), ref info);
+        return info.focus;
     }
 }
 "@

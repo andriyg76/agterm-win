@@ -85,7 +85,7 @@ struct OnboardingLookTests {
             look = look.setting(row, themes: themes)
         }
         set("mode", OnboardingLook.Mode.followWindows.rawValue)
-        #expect(look.rows(themes: themes).map(\.hidden) == [false, false, false, false, false])
+        #expect(look.rows(themes: themes).allSatisfy { !$0.hidden })
         set("theme", 1)
         set("darkTheme", 2)
         #expect(look.shown(after: "darkTheme").appearance.alwaysDark && look.shown(after: "darkTheme").appearance.darkTheme == "Dark B")

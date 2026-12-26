@@ -1,8 +1,9 @@
 import Foundation
 import agtermCore
 
-/// OnboardingLook is the onboarding's "Make it look right" step: four of Settings ▸ Appearance's choices as dialog rows.
-/// The window shows each change as a preview, the way Settings' own does, so `settings` keeps its values until Next.
+/// OnboardingLook is the onboarding's "Make it look right" step: four of Settings ▸ Appearance's choices and Settings ▸
+/// Interface's dialog style as dialog rows. The window shows each change as a preview, the way Settings' own does, and the
+/// step itself is drawn in the style tried, so `settings` keeps its values until Next.
 public struct OnboardingLook: Equatable, Sendable {
     public enum Mode: Int, CaseIterable, Sendable { case followWindows, alwaysDark, oneTheme }
 
@@ -21,11 +22,13 @@ public struct OnboardingLook: Equatable, Sendable {
     public var appearance: Appearance
     public var points: Float
     public var density: SidebarDensity
+    public var dialog: DialogStyle
 
-    public init(appearance: Appearance, points: Float, density: SidebarDensity) {
+    public init(appearance: Appearance, points: Float, density: SidebarDensity, dialog: DialogStyle = .classic) {
         self.appearance = appearance
         self.points = points
         self.density = density
+        self.dialog = dialog
     }
 
     /// mode is One theme while the appearance follows neither Windows nor dark, as a new profile's does.
@@ -38,6 +41,7 @@ public struct OnboardingLook: Equatable, Sendable {
     public static let modeLabels = ["Follow Windows", "Always dark", "One theme"]
     public static let sizeLabels = ["Smaller", "Normal", "Larger"]
     public static let densityLabels = ["Compact", "Normal"]
+    public static let dialogLabels = ["Classic", "Terminal"]
     public static let defaultTheme = "agterm default"
 
     /// rows are the step's rows for this look; `themes` are the theme catalog's names, after the built-in colors. Follow
@@ -56,6 +60,7 @@ public struct OnboardingLook: Equatable, Sendable {
             AppDialog.Row(id: "size", kind: .segments, label: "Text size", options: Self.sizeLabels, value: size?.rawValue ?? -1),
             AppDialog.Row(id: "sidebar", kind: .segments, label: "Sidebar", options: Self.densityLabels,
                           value: density == .compact ? 0 : 1),
+            AppDialog.Row(id: "dialogs", kind: .segments, label: "Dialogs", options: Self.dialogLabels, value: dialog == .terminal ? 1 : 0),
         ]
     }
 
@@ -77,6 +82,8 @@ public struct OnboardingLook: Equatable, Sendable {
             if let size = Size(rawValue: row.value) { next.points = size.points }
         case "sidebar":
             next.density = row.value == 0 ? .compact : .standard
+        case "dialogs":
+            next.dialog = row.value == 1 ? .terminal : .classic
         default: break
         }
         return next

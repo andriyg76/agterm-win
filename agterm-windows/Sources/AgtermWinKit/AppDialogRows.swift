@@ -46,9 +46,9 @@ public struct DialogRows: Equatable, Sendable {
     public private(set) var rows: [AppDialog.Row]
     public private(set) var focus: Int?
 
-    public init(_ rows: [AppDialog.Row]) {
+    public init(_ rows: [AppDialog.Row], focus id: String? = nil) {
         self.rows = rows
-        focus = rows.firstIndex(where: \.reachable)
+        focus = rows.firstIndex { $0.id == id && $0.reachable } ?? rows.firstIndex(where: \.reachable)
     }
 
     public enum Key: Equatable, Sendable { case up, down, left, right, space, tab, backTab }

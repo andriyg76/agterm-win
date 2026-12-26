@@ -143,41 +143,65 @@ extension NativeShell {
 
     // MARK: look
 
-    /// showLookStep offers four of Settings ▸ Appearance's choices to a new profile. Each change shows in every window
-    /// as Settings' preview does, so `settings` keeps its values, and any save meanwhile writes them, until Next keeps the
-    /// look. Skip, the close box or a window closing under it puts the kept look back.
+    /// showLookStep offers four of Settings ▸ Appearance's choices and the dialog style to a new profile. Each change shows
+    /// in every window as Settings' preview does, so `settings` keeps its values, and any save meanwhile writes them, until
+    /// Next keeps the look. Skip, the close box or a window closing under it puts the kept look back.
     private func showLookStep() {
+        let kept = OnboardingLook(appearance: settings.appearance, points: settings.fontPoints, density: settings.interface.density,
+                                  dialog: settings.interface.dialog)
+        for shell in NativeApp.shells { shell.showLookSample(true) }
+        presentLook(kept: kept, look: kept, themeRow: nil, focus: nil)
+    }
+
+    /// presentLook shows the look step with `look`'s values. Another dialog style draws the step again in that style, with
+    /// the keyboard on the same row and the window behind still showing the look.
+    private func presentLook(kept: OnboardingLook, look start: OnboardingLook, themeRow startRow: String?, focus: String?) {
         let themes = TerminalAppearance.themes.catalog.names
-        let kept = OnboardingLook(appearance: settings.appearance, points: settings.fontPoints, density: settings.interface.density)
-        var look = kept
+        var look = start
         var dialog = AppDialog(title: "Make it look right",
                                message: "The window behind shows each change.\nFonts, cursor and colors are in Settings → Appearance.",
                                buttons: [ControlAskButton(id: "skip", label: "Skip"), ControlAskButton(id: "next", label: "Next")],
                                defaultID: "next", cancelID: "skip")
-        dialog.rows = kept.rows(themes: themes)
+        dialog.rows = look.rows(themes: themes)
         dialog.placement = .aside
         dialog.footnote = footnote(.look)
-        for shell in NativeApp.shells { shell.showLookSample(true) }
+        dialog.focusRow = focus
         // under Follow Windows the window shows the theme row last changed, even the one Windows' mode does not use now
-        var themeRow: String?
-        present(dialog, changed: { row in
+        var themeRow = startRow
+        var restyled = false
+        var live: LiveDialog?
+        live = presentLive(dialog, changed: { row in
             look = look.setting(row, themes: themes)
+            if row.id == "dialogs" {
+                NativeShell.trialDialogStyle = look.dialog
+                restyled = true
+                // the card is still in the control's notification: it closes once that returns
+                DispatchQueue.main.async { live?.dismiss() }
+                return nil
+            }
             if row.id == "mode" { themeRow = nil } else if row.id == "theme" || row.id == "darkTheme" { themeRow = row.id }
             for shell in NativeApp.shells { shell.previewLook(look.shown(after: themeRow)) }
             return row.id == "mode" ? look.rows(themes: themes) : nil
         }) { [weak self] answer in
+            guard let self else { return }
+            if restyled, answer.buttonID == nil {
+                presentLook(kept: kept, look: look, themeRow: themeRow, focus: "dialogs")
+                return
+            }
+            NativeShell.trialDialogStyle = nil
             if answer.buttonID == "next" {
                 NativeApp.settings.appearance = look.appearance
                 if look.points != kept.points { NativeApp.settings.fontPoints = look.points }
                 NativeApp.settings.interface.density = look.density
+                NativeApp.settings.interface.dialog = look.dialog
             }
-            if answer.buttonID != nil { self?.settle(.look) }
+            if answer.buttonID != nil { settle(.look) }
             for shell in NativeApp.shells {
                 shell.previewDensity = nil
                 shell.settingsApplied()
                 shell.showLookSample(false)
             }
-            if answer.buttonID != nil { self?.continueOnboarding() }
+            if answer.buttonID != nil { continueOnboarding() }
         }
     }
 

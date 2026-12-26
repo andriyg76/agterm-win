@@ -314,11 +314,12 @@ void nt_dialog_row_update(int32_t row, const uint16_t *label, int32_t value, int
 void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int32_t rowCount);
 // nt_ask_dialog_rows is nt_ask_dialog with `rowCount` form `rows` under the content instead of its field, list and check
 // box, `changed` told of each change, the card at the right of its owner when `aside`, and a dim `footnote` at the
-// footer's left (null: none). Returns the picked index, -2 for a card `token` closed, the rows' values in `rows`.
+// footer's left (null: none), the keyboard on row `focusRow` (-1: the usual first control). Returns the picked index, -2
+// for a card `token` closed, the rows' values in `rows`.
 int32_t nt_ask_dialog_rows(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                            const uint16_t *const *buttons, int32_t count, int32_t initial, int32_t cancel, nt_dialog_row *rows,
                            int32_t rowCount, nt_dialog_row_changed changed, void *context, int32_t aside,
-                           const uint16_t *footnote, int32_t token);
+                           const uint16_t *footnote, int32_t token, int32_t focusRow);
 // nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that
 // opens the matching `targets` URL or path and keeps the card open, an `action` button when it is not null, and `close`,
 // which Enter, Esc and the close box press. It returns 1 when `action` was pressed, else 0.

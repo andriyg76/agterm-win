@@ -783,7 +783,7 @@ final class NativeShell {
         let channel = NativeUpdates.shared.channel, offered = NativeUpdates.shared.offeredVersion, info = appBuildInfo(serverVersion: version)
         let details = info.aboutDetails(channel: channel, offered: offered), update = offered.map { WindowsUpdates.aboutButton(version: $0) }
         let links = info.aboutLinks(licensesFolder: licensesFolder(), channel: channel)
-        guard settings.interface.dialog == .classic else {
+        guard shownDialogStyle == .classic else {
             // the terminal style draws no icon: the version lines and a row of link buttons
             let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: details,
                                   buttons: (update.map { [ControlAskButton(id: "update", label: $0)] } ?? []) + [ControlAskButton(id: "close", label: "Close")],
