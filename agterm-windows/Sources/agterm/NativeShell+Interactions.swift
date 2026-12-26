@@ -136,4 +136,16 @@ extension NativeShell {
         SessionPickBook.shared.sessionEnded(session.id)
         if pickController.pendingAsk?.anchor?.sessionID == session.id { pickController.cancelAsk() }
     }
+
+    /// cameToFront gives a shown question the keyboard as the window comes to the front, after any WM_NCACTIVATE that
+    /// activates it, since Windows may send no WM_ACTIVATE or WM_SETFOCUS then. A click into a terminal's text that
+    /// brought the window forward keeps the keyboard there, and so does a field the person chose (a page, the find bar,
+    /// a rename); on the ordinary path WM_SETFOCUS has already given the question the keyboard, and this changes nothing.
+    func cameToFront() {
+        let clicked = terminalClickAt != 0 && GetTickCount64() &- terminalClickAt < 1000
+        terminalClickAt = 0
+        guard !clicked, let window, GetForegroundWindow() == window, GetActiveWindow() == window, !IsIconic(window),
+              paletteMode == nil, pickPalette == nil, let panel = windowAskPanel ?? sessionAskPanel, panel.shown else { return }
+        panel.focusUnlessAFieldHolds(window)
+    }
 }

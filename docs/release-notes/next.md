@@ -16,6 +16,11 @@
 - **`agtermctl insert --submit` presses Return only in the field that took the text.** A page that moved the keyboard
   to another of its fields between the insert and the Return got the Return there, which could send the wrong form or
   message; now such a Return is cancelled and insert answers "text inserted, Return not pressed".
+- **A question that comes while the window is behind takes the keyboard when the window comes forward.** A window
+  that opened while another app or the desktop kept the front left the keyboard in the terminal when a click on its
+  title bar or Alt+Tab later brought it forward, so typing went to the shell instead of the question's field. A click
+  into a terminal's text keeps the keyboard there, and a field you chose yourself, such as a page, the find bar or a
+  rename, keeps it too.
 
 ## Infrastructure
 
@@ -29,3 +34,4 @@ What's new since 0.49.3
 
 Fixes
 - agtermctl insert --submit presses Return only in the field that took the text.
+- A question that came while the window was behind takes the keyboard when the window comes forward.

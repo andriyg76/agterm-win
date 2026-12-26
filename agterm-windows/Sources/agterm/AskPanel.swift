@@ -127,7 +127,14 @@ final class AskPanel {
     /// focusIfActive takes the keyboard while the window is in front and no text field of the window holds it: the
     /// find bar, the palette or a sidebar rename keep it until they let go, as an active editor does on a Mac.
     func focusIfActive(_ shell: HWND) {
-        guard GetForegroundWindow() == shell, !owns(GetFocus()) else { return }
+        guard GetForegroundWindow() == shell else { return }
+        focusUnlessAFieldHolds(shell)
+    }
+
+    /// focusUnlessAFieldHolds takes the keyboard from the window or a terminal, never from the panel's own fields or
+    /// another text field of the window.
+    func focusUnlessAFieldHolds(_ shell: HWND) {
+        guard !owns(GetFocus()) else { return }
         if let focused = GetFocus(), focused != shell, Self.className(of: focused) != "agterm-native" { return }
         focus()
     }
