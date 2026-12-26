@@ -37,14 +37,24 @@ enum WindowsFileReplace {
         } catch {
             throw Failure(message: "cannot write \(temporary.path): \(error.localizedDescription)")
         }
-        let moved = native(temporary).withCString(encodedAs: UTF16.self) { source in
-            native(target).withCString(encodedAs: UTF16.self) { MoveFileExW(source, $0, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) }
-        }
-        guard moved else {
-            let code = GetLastError()
+        do {
+            try retryingWhileHeld({ ($0 as? MoveFailure)?.held == true }) {
+                let moved = native(temporary).withCString(encodedAs: UTF16.self) { source in
+                    native(target).withCString(encodedAs: UTF16.self) {
+                        MoveFileExW(source, $0, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                    }
+                }
+                if !moved { throw MoveFailure(code: GetLastError()) }
+            }
+        } catch let failure as MoveFailure {
             try? FileManager.default.removeItem(at: temporary)
-            throw Failure(message: "cannot replace \(target.path): Win32 error \(code)")
+            throw Failure(message: "cannot replace \(target.path): Win32 error \(failure.code)")
         }
+    }
+
+    private struct MoveFailure: Error {
+        let code: DWORD
+        var held: Bool { code == DWORD(ERROR_ACCESS_DENIED) || code == DWORD(ERROR_SHARING_VIOLATION) }
     }
 
     private static func native(_ url: URL) -> String {

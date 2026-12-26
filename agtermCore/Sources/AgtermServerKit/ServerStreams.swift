@@ -31,6 +31,12 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// dispatch runs a page's bridge request through the server's own dispatcher.
     var dispatch: ((ControlRequest) async -> ControlResponse)?
     var catalogStreams: [CatalogStream] = []
+    /// freshListing settles a `zmx list` begun after the call. A new subscriber's first snapshot waits for it, up to
+    /// `freshListingLimit`: a phone resubscribes right after an attach exits to learn whether the pane is gone, and
+    /// a listing from before the exit still shows its daemon.
+    var freshListing: (@MainActor () async -> Void)?
+    var freshListingLimit: Duration = .seconds(1)
+    private var stopped = false
     var catalogHeartbeat: Task<Void, Never>?
     /// catalogWorkspaces projects the store's workspaces into the catalog, with each session's activity when asked.
     var catalogWorkspaces: @MainActor (Bool) -> [CatalogWorkspace] = { _ in [] }
@@ -284,7 +290,16 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
             adoptPresentationStream(descriptor: conn, session: session)
         case .catalogSubscribe:
             guard written, response.ok else { return false }
-            adoptCatalogStream(descriptor: conn)
+            guard let freshListing else {
+                adoptCatalogStream(descriptor: conn)
+                break
+            }
+            let limit = freshListingLimit
+            Task(priority: .high) { [weak self] in
+                await Self.within(limit, freshListing)
+                guard let self, !self.stopped else { return UnixSocket.closeSocket(conn) }
+                adoptCatalogStream(descriptor: conn)
+            }
         case .sessionOverlayJobRun:
             guard response.ok, let job = response.result?.id else { return false }
             guard written else {
@@ -307,7 +322,28 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         return true
     }
 
+    /// within returns when `work` does or `limit` passes, whichever is first; `work` goes on regardless.
+    private static func within(_ limit: Duration, _ work: @escaping @MainActor () async -> Void) async {
+        var done = false
+        await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
+            let finish = { @MainActor in
+                guard !done else { return }
+                done = true
+                finished.resume()
+            }
+            Task { @MainActor in
+                await work()
+                finish()
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: limit)
+                finish()
+            }
+        }
+    }
+
     func shutdown() {
+        stopped = true
         mailRelay.stop()
         shutdownPresentationStreams()
         shutdownCatalogStreams()

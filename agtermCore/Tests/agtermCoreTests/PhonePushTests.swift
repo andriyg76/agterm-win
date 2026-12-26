@@ -4,6 +4,11 @@ import Testing
 
 @MainActor
 struct PhonePushTests {
+    // every wait's bound: a full parallel run on a loaded Windows VM held main-actor work back for minutes
+    nonisolated static let patience: Duration = .seconds(600)
+    // a question outlives such a hold-up, under the alert's 3600 s cap
+    static let askLife: TimeInterval = 3000
+
     actor Relay {
         var alerts: [PhonePush.Alert] = []
         var answer: PhonePush.Answer = .sent
@@ -27,28 +32,46 @@ struct PhonePushTests {
         }
 
         func taken(_ count: Int) async -> Bool {
-            var attempts = 0
-            while alerts.count < count, attempts < 6000 {
-                attempts += 1
+            let deadline = ContinuousClock.now + PhonePushTests.patience
+            while alerts.count < count, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
             return alerts.count >= count
         }
     }
 
+    // resumed by the settle itself: in a full parallel run the main actor queues PhonePush's task behind every other
+    // suite's main-actor work for minutes, so a polling deadline failed there and hung on Windows
     @MainActor
     final class Settled {
-        var count = 0
+        private var count = 0
         private var awaited = 0
+        private var waiter: CheckedContinuation<Bool, Never>?
+
+        func settle() {
+            count += 1
+            if count >= awaited, let waiter {
+                self.waiter = nil
+                waiter.resume(returning: true)
+            }
+        }
 
         func next() async -> Bool {
             awaited += 1
-            var attempts = 0
-            while count < awaited, attempts < 6000 {
-                attempts += 1
-                try? await Task.sleep(for: .milliseconds(5))
+            guard count < awaited else { return true }
+            let target = awaited
+            let guardrail = Task { [weak self] in
+                try? await Task.sleep(for: PhonePushTests.patience)
+                self?.expire(target)
             }
-            return count >= awaited
+            defer { guardrail.cancel() }
+            return await withCheckedContinuation { waiter = $0 }
+        }
+
+        private func expire(_ target: Int) {
+            guard awaited == target, count < target, let waiter else { return }
+            self.waiter = nil
+            waiter.resume(returning: false)
         }
     }
 
@@ -59,9 +82,8 @@ struct PhonePushTests {
 
         func wait() async -> Bool {
             waiting += 1
-            var attempts = 0
-            while !opened, attempts < 6000 {
-                attempts += 1
+            let deadline = ContinuousClock.now + PhonePushTests.patience
+            while !opened, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
             return false
@@ -79,9 +101,8 @@ struct PhonePushTests {
         func wait() async {
             waiting += 1
             let mine = waiting
-            var attempts = 0
-            while released < mine, attempts < 6000 {
-                attempts += 1
+            let deadline = ContinuousClock.now + PhonePushTests.patience
+            while released < mine, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
             resumed += 1
@@ -89,9 +110,8 @@ struct PhonePushTests {
 
         func drain() async -> Bool {
             released = waiting
-            var attempts = 0
-            while resumed < waiting, attempts < 6000 {
-                attempts += 1
+            let deadline = ContinuousClock.now + PhonePushTests.patience
+            while resumed < waiting, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
             return resumed == waiting
@@ -100,17 +120,18 @@ struct PhonePushTests {
         func pass() async -> Bool {
             let target = waiting
             released = target
-            var attempts = 0
-            while waiting == target, attempts < 6000 {
-                attempts += 1
+            let deadline = ContinuousClock.now + PhonePushTests.patience
+            while waiting == target, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(5))
             }
             return waiting > target
         }
     }
 
+    // real time plus what a test skips: openAgentAsk and the holds read the real clock, PhonePush reads this one
     final class Clock: @unchecked Sendable {
-        var now = Date()
+        var skipped: TimeInterval = 0
+        var now: Date { Date().addingTimeInterval(skipped) }
     }
 
     static let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI= agterm-phone"
@@ -147,7 +168,7 @@ struct PhonePushTests {
         push.windowOf = { _ in window }
         push.paneQuiet = { _, _ in true }
         let settled = settled
-        push.settled = { settled.count += 1 }
+        push.settled = { settled.settle() }
     }
 
     private func enroll(_ text: String = Self.key, registration: String = "reg_1") throws {
@@ -164,7 +185,7 @@ struct PhonePushTests {
     private func ask() -> PendingAsk {
         var ask = PendingAsk(id: UUID().uuidString, title: "where?", buttons: [ControlAskButton(id: "send", label: "Send")],
                              form: .choices(AskChoiceForm(choices: [ControlAskChoice(id: "0", label: "Mac")], other: nil)))
-        ask.deadline = clock.now.addingTimeInterval(180)
+        ask.deadline = clock.now.addingTimeInterval(Self.askLife)
         return ask
     }
 
@@ -196,7 +217,7 @@ struct PhonePushTests {
         #expect(alert.session == session.id.uuidString.lowercased())
         #expect(alert.pane == session.paneIdentity.uuidString.lowercased())
         #expect(alert.question == pending.id)
-        #expect((left...180).contains(alert.expiresIn))
+        #expect((left...Int(Self.askLife)).contains(alert.expiresIn))
     }
 
     @Test func aBlockedStatusAloneAlertsOnceWithNoQuestion() async throws {
@@ -243,7 +264,7 @@ struct PhonePushTests {
         block(session)
         #expect(await relay.alerts.count == 1)
         host.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
-        clock.now += PhonePush.repeatQuiet
+        clock.skipped += PhonePush.repeatQuiet
         block(session)
         #expect(await settled.next())
         #expect(await relay.alerts.count == 2)
@@ -596,9 +617,8 @@ struct PhonePushTests {
         let gate = Gate()
         push.paneQuiet = { _, _ in await gate.wait() }
         for index in 0...PhonePush.inFlightLimit { block(try session("s\(index)")) }
-        var attempts = 0
-        while gate.waiting < PhonePush.inFlightLimit, attempts < 6000 {
-            attempts += 1
+        let deadline = ContinuousClock.now + PhonePushTests.patience
+        while gate.waiting < PhonePush.inFlightLimit, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(gate.waiting == PhonePush.inFlightLimit)
