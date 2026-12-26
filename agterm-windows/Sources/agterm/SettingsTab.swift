@@ -7,11 +7,15 @@ enum SettingsTab: String, CaseIterable {
     case agentStatus
     case keyMapping
     case phones
+    /// ssh is ssh:// links and the Windows SSH agent (#909), apart from System's Windows-wide choices
+    case ssh
+    case system
 
     var title: String {
         switch self {
         case .agentStatus: "Agent Status"
         case .keyMapping: "Key Mapping"
+        case .ssh: "SSH"
         default: rawValue.capitalized
         }
     }

@@ -20,14 +20,16 @@ struct OnboardingStepTests {
         #expect(OnboardingStep.next(after: Int.max) == nil)
     }
 
-    @Test func aProfileThatSkippedTheHooksIsOfferedThemOnceMore() {
+    @Test func aProfileThatSkippedTheHooksIsOfferedThemOnceMoreThenTheSystemStep() {
         let migrated = OnboardingStep.progress(saved: nil, welcomeShown: true, hasPriorState: true)
         #expect(OnboardingStep.next(after: migrated) == .agents)
         #expect(OnboardingStep.next(after: 0) == .agents)
         #expect(OnboardingStep.next(after: 1) == .agents)
-        #expect(OnboardingStep.next(after: 2) == nil)
-        // hooks agterm keeps up to date leave nothing to ask
-        #expect(OnboardingStep.next(after: 1, hooksOn: true) == nil)
+        #expect(OnboardingStep.next(after: 2) == .system)
+        #expect(OnboardingStep.next(after: 3) == nil)
+        // hooks agterm keeps up to date leave only the system step to ask
+        #expect(OnboardingStep.next(after: 0, hooksOn: true) == .system)
+        #expect(OnboardingStep.next(after: 1, hooksOn: true) == .system)
         #expect(OnboardingStep.allCases.map(\.rawValue) == OnboardingStep.allCases.map(\.rawValue).sorted())
     }
 

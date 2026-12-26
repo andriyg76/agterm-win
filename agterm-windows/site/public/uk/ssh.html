@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win: посилання ssh://, OpenSSH і SSH-агенти</title>
+    <meta
+      name="description"
+      content="Посилання ssh:// в agterm-win, встановлення OpenSSH у Windows, SSH-ключі та який SSH-агент обрати: ssh-agent Windows, 1Password, Bitwarden, KeePassXC, Pageant, Gpg4win."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win: посилання ssh:// і SSH-агенти" />
+    <meta
+      property="og:description"
+      content="Посилання ssh:// в agterm-win, встановлення OpenSSH у Windows, SSH-ключі та який SSH-агент обрати: ssh-agent Windows, 1Password, Bitwarden, KeePassXC, Pageant, Gpg4win."
+    />
+    <meta property="og:image" content="../assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/ssh" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/ssh" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/ssh" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=14" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="./#install" class="keep">встановлення</a>
+          <a href="./#features">можливості</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">рецепти</a>
+          <a href="./#agents">API керування</a>
+          <a href="gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../ssh" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="ssh" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win · посібник</div>
+        <h1>Посилання ssh://, OpenSSH і SSH-агенти</h1>
+        <p class="lede">
+          agterm-win відкриває посилання <code>ssh://</code> як сесії з ssh. Ця сторінка про те, що для цього потрібно:
+          клієнт OpenSSH, ключ і SSH-агент, який тримає ключ розблокованим, щоб вхід не питав щоразу.
+        </p>
+        <p class="toc">
+          <a href="#links">Посилання ssh://</a> · <a href="#install">Встановлення OpenSSH</a> · <a href="#keys">Ключі</a> ·
+          <a href="#agents">SSH-агенти</a> · <a href="#wsl-docker">WSL, Docker і віддалені хости</a>
+        </p>
+      </div>
+
+      <section id="links">
+        <div class="wrap">
+          <h2><a class="anchor" href="#links">Посилання ssh://</a></h2>
+          <p class="sub">Посилання на кшталт <code>ssh://dev@build.example.com:2222</code> відкриває нову сесію з назвою <code>dev@build.example.com:2222</code>.</p>
+          <ul>
+            <li><strong>У панелі</strong> — Ctrl+клік по посиланню.</li>
+            <li><strong>Будь-де у Windows</strong> (браузер, пошта, чат), коли agterm відкриває ssh-посилання: увімкніть
+              Settings ▸ SSH ▸ <em>Open ssh:// links in agterm</em> або задачу інсталятора <em>Open ssh:// links in agterm</em>.
+              Якщо їх уже відкриває інша програма, <em>Default Apps…</em> відкриває сторінку Windows, де можна вибрати agterm.
+              Версія з Store реєструє тип посилань сама; її вибирають на тій самій сторінці.</li>
+            <li><strong>Де запускається ssh</strong>, задає Settings ▸ SSH ▸ <em>Run ssh in</em>: OpenSSH у Windows,
+              дистрибутив WSL, контейнер Docker або будь-який віддалений хост із <code>remotes.conf</code>.</li>
+            <li>З посилання беруться лише користувач, хост і порт; посилання з чимось іще нічого не відкриває. Про невідомий
+              ключ хоста питає сам ssh. Якщо вхід не вдався, сесія лишається відкритою з повідомленням про помилку.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="wrap">
+          <h2><a class="anchor" href="#install">Встановлення OpenSSH у Windows</a></h2>
+          <p class="sub">Windows 10 (1809 і новіші) та Windows 11 мають клієнт OpenSSH як додатковий компонент, зазвичай уже встановлений.</p>
+          <ul>
+            <li><strong>З agterm:</strong> на ПК без ssh посилання пропонує <em>Install OpenSSH Client</em>, а в
+              Settings ▸ SSH є <em>Install OpenSSH…</em>. Обидва один раз просять права адміністратора.</li>
+            <li><strong>З Windows:</strong> Параметри ▸ Система ▸ Додаткові компоненти ▸ Переглянути компоненти ▸ <em>OpenSSH Client</em>.</li>
+            <li><strong>З PowerShell адміністратора:</strong>
+              <pre><span class="prompt">PS&gt; </span>Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0</pre></li>
+            <li>Новіша збірка, ніж у Windows: <code>winget install Microsoft.OpenSSH.Preview</code>. agterm спершу бере
+              <code>ssh.exe</code> з PATH.</li>
+          </ul>
+          <p>Посібник Microsoft: <a href="https://learn.microsoft.com/uk-ua/windows-server/administration/openssh/openssh_install_firstuse">Початок роботи з OpenSSH для Windows</a>.</p>
+        </div>
+      </section>
+
+      <section id="keys">
+        <div class="wrap">
+          <h2><a class="anchor" href="#keys">Ключі</a></h2>
+          <p class="sub">Ключ замінює пароль; агент запам'ятовує його парольну фразу.</p>
+          <ul>
+            <li><strong>Створити ключ</strong> (якщо ключа немає, посилання пропонує <em>Create a Key</em>):
+              <pre><span class="prompt">PS&gt; </span>ssh-keygen -t ed25519</pre></li>
+            <li><strong>Додати його на хост</strong>: у Windows немає <code>ssh-copy-id</code>; те саме робить:
+              <pre><span class="prompt">PS&gt; </span>type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh dev@host "umask 077; mkdir -p ~/.ssh; cat &gt;&gt; ~/.ssh/authorized_keys"</pre></li>
+            <li><strong>Апаратний ключ</strong> (YubiKey, Windows Hello): <code>ssh-keygen -t ed25519-sk</code> з OpenSSH 8.9 або новішим.</li>
+          </ul>
+          <p>Посібник Microsoft: <a href="https://learn.microsoft.com/uk-ua/windows-server/administration/openssh/openssh_keymanagement">Автентифікація за ключем в OpenSSH для Windows</a>.</p>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">SSH-агенти: який обрати</a></h2>
+          <p class="sub">ssh у Windows шукає агента на іменованому каналі <code>\\.\pipe\openssh-ssh-agent</code>. Обслуговувати його може лише одна програма, тож оберіть одну.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Агент</th><th>Де зберігаються ключі</th><th>Кому підходить</th></tr></thead>
+            <tbody>
+              <tr><th>ssh-agent Windows</th><td>У Windows, захищені вашим обліковим записом; після додавання лишаються й після перезапуску</td>
+                <td>Типовий вибір: нічого не треба встановлювати. Windows постачає його вимкненим; посилання пропонує <em>Turn On</em>,
+                  так само Settings ▸ SSH ▸ Windows SSH agent ▸ <em>Turn On Agent…</em> (<code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>).
+                  Він постачається з клієнтом OpenSSH: на ПК без нього (лише з ssh від Git, наприклад) цей розділ неактивний, а посилання нічого не пропонує.
+                  Ключ додає <code>ssh-add</code>, або посилання збереже ключ, який ви розблокуєте (<em>Add My Key</em>).</td></tr>
+              <tr><th><a href="https://developer.1password.com/docs/ssh/agent/">1Password</a></th><td>Ваше сховище 1Password</td>
+                <td>Ключі синхронізуються між комп'ютерами, кожне використання підтверджується через Windows Hello. Спершу вимкніть службу ssh-agent Windows.</td></tr>
+              <tr><th><a href="https://bitwarden.com/help/ssh-agent/">Bitwarden</a></th><td>Ваше сховище Bitwarden</td>
+                <td>Те саме з настільним застосунком Bitwarden; служба Windows теж має бути вимкнена.</td></tr>
+              <tr><th><a href="https://keepassxc.org/docs/KeePassXC_UserGuide#_ssh_agent">KeePassXC</a></th><td>Локальна база KeePass</td>
+                <td>Ключі без хмари: KeePassXC додає їх до ssh-agent Windows, поки база розблокована.</td></tr>
+              <tr><th><a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/">Pageant</a> (PuTTY)</th><td>Файли .ppk</td>
+                <td>Ключі, які ви вже використовуєте з PuTTY: запустіть його з <code>--openssh-config</code> і вкажіть у
+                  <code>IdentityAgent</code> файл, який він створить.</td></tr>
+              <tr><th><a href="https://www.gpg4win.org/">Gpg4win</a></th><td>GnuPG, смарт-картки</td>
+                <td>Картки OpenPGP і YubiKey у режимі PGP: <code>enable-win32-openssh-support</code> у <code>gpg-agent.conf</code>.</td></tr>
+            </tbody>
+          </table></div>
+          <p>Не знаєте, що обрати? Беріть вбудований ssh-agent Windows. 1Password або Bitwarden — якщо ви вже зберігаєте там
+            паролі й хочете ті самі ключі на кількох комп'ютерах.</p>
+          <p>Агент із підтвердженням (1Password, Bitwarden, ключі, додані через <code>ssh-add -c</code>) питає один раз на кожен вхід;
+            вікна серверів agterm входять по одному, щоб запити не накопичувались.</p>
+        </div>
+      </section>
+
+      <section id="wsl-docker">
+        <div class="wrap">
+          <h2><a class="anchor" href="#wsl-docker">WSL, Docker і віддалені хости</a></h2>
+          <p class="sub">Якщо в Run ssh in вибрано дистрибутив WSL, контейнер або віддалений хост, працює власний ssh цієї системи.</p>
+          <ul>
+            <li>Він бере ключі й агента цієї системи, а не Windows (передати їм агента Windows
+              <a href="https://github.com/andriyg76/agterm-win/issues/910">заплановано</a>).</li>
+            <li>Якщо ssh там немає, встановіть його: <code>sudo apt install openssh-client</code> у Debian чи Ubuntu,
+              <code>apk add openssh-client</code> в Alpine.</li>
+            <li>Щоб уже зараз користуватись агентом Windows із WSL, викликайте звідти ssh Windows: <code>ssh.exe dev@host</code>.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт для Windows термінала <a href="https://agterm.com">agterm</a> від Umputun, з дизайном інтерфейсу за мотивами <a href="https://github.com/yeroo/agwinterm">agwinterm</a> і підходом до хостів з <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

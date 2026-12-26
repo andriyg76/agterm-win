@@ -1,5 +1,20 @@
 ## New
 
+- **ssh:// links open in agterm** (#909). An `ssh://user@host:port` link, Ctrl+clicked in a pane or clicked anywhere in
+  Windows once Settings ▸ SSH ▸ Open ssh:// links in agterm (or the installer's task) is on, opens a new session
+  running ssh to that host. Settings ▸ SSH, a new tab, picks where ssh runs: Windows' OpenSSH, a WSL distribution, a remote of
+  `remotes.conf` or a Docker container. A PC without the OpenSSH Client is offered its install, and a link offers to
+  turn on the Windows SSH agent and keep or create a key, so later logins do not ask; a PC without that agent (only
+  Git's ssh, say) gets no offer, and Settings ▸ SSH ▸ Windows SSH agent stays disabled there. A new guide page,
+  agterm-win.gushuley.com/ssh, covers installing OpenSSH, keys and which SSH agent to use.
+- **agterm as Windows' default terminal** (#908). With Settings ▸ System ▸ Open console programs in agterm, or the
+  installer's task, a console program started outside a terminal (a `.bat`, `cmd` from Run, a tool opening a console)
+  opens as a new session in agterm instead of a console window. agterm takes the console through Windows Terminal's
+  OpenConsole.exe and its handoff proxy, now shipped beside agterm.exe; turning it off gives the choice back.
+- **Onboarding offers the default terminal and ssh:// links** (#908, #909). A new screen, shown once to every profile,
+  new or updating, offers agterm as Windows' default terminal and as the app for ssh:// links, with nothing ticked in
+  advance and the same registrations as Settings ▸ SSH and Settings ▸ System, where either is undone. Not now changes nothing. On
+  Windows 10 the screen says that the default terminal needs Windows 11.
 - **Previous and next visible session.** Navigate → Previous Visible Session and Next Visible Session, the
   `previous_visible_session` / `next_visible_session` keymap actions and `agtermctl session go --to prev-visible` /
   `--to next-visible` step through the sessions the sidebar shows, skipping the ones inside a folded workspace or under
@@ -43,6 +58,8 @@
 What's new since 0.49.2
 
 New
+- agterm can be Windows' default terminal: console programs started outside a terminal open as agterm sessions.
+- ssh:// links open in agterm, through Windows' OpenSSH, WSL, a saved remote or a Docker container.
 - Steps to the previous or next session the sidebar shows, skipping folded groups.
 - Set the sidebar panel's height from agtermctl; the panel keeps room for the session list.
 - agtermctl insert can press Return after the text.
