@@ -24,9 +24,9 @@ $shellCases["inject-local"] = {
 
     Note "agtermctl inject push, the server's agtermctl inject accept as the transport"
     $serverSocket = Join-Path $localServer.State "agterm.sock"
-    $appSocket = Join-Path $state "agterm.sock"
     $pushLog = Join-Path $Shell.Dir "inject-push.txt"
-    $pushArgs = @("inject", "push", "--socket", $appSocket, "--id", "laptop-871", "--host", "LAPTOP", "--interval", "1", "--",
+    $env:AGTERM_STATE_DIR = $state
+    $pushArgs = @("inject", "push", "--id", "laptop-871", "--host", "LAPTOP", "--interval", "1", "--",
         $localServer.Ctl, "inject", "accept", "--socket", $serverSocket)
     $script:injectPush = Start-Process -FilePath $ctl -ArgumentList ($pushArgs | % { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) `
         -RedirectStandardError $pushLog -RedirectStandardOutput (Join-Path $Shell.Dir "inject-push-out.txt") -PassThru -WindowStyle Hidden

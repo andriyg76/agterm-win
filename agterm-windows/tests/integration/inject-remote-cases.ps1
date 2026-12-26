@@ -6,7 +6,9 @@
 
 function Start-InjectPush($Shell, [string]$Id, [string[]]$Transport) {
     $pushLog = Join-Path $Shell.Dir "inject-push.txt"
-    $pushArgs = @("inject", "push", "--socket", (Join-Path $Shell.State "agterm.sock"), "--id", $Id, "--host", "AZPC", "--interval", "1", "--") + $Transport
+    # agtermctl derives the app's socket from AGTERM_STATE_DIR, as Invoke-Ctl does: on Windows it is not <state>\agterm.sock
+    $env:AGTERM_STATE_DIR = $Shell.State
+    $pushArgs = @("inject", "push", "--id", $Id, "--host", "AZPC", "--interval", "1", "--") + $Transport
     $script:injectPush = Start-Process -FilePath $ctl -ArgumentList ($pushArgs | % { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) `
         -RedirectStandardError $pushLog -RedirectStandardOutput (Join-Path $Shell.Dir "inject-push-out.txt") -PassThru -WindowStyle Hidden
     $started = Wait-Until { (Test-Path $pushLog) -and ((Get-Content $pushLog -Raw) -match "pushing to the server") } 40
