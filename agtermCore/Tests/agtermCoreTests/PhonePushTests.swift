@@ -6,6 +6,8 @@ import Testing
 struct PhonePushTests {
     // every wait's bound: a full parallel run on a loaded Windows VM held main-actor work back for minutes
     nonisolated static let patience: Duration = .seconds(600)
+    // a question outlives such a hold-up, under the alert's 3600 s cap
+    static let askLife: TimeInterval = 3000
 
     actor Relay {
         var alerts: [PhonePush.Alert] = []
@@ -183,7 +185,7 @@ struct PhonePushTests {
     private func ask() -> PendingAsk {
         var ask = PendingAsk(id: UUID().uuidString, title: "where?", buttons: [ControlAskButton(id: "send", label: "Send")],
                              form: .choices(AskChoiceForm(choices: [ControlAskChoice(id: "0", label: "Mac")], other: nil)))
-        ask.deadline = clock.now.addingTimeInterval(180)
+        ask.deadline = clock.now.addingTimeInterval(Self.askLife)
         return ask
     }
 
@@ -215,7 +217,7 @@ struct PhonePushTests {
         #expect(alert.session == session.id.uuidString.lowercased())
         #expect(alert.pane == session.paneIdentity.uuidString.lowercased())
         #expect(alert.question == pending.id)
-        #expect((left...180).contains(alert.expiresIn))
+        #expect((left...Int(Self.askLife)).contains(alert.expiresIn))
     }
 
     @Test func aBlockedStatusAloneAlertsOnceWithNoQuestion() async throws {
