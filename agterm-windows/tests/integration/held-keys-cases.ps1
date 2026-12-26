@@ -32,6 +32,30 @@ public static class AgtermHeld {
 }
 '@
 
+Add-Type -Namespace AgtermForeground -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int count);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder text, int count);
+'@
+
+# Foreign-Front is the failure when a window of another program holds the front: neither agterm's nor the case's own,
+# nor the desktop or taskbar. Such a window (an update or welcome prompt) breaks the case's setup, so the case stops
+# with its title instead of reading what the keys or clicks did not do; nothing when no such window is in front.
+function Foreign-Front($Shell) {
+    $front = [AgtermForeground.Win]::GetForegroundWindow()
+    if ($front -eq [IntPtr]::Zero) { return $null }
+    $owner = [uint32]0
+    [AgtermForeground.Win]::GetWindowThreadProcessId($front, [ref]$owner) | Out-Null
+    if ($owner -eq $Shell.Process.Id -or $owner -eq $PID) { return $null }
+    $class = New-Object System.Text.StringBuilder 64
+    [AgtermForeground.Win]::GetClassNameW($front, $class, 64) | Out-Null
+    if (@("Progman", "WorkerW", "Shell_TrayWnd") -contains "$class") { return $null }
+    $title = New-Object System.Text.StringBuilder 128
+    [AgtermForeground.Win]::GetWindowTextW($front, $title, 128) | Out-Null
+    "another window is in front: '$title' ($class)"
+}
+
 function Get-HeldCount([string]$State) { @(Get-SessionNodes $State).Count }
 
 # Close-Undoable closes a session that is not the selected one as an undoable close; false when it could not.
@@ -89,6 +113,7 @@ $shellCases["held-keys"] = {
 
     Note "a held Ctrl+Shift+T opens one session"
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     $count = Get-HeldCount $state
     [AgtermHeld]::Hold($ctrlShift, 0x54, 5)
     if (-not (Wait-HeldCount $state ($count + 1))) { $failures += "a held Ctrl+Shift+T took $count sessions to $(Get-HeldCount $state), not $($count + 1)" }
@@ -99,6 +124,7 @@ $shellCases["held-keys"] = {
     Invoke-Ctl $state @("session", "select", "--target", $nodes[0].id) | Out-Null
     Start-Sleep -Milliseconds 500
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     [AgtermHeld]::Hold([byte[]]@(0x11, 0x12), 0x27, 3)
     Start-Sleep -Milliseconds 600
     $active = [array]::IndexOf(@(Get-SessionNodes $state | ForEach-Object { [bool]$_.active }), $true)
@@ -107,6 +133,7 @@ $shellCases["held-keys"] = {
     Note "a held custom command runs once; a held leader tail steps once"
     $ticks = Join-Path $state "ticks.txt"
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     [AgtermHeld]::Hold([byte[]]@(0x11, 0x12), 0x4B, 4)
     Wait-Until { Test-Path $ticks } 5 | Out-Null
     Start-Sleep 2
@@ -115,6 +142,7 @@ $shellCases["held-keys"] = {
     Invoke-Ctl $state @("session", "select", "--target", $nodes[0].id) | Out-Null
     Start-Sleep -Milliseconds 500
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     [AgtermHeld]::Hold([byte[]]@(0x11, 0x12), 0x4C, 1)
     [AgtermHeld]::Hold([byte[]]@(), 0x4E, 3)
     Start-Sleep -Milliseconds 600
@@ -126,6 +154,7 @@ $shellCases["held-keys"] = {
     Note "a held Ctrl+Shift+Z reopens the closed session"
     while ((Get-HeldCount $state) -lt 6) { New-PowerShellSession $state | Out-Null }
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     $count = Get-HeldCount $state
     if (-not (Close-Undoable $state)) { return $failures + "an undoable close failed" }
     [AgtermHeld]::Hold($ctrlShift, 0x5A, 3)
@@ -157,6 +186,7 @@ $shellCases["held-keys"] = {
 
     Note "Ctrl+Shift+Z in a page's field stays the page's; outside its fields it reopens"
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     while ((Get-HeldCount $state) -lt 5) { New-PowerShellSession $state | Out-Null }
     $selected = @(Get-SessionNodes $state | Where-Object { $_.active })[0].id
     $page = Join-Path $Shell.Dir "held-keys-page.html"
@@ -170,6 +200,7 @@ $shellCases["held-keys"] = {
     if (-not (Wait-Until { $n = Get-Node $state $selected; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 45)) { return $failures + "the page never loaded" }
     Start-Sleep 1
     & $front
+    $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }
     $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
     if (-not $frame) { return $failures + "no page frame on screen" }
     # the strip runs along the frame's top; the textarea sits under it, the empty space below that

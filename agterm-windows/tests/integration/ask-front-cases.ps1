@@ -78,6 +78,7 @@ function Invoke-AskFront($Shell, [string]$Style, [string]$How, [switch]$Desktop)
     if ($reply.result.text -ne $Style) { return @("dialog style $Style answered $($reply | ConvertTo-Json -Compress)") }
     $window = Get-ShellWindow $Shell
     $cover = Push-Behind $window -Desktop:$Desktop
+    $foreign = Foreign-Front $Shell; if ($foreign) { Close-Cover $cover; return @($foreign) }
     if ([AgtermInput]::GetForegroundWindow() -eq $window) { Close-Cover $cover; return @("the window stayed in front, so the case cannot show a question behind it") }
 
     Note "a $Style question shown behind the window, then $How at $(Get-FrontScale $window)"
@@ -89,6 +90,7 @@ function Invoke-AskFront($Shell, [string]$Style, [string]$How, [switch]$Desktop)
     $came = Wait-Until { [AgtermInput]::GetForegroundWindow() -eq $window } 3
     Close-Cover $cover
     if (-not $came) {
+        $foreign = Foreign-Front $Shell; if ($foreign) { return @($foreign) }
         $front = [AgtermInput]::GetForegroundWindow()
         $title = New-Object System.Text.StringBuilder 128
         [AgtermAskFront.Win]::GetWindowTextW($front, $title, 128) | Out-Null
@@ -119,6 +121,7 @@ $shellCases["ask-front-click-terminal"] = {
     if (-not $left) { return @("the left pane reports no paneID") }
     $window = Get-ShellWindow $Shell
     $cover = Push-Behind $window
+    $foreign = Foreign-Front $Shell; if ($foreign) { Close-Cover $cover; return @($foreign) }
     if ([AgtermInput]::GetForegroundWindow() -eq $window) { Close-Cover $cover; return @("the window stayed in front, so the case cannot show a question behind it") }
 
     Note "a question over the left pane, then a click into the right pane's text at $(Get-FrontScale $window)"
@@ -133,7 +136,7 @@ $shellCases["ask-front-click-terminal"] = {
     $clicked = Click-At $window -120 ([int]($heightPt / 2))
     $came = Wait-Until { [AgtermInput]::GetForegroundWindow() -eq $window } 3
     Close-Cover $cover
-    if (-not $came) { return @("a click into the right pane at $clicked did not bring the window to the front") }
+    if (-not $came) { $foreign = Foreign-Front $Shell; return @($(if ($foreign) { $foreign } else { "a click into the right pane at $clicked did not bring the window to the front" })) }
     $failures = @()
     $edit = [AgtermInput]::Child($panel, "Edit")
     Start-Sleep -Seconds 1
@@ -153,6 +156,7 @@ $shellCases["pick-front"] = {
     if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
     $window = Get-ShellWindow $Shell
     $cover = Push-Behind $window
+    $foreign = Foreign-Front $Shell; if ($foreign) { Close-Cover $cover; return @($foreign) }
     if ([AgtermInput]::GetForegroundWindow() -eq $window) { Close-Cover $cover; return @("the window stayed in front, so the case cannot show a pick behind it") }
 
     Note "a pick shown behind the window, then a click on the title bar at $(Get-FrontScale $window)"
@@ -163,7 +167,7 @@ $shellCases["pick-front"] = {
     $clicked = Click-TitleBar $window
     $came = Wait-Until { [AgtermInput]::GetForegroundWindow() -eq $window } 3
     Close-Cover $cover
-    if (-not $came) { return @("a click on the title bar at $clicked did not bring the window to the front") }
+    if (-not $came) { $foreign = Foreign-Front $Shell; return @($(if ($foreign) { $foreign } else { "a click on the title bar at $clicked did not bring the window to the front" })) }
     $failures = @()
     if (-not (Wait-Until { [AgtermInput]::FocusOf($window) -eq $palette.Edit } 3)) {
         $failures += "the pick's filter did not take the keyboard after a click on the title bar (focus on $([AgtermSidebarKeys]::FocusClass($window)))"
