@@ -91,7 +91,12 @@ enum AppDialogs {
 
     /// classic runs `dialog` as the modal card; `token` lets `nt_ask_dialog_close` take it down unanswered.
     static func classic(_ dialog: AppDialog, owner: HWND?, token: Int32 = 0, changed: ((AppDialog.Row) -> [AppDialog.Row]?)? = nil) -> AppDialog.Answer {
-        if !dialog.rows.isEmpty { return classicRows(dialog, owner: owner, token: token, changed: changed) }
+        // only the rows card draws a footnote, so an onboarding step without rows takes it too
+        let plain = dialog.check == nil && dialog.field == nil && dialog.choices == nil && dialog.qr == nil && dialog.staleQR == nil
+            && dialog.destructiveID == nil && dialog.classicIDs == nil
+        if !dialog.rows.isEmpty || (dialog.footnote != nil && plain) {
+            return classicRows(dialog, owner: owner, token: token, changed: changed)
+        }
         let labels = dialog.buttons.map { Array($0.label.utf16) + [0] }
         let check = dialog.check.map { Array($0.utf16) + [0] }
         let field = dialog.field.map { Array($0.value.utf16) + [0] }
