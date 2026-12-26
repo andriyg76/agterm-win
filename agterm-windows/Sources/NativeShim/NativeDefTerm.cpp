@@ -202,13 +202,19 @@ void nt_defterm_stop(void) {
     if (stopEvent) SetEvent(stopEvent);
 }
 
-void nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms) {
+int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms) {
+    ULONGLONG start = GetTickCount64();
     refusedEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     // no callback: every hand-over is turned down in deliver
-    if (FAILED(nt_defterm_listen(clsid, nullptr, nullptr))) return;
-    if (WaitForSingleObject(refusedEvent, wait_ms) == WAIT_OBJECT_0) Sleep(200);  // the refusal's reply reaches the console host
+    if (FAILED(nt_defterm_listen(clsid, nullptr, nullptr))) return -2;
+    int32_t elapsed = -1;
+    if (WaitForSingleObject(refusedEvent, wait_ms) == WAIT_OBJECT_0) {
+        elapsed = static_cast<int32_t>(GetTickCount64() - start);
+        Sleep(200);  // the refusal's reply reaches the console host
+    }
     nt_defterm_stop();
     Sleep(100);
+    return elapsed;
 }
 
 uint32_t nt_windows_build(void) {

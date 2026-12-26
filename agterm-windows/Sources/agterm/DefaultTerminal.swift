@@ -66,8 +66,12 @@ enum DefaultTerminal {
 
     /// refuse turns down the hand-over a launch for one brings, when this agterm cannot serve (another one holds the state).
     static func refuse() {
-        nt_defterm_refuse(Array(clsid.utf16) + [0], 5000)
-        log("default terminal: refused a hand-over; Windows opens the program in its own console")
+        // at warn, so the default log shows how long a launch for a hand-over took to turn it down
+        switch nt_defterm_refuse(Array(clsid.utf16) + [0], 5000) {
+        case -2: log(.warn, "default terminal: could not register the class to refuse a hand-over")
+        case -1: log(.warn, "default terminal: no hand-over within 5 s")
+        case let ms: log(.warn, "default terminal: refused a hand-over after \(ms) ms; Windows opens the program in its own console")
+        }
     }
 
     /// take is the handoff a session's `commandLine` names, once; nil for any other command, or one taken already.
