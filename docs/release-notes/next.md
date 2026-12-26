@@ -4,18 +4,20 @@
   installer's task, a console program started outside a terminal (a `.bat`, `cmd` from Run, a tool opening a console)
   opens as a new session in agterm instead of a console window. agterm takes the console through Windows Terminal's
   OpenConsole.exe and its handoff proxy, now shipped beside agterm.exe; turning it off gives the choice back. On a PC
-  where agterm-server runs on Windows itself, such programs open in an ordinary Windows console.
+  where agterm-server runs on Windows itself, such programs open in an ordinary Windows console. The Microsoft Store
+  copy cannot be the default terminal yet; the installer and the portable copy can.
 - **ssh:// links open in agterm** (#909). An `ssh://user@host:port` link, Ctrl+clicked in a pane or clicked anywhere in
-  Windows once Settings ▸ SSH ▸ Open ssh:// links in agterm (or the installer's task) is on, opens a new session
-  running ssh to that host. Settings ▸ SSH, a new tab, picks where ssh runs: Windows' OpenSSH, a WSL distribution, a remote of
+  Windows once Settings ▸ SSH ▸ Open ssh:// links in agterm (or the installer's task) is on, opens a new session running
+  ssh to that host. Settings ▸ SSH, a new tab, picks where ssh runs: Windows' OpenSSH, a WSL distribution, a remote of
   `remotes.conf` or a Docker container. A PC without the OpenSSH Client is offered its install, and a link offers to
   turn on the Windows SSH agent and keep or create a key, so later logins do not ask; a PC without that agent (only
   Git's ssh, say) gets no offer, and Settings ▸ SSH ▸ Windows SSH agent stays disabled there. A new guide page,
   agterm-win.gushuley.com/ssh, covers installing OpenSSH, keys and which SSH agent to use.
 - **Onboarding offers the default terminal and ssh:// links** (#908, #909). A new screen, shown once to every profile,
   new or updating, offers agterm as Windows' default terminal and as the app for ssh:// links, with nothing ticked in
-  advance and the same registrations as Settings ▸ SSH and Settings ▸ System, where either is undone. Not now changes nothing. On
-  Windows 10 the screen says that the default terminal needs Windows 11.
+  advance and the same registrations as Settings ▸ SSH and Settings ▸ System, where either is undone. Not now changes
+  nothing. On Windows 10 the screen says that the default terminal needs Windows 11, and the Microsoft Store copy offers
+  only ssh:// links.
 - **Web pages opened by agents and scripts: separate or shared** (#862). Every `--url` and `--html` page now opens in a
   private profile of its own that keeps nothing, so no page reads another's cookies or storage. Settings ▸ System ▸ Web
   pages opened by agents and scripts (or `agtermctl browser profile shared`) instead opens them all in one browser on
@@ -25,8 +27,9 @@
   `agtermctl browser clear` empty that data and refuse while a page on it is open. Either way the pages run in one
   browser, so a crash of it shows an error on every open page until it is opened again.
 - **Find and a heading list in markdown pages** (#862). A markdown page has the text viewer's bar: Find, and a list of
-  its headings in place of a diff's file list. `agtermctl session overlay search` and `session overlay files --go N|HEADING`
-  work on it, and the tree reports it under `htmlOverlays[].markdownView`. Server and shared pages work the same.
+  its headings in place of a diff's file list. `agtermctl session overlay search` and `session overlay files --go
+  N|HEADING` work on it, and the tree reports it under `htmlOverlays[].markdownView`. Server and shared pages work the
+  same.
 - **Ctrl+F searches the page on top** (#862). Over a text, log, diff or markdown page, Ctrl+F opens that page's own
   Find, never the terminal's find bar under it or the browser's; over any other page it does nothing.
 - **One zoom for every page** (#862). Ctrl+plus, Ctrl+minus, Ctrl+0 and Ctrl+wheel in a page zoom every page, as on a
@@ -44,9 +47,9 @@
   panel's height in points without reloading its page, and a folded panel stays folded. Dragging the panel's top edge
   and the command now keep to agterm's limits: the session list keeps at least 160 points, and a drag down stops at
   40. The height is saved with the window.
-- **`agtermctl insert --submit` presses Return after the text** (upstream edb3af67e). In a page's field, once the text is in,
-  Return is pressed there as the Return key does, so a chat box sends it or a form submits. Exit 3 means the text went
-  in but Return was not pressed; do not insert it again.
+- **`agtermctl insert --submit` presses Return after the text** (upstream edb3af67e). In a page's field, once the text
+  is in, Return is pressed there as the Return key does, so a chat box sends it or a form submits. Exit 3 means the text
+  went in but Return was not pressed; do not insert it again.
 
 ## Fixes
 
@@ -87,7 +90,6 @@
 What's new since 0.49.2
 
 New
-- agterm can be Windows' default terminal: console programs started outside a terminal open as agterm sessions.
 - ssh:// links open in agterm, through Windows' OpenSSH, WSL, a saved remote or a Docker container.
 - Web pages opened by agents and scripts keep their data apart, or share your sign-ins if you choose.
 - Markdown pages have Find and a heading list, and every page keeps one zoom.
