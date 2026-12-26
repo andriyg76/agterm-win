@@ -4,6 +4,10 @@
   `previous_visible_session` / `next_visible_session` keymap actions and `agtermctl session go --to prev-visible` /
   `--to next-visible` step through the sessions the sidebar shows, skipping the ones inside a folded workspace or under
   a folded session. They have no shortcut by default; bind one in the keymap.
+- **Going to a session in a folded group shows it** (upstream 1a92e70ad, df6f272f5). Selecting a session inside a
+  folded workspace or under a folded session, by a key, the palette, a notification, attention or `agtermctl session
+  select`, opens its group on screen until the selection leaves, then folds it back. The saved fold does not change,
+  and `agtermctl session select --no-reveal` opens nothing.
 - **Set the sidebar panel's height from the command line** (upstream #1421). `agtermctl sidebar panel height N` sets the
   panel's height in points without reloading its page, and a folded panel stays folded. Dragging the panel's top edge
   and the command now keep to agterm's limits: the session list keeps at least 160 points, and a drag down stops at
@@ -50,6 +54,7 @@ What's new since 0.49.2
 
 New
 - Steps to the previous or next session the sidebar shows, skipping folded groups.
+- Going to a session in a folded group shows it until the selection leaves.
 - Set the sidebar panel's height from agtermctl; the panel keeps room for the session list.
 - agtermctl insert can press Return after the text.
 
