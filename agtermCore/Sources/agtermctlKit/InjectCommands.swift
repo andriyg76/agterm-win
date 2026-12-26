@@ -236,13 +236,23 @@ final class InjectPusher: @unchecked Sendable {
 /// InjectCatalogRead reads the terminal's windows once, as an all-windows viewer: every window it lists, its snapshot's
 /// workspaces in the listed order.
 enum InjectCatalogRead {
+    nonisolated(unsafe) private static var lastNote = ""
+
+    /// note says on stderr why a read gave nothing, once per change, so a push that lists nothing explains itself.
+    private static func note(_ text: String) -> [CatalogWorkspace]? {
+        if text != lastNote { StandardError.write("agtermctl: reading this terminal's windows: \(text)\n") }
+        lastNote = text
+        return nil
+    }
+
     static func workspaces(socket path: String) -> [CatalogWorkspace]? {
-        guard let fd = try? SocketClient(path: path, callTimeout: 5).connect() else { return nil }
+        let fd: Int32
+        do { fd = try SocketClient(path: path, callTimeout: 5).connect() } catch { return note("cannot connect: \(error)") }
         defer { UnixSocket.closeSocket(fd) }
         UnixSocket.setTimeouts(fd, read: 5, write: 5)
         guard var request = try? JSONEncoder().encode(ControlRequest(cmd: .catalogSubscribe)) else { return nil }
         request.append(UInt8(ascii: "\n"))
-        guard StreamBridge.sendAll(fd, request) else { return nil }
+        guard StreamBridge.sendAll(fd, request) else { return note("the request was not sent") }
         var reader = InjectLineReader()
         var pending: [Data] = []
         func next() -> Data? {
@@ -254,36 +264,47 @@ enum InjectCatalogRead {
             }
             return pending.removeFirst()
         }
-        guard let reply = next(), (try? JSONDecoder().decode(ControlResponse.self, from: reply))?.ok == true,
-              let hello = try? CatalogCodec.encode(.hello(CatalogHello(version: CatalogCodec.version, windows: true))),
-              StreamBridge.sendAll(fd, hello) else { return nil }
+        guard let reply = next() else { return note("no reply to catalog.subscribe") }
+        guard (try? JSONDecoder().decode(ControlResponse.self, from: reply))?.ok == true else {
+            return note("catalog.subscribe refused: \(String(decoding: reply.prefix(300), as: UTF8.self))")
+        }
+        guard let hello = try? CatalogCodec.encode(.hello(CatalogHello(version: CatalogCodec.version, windows: true))),
+              StreamBridge.sendAll(fd, hello) else { return note("the hello was not sent") }
         var order: [Foundation.UUID]?
         var snapshots: [Foundation.UUID: CatalogSnapshot] = [:]
         var chunks: [Foundation.UUID: [Int: String]] = [:]
+        var kinds: [String] = []
         while let line = next() {
-            guard let frame = try? JSONDecoder().decode(CatalogFrame.self, from: line) else { continue }
+            guard let frame = try? JSONDecoder().decode(CatalogFrame.self, from: line) else {
+                kinds.append("undecodable")
+                continue
+            }
+            kinds.append(String(describing: frame).prefix(40).description)
             switch frame {
             case .windows(let entries):
                 order = entries.map(\.id)
                 for entry in entries {
                     guard let wrapped = try? CatalogCodec.encode(.window(entry.id, .hello(CatalogHello(version: CatalogCodec.version)))),
-                          StreamBridge.sendAll(fd, wrapped) else { return nil }
+                          StreamBridge.sendAll(fd, wrapped) else { return note("a window hello was not sent") }
                 }
             case .window(let id, .snapshot(let snapshot)): snapshots[id] = snapshot
             case .window(let id, .chunk(let index, let data)): chunks[id, default: [:]][index] = data
             case .window(let id, .commit(_, _, let count)):
                 let parts = (0..<count).compactMap { chunks[id]?[$0] }
                 guard parts.count == count, let json = Data(base64Encoded: parts.joined()),
-                      let snapshot = try? JSONDecoder().decode(CatalogSnapshot.self, from: json) else { return nil }
+                      let snapshot = try? JSONDecoder().decode(CatalogSnapshot.self, from: json) else { return note("a chunked snapshot did not decode") }
                 snapshots[id] = snapshot
-            case .refused: return nil
+            case .refused(let reason, _): return note("refused: \(reason)")
+            case .window(let id, .refused(let reason, _)): return note("window \(id) refused: \(reason)")
             default: break
             }
             if let order, order.allSatisfy({ snapshots[$0] != nil }) {
-                return order.flatMap { snapshots[$0]?.workspaces ?? [] }
+                let workspaces = order.flatMap { snapshots[$0]?.workspaces ?? [] }
+                _ = note("\(order.count) window(s), \(workspaces.count) workspace(s), \(workspaces.flatMap(\.sessions).count) session(s)")
+                return workspaces
             }
         }
-        return nil
+        return note("the stream ended after \(kinds.prefix(8).joined(separator: ", "))")
     }
 }
 

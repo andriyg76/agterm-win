@@ -30,6 +30,7 @@ function New-InjectSession($Shell) {
     $id = New-PowerShellSession $Shell.State
     if (-not $id -or -not (Wait-Prompt $Shell.State $id)) { return "the PC's session never reached its prompt" }
     Note "the PC's session: $id"
+    Note "windows: $((Invoke-Ctl $Shell.State @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)"
     $null
 }
 
