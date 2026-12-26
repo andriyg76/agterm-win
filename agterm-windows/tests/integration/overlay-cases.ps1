@@ -451,8 +451,8 @@ $shellCases["overlay-markdown-find"] = {
     if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("Esc in the heading list closed the page") }
 
     # Ctrl+F puts the keys in the page's Find, never the terminal's find bar under it
+    # typed at once, as a user does: the first letters must not reach the page before its Find has the keys
     [AgtermInput]::Chord([byte]0x46, $false, $false)
-    Start-Sleep -Milliseconds 400
     foreach ($key in [byte[]](0x54, 0x45, 0x53, 0x54)) { [AgtermInput]::Press($key) }
     if (-not (Wait-Until { (& $view).search.query -eq "test" } 10)) {
         $failures += "typing after Ctrl+F left the search $(& $view | ConvertTo-Json -Compress) (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
@@ -516,14 +516,118 @@ $shellCases["overlay-diff-ctrl-f"] = {
     $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
     [AgtermInput]::Drag($x, $y, $x, $y)
     Start-Sleep -Milliseconds 300
+    # typed at once; on a diff a lost E would also have toggled the expanded context
     [AgtermInput]::Chord([byte]0x46, $false, $false)
-    Start-Sleep -Milliseconds 400
     foreach ($key in [byte[]](0x52, 0x45, 0x41, 0x44, 0x59)) { [AgtermInput]::Press($key) }
     $failures = @()
     if (-not (Wait-Until { (& $query) -eq "ready" } 10)) {
         $failures += "typing after Ctrl+F left the search '$(& $query)' (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
     }
     Save-Snapshot $Shell "diff-ctrl-f"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# letters typed at once after Ctrl+F land in the page's Find on every text format, page keys (e, f, n, /) included, and a
+# second Ctrl+F selects what Find holds; on a page still loading they reach neither the page's keys nor the terminal, and
+# a Ctrl+F after the load gives Find the keys; an --html page's Ctrl+F does nothing (#862)
+function Send-PageKeys([IntPtr]$Window, [byte[]]$Keys, [switch]$Find) {
+    if ($Find) { [AgtermInput]::Chord([byte]0x46, $false, $false) }
+    foreach ($key in $Keys) { [AgtermInput]::Press($key) }
+}
+function Click-Page([IntPtr]$Window) {
+    $frame = [AgtermWin32]::VisibleChildren($Window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return $false }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    $true
+}
+$shellCases["overlay-find-typing"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real input") }
+    $terminal = { [string](Invoke-Ctl $state @("session", "text", "--target", $id)).result.text }
+    $query = {
+        $p = (Get-Node $state $id).htmlOverlays[0]
+        $s = if ($p.text) { $p.text.search } elseif ($p.markdownView) { $p.markdownView.search } else { $null }
+        if ($s) { [string]$s.query } else { "" }
+    }
+    $diff = @("diff --git a/app.swift b/app.swift", "--- a/app.swift", "+++ b/app.swift", "@@ -1,3 +1,3 @@", " let a = 1",
+              "-let ready = false", "+let ready = true", " let b = 2")
+    $pages = [ordered]@{
+        text = @("--text", "notes.txt", @("fen one", "two"))
+        log = @("--text", "run.log", @("fen one", "two"))
+        diff = @("--text", "find.patch", $diff)
+        markdown = @("--markdown", "notes.md", @("# Notes", "", "fen one"))
+    }
+    $failures = @()
+    # e f n / : each also a page key when Find does not have the keyboard; the keypad's / is / on every layout
+    $letters = [byte[]](0x45, 0x46, 0x4E, 0x6F)
+    foreach ($kind in $pages.Keys) {
+        $flag, $name, $lines = $pages[$kind]
+        $path = Join-Path $Shell.Dir $name
+        Set-Content -Path $path -Encoding utf8 -Value $lines
+        $open = Invoke-Ctl $state @("session", "overlay", "open", $flag, $path, "--target", $id)
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the $kind page never loaded"; continue }
+        if (-not (Click-Page $window)) { $failures += "no visible $kind page frame"; continue }
+        Send-PageKeys $window $letters -Find
+        if (-not (Wait-Until { (& $query) -eq "efn/" } 10)) { $failures += "$kind`: typing after Ctrl+F left the search '$(& $query)'" }
+        $page = (Get-Node $state $id).htmlOverlays[0]
+        if ($page.text.expand) { $failures += "$kind`: a typed e reached the page and expanded the context" }
+        Send-PageKeys $window ([byte[]](0x58)) -Find
+        if (-not (Wait-Until { (& $query) -eq "x" } 10)) { $failures += "$kind`: a second Ctrl+F did not select the search, it reads '$(& $query)'" }
+        Save-Snapshot $Shell "find-typing-$kind"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
+    if ((& $terminal) -match "efn|EFN") { $failures += "the letters reached the terminal: $(& $terminal)" }
+
+    # a page still loading: a large diff, keys sent as soon as its frame shows
+    $big = Join-Path $Shell.Dir "big.patch"
+    $body = New-Object System.Text.StringBuilder
+    [void]$body.AppendLine("diff --git a/big.txt b/big.txt"); [void]$body.AppendLine("--- a/big.txt"); [void]$body.AppendLine("+++ b/big.txt")
+    for ($h = 0; $h -lt 4000; $h++) {
+        [void]$body.AppendLine("@@ -$($h * 10 + 1),3 +$($h * 10 + 1),3 @@"); [void]$body.AppendLine(" context line $h")
+        [void]$body.AppendLine("-old value $h ready"); [void]$body.AppendLine("+new value $h ready"); [void]$body.AppendLine(" context after $h")
+    }
+    [IO.File]::WriteAllText($big, $body.ToString())
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $big, "--target", $id)
+    if (-not $open.ok) { return $failures + @("the big diff did not open: $($open | ConvertTo-Json -Compress)") }
+    if (-not (Wait-Until { [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1 } 20)) { return $failures + @("the big diff showed no frame") }
+    $loadedBefore = (Get-Node $state $id).htmlOverlays[0].state -eq "loaded"
+    Click-Page $window | Out-Null
+    Send-PageKeys $window $letters -Find
+    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the big diff never loaded") }
+    Start-Sleep -Milliseconds 500
+    $page = (Get-Node $state $id).htmlOverlays[0]
+    if ($page.text.expand) { $failures += "loading: a typed e reached the page and expanded the context" }
+    if ((& $terminal) -match "efn|EFN") { $failures += "loading: the letters reached the terminal" }
+    # under a full CPU load Find can miss the keys of a Ctrl+F made before the page loaded; the next one gives them (#862)
+    Send-PageKeys $window ([byte[]](0x51)) -Find
+    if (-not (Wait-Until { (& $query) -match "q$" } 10)) { $failures += "loading: a Ctrl+F after the load did not give Find the keys, the search reads '$(& $query)' (loaded before the keys: $loadedBefore, focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')" }
+    Save-Snapshot $Shell "find-typing-loading"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+
+    # an --html page: Ctrl+F does nothing; its own field keeps what is typed
+    $html = Join-Path $Shell.Dir "form.html"
+    Set-Content -Path $html -Encoding utf8 -Value '<!doctype html><title>form</title><input id="f" autofocus><script>document.getElementById("f").focus()</script>'
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $html, "--js", "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the html page never loaded") }
+    Click-Page $window | Out-Null
+    Send-PageKeys $window ([byte[]](0x41, 0x42)) -Find
+    Start-Sleep -Milliseconds 800
+    $after = (Get-Node $state $id).htmlOverlays[0]
+    if (-not $after) { $failures += "Ctrl+F on an --html page closed it" }
+    elseif ($after.text -or $after.markdownView) { $failures += "Ctrl+F on an --html page opened a search: $($after | ConvertTo-Json -Compress)" }
+    if ((& $terminal) -match "\bab\b|AB") { $failures += "html: the letters reached the terminal" }
+    Save-Snapshot $Shell "find-typing-html"
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     $failures
 }

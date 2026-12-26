@@ -37,12 +37,15 @@ struct PageResource {
   ComPtr<ICoreWebView2Deferral> deferral;
 };
 
+const wchar_t *const kFocusFind = L"window.agtermTextFocusSearch && window.agtermTextFocusSearch()";
+
 struct PageView {
   HWND parent = nullptr;
   HWND host = nullptr;
   ComPtr<ICoreWebView2Controller> controller;
   ComPtr<ICoreWebView2> web;
   int32_t state = 0; // 0 loading, 1 loaded, 2 failed
+  bool findPending = false; // Ctrl+F came while loading: Find takes the keys once the document has drawn it
   wchar_t error[256]{};
   wchar_t title[512]{};
   bool canGoBack = false, canGoForward = false;
@@ -408,6 +411,12 @@ void watchProfile(PageView *view) {
   browser->numbers.push(view->profile);
 }
 
+// focusFind hands a text page's Find the keys now, or once the page loading has finished
+static void focusFind(PageView *view) {
+  if (view->web && view->state == 1) view->web->ExecuteScript(kFocusFind, nullptr);
+  else view->findPending = true;
+}
+
 LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   if (msg == kPageSetup) {
     PageView *view = pageOf(hwnd);
@@ -482,8 +491,12 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                   return S_OK;
                                 }
                                 if ((reload || find) && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                  bool first = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown;
+                                  // the browser holds the next keys until Handled is set, so a script sent first focuses a text
+                                  // page's Find before them; through the host it came after a fast typist's first letters
+                                  if (first && find) focusFind(view);
                                   args->put_Handled(TRUE);
-                                  if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
+                                  if (first) {
                                     enqueue(view, 0, find ? L"{\"agtermPageFind\":true}" : L"{\"agtermPageReload\":true}");
                                   }
                                   return S_OK;
@@ -645,12 +658,14 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                 view->state = 1;
                                 view->error[0] = 0;
                                 readLocation(view);
+                                if (view->findPending && view->web) view->web->ExecuteScript(kFocusFind, nullptr);
                               } else {
                                 COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                                 args->get_WebErrorStatus(&status);
                                 view->state = 2;
                                 swprintf_s(view->error, L"navigation failed (web error %d)", static_cast<int>(status));
                               }
+                              view->findPending = false;
                               changed(view);
                               return S_OK;
                             })
@@ -927,6 +942,10 @@ extern "C" void nt_page_navigate_url(void *page, const uint16_t *url) {
   wcscpy_s(view->pendingUrl, reinterpret_cast<const wchar_t *>(url));
   view->state = 0;
   if (view->web) view->web->Navigate(view->pendingUrl);
+}
+
+extern "C" void nt_page_focus_find(void *page) {
+  if (PageView *view = pageOf(static_cast<HWND>(page))) focusFind(view);
 }
 
 extern "C" int32_t nt_page_state(void *page) {
