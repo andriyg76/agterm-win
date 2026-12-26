@@ -88,7 +88,7 @@ struct ConfigPathsTests {
         #expect(diagnostics.isEmpty)
     }
 
-    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships Action.windowsDefaultChord
     @Test func starterKeymapConfIsCommentedAndListsActions() {
         let starter = ConfigPaths.starterKeymapConf()
         #expect(starter.contains("agterm keymap — a kitty-flavored config"))
@@ -100,7 +100,7 @@ struct ConfigPathsTests {
         #expect(starter.contains("command \"Deploy\"                    ./deploy.sh"))
         #expect(starter.contains("ctrl+shift+p"))
         #expect(!starter.contains("super"))
-        for action in BuiltinAction.allCases {
+        for action in Action.bindable {
             #expect(starter.contains("#   \(action.rawValue)"))
         }
         #expect(starter.contains("#   new_session"))
@@ -116,7 +116,7 @@ struct ConfigPathsTests {
         #expect(starter.contains("cmd+opt+down"))
         #expect(starter.contains("ctrl+opt+up"))
         #expect(starter.contains("ctrl+opt+down"))
-        for action in [BuiltinAction.focusLeftPane, .focusRightPane, .previousSession, .nextSession,
+        for action in [Action.focusLeftPane, .focusRightPane, .previousSession, .nextSession,
                        .previousAttentionSession, .nextAttentionSession] {
             let line = starter.split(separator: "\n").first { $0.contains("#   \(action.rawValue) ") }
             #expect(line?.contains("(no default)") == false, "\(action.rawValue) should print a real chord")

@@ -47,6 +47,7 @@ void *handoffContext = nullptr;
 CLSID terminalClsid = {};
 HANDLE registeredEvent = nullptr;
 HANDLE stopEvent = nullptr;
+HANDLE refusedEvent = nullptr;
 HRESULT registerResult = E_PENDING;
 
 HANDLE duplicate(HANDLE source) {
@@ -64,6 +65,7 @@ HRESULT deliver(HANDLE terminalInput, HANDLE terminalOutput, HANDLE signal, HAND
         for (HANDLE handle : handles) if (handle) CloseHandle(handle);
         CloseHandle(terminalInput);
         CloseHandle(terminalOutput);
+        if (refusedEvent) SetEvent(refusedEvent);
         return E_UNEXPECTED;
     }
     const wchar_t *title = info && info->title ? info->title : L"";
@@ -198,6 +200,21 @@ int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, v
 
 void nt_defterm_stop(void) {
     if (stopEvent) SetEvent(stopEvent);
+}
+
+int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms) {
+    ULONGLONG start = GetTickCount64();
+    refusedEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    // no callback: every hand-over is turned down in deliver
+    if (FAILED(nt_defterm_listen(clsid, nullptr, nullptr))) return -2;
+    int32_t elapsed = -1;
+    if (WaitForSingleObject(refusedEvent, wait_ms) == WAIT_OBJECT_0) {
+        elapsed = static_cast<int32_t>(GetTickCount64() - start);
+        Sleep(200);  // the refusal's reply reaches the console host
+    }
+    nt_defterm_stop();
+    Sleep(100);
+    return elapsed;
 }
 
 uint32_t nt_windows_build(void) {

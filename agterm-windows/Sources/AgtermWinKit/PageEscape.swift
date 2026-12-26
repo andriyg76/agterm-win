@@ -9,6 +9,8 @@ public enum PageEscapeKeys {
     public static let message = #"{"agtermPageEscape":true}"#
     /// reloadMessage is a browser reload key (F5, Ctrl+R) pressed in a page, which agterm reloads as the strip's Reload does.
     public static let reloadMessage = #"{"agtermPageReload":true}"#
+    /// findMessage is Ctrl+F pressed in a page, which agterm's Find takes, as it does over a terminal.
+    public static let findMessage = #"{"agtermPageFind":true}"#
 
     /// script runs after a viewer's own scripts, so its bubbling listener sees what theirs did: it drops a held key's
     /// repeats, as a Mac's viewer drops them before WebKit, so holding Esc cannot clear a search and close the page at

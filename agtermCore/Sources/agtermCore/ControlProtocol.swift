@@ -113,6 +113,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarPanelReload = "sidebar.panel.reload"
     case sidebarPanelCollapse = "sidebar.panel.collapse"
     case sidebarPanelExpand = "sidebar.panel.expand"
+    case sidebarPanelHeight = "sidebar.panel.height"
+    case sidebarPanelAttach = "sidebar.panel.attach"
     case sidebarProjectionSet = "sidebar.projection.set"
     case sidebarProjectionShow = "sidebar.projection.show"
     case sidebarProjectionDelete = "sidebar.projection.delete"
@@ -161,6 +163,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case hooksList = "hooks.list"
     case browserClear = "browser.clear"
     case browserLinks = "browser.links"
+    /// browserProfile says whether a page opened by `--url` keeps the saved store, as `--persistent` does; fork delta.
+    case browserProfile = "browser.profile"
     case serverUpdates = "server.updates"
     case configReload = "config.reload"
     case themeSet = "theme.set"
@@ -215,6 +219,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case questionPresence = "question.presence"
     /// insert types text into the focused field of a page or ask the user is looking at, refusing anything else.
     case insert = "insert"
+    /// insertSubmit is `insert` into a page, then Return in the same field; its own command so an older app refuses it.
+    case insertSubmit = "insert.submit"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
     case recentClear = "recent.clear"
@@ -394,7 +400,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var all: Bool?
     /// For `session.text` / `quick.text`: keep only the last N lines of the full buffer.
     public var lines: Int?
-    /// Direction for `session.go` (`next`|`prev`|`previous`|`first`|`last`), for `workspace.go`
+    /// Direction for `session.go` (see `SessionNavigation.init(wire:)`), for `workspace.go`
     /// (`next`|`prev`|`previous` — a workspace has no attention state and no ends to jump to), for the
     /// reorder form of `session.move` / `workspace.move` (`up`|`down`|`top`|`bottom`), and for
     /// `session.search` (`next`|`prev`|`close`), and `session.overlay.navigate` (`back`|`forward`|`browser`|`finder`).
@@ -417,7 +423,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// The desktop-notification body for `notify` (required).
     public var body: String?
     /// The program the overlay terminal runs for `session.overlay.open` (e.g. `revdiff`); also the shell
-    /// line `session.restore` pins for the next launch (mode `set` only, typed verbatim — never re-quoted).
+    /// line `session.restore` pins for the next launch or reopen (mode `set` only, typed verbatim,
+    /// never re-quoted).
     public var command: String?
     /// Whether a command surface keeps its "press any key to close" prompt after the command exits instead of
     /// closing: `session.overlay.open --wait`, and `session.new --command … --wait` (the primary session
@@ -602,7 +609,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// value is the answer `session.overlay.submit` hands back from a page, empty being a real answer, or
     /// the initial text of an `ask.open` input field.
     public var value: String?
-    /// page is the page id `session.overlay.result` reads the outcome of, instead of a program's exit status.
+    /// page is the page id `session.overlay.result` reads the outcome of, instead of a program's exit status, and
+    /// the panel page `sidebar.panel.close` and `reload` expect, refused when the window shows another.
     public var page: String?
     /// recipients are the `SESSION:PANE` addresses `msg.send --to` names; the scalar `to` keeps its navigation meaning.
     public var recipients: [String]?
@@ -955,7 +963,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var remotes: ControlRemoteList?
     public var relay: ControlRelayCommand?
     /// insert is `unconfirmed` on an `insert` refusal sent after `insertText:` when delivery could not be
-    /// confirmed: the field may have changed.
+    /// confirmed: the field may have changed. `unsubmitted`: the field holds the text and Return was not pressed.
     public var insert: String?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,

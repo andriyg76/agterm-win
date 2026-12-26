@@ -107,12 +107,18 @@ enum WinKeyHook {
         hook = nil
     }
 
+    /// down are the keys the hook saw pressed and not yet released: a low-level hook's repeats carry no repeat bit.
+    private static var down: Set<Int32> = []
+
+    fileprivate static func released(_ key: Int32) { down.remove(key) }
+
     fileprivate static func take(_ key: Int32) -> Bool {
+        let repeating = !down.insert(key).inserted
         let held = { (key: Int32) in GetAsyncKeyState(key) < 0 }
         guard held(VK_LWIN) || held(VK_RWIN), let window = GetForegroundWindow(), owns(window),
               let chord = WindowsKeymap.chord(virtualKey: key, control: held(VK_CONTROL), alt: held(VK_MENU), shift: held(VK_SHIFT), win: true)
         else { return false }
-        switch Keys.keymap.press(chord) {
+        switch Keys.keymap.press(chord, repeating: repeating) {
         case .pass: return false
         case .consumed: break
         case .command(let command): PostMessageW(window, commandMessage, WPARAM(command.rawValue), 0)
@@ -130,6 +136,10 @@ enum WinKeyHook {
 private let injectedFlag = DWORD(0x10)  // LLKHF_INJECTED
 
 private let lowLevelKeyboard: HOOKPROC = { code, wParam, lParam in
+    if code == HC_ACTION, wParam == WPARAM(WM_KEYUP) || wParam == WPARAM(WM_SYSKEYUP),
+       let info = UnsafePointer<KBDLLHOOKSTRUCT>(bitPattern: Int(lParam)) {
+        MainActor.assumeIsolated { WinKeyHook.released(Int32(info.pointee.vkCode)) }
+    }
     if code == HC_ACTION, wParam == WPARAM(WM_KEYDOWN) || wParam == WPARAM(WM_SYSKEYDOWN),
        let info = UnsafePointer<KBDLLHOOKSTRUCT>(bitPattern: Int(lParam)), info.pointee.flags & injectedFlag == 0,
        MainActor.assumeIsolated({ WinKeyHook.take(Int32(info.pointee.vkCode)) }) {

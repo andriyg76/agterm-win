@@ -81,6 +81,27 @@ struct SessionSidebarTests {
         #expect(SessionSidebar.neighbor(of: nil, in: [], forward: true) == nil)
     }
 
+    @Test func visibleStepsSkipTheRowsAFoldedGroupHides() {
+        let top = session("top"), hidden = session("hidden")
+        let open = Session(initialCwd: "/home/u", customName: "open") // a companion needs a local parent
+        let tree = store([Workspace(name: "", sessions: [top], isRoot: true), Workspace(name: "dev", sessions: [open]),
+                          Workspace(name: "folded", sessions: [hidden], isExpanded: false)])
+        guard case .success(let companion) = tree.addCompanion(to: open.id, options: CompanionOptions(name: "logs", select: false)) else {
+            Issue.record("addCompanion refused")
+            return
+        }
+        open.isExpanded = false
+        let shown = SessionSidebar.shownSessionIDs(SessionSidebar.items(tree))
+        #expect(shown == [top.id, open.id])
+        let order = [top.id, open.id, companion.id, hidden.id]
+        #expect(SessionSidebar.visibleNeighbor(of: open.id, in: order, shown: shown, forward: true) == top.id)
+        #expect(SessionSidebar.visibleNeighbor(of: top.id, in: order, shown: shown, forward: false) == open.id)
+        // a selection folded away steps on from its own place
+        #expect(SessionSidebar.visibleNeighbor(of: companion.id, in: order, shown: shown, forward: true) == top.id)
+        #expect(SessionSidebar.visibleNeighbor(of: nil, in: order, shown: shown, forward: false) == top.id)
+        #expect(SessionSidebar.visibleNeighbor(of: top.id, in: order, shown: [top.id], forward: true) == nil)
+    }
+
     @Test func localTitlesMarkAttentionAndExit() {
         #expect(SessionSidebar.localTitle("PowerShell", exited: false, attention: false) == "PowerShell")
         #expect(SessionSidebar.localTitle("PowerShell", exited: false, attention: true) == "● PowerShell")

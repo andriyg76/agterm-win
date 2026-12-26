@@ -107,14 +107,13 @@ public enum MarkdownPage {
     }
 
     /// linkedDocument is the path a link page reads for `requested`, an absolute path already percent-decoded:
-    /// the request normalized, so its pictures come from the folder its links resolve against. Nil unless both
-    /// the request and its symlink-resolved target are markdown strictly inside the grant's root, so a
-    /// `guide.md` alias of a `.env` is refused.
+    /// the request normalized, so its pictures come from the folder its links resolve against, or resolved when
+    /// only its resolved form lies inside (an 8.3 spelling of a long root). Nil unless both the request and its
+    /// resolved target are markdown strictly inside the grant's root, so a `guide.md` alias of a `.env` is refused.
     public static func linkedDocument(_ requested: String, grant: MarkdownLinkGrant) -> String? {
         guard HtmlOverlay.isAbsolutePath(requested), isMarkdown(requested),
-              let lexical = lexicalPath(requested, folder: grant.root) else { return nil }
-        let file = real(lexical)
-        return isMarkdown(file) && strictlyInside(grant.root, file) ? lexical : nil
+              let file = localPath(requested, folder: grant.root), isMarkdown(file) else { return nil }
+        return lexicalPath(requested, folder: grant.root) ?? file
     }
 
     private static func isMarkdown(_ path: String) -> Bool {
@@ -145,13 +144,23 @@ public enum MarkdownPage {
         #endif
     }
 
-    /// localPath resolves one decoded reference against `folder`, nil unless it names a file inside it. The
-    /// lexical check runs first, so a reference outside the folder is refused without touching the filesystem.
+    /// localPath is `reference` resolved, the form to read, nil unless it lies strictly inside `folder` resolved the
+    /// same way. The lexical check runs first, so a reference outside the folder is refused without touching the
+    /// filesystem; one it refuses on the folder's own drive or share is resolved too, since Windows spells one
+    /// folder both `ANDRIJ~1` and long.
     static func localPath(_ reference: String, folder: String) -> String? {
-        guard let lexical = lexicalPath(reference, folder: folder) else { return nil }
-        guard let root = lexicalForm(folder).map({ styled(LinkPolicy.lexicallyNormalizedAbsolutePath($0), as: folder) }) else { return nil }
-        let realRoot = real(root), file = real(lexical)
-        return strictlyInside(realRoot, file) ? file : nil
+        // Windows keeps a NUL in the resolved name, so `.env\0.md` passed as markdown and opening it read `.env`
+        guard !reference.contains("\0"), let candidate = lexicalPath(reference, folder: folder) ?? onSameVolume(reference, as: folder),
+              let root = lexicalForm(folder).map({ styled(LinkPolicy.lexicallyNormalizedAbsolutePath($0), as: folder) }) else { return nil }
+        let file = real(candidate)
+        return strictlyInside(real(root), file) ? file : nil
+    }
+
+    private static func onSameVolume(_ reference: String, as folder: String) -> String? {
+        guard foldsCase, isWindows(folder), let path = lexicalForm(reference), let base = lexicalForm(folder) else { return nil }
+        let volume = { (form: String) in form.lowercased().split(separator: "/").prefix(isUNC(folder) ? 2 : 1) }
+        guard isUNC(reference) == isUNC(folder), volume(path) == volume(base) else { return nil }
+        return styled(LinkPolicy.lexicallyNormalizedAbsolutePath(path), as: folder)
     }
 
     /// lexicalPath joins one decoded reference to `folder` and normalizes it without reading the filesystem,

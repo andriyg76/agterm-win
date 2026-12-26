@@ -58,6 +58,16 @@ extension SettingsWindow {
         Task { @MainActor in await model.refresh() }
     }
 
+    /// phonesActivated rechecks a shown sshd warning when the window comes back to the front: starting OpenSSH Server or
+    /// fixing sshd's shell happens outside this tab and saves nothing here (umputun/agterm#1404).
+    func phonesActivated() {
+        guard let phones, item(.phonesList) != nil, phones.unansweredPort != nil || sshdProblem != nil else { return }
+        sshdProblem = SshdShell.current()
+        EnableWindow(item(.copySshdFix), sshdProblem?.fix.isEmpty == false)
+        showPhones()
+        Task { @MainActor in await phones.refresh() }
+    }
+
     /// phoneIdleMinutes is the picked inactivity timer; row 0 is Off.
     var phoneIdleMinutes: Int? {
         guard item(.phoneIdle) != nil else { return original.phoneIdleMinutes }

@@ -115,6 +115,13 @@ public enum WindowsPageInsert {
         ("Input.insertText", "{\"text\":\(literal(text))}")
     }
 
+    /// returnKeys is the DevTools method and the key-down and key-up parameters that press Return in the focused field,
+    /// as the Return key does: a chat box sends, a form submits, a multi-line field gets a line break.
+    public static let returnKeys: (method: String, params: [String]) = ("Input.dispatchKeyEvent", ["keyDown", "keyUp"].map {
+        "{\"type\":\"\($0)\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13,\"nativeVirtualKeyCode\":13"
+            + ($0 == "keyDown" ? ",\"text\":\"\\r\",\"unmodifiedText\":\"\\r\"}" : "}")
+    })
+
     /// answer reads a script's JSON string result.
     public static func answer(_ json: String?) -> String? {
         json.flatMap { try? JSONDecoder().decode(String.self, from: Data($0.utf8)) }

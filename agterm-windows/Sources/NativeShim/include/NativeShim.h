@@ -468,8 +468,12 @@ int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, ui
 // NT_PAGE_STATE to the top-level window, which reads it back.
 #define NT_PAGE_STATE 0x8105
 // `data_folder` is the WebView2 user data folder; null keeps WebView2's default beside the executable.
-// a page not `persistent` runs InPrivate, so nothing it stores outlives it.
-void *nt_page_create(void *parent, const uint16_t *data_folder, int32_t persistent);
+// NT_PAGE_SHARED runs InPrivate beside the other shared pages; NT_PAGE_SAVED keeps the saved profile;
+// NT_PAGE_ISOLATED runs InPrivate on a profile of its own in the browser of `data_folder`.
+#define NT_PAGE_SHARED 0
+#define NT_PAGE_SAVED 1
+#define NT_PAGE_ISOLATED 2
+void *nt_page_create(void *parent, const uint16_t *data_folder, int32_t mode);
 // nt_browser_clear removes all website data the persistent pages' profile under `data_folder` holds, then calls `done`
 // on this thread with 0, or with the failing HRESULT.
 typedef void (*nt_browser_cleared_fn)(void *context, int32_t result);
@@ -488,6 +492,8 @@ void nt_page_navigate_url(void *page, const uint16_t *url);
 /// nt_page_navigate_html loads UTF-16 document HTML in place (NavigateToString).
 void nt_page_navigate_html(void *page, const uint16_t *html);
 int32_t nt_page_state(void *page);
+/// nt_page_focus_find puts the keys in a text page's Find, at once or, on a page still loading, once it has loaded.
+void nt_page_focus_find(void *page);
 /// nt_page_title returns the UTF-16 length of the document title; writes it when `capacity` holds it all.
 int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_error is nt_page_title for the reason a failed page gives.
@@ -511,8 +517,13 @@ void nt_page_start_script(void *page, const uint16_t *script);
 /// nt_page_theme sets the theme script (or null) every later document runs at creation and again once its DOM is parsed,
 /// whatever `page_scripts`, and the canvas color 0xRRGGBB under the page, 0xFFFFFFFF for WebView2's white.
 void nt_page_theme(void *page, const uint16_t *script, uint32_t background);
+/// nt_page_took_key is whether the browser saw `key` pressed with `mods` (1 Ctrl, 2 Alt, 4 Shift) in the last 1.5 s,
+/// once: a page's own script can post a chord message, so only a press the browser saw counts.
+int32_t nt_page_took_key(void *page, int32_t key, int32_t mods);
 /// nt_page_web_focused is whether the page's document holds the keyboard focus and takes keys.
 int32_t nt_page_web_focused(void *page);
+/// nt_page_zoom shows the page at `factor`; a zoom the user makes in the page comes back as {"agtermPageZoom":factor}.
+void nt_page_zoom(void *page, double factor);
 /// nt_page_devtools calls DevTools protocol `method` with the JSON `params`; its JSON result, "null" on a failure,
 /// arrives as a message carrying `token`.
 void nt_page_devtools(void *page, const uint16_t *method, const uint16_t *params, int64_t token);
@@ -567,6 +578,11 @@ typedef void (*nt_handoff_callback)(void *context, void *input, void *output, vo
 int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
 // nt_defterm_stop revokes the class, so the console host starts its own window again.
 void nt_defterm_stop(void);
+// nt_defterm_refuse registers the class only to turn down the hand-over that started this process, at once, so the console
+// host opens the program in its own window instead of waiting for a class that never comes; it returns once a hand-over
+// was refused or `wait_ms` passed, with the class revoked: the milliseconds until the refusal, -1 when none came, or
+// -2 when the class could not be registered.
+int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms);
 // nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
 uint32_t nt_windows_build(void);
 
