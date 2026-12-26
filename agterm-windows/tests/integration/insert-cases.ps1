@@ -71,3 +71,92 @@ t.addEventListener('keydown', e => { if (e.key === 'Enter') k.textContent = (e.i
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     $failures
 }
+
+# insert --submit when the page moves focus to another field after the text is checked and before Return arrives: each
+# step waits on the page, so its scripts can run in between; Return must not reach the other field
+$shellCases["insert-submit-moved"] = {
+    param($Shell)
+    $state = $Shell.State
+    $failures = @()
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $windowID = ((Invoke-Ctl $state @("window", "list")).result.windows | Select-Object -First 1).id
+    $page = Join-Path $Shell.Dir "insert-moved.html"
+    # the field's value getter moves the keyboard to the other field once it holds the text: the insert's own check
+    # reads it last, so focus moves right after that check, before the host presses Return
+    Set-Content $page @"
+<!doctype html><title>insert moved</title><body style="font:16px sans-serif">
+<textarea id="t" autofocus rows="3" cols="40"></textarea><input id="b" value="">
+<p id="k">no key</p>
+<script>const native = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+let moved = false;
+Object.defineProperty(t, 'value', {configurable: true, set(v) { native.set.call(this, v); }, get() {
+  const v = native.get.call(this);
+  if (!moved && v.includes('move it')) { moved = true; setTimeout(() => b.focus(), 0); }
+  return v;
+}});
+t.addEventListener('keydown', e => { if (e.key === 'Enter') k.textContent = 'return in the field that took the text'; });
+b.addEventListener('keydown', e => { if (e.key === 'Enter') k.textContent = 'return in the other field'; });</script>
+"@ -Encoding UTF8
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id, "--follow")
+    if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
+    $node = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n } } 45
+    if (-not $node) { return @("the page never loaded") }
+    $pageID = $node.htmlOverlays[0].id
+    Start-Sleep 1
+    $front = Get-ShellWindow $Shell
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($front, [ref]$rect) | Out-Null
+    if (-not [AgtermInput]::Front($front, $rect.Right - 700, $rect.Top + 12)) { return @("the window did not come to the front") }
+    Start-Sleep -Milliseconds 500
+    Note "insert --submit into the field, which hands the keyboard to the other field right after the check"
+    $submitted = Invoke-Ctl $state @("insert", "--window", $windowID, "--page", $pageID, "--submit", "move it")
+    Note "insert replied $($submitted | ConvertTo-Json -Compress)"
+    if ($submitted.ok -or $submitted.result.insert -ne "unsubmitted" -or $submitted.error -notmatch "^text inserted, Return not pressed") {
+        $failures += "insert --submit with focus moved replied $($submitted | ConvertTo-Json -Compress)"
+    }
+    $text = (Invoke-Ctl $state @("session", "overlay", "page", "--text", "--target", $id)).result.document.text
+    if ($text -notmatch "no key") { $failures += "Return reached a field: the page shows '$text'" }
+    Save-Snapshot $Shell "insert-submit-moved"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# insert --submit into a form's field whose Return submits the form: the page reloads on it, taking the Return guard
+# with it, and insert still answers that Return was pressed (the guard's mark in the tab's session storage tells)
+$shellCases["insert-submit-form"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $windowID = ((Invoke-Ctl $state @("window", "list")).result.windows | Select-Object -First 1).id
+    $page = Join-Path $Shell.Dir "insert-form.html"
+    Set-Content $page @"
+<!doctype html><title>insert form</title><body style="font:16px sans-serif">
+<form method="get" action=""><input id="q" name="q" autofocus size="40"></form>
+<p id="s">not sent</p>
+<script>const sent = new URLSearchParams(location.search).get('q'); if (sent !== null) s.textContent = 'sent: ' + sent;</script>
+"@ -Encoding UTF8
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id, "--follow")
+    if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
+    $node = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n } } 45
+    if (-not $node) { return @("the page never loaded") }
+    $pageID = $node.htmlOverlays[0].id
+    Start-Sleep 1
+    $front = Get-ShellWindow $Shell
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($front, [ref]$rect) | Out-Null
+    if (-not [AgtermInput]::Front($front, $rect.Right - 700, $rect.Top + 12)) { return @("the window did not come to the front") }
+    Start-Sleep -Milliseconds 500
+    $failures = @()
+    $submitted = Invoke-Ctl $state @("insert", "--window", $windowID, "--page", $pageID, "--submit", "hello form")
+    Note "insert replied $($submitted | ConvertTo-Json -Compress)"
+    if (-not $submitted.ok) { $failures += "insert --submit into a form that reloads on Return replied $($submitted | ConvertTo-Json -Compress)" }
+    $pageText = { (Invoke-Ctl $state @("session", "overlay", "page", "--text", "--target", $id)).result.document.text }
+    Wait-Until { (& $pageText) -match "sent: hello form" } 10 | Out-Null
+    $text = & $pageText
+    if ($text -notmatch "sent: hello form") { $failures += "the form was not sent: the page shows '$text'" }
+    Save-Snapshot $Shell "insert-submit-form"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}

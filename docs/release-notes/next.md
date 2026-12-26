@@ -13,6 +13,9 @@
   or two.
 - **Pairing an iPhone no longer fails now and then on Windows.** Saving the paired phone could fail while another
   program held its file for a moment; agterm now waits that moment out.
+- **`agtermctl insert --submit` presses Return only in the field that took the text.** A page that moved the keyboard
+  to another of its fields between the insert and the Return got the Return there, which could send the wrong form or
+  message; now such a Return is cancelled and insert answers "text inserted, Return not pressed".
 
 ## Infrastructure
 
@@ -23,3 +26,6 @@
 ## Store
 
 What's new since 0.49.3
+
+Fixes
+- agtermctl insert --submit presses Return only in the field that took the text.
