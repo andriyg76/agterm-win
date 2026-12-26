@@ -123,7 +123,8 @@ public enum OnboardingPlaces {
         // places called the same (a distribution and a container both `ubuntu`)
         var taken = Set(conf.records.map(\.name))
         for index in rows.indices where !rows[index].existing {
-            guard let base = rows[index].record else { continue }
+            guard let label = rows[index].record else { continue }
+            let base = String(label.unicodeScalars.map { $0.properties.isWhitespace || $0.value < 0x20 || $0.value == 0x7f ? "-" : Character($0) })
             let suffix = switch rows[index].kind { case .wsl: "wsl"; case .docker: "docker"; case .ssh: "ssh"; case .windows: "" }
             var name = base
             if taken.contains(name) { name = "\(base)-\(suffix)" }
