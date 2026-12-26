@@ -21,6 +21,7 @@
   title bar or Alt+Tab later brought it forward, so typing went to the shell instead of the question's field. A click
   into a terminal's text keeps the keyboard there, and a field you chose yourself, such as a page, the find bar or a
   rename, keeps it too.
+- **Shift+Esc closes the palettes and the Attention list.** An Esc pressed while Shift was still down left them open.
 
 ## Infrastructure
 
@@ -35,3 +36,4 @@ What's new since 0.49.3
 Fixes
 - agtermctl insert --submit presses Return only in the field that took the text.
 - A question that came while the window was behind takes the keyboard when the window comes forward.
+- Shift+Esc closes the palettes and the Attention list.
