@@ -73,6 +73,11 @@ final class InjectPusher: @unchecked Sendable {
     private var input: FileHandle?
     private var workspaces: [CatalogWorkspace] = []
     private var consoles: [Int: InjectPaneConsole] = [:]
+    /// unacked is each stream's data the server has not yet acknowledged; a console's reader waits on `credit` while
+    /// its stream is at the window, so a viewer that stops reading holds back only its own pane.
+    private var unacked: [Int: Int] = [:]
+    private let credit = NSCondition()
+    private var lastHeard = Date()
     private let welcomed = DispatchSemaphore(value: 0)
     private var refusal: String?
 
@@ -120,6 +125,17 @@ final class InjectPusher: @unchecked Sendable {
             return 1
         }
         StandardError.write("agtermctl: pushing to the server as \(host) (\(id))\n")
+        Thread { [self] in
+            // a transport that hangs without closing: the server pings every interval, so silence means it is gone
+            while process.isRunning {
+                Thread.sleep(forTimeInterval: 1)
+                if Date().timeIntervalSince(lock.withLock({ lastHeard })) > InjectFrame.silenceLimit {
+                    StandardError.write("agtermctl: the server went silent; ending the transport\n")
+                    process.terminate()
+                    return
+                }
+            }
+        }.start()
         var sent: [CatalogWorkspace]?
         var lastPing = Date()
         while process.isRunning {
@@ -153,6 +169,7 @@ final class InjectPusher: @unchecked Sendable {
     }
 
     private func handle(_ frame: InjectFrame) {
+        lock.withLock { lastHeard = Date() }
         switch frame {
         case .welcome: welcomed.signal()
         case .refused(let reason):
@@ -162,9 +179,33 @@ final class InjectPusher: @unchecked Sendable {
         case .open(let stream, let daemon, let columns, let rows): open(stream, daemon: daemon, columns: columns, rows: rows)
         case .data(let stream, let bytes): lock.withLock { consoles[stream] }?.write(bytes)
         case .resize(let stream, let columns, let rows): lock.withLock { consoles[stream] }?.resize(columns: columns, rows: rows)
-        case .close(let stream, _): lock.withLock { consoles.removeValue(forKey: stream) }?.close()
+        case .close(let stream, _):
+            lock.withLock { consoles.removeValue(forKey: stream) }?.close()
+            settle(stream, acked: nil)
+        case .ack(let stream, let bytes): settle(stream, acked: bytes)
         case .pong, .hello, .catalog: break
         }
+    }
+
+    /// settle takes `acked` bytes off a stream's unacknowledged data, or forgets the stream for nil, and wakes its reader.
+    private func settle(_ stream: Int, acked: Int?) {
+        credit.lock()
+        if let acked { unacked[stream].map { unacked[stream] = max(0, $0 - acked) } } else { unacked.removeValue(forKey: stream) }
+        credit.broadcast()
+        credit.unlock()
+    }
+
+    /// sendData sends a console's output once its stream is under the window; false once the stream is gone.
+    private func sendData(_ stream: Int, _ bytes: Data) -> Bool {
+        credit.lock()
+        while let pending = unacked[stream], pending >= InjectFrame.window { credit.wait() }
+        guard unacked[stream] != nil else {
+            credit.unlock()
+            return false
+        }
+        unacked[stream, default: 0] += bytes.count
+        credit.unlock()
+        return send(.data(stream: stream, bytes: bytes))
     }
 
     /// open attaches a pane this terminal pushed, never anything else, in a console of its own.
@@ -173,15 +214,20 @@ final class InjectPusher: @unchecked Sendable {
             send(.close(stream: stream, reason: "\(host) does not list that pane"))
             return
         }
+        credit.lock()
+        unacked[stream] = 0
+        credit.unlock()
         do {
             let console = try InjectPaneConsole(endpoint: pane.endpoint, daemon: daemon, columns: columns, rows: rows,
-                                                onOutput: { [weak self] bytes in self?.send(.data(stream: stream, bytes: bytes)) },
+                                                onOutput: { [weak self] bytes in _ = self?.sendData(stream, bytes) },
                                                 onExit: { [weak self] in
                 guard let self, lock.withLock({ consoles.removeValue(forKey: stream) }) != nil else { return }
+                settle(stream, acked: nil)
                 send(.close(stream: stream, reason: nil))
             })
             lock.withLock { consoles[stream] = console }
         } catch {
+            settle(stream, acked: nil)
             send(.close(stream: stream, reason: "\(host) could not attach the pane: \(error)"))
         }
     }

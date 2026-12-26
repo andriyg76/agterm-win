@@ -9,11 +9,26 @@ public enum InjectRelay {
     /// `attach` passes a `ZMX_DIR` so marked to the server, which carries the attach to the pushing terminal.
     public static let directoryPrefix = "agterm-inject:"
 
-    /// pusher is the pushing terminal `directory` (a `ZMX_DIR` value) names, nil for any other value.
-    public static func pusher(ofDirectory directory: String?) -> String? {
+    /// Target is what an injected pane's `ZMX_DIR` names: the pushing terminal and the socket of the server that
+    /// lists it, which the attach line carries because a server need not serve its user's default socket.
+    public struct Target: Equatable, Sendable {
+        public let pusher: String
+        public let socket: String?
+    }
+
+    /// directory is the `ZMX_DIR` an injected pane's endpoint carries: `agterm-inject:ID` or `agterm-inject:ID@SOCKET`.
+    public static func directory(pusher: String, socket: String?) -> String {
+        directoryPrefix + pusher + (socket.map { "@" + $0 } ?? "")
+    }
+
+    /// pusher is the target `directory` (a `ZMX_DIR` value) names, nil for any other value.
+    public static func pusher(ofDirectory directory: String?) -> Target? {
         guard let directory, directory.hasPrefix(directoryPrefix) else { return nil }
-        let id = String(directory.dropFirst(directoryPrefix.count))
-        return isPusherID(id) ? id : nil
+        let body = directory.dropFirst(directoryPrefix.count)
+        let id = String(body.prefix { $0 != "@" })
+        let socket = body.count > id.count ? String(body.dropFirst(id.count + 1)) : nil
+        guard isPusherID(id), socket.map({ !$0.isEmpty }) ?? true else { return nil }
+        return Target(pusher: id, socket: socket)
     }
 
     /// isPusherID admits the ids a terminal names itself by: letters, digits, `-` and `_`, at most 64.
@@ -24,8 +39,8 @@ public enum InjectRelay {
     /// injected is a pusher's workspaces as the server lists them: named after the pushing host, and every pane's
     /// endpoint the server's `agtermctl` marked with the pusher, so a viewer attaches through the server.
     public static func injected(_ workspaces: [CatalogWorkspace], pusher: String, host: String, offline: Bool,
-                                agtermctl: String) -> [CatalogWorkspace] {
-        let endpoint = ControlZmxEndpoint(executable: agtermctl, socketDirectory: directoryPrefix + pusher)
+                                agtermctl: String, socket: String? = nil) -> [CatalogWorkspace] {
+        let endpoint = ControlZmxEndpoint(executable: agtermctl, socketDirectory: directory(pusher: pusher, socket: socket))
         return workspaces.map { workspace in
             var workspace = workspace
             workspace.name = "\(host) · \(workspace.name)" + (offline ? " (offline)" : "")
@@ -78,16 +93,24 @@ public enum InjectFrame: Equatable, Sendable {
     case resize(stream: Int, columns: Int, rows: Int)
     /// close ends a stream from either side; `reason` is said to the viewer.
     case close(stream: Int, reason: String?)
+    /// ack returns `bytes` of a stream's data that reached its viewer, the credit the terminal sends against.
+    case ack(stream: Int, bytes: Int)
     case ping
     case pong
     case refused(reason: String)
 
     public static let version = 1
+    /// window is how much of one stream's data may be on its way to the viewer unacknowledged: a pane whose viewer
+    /// stops reading stops being read on the terminal, and every other stream keeps moving.
+    public static let window = 256 * 1024
+    /// pingInterval is how often each side pings; silenceLimit is how long either takes silence for a dead connection.
+    public static let pingInterval: TimeInterval = 10
+    public static let silenceLimit: TimeInterval = 30
 }
 
 extension InjectFrame: Codable {
     private enum Keys: String, CodingKey {
-        case kind, id, host, version, workspaces, stream, daemon, columns, rows, data, reason
+        case kind, id, host, version, workspaces, stream, daemon, columns, rows, data, reason, bytes
     }
 
     public init(from decoder: Decoder) throws {
@@ -112,6 +135,7 @@ extension InjectFrame: Codable {
                            rows: try container.decode(Int.self, forKey: .rows))
         case "close":
             self = .close(stream: try container.decode(Int.self, forKey: .stream), reason: try container.decodeIfPresent(String.self, forKey: .reason))
+        case "ack": self = .ack(stream: try container.decode(Int.self, forKey: .stream), bytes: try container.decode(Int.self, forKey: .bytes))
         case "ping": self = .ping
         case "pong": self = .pong
         case "refused": self = .refused(reason: try container.decode(String.self, forKey: .reason))
@@ -153,6 +177,10 @@ extension InjectFrame: Codable {
             try container.encode("close", forKey: .kind)
             try container.encode(stream, forKey: .stream)
             try container.encodeIfPresent(reason, forKey: .reason)
+        case .ack(let stream, let bytes):
+            try container.encode("ack", forKey: .kind)
+            try container.encode(stream, forKey: .stream)
+            try container.encode(bytes, forKey: .bytes)
         case .ping: try container.encode("ping", forKey: .kind)
         case .pong: try container.encode("pong", forKey: .kind)
         case .refused(let reason):

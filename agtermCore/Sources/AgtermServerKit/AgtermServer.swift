@@ -133,6 +133,7 @@ public final class AgtermServer {
                 server?.actions.streams.adopt(conn, request: request, response: response, written: written) ?? false
             }
         })
+        server.actions.inject.socket = configuration.socketPath
         server.adopt(runner)
         try socket.start()
         server.socket = socket

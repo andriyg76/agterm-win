@@ -75,6 +75,12 @@ public final class ServerActions: ControlActions {
             return catalogWorkspaces(activity: activity) + inject.workspaces
         }
         inject.changed = { [weak self] in Task { @MainActor in self?.streams.refreshCatalogs() } }
+        // an open session reports a lost connection and keeps retrying, as #871's offline rule asks
+        inject.offline = { [weak self] sessions in
+            Task { @MainActor in
+                for stream in self?.streams.presentationStreams ?? [] where sessions.contains(stream.session) { stream.close(.stale) }
+            }
+        }
         streams.inject = inject
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
     }
@@ -82,7 +88,14 @@ public final class ServerActions: ControlActions {
     /// serve refuses a command the server does not serve, then dispatches the rest: the socket's requests and a
     /// handed-over page's bridge requests alike. The catalog is published after each, whatever it changed.
     func serve(_ request: ControlRequest) async -> ControlResponse {
+        if let refusal = inject.refusal(for: request) { return ControlResponse(ok: false, error: refusal) }
         switch request.cmd {
+        case .zmxPresent:
+            // an injected session's stream carries an empty snapshot: the iPhone attaches only once it agrees (#871)
+            if let id = request.target.flatMap(UUID.init(uuidString:)), let owner = inject.owner(of: id) {
+                guard owner.online else { return ControlResponse(ok: false, error: "\(owner.host) is offline") }
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            }
         case .injectAccept: return ControlResponse(ok: true)
         case .injectAttach:
             if let refusal = inject.attachRefusal(pusher: request.args?.window, daemon: request.target) {

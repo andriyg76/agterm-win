@@ -128,9 +128,9 @@ struct RelayAttach: ParsableCommand {
 
     func run() throws {
         let environment = ProcessInfo.processInfo.environment
-        if let pusher = InjectRelay.pusher(ofDirectory: environment["ZMX_DIR"]) {
-            let socket = try BasicOptions.parse([]).socketPath()
-            throw ExitCode(InjectAttach.run(pusher: pusher, daemon: daemon, socket: socket, fallback: fallback))
+        if let target = InjectRelay.pusher(ofDirectory: environment["ZMX_DIR"]) {
+            let socket = try target.socket ?? BasicOptions.parse([]).socketPath()
+            throw ExitCode(InjectAttach.run(pusher: target.pusher, daemon: daemon, socket: socket, fallback: fallback))
         }
         guard let window = RelayCatalog.window(ofDirectory: environment["ZMX_DIR"]) else {
             StandardError.write("agtermctl: attach serves only a relayed window's pane (ZMX_DIR=\(RelayCatalog.directoryPrefix)WINDOW)\n")

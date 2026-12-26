@@ -107,9 +107,11 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
 
     func presentationSourceExists(_ session: UUID) -> Bool {
         store.session(withID: session) != nil || store.pendingCloseSession(withID: session) != nil
+            || inject?.owner(of: session) != nil
     }
 
     func presentationSnapshot(forSession id: UUID) -> PresentationSnapshot {
+        if store.session(withID: id) == nil, inject?.owner(of: id) != nil { return PresentationSnapshot(status: nil, hud: nil) }
         var snapshot = store.presentationSnapshot(forSession: id, now: Date())
         snapshot.respawns = PresentationRespawns(epoch: originEpoch, generations: respawnGenerations[id] ?? [:])
         return snapshot
