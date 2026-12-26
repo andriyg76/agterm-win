@@ -63,7 +63,21 @@ extension SettingsWindow {
         add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 98, 312, 52, id: Control.defaultTerminalState.rawValue)
         // wider than the other buttons, so its label keeps a margin; the right edge lines up with theirs
         add("BUTTON", "Windows Settings…", Self.push, 352, 100, 140, 26, id: Control.defaultTerminalSettings.rawValue)
+
+        addCaption("Web pages opened by agents and scripts", 28, 166, 464)
+        let pages = add("COMBOBOX", "", Self.dropList, 28, 190, 312, 200, id: Control.webPages.rawValue)
+        fill(pages, Self.webPageChoices, selected: original.general.webPagesShared == true ? 1 : 0)
+        add("BUTTON", "Clear Saved Data", Self.push, 352, 189, 140, 26, id: Control.webPagesClear.rawValue)
+        add("STATIC", Self.webPagesText(shared: original.general.webPagesShared == true), Int32(SS_NOPREFIX), 28, 220, 464, 18,
+            id: Control.webPagesState.rawValue)
     }
+
+    static let webPageChoices = ["Separate for each page, nothing kept (default)", "Shared data for all pages (faster)"]
+    static func webPagesText(shared: Bool) -> String {
+        shared ? "All pages share one browser with your saved sign-ins and site data." : "Links you click always use your saved sign-ins."
+    }
+    /// clearWebData empties the saved sign-ins (`browser.clear`); nil or the refusal to show.
+    static var clearWebData: (@MainActor () async -> String?)?
 
     static func defaultTerminalText(_ state: DefaultTerminal.State) -> String {
         switch state {
@@ -133,6 +147,7 @@ extension SettingsWindow {
         // a disabled switch (no agent on this PC) keeps what was saved
         let offers = IsWindowEnabled(item(.sshAgentOffers)) ? checked(.sshAgentOffers) : original.general.offersSshAgent
         general.sshAgentOffers = offers ? nil : false
+        general.webPagesShared = row(.webPages) == 1 ? true : nil
     }
 
     /// systemCommand answers SSH's and System's controls; false for another section's.
@@ -152,9 +167,25 @@ extension SettingsWindow {
             NativeTerminal.openInBrowser(SshTools.guide + "#install")
         case Control.sshAgentGuide.rawValue where notification == BN_CLICKED:
             NativeTerminal.openInBrowser(SshTools.guide + "#agents")
+        case Control.webPages.rawValue where notification == CBN_SELCHANGE:
+            SetWindowTextW(item(.webPagesState), Array(Self.webPagesText(shared: row(.webPages) == 1).utf16) + [0])
+        case Control.webPagesClear.rawValue where notification == BN_CLICKED:
+            clearWebData()
         default: return false
         }
         return true
+    }
+
+    private func clearWebData() {
+        guard let clear = Self.clearWebData else { return }
+        EnableWindow(item(.webPagesClear), false)
+        Task { @MainActor [weak self] in
+            let refusal = await clear()
+            guard let self else { return }
+            EnableWindow(item(.webPagesClear), true)
+            let text = refusal.map { "Not cleared: \($0)." } ?? "Saved sign-ins and site data cleared."
+            SetWindowTextW(item(.webPagesState), Array(text.utf16) + [0])
+        }
     }
 
     private func runSshFix(_ script: String) {

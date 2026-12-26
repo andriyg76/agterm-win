@@ -61,9 +61,16 @@ final class PageOverlayFrame {
         return wide
     }
 
-    init(parent: HWND?, dataFolder: URL, page overlay: HtmlOverlay, tooltip: UnsafeMutableRawPointer?, onClose: @escaping () -> Void) {
-        // only a URL page keeps a login, as a Mac's HtmlOverlayRegistry.storage
-        if overlay.persistent, case .url = overlay.source { usesSavedStore = true } else { usesSavedStore = false }
+    /// `sharedProfile` is Settings ▸ System's shared web pages as the page opens: every page with a document of its own
+    /// or a site's then takes the saved profile, so pages already open keep the one they opened with.
+    init(parent: HWND?, dataFolder: URL, page overlay: HtmlOverlay, sharedProfile: Bool, tooltip: UnsafeMutableRawPointer?,
+         onClose: @escaping () -> Void) {
+        switch overlay.source {
+        // a --persistent URL page keeps a login, as a Mac's HtmlOverlayRegistry.storage
+        case .url where overlay.persistent: usesSavedStore = true
+        case .file, .url, .document, .replica: usesSavedStore = sharedProfile
+        case .image, .markdown, .text, .pdf, .unreadable: usesSavedStore = false
+        }
         self.tooltip = tooltip
         self.onClose = onClose
         self.overlay = overlay
@@ -82,8 +89,8 @@ final class PageOverlayFrame {
         let host = CreateWindowExW(0, className, nil, DWORD(WS_CHILD) | DWORD(WS_CLIPCHILDREN) | DWORD(WS_CLIPSIBLINGS),
                                    0, 0, 1, 1, parent, nil, instance, nil)
         window = host
-        // a page with its own document or a site's gets a browser of its own, so no other page reads its cookies or
-        // storage; agterm's own viewers share one
+        // a page with its own document or a site's gets an InPrivate profile of its own, so no other page reads its
+        // cookies or storage; agterm's own viewers share one; all run in the browser of the saved profile
         let mode: Int32
         switch overlay.source {
         case _ where usesSavedStore: mode = NT_PAGE_SAVED

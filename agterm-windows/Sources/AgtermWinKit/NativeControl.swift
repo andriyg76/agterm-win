@@ -133,6 +133,10 @@ public protocol NativeControlHost: AnyObject {
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
+    /// webPagesShared is Settings ▸ System ▸ Web pages opened by agents and scripts: every --url and --html page opens on
+    /// the saved store.
+    var webPagesShared: Bool { get }
+    func setWebPagesShared(_ shared: Bool)
     /// takeLead takes the lead of `pane` of session `id` from another client of its zmx daemon (`session.lead`); it
     /// answers the refusal, nil when the pane leads or is taking the lead.
     func takeLead(_ id: UUID, pane: StatusPane) -> String?
@@ -397,7 +401,17 @@ public enum NativeControl {
         }
         if let page { return page }
         if let refusal = coveredRefusal(request, host: host) { return failure(refusal) }
-        if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
+        if NativeStructure.commands.contains(request.cmd) {
+            var request = request
+            // Settings' shared web page profile opens a --url page row as --persistent, as session.overlay.open does
+            if [.sessionPage, .sessionCompanionPage].contains(request.cmd) {
+                if request.args?.url != nil, host.webPagesShared { request.args?.persistent = true }
+                // a page row on the saved store gets none while it is cleared, as session.overlay.open refuses
+                let saved = request.args?.url != nil ? request.args?.persistent == true : request.args?.html != nil && host.webPagesShared
+                if saved, host.browserClearing { return failure(BrowserClearError.clearing) }
+            }
+            return await structure(request, host: host)
+        }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
         if sidebarPanelCommands.contains(request.cmd) { return sidebarPanel(request, host: host) }
         switch request.cmd {
@@ -652,6 +666,15 @@ public enum NativeControl {
                 host.setLinkOpenMode(mode)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
+        case .browserProfile:
+            if request.target != nil || request.args?.window != nil { return failure("browser.profile takes no target or --window") }
+            switch request.args?.mode {
+            case nil: break
+            case "separate": host.setWebPagesShared(false)
+            case "shared": host.setWebPagesShared(true)
+            case let raw?: return failure("invalid web page profile: \(raw) (separate or shared)")
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.webPagesShared ? "shared" : "separate"))
         case .serverUpdates:
             if request.target != nil || request.args?.window != nil { return failure("server.updates takes no target or --window") }
             if let raw = request.args?.mode {
@@ -978,6 +1001,7 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
+                           webPageProfile: host.webPagesShared ? "shared" : "separate",
                            sidebarDensity: host.sidebarDensity.rawValue,
                            sidebarWorkspaceWeight: host.appearance.effectiveSidebarWorkspaceWeight.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,

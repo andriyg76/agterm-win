@@ -469,7 +469,7 @@ int32_t nt_hud_access_target(void *window, int64_t generation, int32_t index, ui
 #define NT_PAGE_STATE 0x8105
 // `data_folder` is the WebView2 user data folder; null keeps WebView2's default beside the executable.
 // NT_PAGE_SHARED runs InPrivate beside the other shared pages; NT_PAGE_SAVED keeps the saved profile;
-// NT_PAGE_ISOLATED runs InPrivate in a browser and folder of its own under `data_folder`, removed after it.
+// NT_PAGE_ISOLATED runs InPrivate on a profile of its own in the browser of `data_folder`.
 #define NT_PAGE_SHARED 0
 #define NT_PAGE_SAVED 1
 #define NT_PAGE_ISOLATED 2

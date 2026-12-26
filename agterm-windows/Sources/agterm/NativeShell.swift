@@ -1284,6 +1284,12 @@ final class NativeShell {
         let openedPoints = terminalPoints
         let openedSshLinks = SshLinkHandler.state != .off
         let openedDefaultTerminal = DefaultTerminal.state == .agterm
+        SettingsWindow.clearWebData = { [unowned self] in
+            // Settings names the pages to close, not the core's `persistent`, a word someone who chose shared never saw
+            let open = PageOverlayFrame.savedStorePages
+            guard open == 0 || browserClearing else { return "close the \(open == 1 ? "1 page that uses" : "\(open) pages that use") saved data first" }
+            return await clearBrowser()
+        }
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: openedPoints,
                                                          notifications: settings.notifications, general: settings.general,
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
@@ -3392,7 +3398,7 @@ final class NativeShell {
             }
         }
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: slot.page,
-                                     tooltip: tooltip) { [weak self] in
+                                     sharedProfile: webPagesShared, tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
         frame.applyTheme(pageTheme(sessionID, store: server.remote.store))
@@ -6130,6 +6136,13 @@ extension NativeShell: NativeControlHost {
         saveSettings()
     }
 
+    var webPagesShared: Bool { settings.general.webPagesShared ?? false }
+
+    func setWebPagesShared(_ shared: Bool) {
+        settings.general.webPagesShared = shared ? true : nil
+        saveSettings()
+    }
+
     /// clearBrowser empties the saved profile persistent pages share, refusing while one is open, as a Mac's
     /// clearPersistentStore. A profile no page ever created has nothing to remove.
     func clearBrowser() async -> String? {
@@ -6389,7 +6402,7 @@ extension NativeShell: NativeControlHost {
 
     func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
-                                     tooltip: tooltip) { [weak self] in
+                                     sharedProfile: webPagesShared, tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
         frame.applyTheme(pageTheme(id, store: store))

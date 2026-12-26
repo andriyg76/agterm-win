@@ -26,6 +26,13 @@
 - **`agtermctl insert --submit` presses Return after the text** (upstream edb3af67e). In a page's field, once the text is in,
   Return is pressed there as the Return key does, so a chat box sends it or a form submits. Exit 3 means the text went
   in but Return was not pressed; do not insert it again.
+- **Web pages opened by agents and scripts: separate or shared** (#862). Every `--url` and `--html` page now opens in a
+  private profile of its own that keeps nothing, so no page reads another's cookies or storage. Settings ▸ System ▸ Web pages
+  opened by agents and scripts (or `agtermctl browser profile shared`) instead opens them all in one browser on your
+  saved sign-ins and site data, which is faster: a page then signs in as you, two pages of the same site read each
+  other's cookies and local storage (an `--html` page keeps an origin, and so a local storage, of its own), and a page from another host's session gets the same data. The choice applies to pages opened after
+  Save; Clear Saved Data and `agtermctl browser clear` empty that data and refuse while a page on it is open. Either way
+  the pages run in one browser, so a crash of it shows an error on every open page until it is opened again.
 
 ## Fixes
 
