@@ -42,6 +42,13 @@ struct OnboardingPlacesTests {
         #expect(OnboardingPlaces.record(for: rows[2]) == RemotesConf.Record(name: "Ubuntu", kind: .wsl, target: "Ubuntu"))
         #expect(!rows[0].enabled && !rows[3].enabled)
     }
+
+    @Test func placesCalledTheSameAddRecordsOfTheirOwnNames() {
+        let conf = RemotesConf(records: [RemotesConf.Record(name: "ubuntu", kind: .ssh, target: "far")])
+        let rows = OnboardingPlaces.places(distributions: ["ubuntu"], running: [], docker: .containers([.init(name: "ubuntu", image: "")]),
+                                           sshHosts: ["ubuntu-docker"], conf: conf)
+        #expect(rows.dropFirst().map(\.record) == ["ubuntu-wsl", "ubuntu-docker", "ubuntu-docker-ssh"])
+    }
 }
 
 struct DialogRowsTests {
@@ -98,6 +105,6 @@ struct OnboardingSetUpLineTests {
         #expect(key.contains("host key is not trusted") && key.contains("record stays"))
         let password = OnboardingPlaces.setUpLine(host, recordAdded: false, exitCode: 255, errors: "box: Permission denied (publickey,password).")
         #expect(password.contains("key login") && !password.contains("record stays"))
-        #expect(OnboardingPlaces.setUpLine(host, recordAdded: true, exitCode: 4, errors: "") == "box: agterm-server is installed")
+        #expect(OnboardingPlaces.setUpLine(host, recordAdded: true, exitCode: 4, errors: "").contains("next log in"))
     }
 }

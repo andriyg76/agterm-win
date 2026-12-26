@@ -31,6 +31,8 @@ public enum OnboardingPlaces {
         /// existing is whether `record` is already in remotes.conf, so a tick adds nothing.
         public var existing: Bool
 
+        var isWSL: Bool { if case .wsl = kind { true } else { false } }
+
         public init(id: String, label: String, detail: String, kind: Kind, enabled: Bool = true, record: String? = nil,
                     existing: Bool = false) {
             self.id = id
@@ -117,15 +119,35 @@ public enum OnboardingPlaces {
             rows.append(Place(id: "ssh:\(host)", label: host, detail: "ssh config, not contacted", kind: .ssh,
                               record: record ?? host, existing: record != nil))
         }
+        // a record a tick adds needs a name no record and no other row has, or remotes.conf refuses the second of two
+        // places called the same (a distribution and a container both `ubuntu`)
+        var taken = Set(conf.records.map(\.name))
+        for index in rows.indices where !rows[index].existing {
+            guard let base = rows[index].record else { continue }
+            let suffix = switch rows[index].kind { case .wsl: "wsl"; case .docker: "docker"; case .ssh: "ssh"; case .windows: "" }
+            var name = base
+            if taken.contains(name) { name = "\(base)-\(suffix)" }
+            var number = 2
+            while taken.contains(name) { name = "\(base)-\(suffix)\(number)"; number += 1 }
+            rows[index].record = name
+            taken.insert(name)
+        }
         return rows
     }
 
     /// setUpLine says in one line how installing agterm-server on `place` went: `agtermctl server install`'s exit code
-    /// (0, or 3 and 4 for an install that answers after a restart), nil when it could not run or did not finish. An ssh
-    /// host that would have asked for a password or to trust its key gets what to do instead, since the install never
-    /// asks either.
+    /// (0; 3 with the agent hooks incomplete; 4 when the server starts only with the user manager's next start), nil when
+    /// it could not run or did not finish. An ssh host that would have asked for a password or to trust its key gets what
+    /// to do instead, since the install never asks either.
     public static func setUpLine(_ place: Place, recordAdded: Bool, exitCode: Int32?, errors: String) -> String {
-        if let exitCode, exitCode == 0 || exitCode == 3 || exitCode == 4 { return "\(place.label): agterm-server is installed" }
+        switch exitCode {
+        case 0: return "\(place.label): agterm-server is installed"
+        case 3: return "\(place.label): agterm-server is installed; its agent hooks are incomplete (run agterm-server install-hooks there)"
+        case 4 where place.isWSL:
+            return "\(place.label): agterm-server is installed; restart the distribution (wsl --terminate \(place.label)) to start it"
+        case 4: return "\(place.label): agterm-server is installed; it starts when you next log in there"
+        default: break
+        }
         let kept = recordAdded ? " Its remotes.conf record stays; try again in Session → Remote." : ""
         let lowered = errors.lowercased()
         if place.kind == .ssh, lowered.contains("host key verification failed") || lowered.contains("host key") && lowered.contains("not known") {
