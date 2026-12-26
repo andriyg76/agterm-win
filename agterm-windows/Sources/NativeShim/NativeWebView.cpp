@@ -3,6 +3,8 @@
 #include "../../vendor/webview2/include/WebView2.h"
 #include <wrl.h>
 
+#include "NativeBuffer.h"
+
 #include <shlwapi.h>
 #include <math.h>
 #include <stdint.h>
@@ -10,7 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include <vector>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -324,9 +325,9 @@ struct ProfileBrowser {
   UINT32 pid = 0;
   ComPtr<ICoreWebView2Environment5> env;
   EventRegistrationToken token{};
-  std::vector<unsigned> numbers;
+  shim::Buffer<unsigned> numbers;
 };
-std::vector<ProfileBrowser *> profileBrowsers;
+shim::Buffer<ProfileBrowser *> profileBrowsers;
 
 bool running(DWORD pid) {
   HANDLE process = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
@@ -385,7 +386,7 @@ void watchProfile(PageView *view) {
           browser->env->remove_BrowserProcessExited(browser->token);
           for (size_t i = 0; i < profileBrowsers.size(); ++i) {
             if (profileBrowsers[i] != browser) continue;
-            profileBrowsers.erase(profileBrowsers.begin() + static_cast<ptrdiff_t>(i));
+            profileBrowsers.remove(i);
             break;
           }
           delete browser;
@@ -398,9 +399,9 @@ void watchProfile(PageView *view) {
       delete browser;
       return;
     }
-    profileBrowsers.push_back(browser);
+    profileBrowsers.push(browser);
   }
-  browser->numbers.push_back(view->profile);
+  browser->numbers.push(view->profile);
 }
 
 LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
