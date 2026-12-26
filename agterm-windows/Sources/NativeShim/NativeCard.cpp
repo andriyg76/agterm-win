@@ -618,10 +618,18 @@ void place(Card &card, const RECT *suggested) {
             if (controls.combo) {
                 MoveWindow(controls.combo, margin + column, top, area, card.scaled(300), FALSE);
             } else {
+                // each item gets its label's width and an equal share of what is left, so a long label is not cut
+                // while a short one has room to spare; labels wider than the row split it by their widths
                 int count = spec.optionCount < maxSegments ? spec.optionCount : maxSegments;
+                int wanted[maxSegments]{}, total = 0;
+                for (int index = 0; index < count; ++index) total += wanted[index] = labelWidth(dc, card.body, controls.segments[index]) + card.scaled(24);
+                int left = margin + column, used = 0;
                 for (int index = 0; index < count; ++index) {
-                    int left = margin + column + area * index / count, right = margin + column + area * (index + 1) / count;
+                    used += wanted[index];
+                    int end = total <= area ? used + (area - total) * (index + 1) / count : area * used / total;
+                    int right = margin + column + end;
                     MoveWindow(controls.segments[index], left, top, right - left - (index + 1 < count ? 1 : 0), tall, FALSE);
+                    left = right;
                 }
             }
         }
@@ -646,23 +654,40 @@ void place(Card &card, const RECT *suggested) {
     }
     int slots = count < 2 ? 2 : count;
     int equal = (inner - gap * (slots - 1)) / slots;
+    int widths[maxButtons]{};
+    for (int index = 0; index < count; ++index) widths[index] = equal;
+    bool noteAbove = false;
     if (card.footnote) {
-        // the footnote takes the footer's left, so the buttons keep one shared natural width at the right
-        int natural = card.scaled(96);
+        // the footnote takes the footer's left: the buttons keep one shared natural width at the right, each its own
+        // width when the shared one leaves the footnote no room, and the footnote goes above them when even that does not
+        int natural = card.scaled(96), own = 0, note = labelWidth(dc, card.body, card.footnote) + gap;
         for (int index = 0; index < count; ++index) {
             int wanted = labelWidth(dc, card.body, footer[index]) + card.scaled(32);
+            if (wanted < card.scaled(96)) wanted = card.scaled(96);
+            widths[index] = wanted;
+            own += wanted + (index ? gap : 0);
             if (wanted > natural) natural = wanted;
         }
         if (natural < equal) equal = natural;
+        bool shared = count * equal + (count - 1) * gap + note <= inner;
+        noteAbove = !shared && own + note > inner;
+        for (int index = 0; index < count && (shared || noteAbove); ++index) widths[index] = equal;
     }
     bool fits = true;
-    for (int index = 0; index < count; ++index) fits = fits && labelWidth(dc, card.body, footer[index]) + card.scaled(24) <= equal;
+    for (int index = 0; index < count; ++index) fits = fits && labelWidth(dc, card.body, footer[index]) + card.scaled(24) <= widths[index];
     ReleaseDC(card.dialog, dc);
     y += margin;
+    if (card.footnote && (noteAbove || !fits)) {
+        MoveWindow(card.footnote, margin, y, inner, card.scaled(20), FALSE);
+        y += card.scaled(20) + gap;
+    }
     if (fits) {
-        x = margin + inner - (count * equal + (count - 1) * gap);
-        for (int index = 0; index < count; ++index, x += equal + gap) {
-            MoveWindow(footer[index], x - room, y - room, equal + 2 * room, height + 2 * room, FALSE);
+        int row = 0;
+        for (int index = 0; index < count; ++index) row += widths[index] + (index ? gap : 0);
+        x = margin + inner - row;
+        for (int index = 0; index < count; ++index) {
+            MoveWindow(footer[index], x - room, y - room, widths[index] + 2 * room, height + 2 * room, FALSE);
+            x += widths[index] + gap;
         }
         y += height;
     } else {
@@ -671,7 +696,7 @@ void place(Card &card, const RECT *suggested) {
         }
         y -= gap;
     }
-    if (card.footnote) {
+    if (card.footnote && fits && !noteAbove) {
         int first = margin + inner;
         for (int index = 0; index < count; ++index) {
             RECT button;
