@@ -463,7 +463,7 @@ HWND makeRowsHost(Card &card) {
         rowsClass.cbSize = sizeof(rowsClass);
         rowsClass.lpfnWndProc = rowsProcedure;
         rowsClass.hInstance = GetModuleHandleW(nullptr);
-        rowsClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        rowsClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW, which is narrow without UNICODE
         rowsClass.lpszClassName = L"agterm-card-rows";
         registered = RegisterClassExW(&rowsClass);
     }
