@@ -6,8 +6,8 @@ import agtermCore
 /// server page), builds the page, pushes model changes into it, takes its reports back, and follows a log page's file
 /// once a second while it is on screen. agterm-linux's `LinuxTextPage`, on WebView2's script channel.
 @MainActor
-final class TextPageController {
-    private let frame: PageOverlayFrame
+final class TextPageController: TextPageSteps {
+    private let page: WebOverlayPage
     private let store: AppStore
     private let sessionID: UUID
     private let pageID: UUID
@@ -15,6 +15,9 @@ final class TextPageController {
     private let line: Int?
     private let assets: PageAssets
     private let channel: ReplicaPageServeClient?
+    /// markdown builds a markdown page, which this controller then drives as a text viewer's (`text.js`'s markdown mode).
+    private let markdown: (() async -> Result<FilePageContent, PageFailure>)?
+    private var builtMarkdown: FilePageContent?
     /// onChange runs after the page wrote the model, so the shell can report it and refresh what shows it.
     var onChange: () -> Void = {}
     /// onScreen says whether the page is shown, which a log follows only while it is.
@@ -36,9 +39,10 @@ final class TextPageController {
     private var follower: Task<Void, Never>?
     private var reading = false
 
-    init(frame: PageOverlayFrame, store: AppStore, sessionID: UUID, pageID: UUID, path: String, line: Int?,
-         assets: PageAssets, channel: ReplicaPageServeClient?) {
-        self.frame = frame
+    init(page: WebOverlayPage, store: AppStore, sessionID: UUID, pageID: UUID, path: String, line: Int?,
+         assets: PageAssets, channel: ReplicaPageServeClient?,
+         markdown: (() async -> Result<FilePageContent, PageFailure>)? = nil) {
+        self.page = page
         self.store = store
         self.sessionID = sessionID
         self.pageID = pageID
@@ -46,9 +50,10 @@ final class TextPageController {
         self.line = line
         self.assets = assets
         self.channel = channel
+        self.markdown = markdown
         // TextPage.html carries its own CSP; see FilePageContent.pageScripts
-        frame.configure(scripts: assets.textScript, pageScripts: true, blockNetwork: false)
-        frame.onMessage = { [weak self] json in self?.receive(json) }
+        page.configure(scripts: markdown == nil ? assets.textScript : assets.markdownTextScript, pageScripts: true, blockNetwork: false)
+        page.onMessage = { [weak self] json in self?.receive(json) }
     }
 
     private var overlay: HtmlOverlay? {
@@ -65,7 +70,7 @@ final class TextPageController {
 
     func load(fresh: Bool = true) {
         guard !stopped, let overlay else { return }
-        guard !assets.textScript.isEmpty else { return store.failHtmlOverlay(pageID, error: "Text renderer resources are not bundled") }
+        guard !(markdown == nil ? assets.textScript : assets.markdownTextScript).isEmpty else { return store.failHtmlOverlay(pageID, error: "Text renderer resources are not bundled") }
         Task { await reload(overlay, fresh: fresh) }
     }
 
@@ -86,6 +91,27 @@ final class TextPageController {
         follower = nil
         appliedFollowing = nil
         searchRevision = -1
+        if let markdown {
+            let built: FilePageContent
+            if !fresh, let builtMarkdown {
+                built = builtMarkdown
+            } else {
+                switch await markdown() {
+                case .failure(let failure):
+                    guard mine == generation, !stopped else { return }
+                    store.failHtmlOverlay(pageID, error: failure.description)
+                    onChange()
+                    return
+                case .success(let content):
+                    guard mine == generation, !stopped else { return }
+                    builtMarkdown = content
+                    built = content
+                }
+            }
+            let shown = built.searchable(assets: assets, search: search, file: place?["file"] as? Int, anchor: anchor)
+            page.load(document: shown.html)
+            return
+        }
         let text: String, log: TextLogState?
         if overlay.textLog != nil {
             let read = try? await readLog(stamp: nil).get()
@@ -121,7 +147,7 @@ final class TextPageController {
                           wrap: wrap, expand: expand, top: top)
         }.value
         guard mine == generation, !stopped else { return }
-        frame.load(document: html)
+        page.load(document: html)
     }
 
     /// apply pushes what the model changed since the page last saw it.
@@ -214,27 +240,36 @@ final class TextPageController {
         onChange()
     }
 
-    /// step moves the search or the change cursor and records what the page reports; nil before the page is ready.
-    func step(forward: Bool, changes: Bool) async -> [String: Any]? {
-        guard ready, let overlay else { return nil }
-        let args: [Any] = changes ? [forward] : [forward, overlay.textSearch?.query ?? "", overlay.searchRevision]
-        let result = await evaluate(expression(changes ? "agtermTextChangeStep" : "agtermTextSearchStep", args))
-        if let result, let current = result["current"] as? Int {
-            if changes, let count = result["count"] as? Int {
-                store.setTextChangesReport(pageID, changes: TextChanges(count: count, current: current))
-            } else if let count = result["matches"] as? Int {
-                store.setTextSearchReport(pageID, revision: overlay.searchRevision, query: overlay.textSearch?.query ?? "",
-                                          matches: count, current: current)
-            }
-        }
-        return result
+    func step(forward: Bool) async -> TextPageStep? { await move(forward: forward, changes: false) }
+
+    func stepChange(forward: Bool) async -> TextPageStep? { await move(forward: forward, changes: true) }
+
+    /// hideSearch gives the keys back to the text when Find held them; the bar is part of the page and stays drawn.
+    func hideSearch() {
+        guard ready else { return }
+        Task { _ = await page.execute("window.agtermTextHideSearch && window.agtermTextHideSearch()") }
     }
 
-    func goFile(_ target: String) async -> [String: Any]? {
-        guard ready else { return nil }
-        let result = await evaluate(expression("agtermTextFileGo", [target]))
-        if let result { takeFiles(result) }
-        return result
+    /// move steps the search or the change cursor and records what the page reports.
+    private func move(forward: Bool, changes: Bool) async -> TextPageStep? {
+        guard ready, let overlay else { return nil }
+        let args: [Any] = changes ? [forward] : [forward, overlay.textSearch?.query ?? "", overlay.searchRevision]
+        guard let result = await evaluate(expression(changes ? "agtermTextChangeStep" : "agtermTextSearchStep", args)),
+              let current = result["current"] as? Int, let count = result[changes ? "count" : "matches"] as? Int else { return nil }
+        if changes {
+            store.setTextChangesReport(pageID, changes: TextChanges(count: count, current: current))
+        } else {
+            store.setTextSearchReport(pageID, revision: overlay.searchRevision, query: overlay.textSearch?.query ?? "",
+                                      matches: count, current: current)
+        }
+        return TextPageStep(count: count, current: current)
+    }
+
+    func goFile(_ target: String) async -> TextPageStep? {
+        guard ready, let result = await evaluate(expression("agtermTextFileGo", [target])) else { return nil }
+        takeFiles(result)
+        guard let current = result["current"] as? Int, let count = result["count"] as? Int, let path = result["path"] as? String else { return nil }
+        return TextPageStep(count: count, current: current, path: path)
     }
 
     private func takeFiles(_ report: [String: Any]) {
@@ -268,11 +303,11 @@ final class TextPageController {
 
     private func call(_ name: String, _ args: [Any]) {
         let source = expression(name, args)
-        Task { _ = await frame.execute(source) }
+        Task { _ = await page.execute(source) }
     }
 
     private func evaluate(_ source: String) async -> [String: Any]? {
-        guard let json = await frame.execute(source) else { return nil }
+        guard let json = await page.execute(source) else { return nil }
         return (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
     }
 }

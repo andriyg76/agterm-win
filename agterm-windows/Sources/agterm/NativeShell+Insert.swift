@@ -44,7 +44,7 @@ extension NativeShell {
         case .loading: return .failure(InsertRefused(OverlayHtmlError.pageNotLoaded))
         case .failed: return .failure(InsertRefused(OverlayHtmlError.pageFailed(frame.loadError())))
         }
-        guard frame.webFocused else { return .failure(InsertRefused(InsertRefusal.noFocus)) }
+        guard frame.web.webFocused else { return .failure(InsertRefused(InsertRefusal.noFocus)) }
         return .success(frame)
     }
 
@@ -56,16 +56,16 @@ extension NativeShell {
         case .success(let found): frame = found
         }
         let token = UUID().uuidString
-        guard let reply = await frame.execute(WindowsPageInsert.preflight(text: text, token: token), within: WindowsPageInsert.deadline),
+        guard let reply = await frame.web.execute(WindowsPageInsert.preflight(text: text, token: token), within: WindowsPageInsert.deadline),
               let check = WindowsPageInsert.answer(reply).flatMap(WindowsPageInsert.Check.init(rawValue:)) else {
             return refused(OverlayHtmlError.pageNoAnswer)
         }
         if let refusal = WindowsPageInsert.refusal(check) { return refused(refusal) }
         // a refusal from here on drops the preflight's guard first, so it cannot cancel what the user types next
-        let release = { _ = await frame.execute(WindowsPageInsert.release(token: token), within: WindowsPageInsert.deadline) }
+        let release = { _ = await frame.web.execute(WindowsPageInsert.release(token: token), within: WindowsPageInsert.deadline) }
         // focus can move inside the page while the preflight answers; the preflight's guard cancels the typing if it
         // moves after this recheck too
-        guard WindowsPageInsert.answer(await frame.execute(WindowsPageInsert.recheck(token: token), within: WindowsPageInsert.deadline) ?? nil) == "ready" else {
+        guard WindowsPageInsert.answer(await frame.web.execute(WindowsPageInsert.recheck(token: token), within: WindowsPageInsert.deadline) ?? nil) == "ready" else {
             await release()
             return refused(InsertRefusal.noFocus)
         }
@@ -75,11 +75,11 @@ extension NativeShell {
         case .success(let current): guard current === frame else { await release(); return refused(InsertRefusal.noFocus) }
         }
         let typing = WindowsPageInsert.typing(text)
-        guard case .some(.some) = await frame.devtools(typing.method, params: typing.params, within: WindowsPageInsert.deadline) else {
+        guard case .some(.some) = await frame.web.devtools(typing.method, params: typing.params, within: WindowsPageInsert.deadline) else {
             await release()
             return InsertOutcome.unconfirmedResponse
         }
-        let verdict = WindowsPageInsert.answer(await frame.execute(WindowsPageInsert.verify(token: token), within: WindowsPageInsert.deadline) ?? nil)
+        let verdict = WindowsPageInsert.answer(await frame.web.execute(WindowsPageInsert.verify(token: token), within: WindowsPageInsert.deadline) ?? nil)
         switch verdict {
         case "confirmed": return submit ? await pressReturn(id, in: frame) : ControlResponse(ok: true)
         case "blocked": return refused(InsertRefusal.noFocus)  // the guard cancelled it, so nothing was typed

@@ -47,6 +47,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var webPagesShared: Bool?
     /// sshAgentOffers false stops a link from offering to turn on the SSH agent or add a key; nil offers.
     public var sshAgentOffers: Bool?
+    /// pageZoom is the zoom every page shows at, as the Mac's htmlOverlayZoom; nil is actual size.
+    public var pageZoom: Double?
 
     /// rowClickExpands reads `workspaceRowClickExpands`, on for nil.
     public var rowClickExpands: Bool { workspaceRowClickExpands ?? true }
@@ -91,6 +93,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         sshRunIn = try? container.decodeIfPresent(String.self, forKey: .sshRunIn)
         sshAgentOffers = try? container.decodeIfPresent(Bool.self, forKey: .sshAgentOffers)
         webPagesShared = try? container.decodeIfPresent(Bool.self, forKey: .webPagesShared)
+        pageZoom = try? container.decodeIfPresent(Double.self, forKey: .pageZoom)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

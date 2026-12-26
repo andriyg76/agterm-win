@@ -210,6 +210,8 @@ public protocol NativeControlHost: AnyObject {
     func textPageStep(_ id: UUID, forward: Bool, changes: Bool) async -> TextPageStep?
     /// textPageGo shows a diff page's file `file`, a number or a path; nil when the page has no such file.
     func textPageGo(_ id: UUID, file: String) async -> TextPageStep?
+    /// textPageHideSearch hides session `id`'s text page Find for a control close.
+    func textPageHideSearch(_ id: UUID)
     /// textPageChanged has session `id`'s page catch up with its model, and a server page report it to its origin.
     func textPageChanged(_ id: UUID)
     func resizeOverlay(_ id: UUID, sizePercent: Int?)
@@ -272,6 +274,8 @@ public protocol NativeControlHost: AnyObject {
     func panelHost(_ window: UUID) -> NativeControlHost?
     /// flaggedLayout is Settings ▸ General's flagged view layout, app-wide as on a Mac.
     var flaggedLayout: FlaggedViewLayout { get }
+    /// pageZoom is the zoom every page shows at, read back as `htmlOverlays[].zoom`.
+    var pageZoom: Double { get }
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
     func openDashboard(_ members: [DashboardMember], fontMode: DashboardFontMode)
     func closeDashboard()
@@ -433,7 +437,7 @@ public enum NativeControl {
                                              dashboardHighlighted: { dashboard?.highlighted?.controlRef },
                                              dashboardFontSize: { dashboard?.fontSize },
                                              dashboardFontMode: { dashboard.map { NativeDashboard.fontModeName($0.fontMode) } },
-                                             flaggedLayout: host.flaggedLayout,
+                                             flaggedLayout: host.flaggedLayout, htmlZoom: host.pageZoom,
                                              sidebarDensity: host.sidebarDensity,
                                              dialogStyle: host.dialogStyle,
                                              appIcon: host.appIcon,
@@ -984,7 +988,8 @@ public enum NativeControl {
         let store = host.localStore
         let locals = Dictionary(host.localSessions.map { ($0.id.uuidString, $0) }) { first, _ in first }
         let shape = store.controlTree(paneForeground: { locals[$0.id.uuidString]?.foreground },
-                                      splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout)
+                                      splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout,
+                                      htmlZoom: host.pageZoom)
         let workspaces = shape.workspaces.map { workspace in
             ControlWorkspaceNode(id: workspace.id, name: workspace.name, active: workspace.active, focused: workspace.focused,
                                  collapsed: workspace.collapsed, tint: workspace.tint, tintOn: workspace.tintOn, root: workspace.root,

@@ -4,6 +4,7 @@
 #include <wrl.h>
 
 #include <shlwapi.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,6 +75,8 @@ struct PageView {
   // a failed page's keys are the app's (nt_page_keys_off): the host keeps the focus and the document gets none
   bool keysOff = false;
   bool webFocused = false;
+  // the zoom the app set (nt_page_zoom); a change WebView2 reports away from it is the user's Ctrl+wheel or Ctrl+plus/minus
+  double zoom = 1;
 };
 
 constexpr UINT kPageRefocus = WM_APP + 0x52;
@@ -456,10 +459,21 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                 args->get_PhysicalKeyStatus(&status);
                                 bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
                                 bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
-                                if (reload && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                // and Ctrl+F is agterm's Find, never WebView2's own find bar
+                                bool find = ctrl && !alt && !shift && key == 'F';
+                                // WebView2's own Ctrl+0 goes back to the factor the app last set, not to actual size
+                                if (ctrl && !alt && !shift && (key == '0' || key == VK_NUMPAD0) &&
+                                    (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
                                   args->put_Handled(TRUE);
                                   if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
-                                    enqueue(view, 0, L"{\"agtermPageReload\":true}");
+                                    enqueue(view, 0, L"{\"agtermPageZoom\":1.0000}");
+                                  }
+                                  return S_OK;
+                                }
+                                if ((reload || find) && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                  args->put_Handled(TRUE);
+                                  if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
+                                    enqueue(view, 0, find ? L"{\"agtermPageFind\":true}" : L"{\"agtermPageReload\":true}");
                                   }
                                   return S_OK;
                                 }
@@ -486,6 +500,18 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             })
                             .Get(),
                         &keyToken);
+                    controller->put_ZoomFactor(view->zoom);
+                    EventRegistrationToken zoomToken{};
+                    controller->add_ZoomFactorChanged(
+                        Callback<ICoreWebView2ZoomFactorChangedEventHandler>([view](ICoreWebView2Controller *sender, IUnknown *) -> HRESULT {
+                          double factor = 1;
+                          if (FAILED(sender->get_ZoomFactor(&factor)) || fabs(factor - view->zoom) < 0.001) return S_OK;
+                          wchar_t json[64];
+                          swprintf_s(json, L"{\"agtermPageZoom\":%.4f}", factor);
+                          enqueue(view, 0, json);
+                          return S_OK;
+                        }).Get(),
+                        &zoomToken);
                     EventRegistrationToken gotFocusToken{}, lostFocusToken{};
                     controller->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
                                                  [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
@@ -803,6 +829,13 @@ extern "C" void nt_page_keys_off(void *page, int32_t off) {
   if (!holds) return;
   if (view->keysOff) SetFocus(host);
   else if (view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+}
+
+extern "C" void nt_page_zoom(void *page, double factor) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  view->zoom = factor;
+  if (view->controller) view->controller->put_ZoomFactor(factor);
 }
 
 extern "C" int32_t nt_page_web_focused(void *page) {
