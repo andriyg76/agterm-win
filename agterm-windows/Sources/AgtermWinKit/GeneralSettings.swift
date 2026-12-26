@@ -42,6 +42,9 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var logLevel: String?
     /// sshRunIn is where an `ssh://` link's ssh runs, an `SshRunner` as stored; nil is Windows' OpenSSH (#909).
     public var sshRunIn: String?
+    /// webPagesShared true opens every --url, --html, remote and other host's page on the saved browser store; nil keeps
+    /// each apart.
+    public var webPagesShared: Bool?
     /// sshAgentOffers false stops a link from offering to turn on the SSH agent or add a key; nil offers.
     public var sshAgentOffers: Bool?
 
@@ -87,6 +90,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         logLevel = try? container.decodeIfPresent(String.self, forKey: .logLevel)
         sshRunIn = try? container.decodeIfPresent(String.self, forKey: .sshRunIn)
         sshAgentOffers = try? container.decodeIfPresent(Bool.self, forKey: .sshAgentOffers)
+        webPagesShared = try? container.decodeIfPresent(Bool.self, forKey: .webPagesShared)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

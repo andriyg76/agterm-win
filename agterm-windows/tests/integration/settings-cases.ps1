@@ -42,6 +42,7 @@ $settingsIds = @{
     sshLinks = 189; sshLinkState = 190; sshDefaultApps = 191; sshRunIn = 192; sshContainer = 193; sshClientState = 194
     sshInstallClient = 195; sshAgentOffers = 196; sshAgentState = 197; sshEnableAgent = 198; sshInstallGuide = 199; sshAgentGuide = 200
     defaultTerminal = 201; defaultTerminalState = 202; defaultTerminalSettings = 203
+    webPages = 204; webPagesClear = 205; webPagesState = 206
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }
@@ -926,5 +927,45 @@ $shellCases["settings-navigation"] = {
         $failures += @(& $check $step[1] "key $($step[2])")
     }
     if (-not (Close-Settings $settings $false)) { $failures += "Cancel did not close Settings" }
+    $failures
+}
+
+# Settings ▸ System's "Web pages opened by agents and scripts" picks the store a --url page opens on, read back app-wide
+# as the tree's webPageProfile (#862)
+$shellCases["settings-web-pages"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    $settings = Open-Settings $Shell $window "system"
+    if (-not $settings) { return @("Settings did not open") }
+    $failures = @()
+    $box = Get-Control $settings "webPages"
+    if (-not [AgtermWin32]::IsWindowVisible($box)) { $failures += "the web pages choice is not shown on System" }
+    Start-Sleep -Milliseconds 500; Save-Snapshot $Shell "settings-web-pages-separate" $settings
+    Set-Row $settings "webPages" 1
+    Start-Sleep -Milliseconds 500; Save-Snapshot $Shell "settings-web-pages-shared" $settings
+    Close-Settings $settings $true | Out-Null
+    if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.webPageProfile -eq "shared" } 10)) {
+        $failures += "choosing saved sign-ins left webPageProfile $((Invoke-Ctl $state @("tree")).result.tree.webPageProfile)"
+    }
+    # Clear Saved Data names the page to close while one uses the saved data
+    $id = New-PowerShellSession $state
+    $page = Join-Path $Shell.Dir "saved.html"
+    Set-Content -Encoding utf8 $page "<!doctype html><title>saved</title><p>a page on the saved data</p>"
+    Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--target", $id) | Out-Null
+    Wait-Until { (Get-Node $state $id).htmlOverlays[0].state -eq "loaded" } 30 | Out-Null
+    $settings = Open-Settings $Shell $window "system"
+    if (-not $settings) { return $failures + @("Settings did not open over a shared page") }
+    Send-Notification $settings "webPagesClear" 0
+    $refusal = Wait-Until { $t = [AgtermSettings]::Text((Get-Control $settings "webPagesState")); if ($t -like "Not cleared*") { $t } } 10
+    Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "settings-web-pages-refused" $settings
+    if ($refusal -ne "Not cleared: close the 1 page that uses saved data first.") { $failures += "Clear Saved Data beside a shared page shows '$refusal'" }
+    Close-Settings $settings $false | Out-Null
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $settings = Open-Settings $Shell $window "system"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    Set-Row $settings "webPages" 0
+    Close-Settings $settings $true | Out-Null
+    if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.webPageProfile -eq "separate" } 10)) { $failures += "choosing separate did not read back" }
     $failures
 }

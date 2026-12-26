@@ -256,6 +256,7 @@ private final class FakeHost: NativeControlHost {
 
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
+    var webPagesShared = false
     var leadRefusal: String?
     var leads: [(UUID, StatusPane)] = []
     var coveredPanes: Set<UUID> = []
@@ -272,6 +273,7 @@ private final class FakeHost: NativeControlHost {
         return clearRefusal
     }
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
+    func setWebPagesShared(_ shared: Bool) { webPagesShared = shared }
     var serverUpdates = ServerUpdatePolicy.ask
     func setServerUpdates(_ policy: ServerUpdatePolicy) { serverUpdates = policy }
     var sidebarDensity = SidebarDensity.standard

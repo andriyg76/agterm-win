@@ -163,6 +163,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case hooksList = "hooks.list"
     case browserClear = "browser.clear"
     case browserLinks = "browser.links"
+    /// browserProfile says whether a page opened by `--url` keeps the saved store, as `--persistent` does; fork delta.
+    case browserProfile = "browser.profile"
     case serverUpdates = "server.updates"
     case configReload = "config.reload"
     case themeSet = "theme.set"

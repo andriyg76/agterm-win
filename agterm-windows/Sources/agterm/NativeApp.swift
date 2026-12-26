@@ -894,7 +894,7 @@ enum NativeApp {
                                                                   .windowZoom, .windowMinimize, .windowExpose, .windowTint, .zmxRelay]
     /// appCommands take no window, so a server window in front must not name itself on them
     // app-wide: a server window in front must not stamp its id on them, which they refuse (remote.list: #713)
-    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
+    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .browserProfile, .serverUpdates,
                                                                .hooksReload, .hooksList, .remoteList]
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or

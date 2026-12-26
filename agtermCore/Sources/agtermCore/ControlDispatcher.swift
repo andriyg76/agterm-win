@@ -105,6 +105,8 @@ public struct ControlDispatcher {
             return dispatchRecentCommand(request)
         case .browserClear, .browserLinks:
             return await dispatchBrowserCommand(request)
+        case .browserProfile:
+            return ControlResponse(ok: false, error: "browser.profile is not available on macOS")
         case .serverUpdates:
             return dispatchServerUpdates(request)
         case .updateCheck:
