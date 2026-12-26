@@ -96,7 +96,10 @@ $shellCases["inject-ssh"] = {
     Set-Content "$env:H2G871_SSH_DONE.ready" "pushing"
     Note "waiting for the client check on the server's host"
     if (-not (Wait-Until { Test-Path $env:H2G871_SSH_DONE } 480)) { return @("the server-side client check never answered") }
-    $failures = @(Read-InjectChecks @(Get-Content $env:H2G871_SSH_DONE))
+    # the server's host may still be writing the file when it appears
+    $lines = $null
+    Wait-Until { try { $script:lines = @(Get-Content $env:H2G871_SSH_DONE -ErrorAction Stop); $true } catch { $false } } 30 | Out-Null
+    $failures = @(Read-InjectChecks $script:lines)
     Save-Snapshot $Shell "inject-ssh-typed-from-linux"
     $failures += @(Read-InjectServerSide $Shell "ssh")
     $failures
