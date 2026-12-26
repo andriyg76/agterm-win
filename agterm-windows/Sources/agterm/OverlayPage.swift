@@ -14,6 +14,13 @@ protocol OverlayPage: AnyObject {
     var holdsFocus: Bool { get }
     /// history is where the page's history can go.
     var history: (back: Bool, forward: Bool) { get }
+    /// onEscape takes an Esc or Ctrl+. the page left unhandled (PageEscapeKeys); onReload F5 or Ctrl+R, onFind Ctrl+F,
+    /// onChord an app chord and onZoom a zoom the user made in the page.
+    var onEscape: (() -> Void)? { get set }
+    var onReload: (() -> Void)? { get set }
+    var onFind: (() -> Void)? { get set }
+    var onChord: ((Chord) -> Void)? { get set }
+    var onZoom: ((Double) -> Void)? { get set }
 
     func move(x: Int32, y: Int32, width: Int32, height: Int32)
     func focus()
@@ -50,4 +57,19 @@ protocol TextPageSteps: AnyObject {
     func goFile(_ target: String) async -> TextPageStep?
     /// hideSearch hides the page's Find for a control close.
     func hideSearch()
+}
+
+/// TextPageDriver reads a text page's file and keeps its renderer in step with the model: `TextPageController` for the
+/// WebView2 page, `NativeTextController` for the native one.
+@MainActor
+protocol TextPageDriver: TextPageSteps {
+    /// load reads the file again when `fresh`, else shows what it read last, as a theme change does.
+    func load(fresh: Bool)
+    /// apply pushes what the model changed since the page last saw it.
+    func apply()
+    func stop()
+}
+
+extension TextPageDriver {
+    func load() { load(fresh: true) }
 }

@@ -132,6 +132,8 @@ Copy-Item (Join-Path $ghosttyVT "LICENSE") (Join-Path $Output "libghostty-vt-LIC
 New-Item -ItemType Directory (Join-Path $Output "licenses") | Out-Null
 Copy-Item -Recurse (Join-Path $ghosttyVT "licenses") (Join-Path $Output "licenses\libghostty-vt")
 Copy-Item -Recurse (Join-Path $root "Resources\licenses\nordic-theme") (Join-Path $Output "licenses\nordic-theme")
+New-Item -ItemType Directory (Join-Path $Output "licenses\SwiftHighlight") | Out-Null
+Copy-Item (Join-Path $root "Packages\SwiftHighlight\LICENSE") (Join-Path $Output "licenses\SwiftHighlight")
 # Windows Terminal's console host and its handoff proxy, which agterm as the default terminal registers (#908)
 $openConsole = Join-Path $root "vendor\openconsole"
 # always: its version-and-architecture stamp replaces another -Arch's files left from an earlier stage

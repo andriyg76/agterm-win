@@ -16,11 +16,12 @@ extension NativeShell {
     /// given up on, since the control socket waits on the reply.
     func readPage(_ id: Foundation.UUID, visibleText: Bool) async -> OverlayPageRead.Outcome? {
         guard let (page, frame) = shownPage(id) else { return nil }
-        guard let json = await frame.web.execute(WindowsPageRead.script(visibleText: visibleText), within: WindowsPageRead.deadline) else {
+        guard let web = frame.web else { return .noAnswer }
+        guard let json = await web.execute(WindowsPageRead.script(visibleText: visibleText), within: WindowsPageRead.deadline) else {
             log(.warn, "native shell: page read on session \(id) got no answer")
             return .noAnswer
         }
-        return WindowsPageRead.outcome(json: json, overlay: page, visibleText: visibleText, address: frame.web.address(of:))
+        return WindowsPageRead.outcome(json: json, overlay: page, visibleText: visibleText, address: web.address(of:))
     }
 
     /// navigatePage runs `navigation` on session `id`'s page; the refusal, nil once done.
@@ -58,7 +59,7 @@ extension NativeShell {
             return reloadServerPage(id) ? nil : OverlayHtmlError.notRealized
         }
         // a page this machine opened, over a local session or a server's, loads from this machine's files
-        let viewer: (page: HtmlOverlay, frame: PageOverlayFrame, text: TextPageController?, store: AppStore)
+        let viewer: (page: HtmlOverlay, frame: PageOverlayFrame, text: (any TextPageDriver)?, store: AppStore)
         if let slot = serverPageOverlays[id], let store = server(of: id)?.remote.store {
             viewer = (slot.page, slot.frame, slot.textPage, store)
         } else if let session = local(id), let slot = session.pageOverlay {
