@@ -96,13 +96,13 @@ extension NativeShell {
         case .success(let current): guard current === frame else { return InsertOutcome.unsubmittedResponse(InsertRefusal.noFocus) }
         }
         let keys = WindowsPageInsert.returnKeys
-        switch await frame.devtools(keys.method, params: keys.params[0], within: WindowsPageInsert.deadline) {
+        switch await frame.web.devtools(keys.method, params: keys.params[0], within: WindowsPageInsert.deadline) {
         case nil: return InsertOutcome.unconfirmedResponse  // no answer in time: the key may have gone in
         case .some(nil): return InsertOutcome.unsubmittedResponse("the page did not take the key")
         case .some(.some): break
         }
         // the key-down pressed Return; a lost key-up changes nothing the caller acts on
-        _ = await frame.devtools(keys.method, params: keys.params[1], within: WindowsPageInsert.deadline)
+        _ = await frame.web.devtools(keys.method, params: keys.params[1], within: WindowsPageInsert.deadline)
         return ControlResponse(ok: true)
     }
 
