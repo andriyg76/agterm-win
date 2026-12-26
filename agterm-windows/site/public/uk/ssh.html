@@ -68,10 +68,10 @@
           <ul>
             <li><strong>У панелі</strong> — Ctrl+клік по посиланню.</li>
             <li><strong>Будь-де у Windows</strong> (браузер, пошта, чат), коли agterm відкриває ssh-посилання: увімкніть
-              Settings ▸ System ▸ <em>Open ssh:// links in agterm</em> або задачу інсталятора <em>Open ssh:// links in agterm</em>.
+              Settings ▸ SSH ▸ <em>Open ssh:// links in agterm</em> або задачу інсталятора <em>Open ssh:// links in agterm</em>.
               Якщо їх уже відкриває інша програма, <em>Default Apps…</em> відкриває сторінку Windows, де можна вибрати agterm.
               Версія з Store реєструє тип посилань сама; її вибирають на тій самій сторінці.</li>
-            <li><strong>Де запускається ssh</strong>, задає Settings ▸ System ▸ <em>Run ssh in</em>: OpenSSH у Windows,
+            <li><strong>Де запускається ssh</strong>, задає Settings ▸ SSH ▸ <em>Run ssh in</em>: OpenSSH у Windows,
               дистрибутив WSL, контейнер Docker або будь-який віддалений хост із <code>remotes.conf</code>.</li>
             <li>З посилання беруться лише користувач, хост і порт; посилання з чимось іще нічого не відкриває. Про невідомий
               ключ хоста питає сам ssh. Якщо вхід не вдався, сесія лишається відкритою з повідомленням про помилку.</li>
@@ -85,7 +85,7 @@
           <p class="sub">Windows 10 (1809 і новіші) та Windows 11 мають клієнт OpenSSH як додатковий компонент, зазвичай уже встановлений.</p>
           <ul>
             <li><strong>З agterm:</strong> на ПК без ssh посилання пропонує <em>Install OpenSSH Client</em>, а в
-              Settings ▸ System є <em>Install OpenSSH…</em>. Обидва один раз просять права адміністратора.</li>
+              Settings ▸ SSH є <em>Install OpenSSH…</em>. Обидва один раз просять права адміністратора.</li>
             <li><strong>З Windows:</strong> Параметри ▸ Система ▸ Додаткові компоненти ▸ Переглянути компоненти ▸ <em>OpenSSH Client</em>.</li>
             <li><strong>З PowerShell адміністратора:</strong>
               <pre><span class="prompt">PS&gt; </span>Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0</pre></li>
@@ -120,7 +120,8 @@
             <tbody>
               <tr><th>ssh-agent Windows</th><td>У Windows, захищені вашим обліковим записом; після додавання лишаються й після перезапуску</td>
                 <td>Типовий вибір: нічого не треба встановлювати. Windows постачає його вимкненим; посилання пропонує <em>Turn On</em>,
-                  так само Settings ▸ System ▸ <em>Turn On Agent…</em> (<code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>).
+                  так само Settings ▸ SSH ▸ Windows SSH agent ▸ <em>Turn On Agent…</em> (<code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>).
+                  Він постачається з клієнтом OpenSSH: на ПК без нього (лише з ssh від Git, наприклад) цей розділ неактивний, а посилання нічого не пропонує.
                   Ключ додає <code>ssh-add</code>, або посилання збереже ключ, який ви розблокуєте (<em>Add My Key</em>).</td></tr>
               <tr><th><a href="https://developer.1password.com/docs/ssh/agent/">1Password</a></th><td>Ваше сховище 1Password</td>
                 <td>Ключі синхронізуються між комп'ютерами, кожне використання підтверджується через Windows Hello. Спершу вимкніть службу ssh-agent Windows.</td></tr>

@@ -68,10 +68,10 @@
           <ul>
             <li><strong>In a pane</strong>, Ctrl+click the link.</li>
             <li><strong>Anywhere in Windows</strong> (a browser, mail, a chat), once agterm opens ssh links: tick
-              Settings ▸ System ▸ <em>Open ssh:// links in agterm</em>, or the installer's <em>Open ssh:// links in agterm</em>
+              Settings ▸ SSH ▸ <em>Open ssh:// links in agterm</em>, or the installer's <em>Open ssh:// links in agterm</em>
               task. When another app already opens them, <em>Default Apps…</em> opens Windows' page where you pick agterm.
               The Store copy registers the link type itself; pick it on the same page.</li>
-            <li><strong>Where ssh runs</strong> is Settings ▸ System ▸ <em>Run ssh in</em>: Windows' OpenSSH, a WSL
+            <li><strong>Where ssh runs</strong> is Settings ▸ SSH ▸ <em>Run ssh in</em>: Windows' OpenSSH, a WSL
               distribution, a Docker container, or any remote in <code>remotes.conf</code>.</li>
             <li>Only a user, a host and a port are taken from a link; a link carrying anything else opens nothing. ssh itself
               asks about a host key it has not seen. A failed login keeps the session open on the error.</li>
@@ -85,7 +85,7 @@
           <p class="sub">Windows 10 (1809 and later) and Windows 11 ship the OpenSSH Client as an optional feature, usually already installed.</p>
           <ul>
             <li><strong>From agterm:</strong> a link on a PC without ssh offers <em>Install OpenSSH Client</em>, and
-              Settings ▸ System has <em>Install OpenSSH…</em>. Both ask for administrator rights once.</li>
+              Settings ▸ SSH has <em>Install OpenSSH…</em>. Both ask for administrator rights once.</li>
             <li><strong>From Windows:</strong> Settings ▸ System ▸ Optional features ▸ View features ▸ <em>OpenSSH Client</em>.</li>
             <li><strong>From an administrator PowerShell:</strong>
               <pre><span class="prompt">PS&gt; </span>Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0</pre></li>
@@ -120,7 +120,8 @@
             <tbody>
               <tr><th>Windows ssh-agent</th><td>Windows, protected by your account; kept across restarts once added</td>
                 <td>The default: nothing to install. Windows ships it turned off; a link offers <em>Turn On</em>, as does
-                  Settings ▸ System ▸ <em>Turn On Agent…</em> (<code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>).
+                  Settings ▸ SSH ▸ Windows SSH agent ▸ <em>Turn On Agent…</em> (<code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>).
+                  It comes with the OpenSSH Client: on a PC without it (only Git's ssh, say) that section stays disabled and a link offers nothing.
                   Add a key with <code>ssh-add</code>, or let a link keep the key you unlock (<em>Add My Key</em>).</td></tr>
               <tr><th><a href="https://developer.1password.com/docs/ssh/agent/">1Password</a></th><td>Your 1Password vault</td>
                 <td>Keys synced between computers, each use approved with Windows Hello. Turn Windows' ssh-agent service off first.</td></tr>
