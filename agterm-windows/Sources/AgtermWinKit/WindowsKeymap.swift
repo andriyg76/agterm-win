@@ -190,6 +190,12 @@ public struct WindowsKeymap: Sendable {
 
     public mutating func cancel() { matcher.reset(); held = nil }
 
+    /// passedOn records that the host gave `chord`'s press to the program after all, as F5 with no page in front or a
+    /// window command in a window without one: its repeats go to the program too.
+    public mutating func passedOn(_ chord: Chord) {
+        if let held, held.chord == chord { self.held = (chord, .pass) }
+    }
+
     /// chord is the keymap's name for a key press; nil for a key the grammar has no name for, modifiers included.
     public static func chord(virtualKey key: Int32, control: Bool, alt: Bool, shift: Bool, win: Bool) -> Chord? {
         guard let name = keyName(key) else { return nil }

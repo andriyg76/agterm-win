@@ -76,6 +76,13 @@ struct WindowsKeymapRepeatTests {
         #expect(PageShortcutKeys.script.contains("e.repeat") && PageShortcutKeys.script.contains("defaultPrevented"))
     }
 
+    @Test func aPressTheHostPassedOnRepeatsToTheProgram() {
+        var keymap = WindowsKeymap(text: "map f5 reload_page")
+        #expect(keymap.press(chord("f5", [])) == .command(.reloadPage))
+        keymap.passedOn(chord("f5", []))
+        #expect(keymap.press(chord("f5", []), repeating: true) == .pass)
+    }
+
     @Test func aPageChordMessageNamesTheKeyAndModifiersTheHostChecks() {
         let press = PageShortcutKeys.press(fromMessage: #"{"agtermPageChord":{"key":90,"ctrl":true,"alt":false,"shift":true}}"#)
         #expect(press?.key == 90 && press?.mods == 5 && press?.chord == chord("z", [.control, .shift]))

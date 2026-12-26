@@ -1000,10 +1000,13 @@ final class NativeTerminal {
         }
         switch Keys.keymap.press(chord, repeating: repeating) {
         case .command(let command):
-            // reload_page acts only on a page in front (F5 by default); otherwise the key stays the program's
-            if command == .reloadPage, NativeApp.shell(for: GetAncestor(window, UINT(GA_ROOT)))?.pageReloadTarget == nil { return nil }
+            // reload_page acts only on a page in front (F5 by default), and a window command only in a window with one;
+            // otherwise the key stays the program's, and so do its repeats
+            let reloadsNothing = command == .reloadPage && NativeApp.shell(for: GetAncestor(window, UINT(GA_ROOT)))?.pageReloadTarget == nil
             let fontCommand = [.fontBigger, .fontSmaller, .fontReset].contains(command)
-            return onWindowCommand != nil || fontCommand ? .command(command) : nil
+            if !reloadsNothing, onWindowCommand != nil || fontCommand { return .command(command) }
+            if !repeating { Keys.keymap.passedOn(chord) }
+            return nil
         case .custom(let command): return .custom(command)
         case .consumed: return .consumed
         case .pass: return nil
