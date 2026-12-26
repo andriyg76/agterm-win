@@ -24,18 +24,31 @@ function Read-InjectChecks([string[]]$Lines) {
     $failures
 }
 
+# New-InjectSession is the PC's own session to push: Live sessions, as every window shown to other hosts needs.
+function New-InjectSession($Shell) {
+    if ((Invoke-Ctl $Shell.State @("restore", "mode")).result.restore.active -ne "live") { return "this launch is not Live" }
+    $id = New-PowerShellSession $Shell.State
+    if (-not $id -or -not (Wait-Prompt $Shell.State $id)) { return "the PC's session never reached its prompt" }
+    Note "the PC's session: $id"
+    $null
+}
+
 $injectStopPush = { if ($script:injectPush -and -not $script:injectPush.HasExited) { Stop-Process -Id $script:injectPush.Id -Force -ErrorAction SilentlyContinue } }
 
+$shellPreparations["inject-wsl"] = $shellPreparations["restore-live"]
+$shellPreparations["inject-ssh"] = $shellPreparations["restore-live"]
 $shellCaseLimits["inject-wsl"] = 360
 $shellTeardowns["inject-wsl"] = {
     param($Shell)
     & $injectStopPush
+    Stop-LiveDaemons $Shell
     if ($script:injectWslServer -and -not $script:injectWslServer.HasExited) { Stop-Process -Id $script:injectWslServer.Id -Force -ErrorAction SilentlyContinue }
     & wsl.exe -d Ubuntu -e sh -c "pkill -f /tmp/h2g-871/agterm-server; sleep 1; rm -rf /tmp/h2g-871" 2>&1 | Out-Null
 }
 $shellCases["inject-wsl"] = {
     param($Shell)
     if (-not $env:H2G871_LINUX) { Skip-Step "H2G871_LINUX is not set"; return @() }
+    if ($why = New-InjectSession $Shell) { return @($why) }
     $linux = (& wsl.exe -d Ubuntu -e wslpath -a $env:H2G871_LINUX | Out-String).Trim()
     Note "a Linux agterm-server of this build in WSL, its own state under /tmp/h2g-871 ($linux)"
     $script = "rm -rf /tmp/h2g-871 && mkdir -p /tmp/h2g-871/xdg /tmp/h2g-871/state && chmod 700 /tmp/h2g-871/xdg && cp $linux/* /tmp/h2g-871/ && " +
@@ -67,10 +80,11 @@ function Read-InjectServerSide($Shell, [string]$Label) {
 }
 
 $shellCaseLimits["inject-ssh"] = 600
-$shellTeardowns["inject-ssh"] = { param($Shell) & $injectStopPush }
+$shellTeardowns["inject-ssh"] = { param($Shell) & $injectStopPush; Stop-LiveDaemons $Shell }
 $shellCases["inject-ssh"] = {
     param($Shell)
     if (-not $env:H2G871_SSH_KEY -or -not $env:H2G871_SSH_DONE) { Skip-Step "H2G871_SSH_KEY or H2G871_SSH_DONE is not set"; return @() }
+    if ($why = New-InjectSession $Shell) { return @($why) }
     Note "agtermctl inject push over ssh to 127.0.0.1:2271 (the test key's forced command is agtermctl inject accept)"
     $sshArgs = @("ssh.exe", "-T", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL",
         "-o", "ServerAliveInterval=10", "-i", $env:H2G871_SSH_KEY, "-p", "2271", "agt@127.0.0.1")
