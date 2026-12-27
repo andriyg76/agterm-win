@@ -3413,6 +3413,19 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
 - `site/commands.html` documents every command, invocation, arguments, and read-back; `site/docs.html`,
   README and the skill link to it rather than restating the catalog.
 
+## Clients and stop (agterm-server)
+
+- `server.clients` (`agtermctl server clients`) and `server.stop` (`agtermctl server stop`) are answered by
+  `AgtermServer.handle` before dispatch; the dispatcher, a Mac, agterm-win and an HTML page refuse them (#948, the
+  Windows tray icon's list and Stop).
+- `server.clients` groups the catalog and presentation streams past their hello into viewers by `peer` (the ssh
+  connection's client address and port, which the viewer's agtermctl sets on its opening `catalog.subscribe` /
+  `zmx.present` from `SSH_CONNECTION`), then viewers into entries by address and `device` (from a presentation hello),
+  counting them in `connections`. Both are display only: nothing is decided on them, and no log carries the address.
+- `server.stop` answers first: `ServerControlSocket`'s `replied` hook runs after the reply is written and hands
+  `onStopRequest` to the main actor, which `agterm-server`'s main sets to `stop()` and `exit(0)`. Without one the request
+  is refused. zmx daemons outlive it; the next start adopts them.
+
 ## Log level (agterm-win, agterm-server)
 
 - `log.level` (`agtermctl log [LEVEL]`) reads, or with `target` naming a level sets, what the log of the program that answers

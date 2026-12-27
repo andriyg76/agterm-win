@@ -28,6 +28,9 @@ public final class AgtermServer {
     let observer: PaneObserver
     private var lock: StateDirectoryLock?
     private var socket: ServerControlSocket?
+    /// onStopRequest is what `server.stop` does once its reply is written: the program stops the server and exits.
+    /// Without one `server.stop` is refused.
+    public var onStopRequest: (@MainActor () -> Void)?
     /// agentHooks serves `agent.hook`, with `agent_hooks.conf` and the worker check on Windows only.
     var agentHooks = AgentHookEngine(configFile: nil, lineage: nil)
 
@@ -141,6 +144,9 @@ public final class AgtermServer {
             ServerControlSocket.runBlocking { @MainActor in
                 server?.actions.streams.adopt(conn, request: request, response: response, written: written) ?? false
             }
+        }, replied: { [weak server] request, response in
+            guard request.cmd == .serverStop, response.ok else { return }
+            Task { @MainActor in server?.onStopRequest?() }
         })
         server.adopt(runner)
         try socket.start()
@@ -170,6 +176,14 @@ public final class AgtermServer {
         switch request.cmd {
         case .debugCounters: return perfCounters(request)
         case .logLevel: return LogState.answer(request)
+        case .serverClients:
+            var result = ControlResult()
+            result.clients = actions.streams.clients()
+            return ControlResponse(ok: true, result: result)
+        case .serverStop:
+            guard onStopRequest != nil else { return ControlResponse(ok: false, error: "this agterm-server does not stop on request") }
+            ServerLog.report("stopping: server.stop asked for it")
+            return ControlResponse(ok: true)
         #if os(Windows)
         // its rules and worker check are Windows'; elsewhere the dispatcher refuses it, so the hook sets its fallback status
         case .agentHook:

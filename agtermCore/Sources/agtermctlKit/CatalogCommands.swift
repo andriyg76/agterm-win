@@ -122,7 +122,12 @@ struct Catalog: ParsableCommand {
 
         @OptionGroup var options: BasicOptions
 
-        func makeRequest() -> ControlRequest { ControlRequest(cmd: .catalogSubscribe) }
+        /// makeRequest names where the viewer's ssh came from, which agterm-server lists in `server.clients`.
+        func makeRequest(environment: [String: String] = ProcessInfo.processInfo.environment) -> ControlRequest {
+            var args = ControlArgs()
+            args.peer = ControlServerClient.peer(sshConnection: environment["SSH_CONNECTION"])
+            return ControlRequest(cmd: .catalogSubscribe, args: args.peer == nil ? nil : args)
+        }
 
         func run() throws {
             let socket = try SocketClient(path: options.socketPath()).connect()

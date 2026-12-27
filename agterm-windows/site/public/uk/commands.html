@@ -74,6 +74,8 @@
               <tr><td><code>agtermctl dialog style [classic|terminal|toggle]</code></td><td>Як показуються власні підтвердження і запитання agterm-win: картки <code>classic</code> або діалоги <code>terminal</code> поверх вікна. Зчитується як <code>dialogStyle</code> у дереві.</td></tr>
               <tr><td><code>agtermctl app icon &lt;indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime&gt;</code></td><td>Колір іконки застосунку в кожному заголовку вікна, кнопці на панелі завдань і в Alt+Tab. Зчитується як <code>appIcon</code> у дереві.</td></tr>
               <tr><td><code>agtermctl server updates [ask|replace|older]</code></td><td>Що робить agterm-win, коли agterm-server на віддаленому хості іншої версії: <code>ask</code> (за замовчуванням), <code>replace</code> або <code>older</code>, щоб замінювати лише старішу. Діє на весь застосунок, без <code>--window</code>. Зчитується як <code>serverUpdates</code> у дереві.</td></tr>
+              <tr><td><code>agtermctl server clients [--socket PATH] [--json]</code></td><td>Показує, хто зараз дивиться agterm-server: рядок на кожну адресу, з якої прийшов ssh глядачів, і тип пристрою (як його назвав телефон), скільки з'єднань має ця адреса, за скількома каталогами й сесіями вони стежать і відколи. Відповідає лише agterm-server.</td></tr>
+              <tr><td><code>agtermctl server stop [--socket PATH]</code></td><td>Зупиняє agterm-server: він зберігає стан і виходить. Сесії працюють далі й повертаються з наступним його запуском; глядачі до того втрачають з'єднання. Відповідає лише agterm-server.</td></tr>
             </tbody>
           </table></div>
         </div>

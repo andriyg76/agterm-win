@@ -152,6 +152,11 @@ do {
 }
 ServerLog.report("serving \(configuration.socketPath)", .debug)
 if perfCountersAtStart { server.startPerfCounters() }
+// `server.stop` (agtermctl server stop, the tray icon's Stop) ends the program as a console stop or SIGTERM does
+server.onStopRequest = {
+    server.stop()
+    exit(0)
+}
 
 #if os(Windows)
 let retiredSweep = WindowsInstaller.sweepRetired(every: 600)
