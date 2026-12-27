@@ -4,6 +4,7 @@
 #include <wrl.h>
 
 #include "NativeBuffer.h"
+#include "NativePageCard.h"
 
 #include <shlwapi.h>
 #include <windowsx.h>
@@ -62,7 +63,7 @@ struct PageView {
   // the failure card (nt_page_failure_card) covers a failed page that shows no document; WebView2's own error page after a
   // failed navigation is such a document, so the card stays away from it
   wchar_t *cardTitle = nullptr, *cardDetail = nullptr, *cardButton = nullptr;
-  uint32_t cardForeground = 0, cardBackground = 0xFFFFFF, cardFill = 0;
+  uint32_t cardForeground = 0, cardBackground = 0xFFFFFF;
   bool cardShown = false, cardFocus = false, webErrorPage = false;
   RECT cardButtonRect{};
   int64_t cardGeneration = 0;
@@ -785,146 +786,14 @@ void retryStart(PageView *view) {
   changed(view);
 }
 
-// the card's look follows upstream's HtmlOverlayView.failure: a warning glyph, the title, the reason and a Reload button,
-// centred over the page in its theme's colours
-COLORREF cardColor(uint32_t rgb) { return RGB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF); }
-
-struct CardLayout {
-  RECT glyph, title, detail, button;
-};
-
-CardLayout layoutCard(PageView *view, HDC dc, HFONT titleFont, HFONT detailFont, HFONT buttonFont) {
-  RECT client{};
-  GetClientRect(view->host, &client);
-  int dpi = static_cast<int>(GetDpiForWindow(view->host));
-  auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
-  int width = client.right - 2 * px(24);
-  if (width > px(480)) width = px(480);
-  if (width < px(40)) width = px(40);
-  int left = (client.right - width) / 2;
-  auto measure = [&](HFONT font, const wchar_t *text, UINT flags) {
-    RECT box{0, 0, width, 0};
-    SelectObject(dc, font);
-    DrawTextW(dc, text ? text : L"", -1, &box, flags | DT_CALCRECT);
-    return box.bottom;
-  };
-  int glyphHeight = px(32);
-  int titleHeight = measure(titleFont, view->cardTitle, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
-  int detailHeight = view->cardDetail && view->cardDetail[0] ? measure(detailFont, view->cardDetail, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL) : 0;
-  RECT label{0, 0, 0, 0};
-  SelectObject(dc, buttonFont);
-  DrawTextW(dc, view->cardButton ? view->cardButton : L"", -1, &label, DT_SINGLELINE | DT_CALCRECT | DT_NOPREFIX);
-  int buttonWidth = label.right + px(32), buttonHeight = px(30);
-  int gap = px(8);
-  int total = glyphHeight + gap + titleHeight + (detailHeight ? gap + detailHeight : 0) + px(16) + buttonHeight;
-  int top = (client.bottom - total) / 2;
-  if (top < px(12)) top = px(12);
-  CardLayout layout{};
-  layout.glyph = RECT{left, top, left + width, top + glyphHeight};
-  top += glyphHeight + gap;
-  layout.title = RECT{left, top, left + width, top + titleHeight};
-  top += titleHeight;
-  if (detailHeight) {
-    top += gap;
-    layout.detail = RECT{left, top, left + width, top + detailHeight};
-    top += detailHeight;
-  }
-  top += px(16);
-  int buttonLeft = (client.right - buttonWidth) / 2;
-  layout.button = RECT{buttonLeft, top, buttonLeft + buttonWidth, top + buttonHeight};
-  return layout;
+shim::PageCard cardOf(PageView *view) {
+  return shim::PageCard{view->cardTitle, view->cardDetail, view->cardButton, view->cardForeground, view->cardBackground,
+                        view->cardFocus && GetFocus() == view->host};
 }
 
-HFONT cardFont(int dpi, int pixels, int weight, const wchar_t *face) {
-  return CreateFontW(-MulDiv(pixels, dpi, 96), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                     CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
-}
-
-uint32_t cardMix(uint32_t a, uint32_t b, double amount) {
-  auto channel = [&](int shift) {
-    double x = (a >> shift & 0xFF) * amount + (b >> shift & 0xFF) * (1 - amount);
-    return static_cast<uint32_t>(x + 0.5) << shift;
-  };
-  return channel(16) | channel(8) | channel(0);
-}
-
-void paintCard(PageView *view, HDC dc) {
-  int dpi = static_cast<int>(GetDpiForWindow(view->host));
-  auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
-  RECT client{};
-  GetClientRect(view->host, &client);
-  HBRUSH background = CreateSolidBrush(cardColor(view->cardBackground));
-  FillRect(dc, &client, background);
-  DeleteObject(background);
-  HFONT glyphFont = cardFont(dpi, 28, FW_NORMAL, L"Segoe MDL2 Assets");
-  HFONT titleFont = cardFont(dpi, 15, FW_SEMIBOLD, L"Segoe UI");
-  HFONT detailFont = cardFont(dpi, 12, FW_NORMAL, L"Segoe UI");
-  HFONT buttonFont = cardFont(dpi, 13, FW_NORMAL, L"Segoe UI");
-  HGDIOBJ previousFont = SelectObject(dc, titleFont);
-  CardLayout layout = layoutCard(view, dc, titleFont, detailFont, buttonFont);
-  view->cardButtonRect = layout.button;
-  SetBkMode(dc, TRANSPARENT);
-  SetTextColor(dc, cardColor(view->cardForeground));
-  SelectObject(dc, glyphFont);
-  DrawTextW(dc, L"\xE7BA", 1, &layout.glyph, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-  SelectObject(dc, titleFont);
-  DrawTextW(dc, view->cardTitle ? view->cardTitle : L"", -1, &layout.title, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
-  if (view->cardDetail && view->cardDetail[0]) {
-    SelectObject(dc, detailFont);
-    DrawTextW(dc, view->cardDetail, -1, &layout.detail, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL);
-  }
-  HBRUSH fill = CreateSolidBrush(cardColor(view->cardFill));
-  HGDIOBJ previousBrush = SelectObject(dc, fill);
-  HPEN ring = view->cardFocus && GetFocus() == view->host ? CreatePen(PS_SOLID, px(2), cardColor(view->cardForeground)) : nullptr;
-  HGDIOBJ previousPen = SelectObject(dc, ring ? static_cast<HGDIOBJ>(ring) : GetStockObject(NULL_PEN));
-  RoundRect(dc, layout.button.left, layout.button.top, layout.button.right, layout.button.bottom, px(6), px(6));
-  SelectObject(dc, previousPen);
-  SelectObject(dc, previousBrush);
-  if (ring) DeleteObject(ring);
-  DeleteObject(fill);
-  SelectObject(dc, buttonFont);
-  DrawTextW(dc, view->cardButton ? view->cardButton : L"", -1, &layout.button, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-  SelectObject(dc, previousFont);
-  DeleteObject(glyphFont);
-  DeleteObject(titleFont);
-  DeleteObject(detailFont);
-  DeleteObject(buttonFont);
-}
-
-// publishCard tells UI Automation what the card shows, the panel elements being its title, reason and Reload button
 void publishCard(PageView *view) {
-  nt_panel_element elements[3]{};
-  RECT empty{};
-  const RECT *rects[3] = {&empty, &empty, &view->cardButtonRect};
-  const wchar_t *names[3] = {view->cardTitle, view->cardDetail ? view->cardDetail : L"", view->cardButton};
-  int32_t kinds[3] = {NT_PANEL_TEXT, NT_PANEL_TEXT, NT_PANEL_BUTTON};
-  for (int i = 0; i < 3; ++i) {
-    elements[i].kind = kinds[i];
-    elements[i].parent = -1;
-    elements[i].name = reinterpret_cast<const uint16_t *>(names[i] ? names[i] : L"");
-    elements[i].rect[0] = rects[i]->left;
-    elements[i].rect[1] = rects[i]->top;
-    elements[i].rect[2] = rects[i]->right;
-    elements[i].rect[3] = rects[i]->bottom;
-    elements[i].enabled = 1;
-  }
-  view->cardGeneration = nt_panel_access_set(view->host, reinterpret_cast<const uint16_t *>(view->cardTitle), elements, 3,
-                                             view->cardFocus ? 2 : -1);
-}
-
-// placeButton lays the card out for the host's size now, so what UI Automation is told matches what the next paint draws
-void placeButton(PageView *view) {
-  HDC dc = GetDC(view->host);
-  int dpi = static_cast<int>(GetDpiForWindow(view->host));
-  HFONT title = cardFont(dpi, 15, FW_SEMIBOLD, L"Segoe UI"), detail = cardFont(dpi, 12, FW_NORMAL, L"Segoe UI"),
-        button = cardFont(dpi, 13, FW_NORMAL, L"Segoe UI");
-  HGDIOBJ previous = SelectObject(dc, title);
-  view->cardButtonRect = layoutCard(view, dc, title, detail, button).button;
-  SelectObject(dc, previous);
-  DeleteObject(title);
-  DeleteObject(detail);
-  DeleteObject(button);
-  ReleaseDC(view->host, dc);
+  view->cardButtonRect = shim::pageCardMeasure(view->host, cardOf(view)).button;
+  view->cardGeneration = shim::pageCardPublish(view->host, cardOf(view), view->cardButtonRect);
 }
 
 // showCard puts the card up or takes it down as the page's failure and its document say
@@ -933,7 +802,6 @@ void showCard(PageView *view) {
   if (shown == view->cardShown) {
     if (shown) {
       InvalidateRect(view->host, nullptr, TRUE);
-      placeButton(view);
       publishCard(view);
     }
     return;
@@ -942,11 +810,8 @@ void showCard(PageView *view) {
   if (view->controller) view->controller->put_IsVisible(shown ? FALSE : TRUE);
   InvalidateRect(view->host, nullptr, TRUE);
   if (shown) {
-    placeButton(view);
     publishCard(view);
-    wchar_t spoken[640];
-    swprintf_s(spoken, L"%ls. %ls", view->cardTitle, view->cardDetail ? view->cardDetail : L"");
-    nt_panel_access_notify(view->host, reinterpret_cast<const uint16_t *>(spoken));
+    shim::pageCardAnnounce(view->host, cardOf(view));
   } else {
     view->cardFocus = false;
     nt_panel_access_drop(view->host);
@@ -1000,7 +865,9 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     if (!view || !view->cardShown) return DefWindowProcW(hwnd, msg, wParam, lParam);
     PAINTSTRUCT paint{};
     HDC dc = BeginPaint(hwnd, &paint);
-    paintCard(view, dc);
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    view->cardButtonRect = shim::pageCardPaint(dc, client, static_cast<int>(GetDpiForWindow(hwnd)), cardOf(view)).button;
     EndPaint(hwnd, &paint);
     return 0;
   }
@@ -1426,7 +1293,6 @@ extern "C" void nt_page_failure_card(void *page, const uint16_t *title, const ui
   bool changedLook = view->cardForeground != foreground || view->cardBackground != background;
   view->cardForeground = foreground;
   view->cardBackground = background;
-  view->cardFill = cardMix(foreground, background, 0.1);
   if (changedText || changedLook || (view->cardTitle != nullptr) != view->cardShown) showCard(view);
 }
 
