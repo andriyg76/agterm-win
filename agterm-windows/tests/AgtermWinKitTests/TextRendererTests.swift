@@ -10,4 +10,13 @@ struct TextRendererTests {
         #expect(!TextRenderer.chosen(["AGTERM_TEXT_RENDERER": "web"]).draws(.text))
         #expect(TextRenderer.chosen(["AGTERM_TEXT_RENDERER": "bogus"]) == TextRenderer.standard)
     }
+
+    @Test func markdownGoesToWebView2WhileAScreenReaderRuns() {
+        #expect(TextRenderer.markdown([:], screenReader: false) == .native)
+        #expect(TextRenderer.markdown([:], screenReader: true) == .web)
+        // the variable wins either way; an unknown value is no choice
+        #expect(TextRenderer.markdown(["AGTERM_MARKDOWN_RENDERER": " Native "], screenReader: true) == .native)
+        #expect(TextRenderer.markdown(["AGTERM_MARKDOWN_RENDERER": "web"], screenReader: false) == .web)
+        #expect(TextRenderer.markdown(["AGTERM_MARKDOWN_RENDERER": "bogus"], screenReader: true) == .web)
+    }
 }

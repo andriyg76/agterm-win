@@ -4,6 +4,14 @@ import NativeShim
 import WinSDK
 import agtermCore
 
+/// NativePageDriver drives a native page: `NativeTextController` for a text or log page, `NativeMarkdownController` for
+/// a markdown one.
+@MainActor
+protocol NativePageDriver: TextPageDriver {
+    /// clearSearch empties an open search for Esc, false when none is open.
+    func clearSearch() -> Bool
+}
+
 /// NativeTextPage is the `OverlayPage` that draws a text or log page without a browser (#862): windowless RichEdit in
 /// `NativeText.cpp`, beside the WebView2 page it replaces for those files.
 @MainActor
@@ -17,7 +25,7 @@ final class NativeTextPage: OverlayPage {
     private let events = Events()
     let usesSavedStore = false
     /// controller reads the page's file and drives it.
-    weak var controller: NativeTextController?
+    weak var controller: (any NativePageDriver)?
     var textSteps: (any TextPageSteps)? { controller }
     var history: (back: Bool, forward: Bool) { (false, false) }
     var onEscape: (() -> Void)?
@@ -31,6 +39,10 @@ final class NativeTextPage: OverlayPage {
     var onClear: (() -> Void)?
     var onWrap: (() -> Void)?
     var onExpand: (() -> Void)?
+    /// a markdown page's Headings button, and its view's first character after a scroll
+    var onHeadings: (() -> Void)?
+    var onMoved: ((Int) -> Void)?
+    var onColumn: (() -> Void)?
     /// onPainted and onLoaded say the first screen of the shown text is drawn, and its whole text is in.
     var onPainted: (() -> Void)?
     var onLoaded: (() -> Void)?
@@ -38,6 +50,22 @@ final class NativeTextPage: OverlayPage {
     /// a log's Follow button, and a user scroll that left its end (false) or came back to it (true)
     var onFollow: (() -> Void)?
     var onScrolled: ((Bool) -> Void)?
+    /// a markdown page lays its document out again in a new theme's colors
+    var onTheme: (() -> Void)?
+    /// a markdown page's clicked link, by its place among the document's links
+    var onLink: ((Int) -> Void)?
+    /// owner is the window a page's question belongs to
+    private(set) var owner: HWND?
+    private var markdown = false
+    /// currentTheme is the theme the page shows, or agterm's default dark one before it has one.
+    var currentTheme: HtmlOverlayTheme { theme ?? HtmlOverlayTheme(background: "#1e1e1e", foreground: "#d4d4d4", dark: true) }
+    /// mono is the code face text.css's `--mono` resolves to on this PC, the one the page draws a text page in.
+    var mono: String {
+        guard let handle else { return "Consolas" }
+        var buffer = [UInt16](repeating: 0, count: 64)
+        nt_text_face(handle, &buffer, Int32(buffer.count))
+        return String(decoding: buffer.prefix { $0 != 0 }, as: UTF16.self)
+    }
     private var zoom = 1.0
     private var theme: HtmlOverlayTheme?
     private var keysOff = false
@@ -67,12 +95,28 @@ final class NativeTextPage: OverlayPage {
         case .text(let path, _), .replica(let path, _): path
         default: nil
         }
-        return TextRenderer.chosen(ProcessInfo.processInfo.environment).draws(overlay.source.kind, file: file) && available
+        let environment = ProcessInfo.processInfo.environment
+        if overlay.source.kind == .markdown {
+            let reader = screenReader
+            let renderer = TextRenderer.markdown(environment, screenReader: reader)
+            log(.debug, "native text page: markdown renderer \(renderer.rawValue)\(reader ? " (a screen reader runs)" : "")")
+            return renderer == .native && available
+        }
+        return TextRenderer.chosen(environment).draws(overlay.source.kind, file: file) && available
+    }
+
+    /// screenReader is true while a screen reader runs, by the flag NVDA, JAWS and Narrator raise (SPI_GETSCREENREADER).
+    /// Narrator's registry RunningState adds nothing and outlives a Narrator that crashed, even across a sign-in;
+    /// UiaClientsAreListening is no sign at all, as any UI Automation client sets it.
+    static var screenReader: Bool {
+        var flag: WindowsBool = false
+        return SystemParametersInfoW(UINT(SPI_GETSCREENREADER), 0, &flag, 0) && flag.boolValue
     }
 
     /// init answers nil when RichEdit could not start in `host`, for the frame to open the page in WebView2 instead.
     init?(host: HWND?) {
         guard let host else { return nil }
+        owner = host
         events.page = self
         let context = Unmanaged.passUnretained(events).toOpaque()
         handle = nt_text_create(UnsafeMutableRawPointer(host), { context, event, a, b in
@@ -92,10 +136,17 @@ final class NativeTextPage: OverlayPage {
         case NT_TEXT_CLEAR: onClear?()
         case NT_TEXT_WRAP: onWrap?()
         case NT_TEXT_EXPAND: onExpand?()
+        case NT_TEXT_HEADINGS: onHeadings?()
+        case NT_TEXT_MOVED: onMoved?(Int(a))
+        case NT_TEXT_COLUMN: onColumn?()
         case NT_TEXT_PAINTED: if a == generation { onPainted?() }
         case NT_TEXT_STYLED: log(.debug, "native text page colors: all in after \(a) ms")
         case NT_TEXT_LOADED: if a == generation { onLoaded?() }
         case NT_TEXT_FOLLOW: onFollow?()
+        case NT_TEXT_LINK:
+            // the click is still inside the page's mouse message: what it opens comes after
+            let link = Int(a)
+            Task { @MainActor [weak self] in self?.onLink?(link) }
         case NT_TEXT_SCROLLED: onScrolled?(a != 0)
         case NT_TEXT_CHAR:
             if !keysOff, let scalar = Unicode.Scalar(UInt32(bitPattern: a)) { onCharacter?(Character(scalar)) }
@@ -116,6 +167,10 @@ final class NativeTextPage: OverlayPage {
         guard theme != self.theme else { return false }
         self.theme = theme
         restyle()
+        if markdown {
+            onTheme?()
+            return false
+        }
         if !runs.isEmpty || code != nil { pushRuns(again: true) }
         return false
     }
@@ -155,6 +210,67 @@ final class NativeTextPage: OverlayPage {
         shown = true
     }
 
+    /// showMarkdown shows a markdown page's RTF; the pictures follow in `picture`.
+    func showMarkdown(_ rtf: String, decor: [UInt32]) {
+        guard let handle else { return }
+        markdown = true
+        generation &+= 1
+        let units = Array(rtf.utf16)
+        units.withUnsafeBufferPointer { text in
+            decor.withUnsafeBufferPointer { nt_text_markdown(handle, text.baseAddress, Int32(text.count), generation, $0.baseAddress) }
+        }
+        shown = true
+    }
+
+    /// headingStarts is where each heading paragraph starts, as the page found them by MarkdownRTF's marks.
+    var headingStarts: [Int] {
+        guard let handle else { return [] }
+        let count = Int(nt_text_headings(handle, nil, 0))
+        var starts = [Int32](repeating: 0, count: count)
+        _ = nt_text_headings(handle, &starts, Int32(count))
+        return starts.map(Int.init)
+    }
+
+    /// firstInView is the offset of the view's first character, as NT_TEXT_MOVED reports it.
+    var firstInView: Int { handle.map { Int(nt_text_first_in_view($0)) } ?? 0 }
+
+    /// headingsBar shows the Headings button with `name` and `place`, or none when `name` is empty.
+    func headingsBar(name: String, place: String) {
+        guard let handle else { return }
+        let name = Array(name.utf16) + [0], place = Array(place.utf16) + [0]
+        name.withUnsafeBufferPointer { name in place.withUnsafeBufferPointer { nt_text_headings_bar(handle, name.baseAddress, $0.baseAddress) } }
+    }
+
+    /// scroll puts the line holding UTF-16 `offset` at the top of the view, as a fragment link does.
+    func scroll(to offset: Int) {
+        if let handle { nt_text_scroll_to(handle, Int32(clamping: offset)) }
+    }
+
+    /// column is the markdown page's text column in CSS pixels at its zoom.
+    var column: Double { handle.map { nt_text_column($0) } ?? 0 }
+
+    /// documentText is the shown document as RichEdit holds it, which a markdown page's Find searches.
+    var documentText: String {
+        guard let handle else { return "" }
+        let length = Int(nt_text_document(handle, nil, 0))
+        guard length > 0 else { return "" }
+        var buffer = [UInt16](repeating: 0, count: length)
+        _ = nt_text_document(handle, &buffer, Int32(length))
+        return String(decoding: buffer, as: UTF16.self)
+    }
+
+    /// picture puts the `ordinal`th picture in, at most `widest` CSS pixels wide; false when it could not be shown.
+    @discardableResult
+    func picture(_ ordinal: Int, data: Data, widest: Double, alt: String) -> Bool {
+        guard let handle else { return false }
+        let name = Array(alt.utf16) + [0]
+        return data.withUnsafeBytes { bytes in
+            name.withUnsafeBufferPointer {
+                nt_text_image(handle, Int32(ordinal), bytes.bindMemory(to: UInt8.self).baseAddress, Int32(bytes.count), widest, $0.baseAddress) != 0
+            }
+        }
+    }
+
     func move(x: Int32, y: Int32, width: Int32, height: Int32) {
         if let handle { nt_text_move(handle, x, y, width, height) }
     }
@@ -173,6 +289,7 @@ final class NativeTextPage: OverlayPage {
         guard zoom != self.zoom else { return }
         self.zoom = zoom
         restyle()
+        if markdown { return }
         // a new size is a new default format, which RichEdit gives the whole text, colors included
         if !runs.isEmpty || code != nil { pushRuns(again: true, plain: true) }
     }
@@ -409,6 +526,11 @@ final class NativeTextPage: OverlayPage {
         onCharacter = nil
         onFollow = nil
         onScrolled = nil
+        onTheme = nil
+        onLink = nil
+        onHeadings = nil
+        onMoved = nil
+        onColumn = nil
         events.page = nil
         if let handle { nt_text_destroy(handle) }
         handle = nil

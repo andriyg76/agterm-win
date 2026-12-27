@@ -97,6 +97,27 @@ public struct FilePageContent: Equatable, Sendable {
                                         scripts: assets.markdownScript, blockNetwork: false, pageScripts: true))
     }
 
+    /// markdownPictures reads the local pictures `markdown` beside `folder` names, within the page's budget, for the native
+    /// page (#862 step 2); a picture left out shows its alt text.
+    public static func markdownPictures(_ markdown: String, folder: String?) -> MarkdownPage.Embedded {
+        var embedding = PictureEmbedding()
+        for image in folder.map({ MarkdownPage.imageReferences(in: markdown, folder: $0) }) ?? [] {
+            guard let room = embedding.room(for: image) else { continue }
+            embedding.add(image, try? BoundedFile.read(path: image.path, maxBytes: room).get())
+        }
+        return embedding.embedded
+    }
+
+    /// remoteMarkdownPictures is `markdownPictures` for a markdown file at `path` on another host, `fetch` reading there.
+    public static func remoteMarkdownPictures(_ markdown: String, path: String, fetch: (String) async -> Data?) async -> MarkdownPage.Embedded {
+        var embedding = PictureEmbedding()
+        for image in MarkdownPage.folder(of: path).map({ MarkdownPage.remoteImageReferences(in: markdown, folder: $0) }) ?? [] {
+            guard embedding.room(for: image) != nil else { continue }
+            embedding.add(image, await fetch(image.path))
+        }
+        return embedding.embedded
+    }
+
     public static func text(_ html: String, assets: PageAssets) -> Result<FilePageContent, PageFailure> {
         guard !assets.textScript.isEmpty else { return .failure(PageFailure("Text renderer resources are not bundled")) }
         return .success(FilePageContent(html: html, scripts: assets.textScript, blockNetwork: false, pageScripts: true))

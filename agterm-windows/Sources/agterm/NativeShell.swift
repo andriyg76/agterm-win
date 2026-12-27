@@ -281,6 +281,9 @@ final class NativeShell {
     /// testStepDelay is how long a session step holds the window after it switches under the slow-session-step test hook
     static let testStepDelay = TestHooks.enabled(.slowSessionStep)
         ? DWORD(ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_STEP_MS"].flatMap { Int($0) }.map { max(0, min($0, 5000)) } ?? 0) : 0
+    /// headingsPalette is the markdown page whose headings the palette lists: their titles, what a pick does, and what
+    /// gets the keys back when the palette closes without one
+    private var headingsPalette: (titles: [String], go: (Int) -> Void, done: () -> Void)?
     /// pickSeedQuery is the query the shown pick opened with while it is unedited: its `--select` seed holds until
     /// then, since the field's own change notices arrive after the first list.
     private var pickSeedQuery: String?
@@ -3566,6 +3569,15 @@ final class NativeShell {
                     return
                 case .markdown(let path):
                     guard let channel else { throw PageLoadFailure.noChannel }
+                    if let native = frame.text {
+                        let text = NativeMarkdownController(page: native, store: store, sessionID: sessionID, pageID: pageID, path: path,
+                                                            channel: channel)
+                        text.onChange = { [weak self] in self?.textPageChanged(sessionID) }
+                        text.openHeadings = { [weak self] in self?.openHeadings($0, current: $1, go: $2, done: $3) }
+                        attach(text)
+                        text.load()
+                        return
+                    }
                     guard let web = frame.web else { throw PageLoadFailure.unreadable }
                     let assets = pageAssets
                     let text = TextPageController(page: web, store: store, sessionID: sessionID, pageID: pageID,
@@ -4954,6 +4966,19 @@ final class NativeShell {
 
     // MARK: palettes
 
+    /// openHeadings lists a markdown page's headings in the palette, `current` highlighted.
+    func openHeadings(_ titles: [String], current: Int, go: @escaping (Int) -> Void, done: @escaping () -> Void) {
+        guard let palette, !titles.isEmpty else { return }
+        if paletteMode != nil || pickPalette != nil { closePalette(refocus: false) }
+        headingsPalette = (titles, go, done)
+        paletteMode = .headings
+        paletteRows = rows(for: .headings)
+        let cue = Array(Palette.Mode.headings.cue.utf16) + [0]
+        let (left, top, width) = paletteFrame
+        nt_palette_open(palette, cue, left, top, width)
+        paletteQueryChanged(keeping: min(max(current, 0), titles.count - 1))
+    }
+
     private func openPalette(_ mode: Palette.Mode) {
         guard let palette else { return }
         paletteMode = mode
@@ -4990,6 +5015,8 @@ final class NativeShell {
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
             return Palette.customCommandRows(Keys.keymap.keymap.commands, enabled: selected != nil)
+        case .headings:
+            return (headingsPalette?.titles ?? []).enumerated().map { Palette.Row(title: $1, target: .heading($0)) }
         case .attention:
             let localRows = locals.map { local in
                 let workspace = localStore.workspace(forSession: local.id)
@@ -5066,6 +5093,12 @@ final class NativeShell {
             return
         }
         guard let mode = paletteMode else { return }
+        if case .heading(let index) = row.target {
+            let go = headingsPalette?.go
+            closePalette(refocus: false)
+            go?(index)
+            return
+        }
         guard let live = rows(for: mode).first(where: { $0.target == row.target }), live.enabled else {
             log(.warn, "native shell: palette row \(row.title) cannot run now")
             return
@@ -5097,7 +5130,7 @@ final class NativeShell {
             run(pick)
         case .customCommand(let name):
             if let command = Keys.keymap.command(named: name) { runCustomCommand(command) }
-        case .pickChoice, .pickCustom:
+        case .pickChoice, .pickCustom, .heading:
             break
         }
     }
@@ -5139,6 +5172,8 @@ final class NativeShell {
     func closePalette(refocus: Bool) {
         guard paletteMode != nil || pickPalette != nil else { return }
         let cancelled = pickPalette.map { pick in pickController.pending?.id == pick.id } == true
+        let headingsDone = paletteMode == .headings ? headingsPalette?.done : nil
+        headingsPalette = nil
         pickPalette = nil
         paletteMode = nil
         paletteRows = []
@@ -5148,7 +5183,9 @@ final class NativeShell {
             pickController.cancel()
             syncInteractions()
         }
-        if refocus { focus() }
+        if refocus {
+            if let headingsDone { headingsDone() } else { focus() }
+        }
     }
 
     // MARK: title bar
@@ -6561,6 +6598,13 @@ extension NativeShell: NativeControlHost {
             text.load()
             return text
         case .markdown(let path):
+            if let native = frame.text {
+                let text = NativeMarkdownController(page: native, store: store, sessionID: id, pageID: page.id, path: path, channel: nil)
+                text.onChange = { [weak self] in self?.placeOverlays() }
+                text.openHeadings = { [weak self] in self?.openHeadings($0, current: $1, go: $2, done: $3) }
+                text.load()
+                return text
+            }
             guard let web = frame.web else { return nil }
             let assets = pageAssets
             let text = TextPageController(page: web, store: store, sessionID: id, pageID: page.id, path: path, line: nil,

@@ -25,4 +25,17 @@ public enum TextRenderer: String, Sendable, Equatable {
     public func draws(_ kind: HtmlPageKind, file: String? = nil) -> Bool {
         self == .native && kind == .text && !(file.map { TextPage.isDiff(file: $0) } ?? false)
     }
+
+    /// markdownVariable picks the renderer of a markdown page (#862 step 2) over every other rule.
+    public static let markdownVariable = "AGTERM_MARKDOWN_RENDERER"
+
+    /// markdown is the renderer of a markdown page: the one `environment` names, else WebView2 while a screen reader runs
+    /// and native otherwise. The native page's UI Automation (RichEdit's) reports no heading StyleId, so a screen reader
+    /// could not move between headings there as it does in WebView2; until the page answers StyleId itself (#834) a
+    /// screen reader keeps the WebView2 page. Text and log pages have no headings and stay native.
+    public static func markdown(_ environment: [String: String], screenReader: Bool) -> TextRenderer {
+        if let value = environment[markdownVariable]?.trimmingCharacters(in: .whitespaces).lowercased(),
+           let named = TextRenderer(rawValue: value) { return named }
+        return screenReader ? .web : .native
+    }
 }

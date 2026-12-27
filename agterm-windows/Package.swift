@@ -16,6 +16,8 @@ let package = Package(
         .package(url: "https://github.com/fwcd/swift-qrcode-generator", from: "2.0.2"),
         // the Mac's code highlighter for text pages, in a copy that builds on Windows
         .package(path: "Packages/SwiftHighlight"),
+        // agtermCore's pin, for the native markdown page's parse (#862)
+        .package(url: "https://github.com/swiftlang/swift-markdown", exact: "0.8.0"),
     ],
     targets: [
         // scripts/fetch-ghostty-vt.ps1 lays out the pinned libghostty-vt release here
@@ -35,7 +37,8 @@ let package = Package(
         .target(name: "AgtermWinKit", dependencies: [.product(name: "agtermCore", package: "agtermCore"),
                                                      .product(name: "AgtermLaunchProfiles", package: "agtermCore"),
                                                      .product(name: "QRCodeGenerator", package: "swift-qrcode-generator"),
-                                                     .product(name: "SwiftHighlight", package: "SwiftHighlight")]),
+                                                     .product(name: "SwiftHighlight", package: "SwiftHighlight"),
+                                                     .product(name: "Markdown", package: "swift-markdown")]),
         .testTarget(name: "AgtermWinKitTests", dependencies: ["AgtermWinKit"], path: "tests/AgtermWinKitTests"),
         .executableTarget(
             name: "agterm",
