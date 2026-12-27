@@ -50,7 +50,61 @@ $shellCases["text-page-shot"] = {
         Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
         Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
     }
+    if ($renderer -eq "native") { foreach ($move in "wheel", "pagedown") { $failures += Test-TextHold $Shell $id $source $move } }
     $failures + (Test-TextFollow $Shell $id $renderer $log) + (Test-TextExpand $Shell $id $renderer)
+}
+
+# the page holds a centred --line against a layout that snaps it back; the user's first wheel or PageDown ends that hold,
+# so the view stays where the user put it and never jumps back to the centred line
+function Test-TextHold($Shell, $id, $file, $move) {
+    $state = $Shell.State
+    if (-not ('AgtermWheel' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermWheel {
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
+    public static void Down(int x, int y) { SetCursorPos(x, y); mouse_event(0x0800, 0, 0, -120, UIntPtr.Zero); }
+}
+"@
+    }
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $file, "--line", "40", "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the $move hold page never loaded") }
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    try {
+        if (-not (Bring-Front $window)) { return @("could not bring the window forward for the $move hold") }
+        $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+        $document = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty, $true)))
+        $pattern = $null
+        if (-not $frame -or -not $document -or -not $document.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+            return @("the $move hold found no page frame or TextPattern")
+        }
+        $topLine = { (($pattern.GetVisibleRanges() | % { $_.GetText(-1) }) -join "" -split "\r?\n|\r" | Where-Object { $_.Trim() } | Select-Object -First 1) }
+        $before = & $topLine
+        $bounds = New-Object AgtermSnapshot+Rect
+        [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+        if ($move -eq "wheel") { [AgtermWheel]::Down([int](($bounds.Left + $bounds.Right) / 2), [int](($bounds.Top + $bounds.Bottom) / 2)) }
+        else { [AgtermInput]::Press(0x22) }
+        # a wheel notch scrolls smoothly, so the top may go on down for a moment; a jump back is a top above one seen before
+        $lines = @(Get-Content $file)
+        $lineOf = { param($text) for ($at = 0; $at -lt $lines.Count; $at++) { if ($lines[$at].TrimEnd() -eq "$text".TrimEnd()) { return $at + 1 } }; 0 }
+        $start = & $lineOf $before
+        $tops = @()
+        foreach ($sample in 1..16) { Start-Sleep -Milliseconds 100; $tops += & $lineOf (& $topLine) }
+        Write-Host "text-page-shot: native $move after --line 40: top line $start, then $($tops -join ', ')"
+        $back = $false
+        for ($at = 1; $at -lt $tops.Count; $at++) { if ($tops[$at] -lt $tops[$at - 1]) { $back = $true } }
+        if (-not $start -or ($tops | Where-Object { -not $_ })) { $failures += "the $move hold could not place the top line in the file" }
+        elseif ($tops[-1] -le $start) { $failures += "the $move after --line 40 did not move the view down: top line $start, then $($tops -join ', ')" }
+        elseif ($back) { $failures += "the view jumped back after the ${move}: top line $start, then $($tops -join ', ')" }
+    } finally {
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
+    $failures
 }
 
 # the bar's search through control and through the page's own Find, and Wrap: the same read-back from both renderers
