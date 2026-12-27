@@ -55,6 +55,8 @@ struct PageView {
   unsigned serial = 0;
   // starting while a browser start runs; startFailed once one failed or ran past its limit, which a navigation or a reload retries
   bool starting = false, startFailed = false, lateDone = false;
+  // attempt numbers each start; only the latest one's failure fails the page, while any one's controller is taken
+  unsigned attempt = 0, lateAttempt = 0;
   ULONGLONG startedAt = 0, startTook = 0;
   // the failure card (nt_page_failure_card) covers a failed page that shows no document; WebView2's own error page after a
   // failed navigation is such a document, so the card stays away from it
@@ -445,43 +447,45 @@ void watchProfile(PageView *view) {
 // focusFind hands a text page's Find the keys now, or once the page loading has finished
 // startBrowser creates the page's browser, failing the page if it has not answered within the start limit; a late answer
 // still brings the page up, and only the first controller to arrive is kept
-void createEnvironment(PageView *view);
+void createEnvironment(PageView *view, unsigned attempt);
 
 void startBrowser(PageView *view) {
   view->starting = true;
   view->startedAt = GetTickCount64();
+  unsigned attempt = ++view->attempt;
   SetTimer(view->host, kStartTimer, g_startLimit, nullptr);
   if (g_lateStart && !view->lateDone) {
     view->lateDone = true;
+    view->lateAttempt = attempt;
     SetTimer(view->host, kLateStartTimer, g_lateStart, nullptr);
     return;
   }
-  createEnvironment(view);
+  createEnvironment(view, attempt);
 }
 
-void createEnvironment(PageView *view) {
+void createEnvironment(PageView *view, unsigned attempt) {
   HWND host = view->host;
   unsigned serial = view->serial;
   auto envHandler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-      [host, serial](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
+      [host, serial, attempt](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
         PageView *view = livePage(host, serial);
         if (!view || view->controller) return S_OK;
         if (FAILED(result) || !env) {
-          failStart(view, L"WebView2 environment failed", result);
+          if (attempt == view->attempt) failStart(view, L"WebView2 environment failed", result);
           return S_OK;
         }
         view->env = env;
         HRESULT created = createController(
             view, env,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                [host, serial, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
+                [host, serial, attempt, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
                   PageView *view = livePage(host, serial);
                   if (!view || view->controller) {
                     if (controller) controller->Close();
                     return S_OK;
                   }
                   if (FAILED(result) || !controller) {
-                    failStart(view, L"WebView2 controller failed", result);
+                    if (attempt == view->attempt) failStart(view, L"WebView2 controller failed", result);
                     return S_OK;
                   }
                   KillTimer(view->host, kStartTimer);
@@ -759,13 +763,13 @@ void createEnvironment(PageView *view) {
                   return S_OK;
                 })
                 .Get());
-        if (FAILED(created)) failStart(view, L"WebView2 controller failed", created);
+        if (FAILED(created) && attempt == view->attempt) failStart(view, L"WebView2 controller failed", created);
         return S_OK;
       });
   // a failure returned here never reaches the handler
   HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, view->dataFolder[0] ? view->dataFolder : nullptr,
                                                              nullptr, envHandler.Get());
-  if (FAILED(started)) failStart(view, L"WebView2 environment failed", started);
+  if (FAILED(started) && attempt == view->attempt) failStart(view, L"WebView2 environment failed", started);
 }
 
 // retryStart starts the browser again for a page whose start failed, when it is told to show something
@@ -964,7 +968,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     KillTimer(hwnd, wParam);
     PageView *view = pageOf(hwnd);
     if (!view) return 0;
-    if (wParam == kLateStartTimer) { if (!view->controller) createEnvironment(view); }
+    if (wParam == kLateStartTimer) { if (!view->controller) createEnvironment(view, view->lateAttempt); }
     else if (view->starting && !view->controller) failStart(view, L"the browser did not start", HRESULT_FROM_WIN32(ERROR_TIMEOUT));
     return 0;
   }
