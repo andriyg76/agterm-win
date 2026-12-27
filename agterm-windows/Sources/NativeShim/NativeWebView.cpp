@@ -22,6 +22,7 @@ namespace {
 constexpr UINT kPageSetup = WM_APP + 40;
 // a browser that starts and never answers would leave its page loading for good, so its start has a limit (nt_page_start_limit)
 constexpr UINT_PTR kStartTimer = 1, kLateStartTimer = 2;
+constexpr UINT kBrowserGone = WM_APP + 41;
 UINT g_startLimit = 30000;
 UINT g_lateStart = 0;
 unsigned g_nextSerial = 0;
@@ -622,9 +623,12 @@ void createEnvironment(PageView *view, unsigned attempt) {
                               return S_OK;
                             }
                             view->state = 2;
+                            view->webErrorPage = false;
                             wcscpy_s(view->error, kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
                                                       ? L"the page's browser process ended"
                                                       : L"the page's renderer process ended");
+                            // a browser that ended cannot reload, so the page lets it go and its Reload starts another
+                            if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED) PostMessageW(view->host, kBrowserGone, 0, 0);
                             changed(view);
                             return S_OK;
                           })
@@ -967,6 +971,20 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
       return 0;
     }
     startBrowser(view);
+    return 0;
+  }
+  if (msg == kBrowserGone) {
+    PageView *view = pageOf(hwnd);
+    if (!view || !view->controller) return 0;
+    view->controller->Close();
+    view->controller.Reset();
+    view->web.Reset();
+    view->env.Reset();
+    free(view->startScriptId);
+    free(view->themeScriptId);
+    view->startScriptId = view->themeScriptId = nullptr;
+    view->startFailed = true;
+    if (view->cardShown) InvalidateRect(hwnd, nullptr, TRUE);
     return 0;
   }
   if (msg == WM_TIMER && (wParam == kStartTimer || wParam == kLateStartTimer)) {
