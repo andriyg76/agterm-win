@@ -953,6 +953,9 @@ $shellCases["overlay-failed-page-keys"] = {
 # A page whose browser does not answer fails at the start limit and shows the failure card with its reason, comes up when
 # the browser answers after all, and the card's Reload (UI Automation's Invoke, or Tab and Enter) starts a browser at once.
 # page-browser-late holds each page's first start back twice the limit.
+# the first browser of a fresh stage can take over a minute to start on a loaded VM (77 s seen on win11), and the late
+# answer waits for it
+$shellCaseLimits["overlay-browser-late"] = 300
 $shellLaunches["overlay-browser-late"] = @{ Environment = { @{ AGTERM_TEST_HOOKS = "page-browser-late,short-deadlines" } } }
 $shellCases["overlay-browser-late"] = {
     param($Shell)
@@ -991,7 +994,7 @@ $shellCases["overlay-browser-late"] = {
         }
     }
     Save-Snapshot $Shell "page-browser-late-card"
-    $up = Wait-PageLoaded $state $id 40
+    $up = Wait-PageLoaded $state $id 120
     if (-not $up) { $failures += "the browser's late answer did not bring the page up$(Get-PageFault $state $id)" }
     else {
         if ($up.error) { $failures += "the page that came up still reports '$($up.error)'" }
