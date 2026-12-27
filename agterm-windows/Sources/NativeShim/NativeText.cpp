@@ -202,6 +202,10 @@ public:
     bool gutter = false;
     int targetLine = 0;
     bool targetShown = false;
+    // held is the centred target line's offset and its y, kept against a later layout that snaps the view back to a line
+    // boundary and drops showTarget's pixels (keepHeld); -1 once the view moved by a line or more, or after a few tries
+    LONG held = -1;
+    int heldY = 0, heldScroll = 0, heldTries = 0;
     int generation = 0;
     // the bar: Find's field, the state Swift draws in it, and its buttons' places
     HWND field = nullptr;
@@ -557,6 +561,7 @@ public:
         gutter = numbered;
         targetLine = line > 0 && static_cast<size_t>(line) <= lineStarts.size() ? line : 0;
         targetShown = false;
+        held = -1;
         generation = stamp;
         layoutGutter();
         appended = chunkEnd(0);
@@ -664,6 +669,30 @@ public:
         // text.js centres the band in the scroller's client height: the bar's included, the horizontal bar's not
         int height = lineHeight(), wanted = (client.bottom - (bars[1] ? barSize() : 0) - height) / 2;
         scrollLineTo(start, wanted);
+        POINT now{};
+        send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&now));
+        held = start;
+        heldY = wanted;
+        heldScroll = now.y;
+        heldTries = 3;
+    }
+
+    // keepHeld puts the centred line back where showTarget put it when RichEdit's layout snapped the view to a line
+    // boundary (padTop's space makes that 11 px at 100%), until the view moves by a line or more
+    void keepHeld() {
+        if (held < 0) return;
+        POINT now{};
+        send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&now));
+        int moved = now.y - heldScroll;
+        if (heldTries <= 0 || moved >= lineHeight() || -moved >= lineHeight()) {
+            held = -1;
+            return;
+        }
+        if (position(held).y == heldY) return;
+        heldTries--;
+        scrollLineTo(held, heldY);
+        send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&now));
+        heldScroll = now.y;
     }
 
     // scrollLineTo scrolls the line holding `offset` to `y` in the window: a line at a time, as the scroll position
@@ -1077,6 +1106,7 @@ public:
         RECT client;
         GetClientRect(window, &client);
         if (client.right <= 0 || client.bottom <= 0) return;
+        keepHeld();
         HDC memory = CreateCompatibleDC(target);
         HBITMAP bitmap = CreateCompatibleBitmap(target, client.right, client.bottom);
         HGDIOBJ old = SelectObject(memory, bitmap);
@@ -1541,6 +1571,11 @@ LRESULT CALLBACK fieldProcedure(HWND edit, UINT message, WPARAM wParam, LPARAM l
 LRESULT CALLBACK pageProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     Page *page = pageOf(window);
     if (!page || !page->text) return DefWindowProcW(window, message, wParam, lParam);
+    // the user's own move ends keepHeld's hold on the centred line
+    if (message == WM_MOUSEWHEEL || message == WM_MOUSEHWHEEL || message == WM_VSCROLL || message == WM_KEYDOWN ||
+        message == WM_LBUTTONDOWN) {
+        page->held = -1;
+    }
     switch (message) {
     case WM_PAINT: {
         PAINTSTRUCT paint;
