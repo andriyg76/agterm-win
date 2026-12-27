@@ -46,6 +46,13 @@
   could not be loaded", the reason and a Reload button that the keyboard (Tab, then Enter or Space) and a screen reader
   reach. A page whose browser never started stayed empty and "loading" for good; after 30 seconds it now fails with
   "The browser did not start", Reload starts the browser again, and a browser that answers late still shows the page.
+- **agterm started again after it was killed leads its server panes again** (#851). After agterm was ended from Task
+  Manager or by a crash, a docker container's server window came back with its panes as followers: typing went nowhere
+  until each pane was taken back by hand, since the killed agterm's attach was still running in the container. Each pane
+  now takes its lead back when the window opens again, over docker and over ssh. A pane that another computer or phone
+  took over in the meantime stays with it.
+- **A server window keeps its focused workspaces and its filter** (#336). Opened again, a server window showed every
+  workspace. It now comes back with the workspaces it was focused on and the filter it had.
 
 ## Infrastructure
 
@@ -64,3 +71,5 @@ Fixes
 - A held shortcut steps once for every repeat, also on a busy machine.
 - With agterm as the default terminal, this PC's sessions stay with agterm-server; update the server to fix an existing install.
 - A page that could not load says so, with a Reload, and a page whose browser never started no longer stays empty.
+- agterm started again after it was killed leads its server panes again.
+- A server window keeps its focused workspaces and its filter.
