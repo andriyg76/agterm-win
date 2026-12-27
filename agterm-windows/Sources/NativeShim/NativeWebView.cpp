@@ -264,6 +264,17 @@ void failStart(PageView *view, const wchar_t *what, HRESULT result) {
   fail(view, what, result);
 }
 
+// comReady initializes COM for the page's UI thread, which WebView2 needs as an STA and nothing else in the app sets up.
+// A failure is a start failure, so the card's Reload tries again.
+bool comReady(PageView *view) {
+  HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(com) && com != RPC_E_CHANGED_MODE) {
+    failStart(view, L"COM initialization failed", com);
+    return false;
+  }
+  return true;
+}
+
 PageView *g_pages[kMaxPages]{};
 HWND g_pageHosts[kMaxPages]{};
 
@@ -787,7 +798,7 @@ void retryStart(PageView *view) {
   if (view->controller || view->starting || !view->startFailed) return;
   view->state = 0;
   view->error[0] = 0;
-  startBrowser(view);
+  if (comReady(view)) startBrowser(view);
   changed(view);
 }
 
@@ -829,13 +840,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
   if (msg == kPageSetup) {
     PageView *view = pageOf(hwnd);
     if (!view) return DefWindowProcW(hwnd, msg, wParam, lParam);
-    // WebView2 needs an STA UI thread, and nothing else in the app initializes COM
-    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    if (FAILED(com) && com != RPC_E_CHANGED_MODE) {
-      fail(view, L"COM initialization failed", com);
-      return 0;
-    }
-    startBrowser(view);
+    if (comReady(view)) startBrowser(view);
     return 0;
   }
   if (msg == kBrowserGone) {
