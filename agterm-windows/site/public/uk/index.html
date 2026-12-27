@@ -442,7 +442,7 @@
           </div>
           <div class="strip">
             <h3>Віддалені хости</h3>
-            <div role="group" aria-label="Віддалені хости"><button type="button" aria-pressed="true">Linux через ssh</button><button type="button" aria-pressed="false">Контейнер на хості</button><button type="button" aria-pressed="false">Будь-який ssh-хост</button><button type="button" aria-pressed="false">ПК з Windows</button><button type="button" aria-pressed="false">PuTTY</button><button type="button" aria-pressed="false">Підключення</button></div>
+            <div role="group" aria-label="Віддалені хости"><button type="button" aria-pressed="true">Linux через ssh</button><button type="button" aria-pressed="false">Контейнер на хості</button><button type="button" aria-pressed="false">Будь-який ssh-хост</button><button type="button" aria-pressed="false">ПК з Windows</button><button type="button" aria-pressed="false">Значок сервера</button><button type="button" aria-pressed="false">PuTTY</button><button type="button" aria-pressed="false">Підключення</button></div>
             <div aria-live="polite">
               <figure>
                 <div class="stage code"><pre>[remote.box]
@@ -472,6 +472,10 @@ PS&gt; agtermctl session new --remote user@host</pre></div>
 PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption `
       -Value &quot;-c&quot; -PropertyType String -Force</pre></div>
                 <figcaption><p>Інший ПК віддає свої сесії через OpenSSH Server — з agterm-win або з agterm-server, встановленого там вручну, — щойно <code>agterm-sh.exe</code> стає оболонкою sshd за замовчуванням.</p><p class="where"><a href="phone">Налаштування OpenSSH Server</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="../assets/crops/server-tray.webp"><img class="crop" src="../assets/crops/server-tray.webp" width="688" height="688" loading="lazy" alt="Вікно agterm-server зі значка в області сповіщень: працює, хто зараз підключений, сполучені телефони" /></a>
+                <figcaption><p>На ПК з Windows agterm-server має значок в області сповіщень: його стан одним поглядом, запуск, зупинка й перезапуск, хто зараз підключений і сполучені телефони. Якщо закрити значок, сервер працює далі.</p><p class="where">agterm-server install · autostart --on|--off · uninstall</p></figcaption>
               </figure>
               <figure hidden>
                 <div class="stage code"><pre>[remote.lab]
