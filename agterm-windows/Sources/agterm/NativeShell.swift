@@ -2953,7 +2953,7 @@ final class NativeShell {
                 if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(session.id) }
                 page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                                  strip: pageStrip(page.page), colors: stripColors)
-                page.frame.keysOff(page.page.loadState == .failed)
+                page.frame.showFailure(page.page, keysOff: page.page.loadState == .failed)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue
             }
@@ -2984,7 +2984,8 @@ final class NativeShell {
             if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(sessionID) }
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                              strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
-            page.frame.keysOff((serverPageOverlays[sessionID]?.page ?? page.page).loadState == .failed)
+            let overlay = serverPageOverlays[sessionID]?.page ?? page.page
+            page.frame.showFailure(overlay, keysOff: overlay.loadState == .failed)
             if shown { remoteEnabled = false }
         }
         for id in Array(huds.keys) where hudStore(id)?.session(withID: id)?.hudActive != true { dropHudPanel(id) }
@@ -3468,6 +3469,7 @@ final class NativeShell {
             self?.pageEscape(self?.server(of: sessionID)?.remote.store.escapeAction(pageID), page: pageID, session: sessionID)
         }
         frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.web?.onFailureReload = { [weak self] in _ = self?.reloadPage(sessionID, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
         var overlay = slot.page
@@ -3651,7 +3653,7 @@ final class NativeShell {
         guard var slot = serverPageOverlays[sessionID], let server = server(of: sessionID) else { return }
         var page = slot.page
         page.loadState = slot.frame.loadState()
-        if let error = slot.frame.loadError() { page.loadError = error }
+        page.loadError = slot.frame.loadError()
         if page.loadState == .loaded {
             let history = slot.frame.history
             page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
@@ -6418,7 +6420,7 @@ extension NativeShell: NativeControlHost {
         var page = slot.page
         let state = slot.frame.loadState()
         page.loadState = state
-        if let error = slot.frame.loadError() { page.loadError = error }
+        page.loadError = slot.frame.loadError()
         if state == .loaded {
             let history = slot.frame.history
             page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
@@ -6507,6 +6509,7 @@ extension NativeShell: NativeControlHost {
         let pageID = page.id
         frame.page.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
         frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.web?.onFailureReload = { [weak self] in _ = self?.reloadPage(id, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
         return frame

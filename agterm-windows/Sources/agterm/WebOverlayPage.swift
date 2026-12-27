@@ -23,6 +23,8 @@ final class WebOverlayPage: OverlayPage {
     var onEscape: (() -> Void)?
     /// onReload takes F5 or Ctrl+R pressed in the page (`PageEscapeKeys.reloadMessage`).
     var onReload: (() -> Void)?
+    /// onFailureReload takes the failure card's Reload (`showFailure`).
+    var onFailureReload: (() -> Void)?
     /// onFind takes Ctrl+F pressed in the page (`PageEscapeKeys.findMessage`).
     var onFind: (() -> Void)?
     private var findInPage = false
@@ -47,6 +49,22 @@ final class WebOverlayPage: OverlayPage {
     /// prompting and promptsSilenced are the Mac's: one question at a time, and none after the user declined one.
     private var prompting = false
     private var promptsSilenced = false
+    /// number names the page in the log, which never carries its address; reported is the state the log last gave.
+    private let number: Int
+    private var reported = HtmlLoadState.loading
+    private static var opened = 0
+
+    /// startLimit is how long a page's browser may take to start before the page fails (`nt_page_start_limit`). A cold
+    /// start on a loaded Azure VM took 6 to 10 s, so the limit stays well above that: only a browser that never answers
+    /// reaches it, never a slow site, whose loading the limit does not cover.
+    static let startLimit = TestHooks.deadline(30)
+    private static let startConfigured: Void = {
+        let limit = UInt32(startLimit * 1000)
+        nt_page_start_limit(limit, TestHooks.enabled(.pageBrowserLate) ? 2 * limit : 0)
+        if TestHooks.enabled(.pageBrowserLate), let release = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_BROWSER_RELEASE"] {
+            nt_page_late_release(nullTerminatedUTF16(release))
+        }
+    }()
 
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {
         var wide = Array(text.utf16)
@@ -59,7 +77,11 @@ final class WebOverlayPage: OverlayPage {
         self.overlay = overlay
         self.usesSavedStore = usesSavedStore
         styled = overlay.source.themed(linked: overlay.replicaOf != nil)
+        Self.opened += 1
+        number = Self.opened
         guard let host else { return }
+        _ = Self.startConfigured
+        log("native page \(number): loading")
         // a page with its own document or a site's gets a browser of its own, so no other page reads its cookies or
         // storage; agterm's own viewers share one
         let mode: Int32
@@ -290,6 +312,7 @@ final class WebOverlayPage: OverlayPage {
     /// drain hands out what the page queued since the last NT_PAGE_STATE.
     func drain() {
         guard let page else { return }
+        reportState(page)
         var buffer = [UInt16](repeating: 0, count: 4096)
         while true {
             var token: Int64 = 0
@@ -304,6 +327,8 @@ final class WebOverlayPage: OverlayPage {
                 onEscape?()
             } else if token == 0, json == PageEscapeKeys.reloadMessage {
                 onReload?()
+            } else if token == 0, json == Self.failureReloadMessage {
+                onFailureReload?()
             } else if token == 0, json == PageEscapeKeys.findMessage {
                 // the shim already focused the page's Find; a second focus here would select what was typed since
                 findInPage = true
@@ -392,6 +417,42 @@ final class WebOverlayPage: OverlayPage {
         if let page { nt_page_reload(page) }
     }
 
+    /// reportState logs each change of the page's state once, and a failure's reason; the first load says how long the
+    /// browser took to start, the figure the start limit is weighed against.
+    private func reportState(_ page: UnsafeMutableRawPointer) {
+        let state = loadState()
+        guard state != reported else { return }
+        reported = state
+        switch state {
+        case .loading: log("native page \(number): loading")
+        case .loaded: log("native page \(number): loaded, browser started in \(nt_page_start_took(page)) ms")
+        case .failed: log(.warn, "native page \(number): failed: \(loadError() ?? "no reason given")")
+        }
+    }
+
+    static let failureReloadMessage = #"{"agtermPageFailureReload":true}"#
+
+    /// showFailure is upstream's HtmlOverlayView.failure: a failed page that shows no document gets a card with `error` and
+    /// a Reload, in the page's theme, so a failed load never reads as a blank one; nil takes it down.
+    func showFailure(_ error: String?) {
+        guard let page else { return }
+        guard let error else { return nt_page_failure_card(page, nil, nil, nil, 0, 0) }
+        let theme = theme ?? PageTheme.theme(NativeTerminal.theme)
+        let color = { (hex: String, fallback: UInt32) in UInt32(hex.dropFirst(), radix: 16) ?? fallback }
+        let background = color(theme.background, theme.dark ? 0x1E1E1E : 0xFFFFFF)
+        let foreground = color(theme.foreground, theme.dark ? 0xFFFFFF : 0x1A1A1A)
+        let reason = error.prefix(1).uppercased() + error.dropFirst()
+        let title = Self.nullTerminatedUTF16("The page could not be loaded"), detail = Self.nullTerminatedUTF16(reason),
+            button = Self.nullTerminatedUTF16("Reload")
+        title.withUnsafeBufferPointer { title in
+            detail.withUnsafeBufferPointer { detail in
+                button.withUnsafeBufferPointer { button in
+                    nt_page_failure_card(page, title.baseAddress, detail.baseAddress, button.baseAddress, foreground, background)
+                }
+            }
+        }
+    }
+
     func loadState() -> HtmlLoadState {
         guard let page else { return .failed }
         switch nt_page_state(page) {
@@ -447,6 +508,7 @@ final class WebOverlayPage: OverlayPage {
         onMessage = nil
         onEscape = nil
         onReload = nil
+        onFailureReload = nil
         onFind = nil
         onChord = nil
         onZoom = nil
