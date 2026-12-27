@@ -28,6 +28,10 @@
   once for all of them. It now takes all of them in one switch, so a long hold neither loses steps nor goes on stepping
   after the key is up; a session it passes over is not visited and keeps its unseen mark. A shortcut that does not
   repeat still runs once.
+- **agterm-server no longer stops answering while a session closes on a busy disk.** Closing a session or a
+  workspace, or a shell's own exit, could hold every other request, the iPhone and the session list for up to two
+  seconds while the server waited for its state files to reach the disk; it now writes them in the background, and a
+  command still answers only once its change is on disk.
 
 ## Infrastructure
 

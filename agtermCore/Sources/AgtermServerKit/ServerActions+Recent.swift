@@ -109,7 +109,7 @@ extension ServerActions {
     /// either write fails it puts back the entries of `history` the change removed, so a restart that ends those
     /// sessions still leaves them in Recent Closed.
     private func isDurable(keeping history: [RecentClosedItem]) -> Bool {
-        if store.saveChecked(), pendingCloses?.record(store) ?? true { return true }
+        if store.saveChecked(), pendingCloses?.record(store, waiting: true) ?? true { return true }
         guard let recentClosed else { return false }
         let kept = Set(recentClosed.load().map(\.id))
         for item in history.reversed() where !kept.contains(item.id) { recentClosed.record(item) }

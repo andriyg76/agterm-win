@@ -20,17 +20,24 @@ final class PendingCloseJournal {
 
     private let url: URL
     private var written: [Entry]?
+    /// writer, when set, queues the journal behind the catalog's own writes, skipping it while the catalog's last write
+    /// failed; `catalog` is that file.
+    private let writer: QueuedFileWriter?
+    private let catalog: URL?
 
-    init(directory: URL) {
+    init(directory: URL, writer: QueuedFileWriter? = nil, catalog: URL? = nil) {
         url = directory.appendingPathComponent(Self.fileName)
+        self.writer = writer
+        self.catalog = catalog
     }
 
     /// load reads the entries a previous run left; a missing file has none, and one that does not read is an error
     /// rather than none, since clearing it would drop the only record of those closes.
     func load() throws -> [Entry] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let queued = writer?.pending(url)
+        guard queued != nil || FileManager.default.fileExists(atPath: url.path) else { return [] }
         do {
-            return try JSONDecoder().decode([Entry].self, from: Data(contentsOf: url))
+            return try JSONDecoder().decode([Entry].self, from: queued ?? Data(contentsOf: url))
         } catch {
             throw Failure(description: "\(Self.fileName) cannot be read, left untouched: \(error)")
         }
@@ -38,17 +45,27 @@ final class PendingCloseJournal {
 
     /// record writes the store's pending closes when they differ from the last write; false when the write failed. It
     /// writes nothing while the store's last catalog save failed: the journal is then the only record of closes the
-    /// saved catalog may not reflect.
+    /// saved catalog may not reflect. With a writer the journal is queued behind the catalog, and `waiting` waits for
+    /// it to land; otherwise false means only that an earlier write is known to have failed.
     @discardableResult
-    func record(_ store: AppStore) -> Bool {
+    func record(_ store: AppStore, waiting: Bool = false) -> Bool {
         guard !store.snapshotUnsaved else { return false }
-        return write(store.pendingCloseMembers().map { Entry(session: $0.session.id, panes: PaneIdentityInventory.identities(in: [$0.session])) })
+        return write(store.pendingCloseMembers().map { Entry(session: $0.session.id, panes: PaneIdentityInventory.identities(in: [$0.session])) },
+                     waiting: waiting)
     }
 
-    private func write(_ entries: [Entry]) -> Bool {
-        guard entries != written else { return true }
+    private func write(_ entries: [Entry], waiting: Bool = true) -> Bool {
+        // a queued write that failed or was skipped leaves the file behind what was last sent
+        if writer?.failed(url) == true { written = nil }
+        guard entries != written else { return waiting ? writer?.flush(url) ?? true : true }
         do {
-            try JSONEncoder().encode(entries).writeAtomically(to: url)
+            let data = try JSONEncoder().encode(entries)
+            if let writer, let catalog {
+                writer.write(data, to: url, unlessFailed: catalog)
+                written = entries
+                return waiting ? writer.flush(url) : true
+            }
+            try data.writeAtomically(to: url)
             written = entries
             return true
         } catch {

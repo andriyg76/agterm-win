@@ -186,15 +186,18 @@ public struct RecentClosedStore: Sendable {
     private let directory: URL
     private let fileName: String
     private let limit: Int
+    /// writer puts the file in place: at once by default, on agterm-server's write queue there.
+    private let writer: any AtomicFileWriter
 
     private var fileURL: URL { directory.appendingPathComponent(fileName) }
 
     public init(directory: URL = PersistenceStore.defaultDirectory,
                 fileName: String = "recent-closed.json",
-                limit: Int = 20) {
+                limit: Int = 20, writer: any AtomicFileWriter = DirectFileWriter.shared) {
         self.directory = directory
         self.fileName = fileName
         self.limit = max(1, limit)
+        self.writer = writer
     }
 
     public func load() -> [RecentClosedItem] {
@@ -206,7 +209,7 @@ public struct RecentClosedStore: Sendable {
     }
 
     private func loadState() -> RecentClosedState {
-        guard let data = try? Data(contentsOf: fileURL),
+        guard let data = writer.pending(fileURL) ?? (try? Data(contentsOf: fileURL)),
               let state = try? JSONDecoder().decode(RecentClosedState.self, from: data),
               state.version == RecentClosedState.currentVersion else { return RecentClosedState() }
         return RecentClosedState(items: Array(state.items.prefix(limit)),
@@ -273,7 +276,7 @@ public struct RecentClosedStore: Sendable {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let state = RecentClosedState(items: items, remoteItems: remote.isEmpty ? nil : remote)
-            try encoder.encode(state).writeAtomically(to: fileURL)
+            try writer.write(encoder.encode(state), to: fileURL)
         } catch {
             NSLog("agterm: save recent closed failed: %@", String(describing: error))
         }
