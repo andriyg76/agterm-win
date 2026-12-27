@@ -159,6 +159,13 @@ function Get-Node([string]$State, [string]$Id) {
     }
 }
 
+# Get-PageFault is the state and error of session $Id's page, for a case's "never loaded" failure
+function Get-PageFault([string]$State, [string]$Id) {
+    $page = @((Get-Node $State $Id).htmlOverlays)[0]
+    if (-not $page) { return " (no page in the tree)" }
+    " (state $($page.state), error $(if ($page.error) { $page.error } else { 'none' }))"
+}
+
 function New-PowerShellSession([string]$State, [string[]]$Extra = @()) {
     $reply = Invoke-Ctl $State (@("session", "new", "--command", "powershell.exe -NoLogo -NoProfile") + $Extra)
     if ($reply.ok) { $reply.result.id } else { $null }

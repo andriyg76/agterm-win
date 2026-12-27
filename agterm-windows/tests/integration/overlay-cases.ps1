@@ -322,14 +322,14 @@ $shellCases["overlay-local-html-navigation"] = {
     $failures = @()
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--navigation", "--target", $id)
     if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
-    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the page never loaded") }
+    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the page never loaded$(Get-PageFault $state $id)") }
     Save-Snapshot $Shell "overlay-html-navigation"
     $back = Invoke-Ctl $state @("session", "overlay", "navigate", "back", "--target", $id)
     if ($back.error -ne "no page to go back to") { $failures += "navigate back on a fresh page replied $($back | ConvertTo-Json -Compress)" }
     foreach ($arguments in @(@(), @("--current"))) {
         $reload = Invoke-Ctl $state (@("session", "overlay", "reload") + $arguments + @("--target", $id))
         if (-not $reload.ok) { $failures += "reload $arguments replied $($reload | ConvertTo-Json -Compress)" }
-        if (-not (Wait-PageLoaded $state $id)) { $failures += "the page did not load again after reload $arguments" }
+        if (-not (Wait-PageLoaded $state $id)) { $failures += "the page did not load again after reload $arguments$(Get-PageFault $state $id)" }
     }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     $failures
@@ -420,7 +420,7 @@ $shellCases["overlay-markdown-find"] = {
         "# Release notes", "", "The fix list below.", "", "## Tests", "", "- 412 passed after the fix", "",
         "## Fixes", "", "- fix one", "- fix two", "", "## Known issues", "", "- none")
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $notes, "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the markdown page never loaded: $($open | ConvertTo-Json -Compress)") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the markdown page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)") }
     $failures = @()
     $view = { (Get-Node $state $id).htmlOverlays[0].markdownView }
     $search = Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id)
@@ -482,7 +482,7 @@ $shellCases["overlay-generated-title"] = {
         $flag = if ($kind -eq "markdown") { "--markdown" } else { "--text" }
         $open = Invoke-Ctl $state @("session", "overlay", "open", $flag, $path, "--target", $id)
         $page = if ($open.ok) { Wait-PageLoaded $state $id }
-        if (-not $page) { $failures += "the $kind page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+        if (-not $page) { $failures += "the $kind page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)"; continue }
         # the title settles after the load; give a wrong one time to show
         Start-Sleep -Milliseconds 800
         $title = (Get-Node $state $id).htmlOverlays[0].title
@@ -505,7 +505,7 @@ $shellCases["overlay-diff-ctrl-f"] = {
         "diff --git a/app.swift b/app.swift", "--- a/app.swift", "+++ b/app.swift", "@@ -1,3 +1,3 @@", " let a = 1",
         "-let ready = false", "+let ready = true", " let b = 2")
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $patch, "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the diff page never loaded: $($open | ConvertTo-Json -Compress)") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the diff page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)") }
     $query = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
     $window = Get-ShellWindow $Shell
     if (-not (Bring-Front $window)) { return @("could not bring the window forward for real input") }
@@ -574,7 +574,7 @@ $shellCases["overlay-find-typing"] = {
         $path = Join-Path $Shell.Dir $name
         Set-Content -Path $path -Encoding utf8 -Value $lines
         $open = Invoke-Ctl $state @("session", "overlay", "open", $flag, $path, "--target", $id)
-        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the $kind page never loaded"; continue }
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the $kind page never loaded$(Get-PageFault $state $id)"; continue }
         if (-not (Click-Page $window)) { $failures += "no visible $kind page frame"; continue }
         Send-PageKeys $window $letters -Find
         if (-not (Wait-Until { (& $query) -eq "efn/" } 10)) { $failures += "$kind`: typing after Ctrl+F left the search '$(& $query)'" }
@@ -603,7 +603,7 @@ $shellCases["overlay-find-typing"] = {
     $loadedBefore = (Get-Node $state $id).htmlOverlays[0].state -eq "loaded"
     Click-Page $window | Out-Null
     Send-PageKeys $window $letters -Find
-    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the big diff never loaded") }
+    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the big diff never loaded$(Get-PageFault $state $id)") }
     Start-Sleep -Milliseconds 500
     $page = (Get-Node $state $id).htmlOverlays[0]
     if ($page.text.expand) { $failures += "loading: a typed e reached the page and expanded the context" }
@@ -619,7 +619,7 @@ $shellCases["overlay-find-typing"] = {
     $html = Join-Path $Shell.Dir "form.html"
     Set-Content -Path $html -Encoding utf8 -Value '<!doctype html><title>form</title><input id="f" autofocus><script>document.getElementById("f").focus()</script>'
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $html, "--js", "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the html page never loaded") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the html page never loaded$(Get-PageFault $state $id)") }
     Click-Page $window | Out-Null
     Send-PageKeys $window ([byte[]](0x41, 0x42)) -Find
     Start-Sleep -Milliseconds 800
@@ -642,7 +642,7 @@ $shellCases["overlay-page-zoom"] = {
     $text = Join-Path $Shell.Dir "zoom.log"
     Set-Content -Path $text -Encoding utf8 -Value @("one", "two", "three")
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $($open | ConvertTo-Json -Compress)") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)") }
     $zoom = { [double](Get-Node $state $id).htmlOverlays[0].zoom }
     $failures = @()
     $window = Get-ShellWindow $Shell
@@ -664,7 +664,7 @@ $shellCases["overlay-page-zoom"] = {
     Save-Snapshot $Shell "page-zoom-150"
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the second page never loaded") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the second page never loaded$(Get-PageFault $state $id)") }
     if ((& $zoom) -ne $zoomed) { $failures += "a page opened later reads zoom $(& $zoom), not $zoomed" }
     [AgtermInput]::Drag($x, $y, $x, $y)
     Start-Sleep -Milliseconds 300
@@ -675,7 +675,7 @@ $shellCases["overlay-page-zoom"] = {
     $html = Join-Path $Shell.Dir "zoom.html"
     Set-Content -Path $html -Encoding utf8 -Value "<!doctype html><title>zoom</title><p>zoom</p>"
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $html, "--js", "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the web page never loaded") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return $failures + @("the web page never loaded$(Get-PageFault $state $id)") }
     [AgtermInput]::Drag($x, $y, $x, $y)
     Start-Sleep -Milliseconds 300
     [AgtermInput]::Chord([byte]0xBB, $false, $false)
@@ -749,7 +749,7 @@ $shellCases["overlay-page-theme"] = {
         }
         Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
         $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $notes, "--target", $id)
-        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the markdown page never loaded under $($theme.Name)"; continue }
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the markdown page never loaded under $($theme.Name)$(Get-PageFault $state $id)"; continue }
         Start-Sleep -Milliseconds 800
         $window = $Shell.Process.MainWindowHandle
         $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
@@ -854,7 +854,7 @@ $shellCases["overlay-page-keys"] = {
     $text = Join-Path $Shell.Dir "keys.log"
     Set-Content -Path $text -Encoding utf8 -Value @("boot", "fix applied", "ready")
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
-    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $($open | ConvertTo-Json -Compress)") }
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)") }
     $query = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
     Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id) | Out-Null
     if (-not (Wait-Until { (& $query) -eq "fix" } 15)) { return @("the page never showed the search for fix") }
@@ -891,7 +891,7 @@ $shellCases["overlay-escape"] = {
     $failures = @()
     $openPage = {
         $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
-        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return "the text page never loaded: $($open | ConvertTo-Json -Compress)" }
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return "the text page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)" }
         if (-not (Bring-Front $window)) { return "could not bring the window forward for real key input" }
         if (-not ([AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1)) { return "no visible page frame" }
         Start-Sleep -Milliseconds 500
@@ -947,6 +947,86 @@ $shellCases["overlay-failed-page-keys"] = {
         $failures += "Esc left the failed page open $(& $focus)"
         Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     }
+    $failures
+}
+
+# A page whose browser does not answer fails at the start limit and shows the failure card with its reason, comes up when
+# the browser answers after all, and the card's Reload (UI Automation's Invoke, or Tab and Enter) starts a browser at once.
+# page-browser-late holds each page's first start back twice the limit.
+$shellLaunches["overlay-browser-late"] = @{ Environment = { @{ AGTERM_TEST_HOOKS = "page-browser-late,short-deadlines" } } }
+$shellCases["overlay-browser-late"] = {
+    param($Shell)
+    $state = $Shell.State
+    $page = Join-Path $overlayFixtures "overlay-page.html"
+    if (-not (Test-Path $page)) { return @("missing fixture $page") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    $open = { Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--target", $id) }
+    $failedPage = { Wait-Until { $p = @((Get-Node $state $id).htmlOverlays)[0]; if ($p.state -eq "failed") { $p } } 20 }
+    $card = {
+        $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+        $host_ = if ($frame) { [AgtermWin32]::VisibleChildren($frame, "agterm-page") | Select-Object -First 1 }
+        if (-not $host_) { return $null }
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($host_)
+        if ($root.Current.Name -ne "The page could not be loaded") { return $null }
+        $condition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty, "Reload")
+        [pscustomobject]@{ Root = $root; Reload = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+            Texts = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name }) }
+    }
+
+    $opened = & $open
+    if (-not $opened.ok) { return @("overlay open replied $($opened | ConvertTo-Json -Compress)") }
+    $failed = & $failedPage
+    if (-not $failed) { return @("the page never failed at the start limit$(Get-PageFault $state $id)") }
+    if ($failed.error -ne "the browser did not start (0x800705B4)") { $failures += "the failed page gives '$($failed.error)'" }
+    $shown = Wait-Until { & $card } 5
+    if (-not $shown) { $failures += "the failed page shows no failure card to UI Automation" }
+    else {
+        if ($shown.Texts -notcontains "The browser did not start (0x800705B4)") { $failures += "the card reads $($shown.Texts -join ' | ')" }
+        $invoke = $null
+        if (-not $shown.Reload -or -not $shown.Reload.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+            $failures += "the card's Reload is no button UI Automation can press"
+        }
+    }
+    Save-Snapshot $Shell "page-browser-late-card"
+    if (-not (Wait-PageLoaded $state $id 40)) { $failures += "the browser's late answer did not bring the page up$(Get-PageFault $state $id)" }
+    elseif (& $card) { $failures += "the card stayed over the page that came up" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+
+    foreach ($press in @("invoke", "keys")) {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $opened = & $open
+        if (-not $opened.ok) { $failures += "the open for $press replied $($opened | ConvertTo-Json -Compress)"; continue }
+        if (-not (& $failedPage)) { $failures += "the page for $press never failed at the start limit$(Get-PageFault $state $id)"; continue }
+        $shown = Wait-Until { & $card } 5
+        if (-not $shown) { $failures += "no card to press with $press"; continue }
+        if ($press -eq "invoke") {
+            $invoke = $null
+            if ($shown.Reload -and $shown.Reload.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) { $invoke.Invoke() }
+        } else {
+            if (-not (Bring-Front $window)) { $failures += "could not bring the window forward for Tab and Enter"; continue }
+            Start-Sleep -Milliseconds 300
+            [AgtermInput]::Stroke(0x09, $false)
+            Start-Sleep -Milliseconds 200
+            Save-Snapshot $Shell "page-browser-late-card-focus"
+            [AgtermInput]::Stroke(0x0D, $false)
+        }
+        # the held-back start begins 18 s after the open, so a page up before then came from the card's Reload
+        $loaded = Wait-PageLoaded $state $id 30
+        if (-not $loaded) { $failures += "the card's Reload ($press) did not start the browser again$(Get-PageFault $state $id)" }
+        elseif ($clock.Elapsed.TotalSeconds -ge 17) { $failures += "with $press the page came up only after $([int]$clock.Elapsed.TotalSeconds) s, with the held-back start" }
+        while ($clock.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 500 }
+        $after = @((Get-Node $state $id).htmlOverlays)[0]
+        if ($loaded -and $after.state -ne "loaded") { $failures += "the held-back start answering after Reload left the page $($after.state)$(Get-PageFault $state $id)" }
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    }
+
+    $log = Get-Content (Join-Path $state "agterm-win.log") -Raw
+    if ($log -notmatch "native page \d+: failed: the browser did not start \(0x800705B4\)") { $failures += "the log has no line for the failed start" }
+    if ($log -notmatch "native page \d+: loaded, browser started in \d+ ms") { $failures += "the log has no line for the page coming up" }
+    if ($log -split "`n" | ? { $_ -match "native page" -and $_ -match "overlay-page" }) { $failures += "a page state line carries the page's address" }
     $failures
 }
 
@@ -1159,7 +1239,7 @@ $shellCases["overlay-page-js"] = {
                 $label = "$($source[0])$(if ($js) { ' --js' })"
                 $open = Invoke-Ctl $state (@("session", "overlay", "open") + $source + $(if ($js) { @("--js") } else { @() }) + @("--target", $id))
                 $page = if ($open.ok) { Wait-PageLoaded $state $id }
-                if (-not $page) { $failures += "the $label page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+                if (-not $page) { $failures += "the $label page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)"; continue }
                 $want = if ($js) { "JS RAN" } else { "static" }
                 # a script that runs does so at once; without --js give it time to show it did not
                 if (-not $js) { Start-Sleep 2 }
@@ -1238,7 +1318,7 @@ $shellCases["overlay-url-esc-reload"] = {
         foreach ($esc in @("hide", "close", $null)) {
             $openArgs = @("session", "overlay", "open", "--url", $server.Url, "--target", $id) + $(if ($esc) { @("--esc", $esc) } else { @() })
             $open = Invoke-Ctl $state $openArgs
-            if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the --esc $esc page never loaded: $($open | ConvertTo-Json -Compress)"; continue }
+            if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the --esc $esc page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)"; continue }
             if ($esc -eq "hide") { Save-Snapshot $Shell "url-esc-page" }
             if (-not (& $press 0x1B $false)) { $failures += "could not bring the window forward for Esc"; continue }
             switch ($esc) {

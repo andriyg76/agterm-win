@@ -149,6 +149,7 @@ extension NativeShell {
         frame.onNavigate = { [weak self] in self?.sidebarPanelButton($0) }
         frame.web.onEscape = { [weak self] in self?.focus() }
         frame.web.onChord = { [weak self] in self?.pageChord($0) }
+        frame.web.onFailureReload = { [weak self] in self?.sidebarPanelButton(.reload) }
         let view = SidebarPanelView(id: page.id, frame: frame)
         sidebarPanelView = view
         loadSidebarPanelPage(view, page)
@@ -182,7 +183,7 @@ extension NativeShell {
                                       leading: [panel.collapsed ? .expand : .collapse], trailing: [.reload, .close])
         view.frame.place(NativeOverlay.Rect(x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top),
                          border: 0, shown: sidebarShown && rect.bottom > rect.top, strip: strip, colors: pageStripColors)
-        view.frame.keysOff(true)
+        view.frame.showFailure(panel.overlay, keysOff: true)
     }
 
     /// recordSidebarPanelLoad writes what the page reports into the store, which `tree.sidebarPanel` reads, only when it

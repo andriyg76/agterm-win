@@ -28,6 +28,10 @@
   once for all of them. It now takes all of them in one switch, so a long hold neither loses steps nor goes on stepping
   after the key is up; a session it passes over is not visited and keeps its unseen mark. A shortcut that does not
   repeat still runs once.
+- **A page that could not load says so, with a Reload.** A failed page showed an empty area. It now shows "The page
+  could not be loaded", the reason and a Reload button that the keyboard (Tab, then Enter or Space) and a screen reader
+  reach. A page whose browser never started stayed empty and "loading" for good; after 30 seconds it now fails with
+  "The browser did not start", Reload starts the browser again, and a browser that answers late still shows the page.
 
 ## Infrastructure
 
@@ -44,3 +48,4 @@ Fixes
 - A question that came while the window was behind takes the keyboard when the window comes forward.
 - Shift+Esc closes the palettes and the Attention list.
 - A held shortcut steps once for every repeat, also on a busy machine.
+- A page that could not load says so, with a Reload, and a page whose browser never started no longer stays empty.
