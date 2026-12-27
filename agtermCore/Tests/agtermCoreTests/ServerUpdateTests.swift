@@ -23,11 +23,27 @@ struct ServerUpdateTests {
         guard case .refused(let reason) = ServerUpdate.decide(installed: "0.47.2-agw", release: "0.48.0", channel: "winget\n") else {
             Issue.record("a winget copy updated"); return
         }
-        #expect(reason.hasSuffix("winget upgrade andriyg76.agterm-server"))
+        #expect(reason == "this agterm-server was installed with winget; update it with winget upgrade andriyg76.agterm-server-win")
         guard case .refused(let scoop) = ServerUpdate.decide(installed: "0.47.2-agw", release: "0.48.0", channel: "Scoop") else {
             Issue.record("a scoop copy updated"); return
         }
-        #expect(scoop.hasSuffix("scoop update agterm-server"))
+        #expect(scoop.hasSuffix("scoop update agterm-server-win"))
+    }
+
+    /// the words the installer and the package manifests write (#610), and the earlier spellings, which name the same tools
+    @Test func eachChannelNamesItsOwnUpdate() {
+        #expect(ServerUpdate.managerLine(channel: "installer").hasPrefix("the new release's installer"))
+        #expect(ServerUpdate.managerLine(channel: "inno") == ServerUpdate.managerLine(channel: "installer"))
+        #expect(ServerUpdate.managerLine(channel: "Chocolatey") == "choco upgrade agterm-server-win")
+        #expect(ServerUpdate.managerLine(channel: "choco") == "choco upgrade agterm-server-win")
+        guard case .refused(let installer) = ServerUpdate.decide(installed: "0.49.3-agw", release: "0.50.0", channel: "installer\r\n") else {
+            Issue.record("an installer copy updated"); return
+        }
+        #expect(installer.hasPrefix("this agterm-server was installed with its installer; update it with the new release's installer"))
+        guard case .refused(let other) = ServerUpdate.decide(installed: "0.49.3-agw", release: "0.50.0", channel: "nix") else {
+            Issue.record("an unknown channel updated"); return
+        }
+        #expect(other == "this agterm-server was installed with nix; update it with the tool it names")
     }
 
     @Test func eachHostTakesItsOwnArchive() {
