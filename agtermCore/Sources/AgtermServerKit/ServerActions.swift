@@ -42,6 +42,8 @@ public final class ServerActions: ControlActions {
     var recentClosed: RecentClosedStore?
     /// pendingCloses is rewritten after each served command, so a crash inside a close's grace is finished at start.
     var pendingCloses: PendingCloseJournal?
+    /// stateWriter writes the catalog, Recent Closed and the journal off the main actor; a reply waits on it.
+    var stateWriter: QueuedFileWriter?
     /// recentItems caches `recentClosed` for the catalog, which projects it on every refresh; a served command drops it.
     var recentItems: [ControlRecentItem]?
     /// profiles are the shells a Windows server detects (`ServerProfiles`); empty elsewhere. `launchable` puts
@@ -74,6 +76,15 @@ public final class ServerActions: ControlActions {
     /// serve refuses a command the server does not serve, then dispatches the rest: the socket's requests and a
     /// handed-over page's bridge requests alike. The catalog is published after each, whatever it changed.
     func serve(_ request: ControlRequest) async -> ControlResponse {
+        guard let stateWriter else { return await serveNow(request) }
+        let ticket = QueuedFileWriter.Ticket()
+        let response = await QueuedFileWriter.$ticket.withValue(ticket) { await serveNow(request) }
+        // the reply does not outrun the state files the command changed, which are written off the main actor
+        if ticket.through > 0 { await stateWriter.settled(through: ticket.through) }
+        return response
+    }
+
+    private func serveNow(_ request: ControlRequest) async -> ControlResponse {
         if let refusal = ServerCommandPolicy.refusal(request.cmd) { return ControlResponse(ok: false, error: refusal) }
         defer {
             pendingCloses?.record(store)

@@ -11,14 +11,18 @@ public struct PersistenceStore {
     }
     private let directory: URL
     private let fileName: String
+    /// writer puts the file in place: at once by default, on agterm-server's write queue there.
+    private let writer: any AtomicFileWriter
 
-    var fileURL: URL { directory.appendingPathComponent(fileName) }
+    public var fileURL: URL { directory.appendingPathComponent(fileName) }
 
     /// Creates a store rooted at `directory`, defaulting to the app's Application Support directory.
     /// `fileName` defaults to `workspaces.json`; a per-window store overrides it to `windows/<id>.json`.
-    public init(directory: URL = PersistenceStore.defaultDirectory, fileName: String = "workspaces.json") {
+    public init(directory: URL = PersistenceStore.defaultDirectory, fileName: String = "workspaces.json",
+                writer: any AtomicFileWriter = DirectFileWriter.shared) {
         self.directory = directory
         self.fileName = fileName
+        self.writer = writer
     }
 
     /// `~/Library/Application Support/agterm`.
@@ -36,7 +40,7 @@ public struct PersistenceStore {
     /// Strict launch-inventory read. Unlike `load()`, every read/decode/version failure reaches the caller,
     /// which must not reap daemons against a partial persisted-name set.
     public func loadChecked() throws -> Snapshot {
-        let data = try Data(contentsOf: fileURL)
+        let data = try writer.pending(fileURL) ?? Data(contentsOf: fileURL)
         let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
         guard snapshot.version == Snapshot.currentVersion else { throw LoadError.versionMismatch }
         return snapshot
@@ -44,12 +48,22 @@ public struct PersistenceStore {
 
     /// Writes the snapshot atomically: `Data.write(options: .atomic)` writes an auxiliary temp file in the
     /// same directory and renames it into place, so a crashed write never leaves a half-written destination.
-    /// Creates the directory if needed.
+    /// Creates the directory if needed. The snapshot is encoded here; a queued writer only puts the bytes in place.
     public func save(_ snapshot: Snapshot) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot)
-        try data.writeAtomically(to: fileURL)
+        try writer.write(data, to: fileURL)
+    }
+
+    /// flush waits for a queued write and reports whether the newest snapshot landed; always true for a direct one.
+    public func flush() -> Bool {
+        writer.flush(fileURL)
+    }
+
+    /// lastWriteFailed reports whether the last finished write failed; a direct write's failure throws instead.
+    public var lastWriteFailed: Bool {
+        writer.failed(fileURL)
     }
 }
