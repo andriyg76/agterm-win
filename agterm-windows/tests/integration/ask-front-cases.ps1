@@ -38,12 +38,15 @@ function Click-TitleBar([IntPtr]$Window) { Click-At $Window -450 10 }
 function Get-FrontScale([IntPtr]$Window) { "$([int]([AgtermWin32]::GetDpiForWindow($Window) * 100 / 96))%" }
 
 # Push-Behind puts something else in front of agterm's window: the desktop with -Desktop, else a window of the case's
-# own, which it returns to close once agterm is back in front
+# own, which it returns to close once agterm is back in front. A desktop that does not take the front (a hosted CI
+# runner's) gets the case's own window in its place, which brings agterm the same WM_NCACTIVATE-only return.
 function Push-Behind([IntPtr]$Window, [switch]$Desktop) {
     if ($Desktop) {
         $desk = [AgtermAskFront.Win]::FindWindowW("Progman", $null)
-        if ($desk -ne [IntPtr]::Zero) { [AgtermInput]::Front($desk, 5, 5) | Out-Null }
-        return $null
+        if ($desk -ne [IntPtr]::Zero -and [AgtermInput]::Front($desk, 5, 5)) { return $null }
+        $title = New-Object System.Text.StringBuilder 128
+        [AgtermAskFront.Win]::GetWindowTextW([AgtermInput]::GetForegroundWindow(), $title, 128) | Out-Null
+        Note "the desktop did not take the front (in front: '$title'); a window of the case's own stands in for it"
     }
     Add-Type -AssemblyName System.Windows.Forms
     $cover = New-Object System.Windows.Forms.Form
