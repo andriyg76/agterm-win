@@ -431,3 +431,4 @@ function Invoke-ShellCase([string]$Name) {
 . (Join-Path $PSScriptRoot "insert-cases.ps1")
 . (Join-Path $PSScriptRoot "visible-steps-cases.ps1")
 . (Join-Path $PSScriptRoot "held-keys-cases.ps1")
+. (Join-Path $PSScriptRoot "ask-front-cases.ps1")

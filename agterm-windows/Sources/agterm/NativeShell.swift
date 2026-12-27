@@ -273,6 +273,9 @@ final class NativeShell {
     private var closeWaiters: [(Bool) -> Void] = []
     /// pickPalette is set while the palette lists a pick; it shares the palette with the session and command lists.
     var pickPalette: PendingPick?
+    /// terminalClickAt is when a click into one of the window's terminals activated it (GetTickCount64), 0 once
+    /// cameToFront read it: the window that click brings forward keeps the keyboard there.
+    var terminalClickAt: UInt64 = 0
     /// pickSeedQuery is the query the shown pick opened with while it is unedited: its `--select` seed holds until
     /// then, since the field's own change notices arrive after the first list.
     private var pickSeedQuery: String?
@@ -5344,6 +5347,8 @@ final class NativeShell {
     /// titleActionMessage carries a released button's action out of the mouse message, as the Win-key hook posts its
     /// command: a new session or a menu then runs with no button message or capture in flight.
     fileprivate static let titleActionMessage = UINT(WM_APP + 23)
+    /// cameToFrontMessage runs cameToFront once the activation that posted it is over (WM_NCACTIVATE)
+    fileprivate static let cameToFrontMessage = UINT(WM_APP + 24)
 
     fileprivate func act(_ button: TitleBar.Button) {
         switch button {
@@ -5576,6 +5581,16 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_ERASEBKGND):
             return 1
+        case UINT(WM_NCACTIVATE):
+            // Windows may send nothing else when the window comes forward: activated at launch while the desktop or
+            // another app kept the front, it counts as the active window already, so a click or Alt+Tab that brings it
+            // forward sends no WM_ACTIVATE and no WM_SETFOCUS, only this (focus logs on win11 and Azure). The rest of
+            // the activation, a click's WM_MOUSEACTIVATE included, is sent before a posted message is read.
+            if wParam != 0 { PostMessageW(window, NativeShell.cameToFrontMessage, 0, 0) }
+            return DefWindowProcW(window, message, wParam, lParam)
+        case NativeShell.cameToFrontMessage:
+            shell.cameToFront()
+            return 0
         case UINT(WM_ACTIVATE):
             shell.activated(wParam & 0xFFFF != WPARAM(WA_INACTIVE))
             if wParam & 0xFFFF != WPARAM(WA_INACTIVE) { NativeApp.activated(shell) }

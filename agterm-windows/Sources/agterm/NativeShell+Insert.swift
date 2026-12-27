@@ -79,27 +79,46 @@ extension NativeShell {
             await release()
             return InsertOutcome.unconfirmedResponse
         }
-        let verdict = WindowsPageInsert.answer(await frame.web.execute(WindowsPageInsert.verify(token: token), within: WindowsPageInsert.deadline) ?? nil)
+        let verify = WindowsPageInsert.verify(token: token, guardReturn: submit)
+        let verdict = WindowsPageInsert.answer(await frame.web.execute(verify, within: WindowsPageInsert.deadline) ?? nil)
         switch verdict {
-        case "confirmed": return submit ? await pressReturn(id, in: frame) : ControlResponse(ok: true)
+        case "confirmed": return submit ? await pressReturn(id, in: frame, token: token) : ControlResponse(ok: true)
         case "blocked": return refused(InsertRefusal.noFocus)  // the guard cancelled it, so nothing was typed
         default: await release(); return InsertOutcome.unconfirmedResponse
         }
     }
 
     /// pressReturn presses Return in the page's field once it holds the text, after checking again that the window, the
-    /// page on top and its keyboard are what the text went into, as upstream's `insert.submit` does. Nothing is read back:
-    /// the page may close or navigate on it.
-    private func pressReturn(_ id: Foundation.UUID, in frame: PageOverlayFrame) async -> ControlResponse {
+    /// page on top and its keyboard are what the text went into, as upstream's `insert.submit` does. Each step here waits on
+    /// the page, which a Mac's synchronous key press does not, so the page's scripts can move focus meanwhile: the guard
+    /// `verify` left under `token` cancels a Return that lands anywhere but the field that took the text. Nothing else is
+    /// read back: the page may close or navigate on it.
+    private func pressReturn(_ id: Foundation.UUID, in frame: PageOverlayFrame, token: String) async -> ControlResponse {
+        let release = { _ = await frame.web.execute(WindowsPageInsert.release(token: token), within: WindowsPageInsert.deadline) }
         switch insertablePage(id) {
-        case .failure(let refusal): return InsertOutcome.unsubmittedResponse(refusal.message)
-        case .success(let current): guard current === frame else { return InsertOutcome.unsubmittedResponse(InsertRefusal.noFocus) }
+        case .failure(let refusal): await release(); return InsertOutcome.unsubmittedResponse(refusal.message)
+        case .success(let current):
+            guard current === frame else { await release(); return InsertOutcome.unsubmittedResponse(InsertRefusal.noFocus) }
         }
+        // a reload or navigation since `verify` took the guard with the field: a Return now would land unchecked. One that
+        // falls between this check and the key-down is not caught (DevTools' key event names no document); `returned`
+        // then answers lost and the insert reports it unconfirmed
+        guard WindowsPageInsert.answer(await frame.web.execute(WindowsPageInsert.armed(token: token), within: WindowsPageInsert.deadline) ?? nil)
+            == "armed" else { await release(); return InsertOutcome.unsubmittedResponse(InsertRefusal.noFocus) }
         let keys = WindowsPageInsert.returnKeys
         switch await frame.web.devtools(keys.method, params: keys.params[0], within: WindowsPageInsert.deadline) {
-        case nil: return InsertOutcome.unconfirmedResponse  // no answer in time: the key may have gone in
-        case .some(nil): return InsertOutcome.unsubmittedResponse("the page did not take the key")
+        case nil: await release(); return InsertOutcome.unconfirmedResponse  // no answer in time: the key may have gone in
+        case .some(nil): await release(); return InsertOutcome.unsubmittedResponse("the page did not take the key")
         case .some(.some): break
+        }
+        switch WindowsPageInsert.answer(await frame.web.execute(WindowsPageInsert.returned(token: token), within: WindowsPageInsert.deadline) ?? nil) {
+        // pressed: it reached the field, the page then navigating on it or not (a form's submit)
+        case "pressed": break
+        // cancelled before the page acted on it; no key-up follows, so nothing acts on that either
+        case "blocked": return InsertOutcome.unsubmittedResponse(InsertRefusal.noFocus)
+        // lost (the guard went with a navigation that came before the key, which then met another document unchecked),
+        // unseen (a page's own capture listener stopped it first) or no answer in time: the key may have done its work
+        default: return InsertOutcome.unconfirmedResponse
         }
         // the key-down pressed Return; a lost key-up changes nothing the caller acts on
         _ = await frame.web.devtools(keys.method, params: keys.params[1], within: WindowsPageInsert.deadline)

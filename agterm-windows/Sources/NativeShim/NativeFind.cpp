@@ -28,7 +28,8 @@ void setFont(HWND window, uint32_t dpi, double pixels = 40.0 / 3) {
 
 LRESULT CALLBACK findBarProcedure(HWND edit, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
     if (message == WM_KEYDOWN && (wParam == VK_RETURN || wParam == VK_ESCAPE)) {
-        bool shift = GetKeyState(VK_SHIFT) < 0;
+        // Shift picks Enter's direction only: the palette reads NT_FIND_CLOSE's wParam 1 as its field losing focus
+        bool shift = wParam == VK_RETURN && GetKeyState(VK_SHIFT) < 0;
         PostMessageW(GetParent(edit), wParam == VK_RETURN ? NT_FIND_NEXT : NT_FIND_CLOSE, shift, 0);
         return 0;
     }

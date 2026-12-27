@@ -1383,6 +1383,13 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
             return native.takesPointer(at: POINT(x: x, y: y)) ? LRESULT(HTCLIENT) : -1 // HTTRANSPARENT
         case UINT(WM_MOUSEACTIVATE) where native.passive:
             return LRESULT(MA_NOACTIVATE)
+        case UINT(WM_MOUSEACTIVATE):
+            // a click into the text that activates the window keeps the keyboard in this terminal (cameToFront)
+            if Int32(truncatingIfNeeded: lParam & 0xFFFF) == HTCLIENT,
+               let shell = NativeApp.shell(for: GetAncestor(window, UINT(GA_ROOT))) {
+                shell.terminalClickAt = GetTickCount64()
+            }
+            return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_GETOBJECT) where native.passive:
             let answer = nt_hud_access_object(UnsafeMutableRawPointer(window), UInt(wParam), Int(lParam))
             return answer != 0 ? LRESULT(answer) : DefWindowProcW(window, message, wParam, lParam)

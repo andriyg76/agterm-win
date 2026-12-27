@@ -66,6 +66,19 @@ public static class AgtermInput {
         }
     }
 
+    // HoldShift holds Shift in `window`'s thread key state until it is let go, so a key posted meanwhile reads it.
+    static uint shiftThread;
+    public static void HoldShift(IntPtr window, bool down) {
+        uint mine = GetCurrentThreadId();
+        if (down) shiftThread = GetWindowThreadProcessId(window, IntPtr.Zero);
+        if (!AttachThreadInput(mine, shiftThread, true)) return;
+        var state = new byte[256];
+        GetKeyboardState(state);
+        state[0x10] = state[0xA0] = (byte)(down ? 0x80 : 0);
+        SetKeyboardState(state);
+        if (!down) AttachThreadInput(mine, shiftThread, false);
+    }
+
     // FocusOn moves the keyboard focus to `window` through its thread, as a click on it would.
     public static void FocusOn(IntPtr window) {
         uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(window, IntPtr.Zero);
@@ -294,8 +307,12 @@ $shellCases["palettes"] = {
 
     $palette = Open-Palette $window $false
     if ($palette) {
+        # Shift still down, as right after a Ctrl+Shift chord: the field's close once read as its losing focus
+        [AgtermInput]::HoldShift($window, $true)
         Send-Key $palette.Edit 0x1B
-        if (-not (Wait-Until { -not (Get-Palette $window) } 5)) { $failures += "Esc left the palette open" }
+        $closed = Wait-Until { -not (Get-Palette $window) } 5
+        [AgtermInput]::HoldShift($window, $false)
+        if (-not $closed) { $failures += "Shift+Esc left the palette open" }
         if ((Get-Active $state).name -ne "beta-web") { $failures += "Esc changed the session to '$((Get-Active $state).name)'" }
     } else { $failures += "Ctrl+P did not open the palette for Esc" }
 
