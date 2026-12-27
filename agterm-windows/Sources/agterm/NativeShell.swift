@@ -2226,8 +2226,20 @@ final class NativeShell {
         let waiting = Task { @MainActor in await self.pickController.pick(pick) }
         for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
         interactionsChanged(follow: false)
-        guard let picked = await waiting.value else { busy(); return nil }
+        guard let picked = await waiting.value else {
+            log("native shell: pick refused: another picker or dialog holds the window")
+            busy()
+            return nil
+        }
         return picked.result == .picked ? picked : nil
+    }
+
+    /// focusedClass names the window class holding the keyboard, for a log line that says where focus went.
+    static func focusedClass() -> String {
+        guard let focus = GetFocus() else { return "nothing" }
+        var name = [WCHAR](repeating: 0, count: 64)
+        let count = GetClassNameW(focus, &name, Int32(name.count))
+        return count > 0 ? String(decoding: name.prefix(Int(count)), as: UTF16.self) : "a window"
     }
 
     /// canExposeWindow is whether Show to Other Hosts acts on this window: any but a server window whose catalog its
@@ -5136,9 +5148,10 @@ final class NativeShell {
         focus()
     }
 
-    func closePalette(refocus: Bool) {
+    func closePalette(refocus: Bool, why: String = "closed") {
         guard paletteMode != nil || pickPalette != nil else { return }
         let cancelled = pickPalette.map { pick in pickController.pending?.id == pick.id } == true
+        if cancelled { log("native shell: palette cancels pick \(pickPalette?.id ?? ""): \(why)") }
         pickPalette = nil
         paletteMode = nil
         paletteRows = []
@@ -5684,7 +5697,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.paletteRun(Int(Int32(truncatingIfNeeded: wParam)))
             return 0
         case UINT(NT_PALETTE_CLOSE):
-            shell.closePalette(refocus: wParam == 0)
+            shell.closePalette(refocus: wParam == 0, why: wParam == 0 ? "Esc" : "focus moved to \(NativeShell.focusedClass())")
             return 0
         case UINT(NT_FIND_NEXT):
             shell.findNext(newer: wParam != 0)

@@ -261,6 +261,30 @@ function Invoke-ServerAttach($Shell, $Backend) {
         Save-ScreenSnapshot $Shell "attach-remote-attention-picker"
         Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
     }
+
+    # #441: in a window with no session left, the picker stayed up only for a moment and the attach ended unpicked
+    Note "Attach Remote... in an empty window keeps its picker"
+    Wait-Until { -not (Invoke-Ctl $state @("tree")).result.tree.pickPending } 10 | Out-Null
+    foreach ($id in @((Invoke-Ctl $state @("tree")).result.tree.workspaces | % { $_.sessions } | % { $_.id })) {
+        Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    }
+    if (-not (Wait-Until { @((Invoke-Ctl $state @("tree")).result.tree.workspaces | % { $_.sessions }).Count -eq 0 } 15)) {
+        $failures += "the window kept sessions after closing them all"
+    } else {
+        Bring-Front $local | Out-Null
+        [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
+        $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
+        $shown = if ($pending) { Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 1) { $p } } 10 }
+        Start-Sleep -Seconds 2
+        $still = (Invoke-Ctl $state @("tree")).result.tree.pickPending
+        if (-not $pending -or -not $shown -or $still -ne $pending) {
+            $why = @(Get-Content (Join-Path $state "agterm-win.log") | Select-String "palette cancels pick|pick refused|attach remote:" | Select-Object -Last 4) -join " / "
+            $failures += "the empty window's Attach Remote... picker did not stay (pending '$pending', shown $([bool]$shown), after 2 s '$still'): $why"
+        } else {
+            Save-ScreenSnapshot $Shell "attach-remote-empty-window"
+            Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
+        }
+    }
     $failures
 }
 
