@@ -47,8 +47,31 @@ void *handoffContext = nullptr;
 CLSID terminalClsid = {};
 HANDLE registeredEvent = nullptr;
 HANDLE stopEvent = nullptr;
-HANDLE refusedEvent = nullptr;
 HRESULT registerResult = E_PENDING;
+
+// Mode is what a hand-over gets: turned down (no app to take it), held until the app answers (nt_defterm_hold), kept for
+// the app's callback that is not set yet, or delivered to it. modeLock guards the mode, the hold and the kept list; a
+// held call waits outside it.
+enum class Mode { refuse, hold, keep, deliver };
+SRWLOCK modeLock = SRWLOCK_INIT;
+Mode mode = Mode::refuse;
+HANDLE arrivedEvent = nullptr;
+HANDLE answeredEvent = nullptr;
+bool holding = false;
+bool heldHidden = false;
+bool holdAnswered = false;  // the app answered the held call; decided under modeLock, as is
+bool holdExpired = false;   // the held call stopped waiting first, and was turned down  // the hand-over this launch was made for asked for no window, and was turned down
+wchar_t heldImage[1024] = {};
+
+// Kept is a hand-over taken before the app's callback was set; nt_defterm_listen delivers it.
+struct Kept {
+    HANDLE input, output, signal, reference, server, client;
+    wchar_t *title;
+    int show;
+    Kept *next;
+};
+Kept *keptFirst = nullptr;
+Kept *keptLast = nullptr;
 
 HANDLE duplicate(HANDLE source) {
     HANDLE copy = nullptr;
@@ -57,19 +80,100 @@ HANDLE duplicate(HANDLE source) {
     return copy;
 }
 
-// deliver hands a handoff's handles to the app, which owns them from here; nothing to deliver closes them.
+// imageOf is the program's full path, empty when the handle cannot tell: the client handle the console host passes, else
+// a handle opened by its process id.
+void imageOf(HANDLE process, wchar_t *out, DWORD capacity) {
+    out[0] = 0;
+    DWORD size = capacity;
+    if (QueryFullProcessImageNameW(process, 0, out, &size)) return;
+    DWORD pid = GetProcessId(process);
+    HANDLE opened = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+    size = capacity;
+    if (!opened || !QueryFullProcessImageNameW(opened, 0, out, &size)) out[0] = 0;
+    if (opened) CloseHandle(opened);
+}
+
+// isServer is whether `process` is agterm-server, whose console must never be agterm's (#948), or a program Windows would
+// not name, which could be it: HandOverClient.isServer's rule, for a hand-over to an agterm already running or starting,
+// which answers on this thread.
+bool isServer(HANDLE process) {
+    wchar_t path[1024];
+    imageOf(process, path, sizeof(path) / sizeof(path[0]));
+    if (!path[0]) return true;
+    const wchar_t *name = path;
+    for (const wchar_t *c = path; *c; c++) if (*c == L'\\' || *c == L'/') name = c + 1;
+    return _wcsicmp(name, L"agterm-server.exe") == 0;
+}
+
+wchar_t *copyTitle(const wchar_t *title) {
+    size_t length = wcslen(title);
+    auto copy = static_cast<wchar_t *>(HeapAlloc(GetProcessHeap(), 0, (length + 1) * sizeof(wchar_t)));
+    if (copy) memcpy(copy, title, (length + 1) * sizeof(wchar_t));
+    return copy;
+}
+
+void closeAll(HANDLE *handles, size_t count) {
+    for (size_t i = 0; i < count; i++) if (handles[i]) CloseHandle(handles[i]);
+}
+
+// deliver hands a handoff's handles to the app, which owns them from here; a hand-over turned down closes them.
 HRESULT deliver(HANDLE terminalInput, HANDLE terminalOutput, HANDLE signal, HANDLE reference, HANDLE server, HANDLE client,
                 const TerminalStartupInfo *info) {
     HANDLE handles[] = {duplicate(signal), duplicate(reference), duplicate(server), duplicate(client)};
-    if (!handoffCallback || !handles[0] || !handles[3]) {
-        for (HANDLE handle : handles) if (handle) CloseHandle(handle);
-        CloseHandle(terminalInput);
-        CloseHandle(terminalOutput);
-        if (refusedEvent) SetEvent(refusedEvent);
-        return E_UNEXPECTED;
-    }
     const wchar_t *title = info && info->title ? info->title : L"";
     int show = info && (info->flags & STARTF_USESHOWWINDOW) ? info->showWindow : -1;
+    Mode now = Mode::refuse;
+    // a program that asked for no window (a scheduled task's, an updater's) stays in Windows' own hidden console, as it
+    // would without a default terminal: a pane would show what was meant to be hidden, and agterm's window would come up
+    bool hidden = info && (info->flags & STARTF_USESHOWWINDOW) && info->showWindow == SW_HIDE;
+    if (hidden) {
+        AcquireSRWLockExclusive(&modeLock);
+        bool started = mode == Mode::hold && !holding && !heldHidden;
+        if (started) heldHidden = true;
+        ReleaseSRWLockExclusive(&modeLock);
+        if (started) SetEvent(arrivedEvent);
+    } else if (handles[0] && handles[3]) {
+        bool serverClient = isServer(handles[3]);
+        AcquireSRWLockExclusive(&modeLock);
+        now = mode;
+        if (now == Mode::hold && !holding && !heldHidden) {
+            // the hand-over that started this process: the app decides, from its program, whether to take it
+            holding = true;
+            imageOf(handles[3], heldImage, sizeof(heldImage) / sizeof(heldImage[0]));
+            ReleaseSRWLockExclusive(&modeLock);
+            SetEvent(arrivedEvent);
+            WaitForSingleObject(answeredEvent, 15000);
+            AcquireSRWLockExclusive(&modeLock);
+            holding = false;
+            // whichever came first under the lock decides: the app's answer, or the wait running out
+            if (!holdAnswered) holdExpired = true;
+            now = holdAnswered ? mode : Mode::refuse;
+        } else if (now == Mode::hold) {
+            now = Mode::refuse;  // one hand-over is held at a time, and none after a hidden one ended this launch
+        }
+        // past the held one, agterm-server's console is turned down here: by an agterm already running, or one starting
+        if ((now == Mode::keep || now == Mode::deliver) && serverClient) now = Mode::refuse;
+        if (now == Mode::keep) {
+            auto kept = static_cast<Kept *>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Kept)));
+            wchar_t *titleCopy = kept ? copyTitle(title) : nullptr;
+            if (kept && titleCopy) {
+                *kept = {terminalInput, terminalOutput, handles[0], handles[1], handles[2], handles[3], titleCopy, show, nullptr};
+                if (keptLast) keptLast->next = kept; else keptFirst = kept;
+                keptLast = kept;
+                ReleaseSRWLockExclusive(&modeLock);
+                return S_OK;
+            }
+            if (kept) HeapFree(GetProcessHeap(), 0, kept);
+            now = Mode::refuse;
+        }
+        ReleaseSRWLockExclusive(&modeLock);
+    }
+    if (now != Mode::deliver || !handoffCallback) {
+        closeAll(handles, 4);
+        CloseHandle(terminalInput);
+        CloseHandle(terminalOutput);
+        return E_UNEXPECTED;
+    }
     handoffCallback(handoffContext, terminalInput, terminalOutput, handles[0], handles[1], handles[2], handles[3],
                     reinterpret_cast<const uint16_t *>(title), show);
     return S_OK;
@@ -184,11 +288,12 @@ DWORD WINAPI serve(void *) {
 
 } // namespace
 
-int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context) {
+namespace {
+
+// registerClass registers agterm's class from a thread of its own, once.
+HRESULT registerClass(const uint16_t *clsid) {
     if (registeredEvent) return registerResult;
     if (FAILED(CLSIDFromString(reinterpret_cast<LPCOLESTR>(clsid), &terminalClsid))) return E_INVALIDARG;
-    handoffCallback = callback;
-    handoffContext = context;
     registeredEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     HANDLE thread = CreateThread(nullptr, 0, serve, nullptr, 0, nullptr);
@@ -198,23 +303,79 @@ int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, v
     return registerResult;
 }
 
+} // namespace
+
+int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context) {
+    Kept *kept = nullptr;
+    AcquireSRWLockExclusive(&modeLock);
+    if (callback) {
+        handoffCallback = callback;
+        handoffContext = context;
+        mode = Mode::deliver;
+        kept = keptFirst;
+        keptFirst = keptLast = nullptr;
+    }
+    ReleaseSRWLockExclusive(&modeLock);
+    // the hand-overs taken while the app was starting, in the order they came
+    while (kept) {
+        Kept *next = kept->next;
+        handoffCallback(handoffContext, kept->input, kept->output, kept->signal, kept->reference, kept->server, kept->client,
+                        reinterpret_cast<const uint16_t *>(kept->title), kept->show);
+        HeapFree(GetProcessHeap(), 0, kept->title);
+        HeapFree(GetProcessHeap(), 0, kept);
+        kept = next;
+    }
+    return registerClass(clsid);
+}
+
 void nt_defterm_stop(void) {
     if (stopEvent) SetEvent(stopEvent);
 }
 
-int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms) {
-    ULONGLONG start = GetTickCount64();
-    refusedEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    // no callback: every hand-over is turned down in deliver
-    if (FAILED(nt_defterm_listen(clsid, nullptr, nullptr))) return -2;
-    int32_t elapsed = -1;
-    if (WaitForSingleObject(refusedEvent, wait_ms) == WAIT_OBJECT_0) {
-        elapsed = static_cast<int32_t>(GetTickCount64() - start);
+int32_t nt_defterm_hold(const uint16_t *clsid, uint32_t wait_ms, uint16_t *image, int32_t capacity) {
+    arrivedEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    answeredEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    AcquireSRWLockExclusive(&modeLock);
+    mode = Mode::hold;
+    ReleaseSRWLockExclusive(&modeLock);
+    if (FAILED(registerClass(clsid))) return -2;
+    bool arrived = WaitForSingleObject(arrivedEvent, wait_ms) == WAIT_OBJECT_0;
+    AcquireSRWLockExclusive(&modeLock);
+    // one that came just as the wait ended is held all the same
+    arrived = arrived || holding || heldHidden;
+    if (heldHidden) {
+        // turned down already: this launch has nothing to show
+        mode = Mode::refuse;
+        ReleaseSRWLockExclusive(&modeLock);
         Sleep(200);  // the refusal's reply reaches the console host
+        nt_defterm_stop();
+        return -3;
     }
-    nt_defterm_stop();
-    Sleep(100);
-    return elapsed;
+    if (!arrived) {
+        // none came: this launch has nothing to serve, and a later one is turned down unseen, never taken unchecked
+        mode = Mode::refuse;
+        ReleaseSRWLockExclusive(&modeLock);
+        nt_defterm_stop();
+        return -1;
+    }
+    int32_t length = static_cast<int32_t>(wcslen(heldImage));
+    if (image && capacity > length) memcpy(image, heldImage, (length + 1) * sizeof(wchar_t));
+    ReleaseSRWLockExclusive(&modeLock);
+    return length;
+}
+
+int32_t nt_defterm_answer(int32_t take) {
+    AcquireSRWLockExclusive(&modeLock);
+    bool expired = holdExpired;
+    if (!expired) holdAnswered = true;
+    mode = take && !expired ? (handoffCallback ? Mode::deliver : Mode::keep) : Mode::refuse;
+    ReleaseSRWLockExclusive(&modeLock);
+    if (answeredEvent) SetEvent(answeredEvent);
+    if (!take || expired) {
+        Sleep(200);  // the refusal's reply reaches the console host
+        nt_defterm_stop();
+    }
+    return expired ? 0 : 1;
 }
 
 uint32_t nt_windows_build(void) {

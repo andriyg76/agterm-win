@@ -52,14 +52,26 @@ public enum ServerWindowsInstall {
     /// serveArguments name the state directory, so a user-level `AGTERM_STATE_DIR` does not move the logon task's server.
     public static func serveArguments(_ layout: Layout) -> [String] { ["serve", "--state-dir", layout.state] }
 
-    /// startCommand is the line the logon task or the Run value starts the server with.
-    public static func startCommand(_ layout: Layout) -> String {
-        "\"\(layout.server)\" " + serveArguments(layout).map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " ")
+    /// startCommand is the line the logon task or the Run value starts the server with: through Windows' console host with
+    /// no window (`conhost.exe --headless`), so the server's console is never a new one, which Windows would hand to the
+    /// default terminal application: with agterm as that, agterm would open by itself and take the state the server is
+    /// starting to serve (#948). The server, its console's only program, then frees it and logs to its state directory.
+    /// `systemRoot` is `%SystemRoot%`, spelled out: a Run value is not expanded.
+    public static func startCommand(_ layout: Layout, systemRoot: String) -> String {
+        "\"\(consoleHost(systemRoot: systemRoot))\" --headless \"\(layout.server)\" "
+            + serveArguments(layout).map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " ")
+    }
+
+    /// consoleHost is Windows' own console host.
+    public static func consoleHost(systemRoot: String) -> String {
+        let root = systemRoot.isEmpty ? #"C:\Windows"# : systemRoot
+        return root + #"\System32\conhost.exe"#
     }
 
     /// createTaskArguments register the logon task in the user's session, systemd's `enable`; `/Run` is its `start`.
-    public static func createTaskArguments(_ layout: Layout, account: String) -> [String] {
-        ["/Create", "/F", "/TN", taskName(account: account), "/SC", "ONLOGON", "/RU", account, "/IT", "/TR", startCommand(layout)]
+    public static func createTaskArguments(_ layout: Layout, account: String, systemRoot: String) -> [String] {
+        ["/Create", "/F", "/TN", taskName(account: account), "/SC", "ONLOGON", "/RU", account, "/IT", "/TR",
+         startCommand(layout, systemRoot: systemRoot)]
     }
 
     /// taskRunsAs is whether the task `schtasks /Query /XML` printed runs as this account: its `UserId` is `sid`, as Task
@@ -83,8 +95,8 @@ public enum ServerWindowsInstall {
     /// runKey holds the logon start of a user who may not register an ONLOGON task, which takes an administrator.
     public static let runKey = #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#
 
-    public static func addRunValueArguments(_ layout: Layout) -> [String] {
-        ["add", runKey, "/v", runValueName, "/t", "REG_SZ", "/d", startCommand(layout), "/f"]
+    public static func addRunValueArguments(_ layout: Layout, systemRoot: String) -> [String] {
+        ["add", runKey, "/v", runValueName, "/t", "REG_SZ", "/d", startCommand(layout, systemRoot: systemRoot), "/f"]
     }
 
     public static let deleteRunValueArguments = ["delete", runKey, "/v", runValueName, "/f"]

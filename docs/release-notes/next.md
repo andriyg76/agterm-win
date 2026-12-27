@@ -28,6 +28,11 @@
   once for all of them. It now takes all of them in one switch, so a long hold neither loses steps nor goes on stepping
   after the key is up; a session it passes over is not visited and keeps its unseen mark. A shortcut that does not
   repeat still runs once.
+- **With agterm as Windows' default terminal, agterm-server keeps its sessions** (#948). The server's sign-in task gave
+  it a console of its own, which Windows handed to agterm: agterm opened by itself in a window titled
+  "agterm-server.exe", took this PC's sessions, and the server exited. The server now starts in Windows' console host
+  with no window, and agterm turns down agterm-server's console if it is ever handed one. An update corrects an existing
+  install: it registers the sign-in task again with the new start.
 
 ## Infrastructure
 
@@ -44,3 +49,4 @@ Fixes
 - A question that came while the window was behind takes the keyboard when the window comes forward.
 - Shift+Esc closes the palettes and the Attention list.
 - A held shortcut steps once for every repeat, also on a busy machine.
+- With agterm as the default terminal, agterm-server keeps its sessions at sign-in.

@@ -28,15 +28,21 @@ struct ServerWindowsInstallTests {
     }
 
     @Test func theLogonTaskServesAgtermWinsStateWithEveryPathQuoted() {
-        let arguments = ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#)
+        let arguments = ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#, systemRoot: #"C:\WINDOWS"#)
         #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server-jo@WIN11", "/SC", "ONLOGON", "/RU", #"WIN11\jo"#, "/IT", "/TR"])
-        #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-win""#)
+        // through a console host with no window, whose console Windows never hands to the default terminal (#948)
+        #expect(arguments.last == #""C:\WINDOWS\System32\conhost.exe" --headless "C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-win""#)
     }
 
     @Test func aUserWithoutTheTaskRightStartsFromTheRunKeyWithTheSameLine() {
-        let arguments = ServerWindowsInstall.addRunValueArguments(layout)
+        let arguments = ServerWindowsInstall.addRunValueArguments(layout, systemRoot: #"C:\WINDOWS"#)
         #expect(arguments.prefix(6) == ["add", #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#, "/v", "agterm-server", "/t", "REG_SZ"])
-        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#).last)
+        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#, systemRoot: #"C:\WINDOWS"#).last)
+    }
+
+    @Test func anUnknownSystemRootFallsBackToWindowsOwnFolder() {
+        #expect(ServerWindowsInstall.consoleHost(systemRoot: "") == #"C:\Windows\System32\conhost.exe"#)
+        #expect(ServerWindowsInstall.consoleHost(systemRoot: #"D:\Win"#) == #"D:\Win\System32\conhost.exe"#)
     }
 
     @Test func onlyThisUsersLogonTaskIsChanged() {
