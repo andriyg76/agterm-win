@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "NativeText.h"
 
 #ifdef __cplusplus
 extern "C" {

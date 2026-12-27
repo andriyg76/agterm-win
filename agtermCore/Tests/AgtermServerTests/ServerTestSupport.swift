@@ -243,7 +243,7 @@ final class ServerHarness {
     let processes = FakeProcessTable()
     let observer: PaneObserver
 
-    init(shell: String = "/bin/zsh", history: Bool = false, phonePush: PhonePush? = nil) throws {
+    init(shell: String = "/bin/zsh", history: Bool = false, phonePush: PhonePush? = nil, writer: QueuedFileWriter? = nil) throws {
         scratch = try ServerScratch()
         var configuration = try scratch.configuration()
         configuration.loginShell = shell
@@ -252,8 +252,11 @@ final class ServerHarness {
         self.panes = panes
         let events = ServerEvents(window: catalog.id)
         self.events = events
-        let recentClosed = history ? RecentClosedStore(directory: URL(fileURLWithPath: scratch.state)) : nil
-        store = AppStore(persistence: PersistenceStore(directory: URL(fileURLWithPath: scratch.state)), recentClosedStore: recentClosed,
+        let state = URL(fileURLWithPath: scratch.state)
+        let files: any AtomicFileWriter = writer ?? DirectFileWriter.shared
+        let recentClosed = history ? RecentClosedStore(directory: state, writer: files) : nil
+        let persistence = PersistenceStore(directory: state, writer: files)
+        store = AppStore(persistence: persistence, recentClosedStore: recentClosed,
                          controlEventSink: { events.receive($0) }, paneFinalizer: { ids in
             MainActor.assumeIsolated { panes.end(ids) }
         }, headless: true, askRegistry: AskRegistry())
@@ -266,6 +269,10 @@ final class ServerHarness {
         actions.streams.now = { jobClock }
         actions.streams.presentationHelloDeadline = 60
         actions.recentClosed = recentClosed
+        if let writer {
+            actions.stateWriter = writer
+            actions.pendingCloses = PendingCloseJournal(directory: state, writer: writer, catalog: persistence.fileURL)
+        }
         actions.processes = processes
         actions.phonePaired = { false }
         // ceilings, not latencies: the start-of-run burst on CI holds the main actor about a minute

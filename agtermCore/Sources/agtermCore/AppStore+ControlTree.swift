@@ -165,7 +165,7 @@ extension AppStore {
                            dashboardFontSize: dashboardFontSize(),
                            dashboardFontMode: dashboardFontMode(),
                            pickPending: pickPending(), askPending: askPending(), app: app, liveReset: liveReset,
-                           indexUnsaved: indexUnsaved ? true : nil, snapshotUnsaved: snapshotUnsaved ? true : nil,
+                           indexUnsaved: indexUnsaved ? true : nil, snapshotUnsaved: snapshotUnsaved || persistence.lastWriteFailed ? true : nil,
                            linkOpenMode: linkOpenMode?.rawValue,
                            sidebarDensity: sidebarDensity?.rawValue,
                            sidebarWorkspaceWeight: sidebarWorkspaceWeight?.rawValue, dialogStyle: dialogStyle?.rawValue,

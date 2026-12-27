@@ -6,6 +6,11 @@
   agterm-server on the ones you tick. Nothing is ticked in advance, no ssh host is contacted before that, and Skip
   changes nothing. An existing profile without an agterm-server sees the places step once.
 
+- **Text and log pages open at once, without a browser** (#862). A source file, a config or a log (`--text`, a clicked
+  file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead of
+  several seconds, and code is colored as you look at it. The bar, keys, Find, Wrap, Follow and Columns stay as they
+  were. A patch and a markdown file still open as before.
+
 ## Fixes
 
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show
@@ -28,11 +33,15 @@
   once for all of them. It now takes all of them in one switch, so a long hold neither loses steps nor goes on stepping
   after the key is up; a session it passes over is not visited and keeps its unseen mark. A shortcut that does not
   repeat still runs once.
-- **With agterm as Windows' default terminal, agterm-server keeps its sessions** (#948). The server's sign-in task gave
-  it a console of its own, which Windows handed to agterm: agterm opened by itself in a window titled
-  "agterm-server.exe", took this PC's sessions, and the server exited. The server now starts in Windows' console host
-  with no window, and agterm turns down agterm-server's console if it is ever handed one. An update corrects an existing
-  install: it registers the sign-in task again with the new start.
+- **agterm-server no longer stops answering while a session closes on a busy disk.** Closing a session or a
+  workspace, or a shell's own exit, could hold every other request, the iPhone and the session list for up to two
+  seconds while the server waited for its state files to reach the disk; it now writes them in the background, and a
+  command still answers only once its change is on disk.
+- **With agterm as Windows' default terminal, this PC's sessions stay with agterm-server** (#948). At sign-in agterm
+  could open by itself in a window titled "agterm-server.exe" and take this PC's sessions, while the server closed; a
+  phone or a Mac then lost them whenever agterm was quit. The server now starts with no console for Windows to hand
+  over, and agterm turns down the server's console if it is ever handed one. Update agterm-server (or install it again)
+  to fix an existing install: its sign-in task is registered again with the new start.
 
 ## Infrastructure
 
@@ -49,4 +58,4 @@ Fixes
 - A question that came while the window was behind takes the keyboard when the window comes forward.
 - Shift+Esc closes the palettes and the Attention list.
 - A held shortcut steps once for every repeat, also on a busy machine.
-- With agterm as the default terminal, agterm-server keeps its sessions at sign-in.
+- With agterm as the default terminal, this PC's sessions stay with agterm-server; update the server to fix an existing install.

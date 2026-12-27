@@ -66,6 +66,13 @@ public final class AgtermServer {
     public static func start(configuration: ServerConfiguration, identity: AppIdentity,
                              environment: [String: String] = ProcessInfo.processInfo.environment,
                              runner: (any ZmxRunner)? = nil) throws -> AgtermServer {
+        // the state files are written off the main actor: an fsync on a busy disk takes up to a second
+        try start(configuration: configuration, identity: identity, environment: environment, runner: runner, writer: QueuedFileWriter())
+    }
+
+    /// start with the writer of the state files given, for a test that watches each write.
+    static func start(configuration: ServerConfiguration, identity: AppIdentity, environment: [String: String] = ProcessInfo.processInfo.environment,
+                      runner: (any ZmxRunner)?, writer: QueuedFileWriter) throws -> AgtermServer {
         let directory = URL(fileURLWithPath: configuration.stateDirectory, isDirectory: true)
         let lock: StateDirectoryLock
         switch StateDirectoryLock.acquire(directory: directory) {
@@ -78,9 +85,9 @@ public final class AgtermServer {
                                                 currentPlacement: ServerPlacement.healing(environment: environment), baseEnvironment: environment)
         let panes = ServerPanes(configuration: configuration, runner: runner, shellPath: configuration.loginShell,
                                 catalogID: catalog.id, programVersion: identity.version, environment: environment)
-        let persistence = PersistenceStore(directory: directory)
+        let persistence = PersistenceStore(directory: directory, writer: writer)
         let events = ServerEvents(window: catalog.id)
-        let recentClosed = RecentClosedStore(directory: directory)
+        let recentClosed = RecentClosedStore(directory: directory, writer: writer)
         // a pane exit closes its row with no served command, so the list cache is dropped where history changes
         var historyChanged: (() -> Void)?
         let store = AppStore(persistence: persistence, recentClosedStore: recentClosed, recentClosedDidChange: { historyChanged?() },
@@ -101,7 +108,7 @@ public final class AgtermServer {
                 throw Failure.unreadableCatalog("\(error)")
             }
         }
-        let pendingCloses = PendingCloseJournal(directory: directory)
+        let pendingCloses = PendingCloseJournal(directory: directory, writer: writer, catalog: persistence.fileURL)
         do {
             try pendingCloses.recover(into: store, panes: panes)
         } catch {
@@ -115,6 +122,7 @@ public final class AgtermServer {
         server.actions.recentClosed = recentClosed
         historyChanged = { [weak server] in MainActor.assumeIsolated { server?.actions.recentItems = nil } }
         server.actions.pendingCloses = pendingCloses
+        server.actions.stateWriter = writer
         #if os(Windows)
         ServerProfiles.detect(into: server.actions, environment: environment)
         if let home = ServerWindowsInstall.home(environment) {
@@ -186,6 +194,20 @@ public final class AgtermServer {
         actions.captureForegrounds()
         store.save()
         actions.pendingCloses?.record(store)
+        if let writer = actions.stateWriter, !writer.drain(timeout: Self.stopWriteTimeout) {
+            ServerLog.report("stopping with state writes still unfinished after \(Int(Self.stopWriteTimeout)) s; they are dropped")
+            writer.close()
+            // the write under way may still land: the folder stays locked until this process exits, so no other
+            // server takes it and has its state written over
+            if let lock { Self.heldUntilExit.append(lock) }
+        }
         lock = nil
     }
+
+    /// heldUntilExit keeps the lock of a server that stopped with a write still under way.
+    nonisolated(unsafe) private static var heldUntilExit: [StateDirectoryLock] = []
+
+    /// stopWriteTimeout bounds how long a stopping server waits for its queued state writes: well inside the 10 s
+    /// `agterm-server update` waits for a detached server to exit before starting the new one, and systemd's 90 s.
+    static let stopWriteTimeout: TimeInterval = 5
 }

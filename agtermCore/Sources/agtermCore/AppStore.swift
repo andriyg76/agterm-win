@@ -234,7 +234,8 @@ public final class AppStore {
     @ObservationIgnored var catalogWorkspaceDirectories: [UUID: String] = [:]
     /// snapshotDidSave runs after each snapshot write that landed.
     @ObservationIgnored let snapshotDidSave: (() -> Void)?
-    /// snapshotUnsaved is true from a failed snapshot write until the next one that lands.
+    /// snapshotUnsaved is true from a failed snapshot write until the next one that lands. A queued writer's failure
+    /// comes after `save()` returned: the control tree also asks the writer, which knows it as soon as it happens.
     @ObservationIgnored public internal(set) var snapshotUnsaved = false
     @ObservationIgnored let recentClosedStore: RecentClosedStore?
     @ObservationIgnored var recentClosedDidChange: (() -> Void)?

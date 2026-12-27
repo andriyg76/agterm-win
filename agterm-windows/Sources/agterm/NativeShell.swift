@@ -27,7 +27,7 @@ final class NativeShell {
         var overlayFrame: OverlayFrame?
         var pageFrame: PageOverlayFrame?
         /// textPage drives a text page's document in `pageFrame`.
-        var textPage: TextPageController?
+        var textPage: (any TextPageDriver)?
         /// unseen, indicator, context and info are the store session's, which keeps and publishes them as on a Mac.
         var unseen: Int { stored.unseenCount }
         var indicator: AgentIndicator { stored.agentIndicator }
@@ -138,7 +138,7 @@ final class NativeShell {
         let frame: PageOverlayFrame
         var channel: ReplicaPageServeClient?
         var offer: Int?
-        var textPage: TextPageController?
+        var textPage: (any TextPageDriver)?
         var appliedSeq = 0
         /// presentation is what the origin sent, which Reload loads again.
         var presentation: PresentationPage?
@@ -3464,12 +3464,12 @@ final class NativeShell {
         frame.onHide = { [weak self] in self?.setOverlayHidden(sessionID, true) }
         frame.onNavigate = { [weak self] in self?.pageButton(sessionID, $0) }
         let pageID = slot.page.id
-        frame.web.onEscape = { [weak self] in
+        frame.page.onEscape = { [weak self] in
             self?.pageEscape(self?.server(of: sessionID)?.remote.store.escapeAction(pageID), page: pageID, session: sessionID)
         }
-        frame.web.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
-        frame.web.onFind = { [weak self] in self?.windowCommand(.find) }
-        frame.web.onChord = { [weak self] in self?.pageChord($0) }
+        frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
+        frame.page.onChord = { [weak self] in self?.pageChord($0) }
         var overlay = slot.page
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
@@ -3510,7 +3510,7 @@ final class NativeShell {
     /// requests go to `bridge`, and a text page through the controller handed to `text`. `store` holds the page's row.
     func loadReplicaPageContent(_ sessionID: Foundation.UUID, pageID: Foundation.UUID, presentation: PresentationPage,
                                 frame: PageOverlayFrame, channel: ReplicaPageServeClient?, store: AppStore, host: String,
-                                bridge: @escaping (String) -> Void, text attach: @escaping (TextPageController) -> Void) {
+                                bridge: @escaping (String) -> Void, text attach: @escaping (any TextPageDriver) -> Void) {
         Task { @MainActor in
             // the channel lives as long as the page: the origin ends a page whose channel ends
             do {
@@ -3522,19 +3522,19 @@ final class NativeShell {
                     // its own scripts run only with --js (#865); with them, --esc hears of an Esc they left unhandled, as a
                     // viewer does, and without them WebView2 reads Esc itself
                     let escapeKeys = presentation.esc != nil && presentation.javascript
-                    frame.web.configure(scripts: escapeKeys ? PageEscapeKeys.script : nil, pageScripts: presentation.javascript, blockNetwork: false)
-                    frame.web.load(url: url)
+                    frame.web?.configure(scripts: escapeKeys ? PageEscapeKeys.script : nil, pageScripts: presentation.javascript, blockNetwork: false)
+                    frame.web?.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
                     // an accepting page's bridge runs on the server, so its files are copied there
                     let accepts = presentation.acceptFiles == true && presentation.javascript
-                    frame.web.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
+                    frame.web?.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
                     if accepts {
-                        frame.web.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host, relayWindow: store.session(withID: sessionID)?.relayWindow)
+                        frame.web?.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host, relayWindow: store.session(withID: sessionID)?.relayWindow)
                     }
-                    frame.web.onMessage = bridge
+                    frame.web?.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
-                    frame.web.load(page: pageID, path: path, local: false, scripts: presentation.javascript) { address in
+                    frame.web?.load(page: pageID, path: path, local: false, scripts: presentation.javascript) { address in
                         guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
                         return try? await channel.fetch(path: file)
                     }
@@ -3542,13 +3542,23 @@ final class NativeShell {
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     let file = try Self.writeTempPageData(fetched.data, path: path)
-                    frame.web.configure(scripts: PageEscapeKeys.script, pageScripts: true, blockNetwork: false)
-                    frame.web.load(file: file)
+                    frame.web?.configure(scripts: PageEscapeKeys.script, pageScripts: true, blockNetwork: false)
+                    frame.web?.load(file: file)
                 case .text(let path, let line):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    let text = TextPageController(page: frame.web, store: store, sessionID: sessionID, pageID: pageID,
+                    if let native = frame.text {
+                        let text = NativeTextController(page: native, store: store, sessionID: sessionID, pageID: pageID,
+                                                        path: path, line: line, channel: channel)
+                        text.onChange = { [weak self] in self?.textPageChanged(sessionID) }
+                        text.onScreen = { [weak self] in self?.pageOnScreen(sessionID) ?? false }
+                        attach(text)
+                        text.load()
+                        return
+                    }
+                    guard let web = frame.web else { return }
+                    let text = TextPageController(page: web, store: store, sessionID: sessionID, pageID: pageID,
                                                   path: path, line: line, assets: pageAssets, channel: channel)
-                    frame.web.textPage = text
+                    web.textPage = text
                     text.onChange = { [weak self] in self?.textPageChanged(sessionID) }
                     text.onScreen = { [weak self] in self?.pageOnScreen(sessionID) ?? false }
                     attach(text)
@@ -3556,8 +3566,9 @@ final class NativeShell {
                     return
                 case .markdown(let path):
                     guard let channel else { throw PageLoadFailure.noChannel }
+                    guard let web = frame.web else { throw PageLoadFailure.unreadable }
                     let assets = pageAssets
-                    let text = TextPageController(page: frame.web, store: store, sessionID: sessionID, pageID: pageID,
+                    let text = TextPageController(page: web, store: store, sessionID: sessionID, pageID: pageID,
                                                   path: path, line: nil, assets: assets, channel: channel) {
                         guard let fetched = try? await channel.fetch(path: path),
                               let markdown = String(data: fetched.data, encoding: .utf8) else { return .failure(PageFailure("unreadable markdown file: \(path)")) }
@@ -3566,7 +3577,7 @@ final class NativeShell {
                             try? await channel.fetch(path: $0).data
                         }
                     }
-                    frame.web.textPage = text
+                    web.textPage = text
                     text.onChange = { [weak self] in self?.textPageChanged(sessionID) }
                     attach(text)
                     text.load()
@@ -3575,15 +3586,15 @@ final class NativeShell {
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     let content = try FilePageContent.document(fetched.data, path: path).get()
-                    frame.web.configure(scripts: nil, pageScripts: content.pageScripts, blockNetwork: true)
-                    frame.web.load(document: content.html)
+                    frame.web?.configure(scripts: nil, pageScripts: content.pageScripts, blockNetwork: true)
+                    frame.web?.load(document: content.html)
                 case .pdf(let path):
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     guard PdfPage.isPdf(fetched.data) else { throw PageLoadFailure.unreadable }
                     let file = try Self.writeTempPageData(fetched.data, path: path)
-                    frame.web.configure(scripts: nil, pageScripts: false, blockNetwork: true)
-                    frame.web.load(file: file)
+                    frame.web?.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.web?.load(file: file)
                 case .forwarded:
                     return
                 }
@@ -3603,9 +3614,9 @@ final class NativeShell {
     /// replicaBridgeRequest sends a replica file page's bridge request to the host serving it through `channel`.
     func replicaBridgeRequest(_ json: String, frame: PageOverlayFrame, channel: ReplicaPageServeClient?) {
         guard let message = WindowsHtmlBridgeScripts.request(fromMessage: json) else { return }
-        guard frame.web.servedPath() != nil else {
+        guard frame.web?.servedPath() != nil else {
             Task { @MainActor in
-                _ = await frame.web.execute(WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page"))
+                _ = await frame.web?.execute(WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page"))
             }
             return
         }
@@ -3618,7 +3629,7 @@ final class NativeShell {
             } catch {
                 script = WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "\(error)")
             }
-            _ = await frame.web.execute(script)
+            _ = await frame.web?.execute(script)
         }
     }
 
@@ -6478,7 +6489,7 @@ extension NativeShell: NativeControlHost {
     /// runs there; a refusal shows over the row, or as a notice while the page holds the slot, as on a Mac.
     private func pageFileDrop(_ id: Foundation.UUID, frame: PageOverlayFrame, origin: String?, relayWindow: Foundation.UUID? = nil) -> PageFileDrop {
         PageFileDrop(origin: origin, relayWindow: relayWindow, owner: window, deliver: { [weak frame] script in
-            Task { @MainActor in _ = await frame?.web.execute(script) }
+            Task { @MainActor in _ = await frame?.web?.execute(script) }
         }, refuse: { [weak self] reason in
             guard let self else { return }
             NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
@@ -6494,10 +6505,10 @@ extension NativeShell: NativeControlHost {
         frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
         frame.onNavigate = { [weak self] in self?.pageButton(id, $0) }
         let pageID = page.id
-        frame.web.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
-        frame.web.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
-        frame.web.onFind = { [weak self] in self?.windowCommand(.find) }
-        frame.web.onChord = { [weak self] in self?.pageChord($0) }
+        frame.page.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
+        frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
+        frame.page.onChord = { [weak self] in self?.pageChord($0) }
         return frame
     }
 
@@ -6521,28 +6532,38 @@ extension NativeShell: NativeControlHost {
     }
 
     /// loadViewerPage loads a page from this machine's files into `frame`; a text page answers its controller.
-    private func loadViewerPage(_ id: Foundation.UUID, page: HtmlOverlay, frame: PageOverlayFrame, store: AppStore) -> TextPageController? {
+    private func loadViewerPage(_ id: Foundation.UUID, page: HtmlOverlay, frame: PageOverlayFrame, store: AppStore) -> (any TextPageDriver)? {
         switch page.source {
         case .file(let path, let grant):
             let accepts = page.acceptFiles && page.javascript
-            frame.web.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts))
-            if accepts { frame.web.fileDrop = pageFileDrop(id, frame: frame, origin: nil) }
-            frame.web.onMessage = { [weak self, weak frame] json in
+            frame.web?.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts))
+            if accepts { frame.web?.fileDrop = pageFileDrop(id, frame: frame, origin: nil) }
+            frame.web?.onMessage = { [weak self, weak frame] json in
                 guard let frame else { return }
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
             }
             loadPageSource(frame, page, store: store)
         case .text(let path, let line):
-            let text = TextPageController(page: frame.web, store: store, sessionID: id, pageID: page.id, path: path, line: line,
+            if let native = frame.text {
+                let text = NativeTextController(page: native, store: store, sessionID: id, pageID: page.id, path: path, line: line,
+                                                channel: nil)
+                text.onChange = { [weak self] in self?.placeOverlays() }
+                text.onScreen = { [weak self] in self?.pageOnScreen(id) ?? false }
+                text.load()
+                return text
+            }
+            guard let web = frame.web else { return nil }
+            let text = TextPageController(page: web, store: store, sessionID: id, pageID: page.id, path: path, line: line,
                                           assets: pageAssets, channel: nil)
-            frame.web.textPage = text
+            web.textPage = text
             text.onChange = { [weak self] in self?.placeOverlays() }
             text.onScreen = { [weak self] in self?.pageOnScreen(id) ?? false }
             text.load()
             return text
         case .markdown(let path):
+            guard let web = frame.web else { return nil }
             let assets = pageAssets
-            let text = TextPageController(page: frame.web, store: store, sessionID: id, pageID: page.id, path: path, line: nil,
+            let text = TextPageController(page: web, store: store, sessionID: id, pageID: page.id, path: path, line: nil,
                                           assets: assets, channel: nil) {
                 await Task.detached(priority: .userInitiated) {
                     FilePageContent.readMarkdown(path: path).flatMap {
@@ -6550,7 +6571,7 @@ extension NativeShell: NativeControlHost {
                     }
                 }.value
             }
-            frame.web.textPage = text
+            web.textPage = text
             text.onChange = { [weak self] in self?.placeOverlays() }
             text.load()
             return text
@@ -6574,16 +6595,16 @@ extension NativeShell: NativeControlHost {
         switch page.source {
         case .file(let path, _):
             let source = page.source, pageID = page.id
-            frame.web.load(page: pageID, path: path, local: true, scripts: page.javascript) { address in await Self.localPageFile(address, page: pageID, source: source) }
+            frame.web?.load(page: pageID, path: path, local: true, scripts: page.javascript) { address in await Self.localPageFile(address, page: pageID, source: source) }
         case .url(let address):
             // a site runs its own scripts only with --js, as on a Mac (#865); with them, --esc hears of an Esc they left
             // unhandled, as a viewer does, and without them WebView2 reads Esc itself
             let escapeKeys = page.escapeAction != nil && page.javascript
-            frame.web.configure(scripts: escapeKeys ? PageEscapeKeys.script : nil, pageScripts: page.javascript, blockNetwork: false)
-            frame.web.load(url: address)
+            frame.web?.configure(scripts: escapeKeys ? PageEscapeKeys.script : nil, pageScripts: page.javascript, blockNetwork: false)
+            frame.web?.load(url: address)
         case .image(let path):
-            frame.web.configure(scripts: PageEscapeKeys.script, pageScripts: true, blockNetwork: false)
-            frame.web.load(file: path)
+            frame.web?.configure(scripts: PageEscapeKeys.script, pageScripts: true, blockNetwork: false)
+            frame.web?.load(file: path)
         case .document(let path):
             loadFilePage(frame, store: store, pageID: page.id) {
                 FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
@@ -6607,8 +6628,8 @@ extension NativeShell: NativeControlHost {
             case .success(let data):
                 do {
                     let file = try Self.writeTempPageData(data, path: path)
-                    frame.web.configure(scripts: nil, pageScripts: false, blockNetwork: true)
-                    frame.web.load(file: file)
+                    frame.web?.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.web?.load(file: file)
                 } catch {
                     store.failHtmlOverlay(pageID, error: PdfPage.Failure.unreadable(path).description)
                     self?.placeOverlays()
@@ -6635,7 +6656,7 @@ extension NativeShell: NativeControlHost {
                     script = WindowsHtmlBridgeScripts.replyScript(id: message.id, response: await NativeApp.handle(request))
                 }
             }
-            _ = await frame.web.execute(script)
+            _ = await frame.web?.execute(script)
         }
     }
 
@@ -6650,8 +6671,8 @@ extension NativeShell: NativeControlHost {
                 store.failHtmlOverlay(pageID, error: failure.description)
                 self?.placeOverlays()
             case .success(let content):
-                frame.web.configure(scripts: content.scripts, pageScripts: content.pageScripts, blockNetwork: content.blockNetwork)
-                frame.web.load(document: content.html)
+                frame.web?.configure(scripts: content.scripts, pageScripts: content.pageScripts, blockNetwork: content.blockNetwork)
+                frame.web?.load(document: content.html)
             }
         }
     }
@@ -6730,7 +6751,7 @@ extension NativeShell: NativeControlHost {
         return locals.contains { $0.id == id } ? localStore : nil
     }
 
-    private func textPage(of id: Foundation.UUID) -> TextPageController? {
+    private func textPage(of id: Foundation.UUID) -> (any TextPageDriver)? {
         serverPageOverlays[id]?.textPage ?? locals.first { $0.id == id }?.textPage
     }
     /// textSteps is the loaded text page a control step on page `id`'s session goes to.
