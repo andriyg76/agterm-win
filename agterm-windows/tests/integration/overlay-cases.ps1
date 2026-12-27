@@ -1009,6 +1009,9 @@ $shellCases["overlay-browser-late"] = {
         if (-not (& $failedPage)) { $failures += "the page for $press never failed at the start limit$(Get-PageFault $state $id)"; continue }
         $shown = Wait-Until { & $card } 5
         if (-not $shown) { $failures += "no card to press with $press"; continue }
+        $log = Join-Path $state "agterm-win.log"
+        $reloads = { @(Get-Content $log -ErrorAction SilentlyContinue | Select-String "native shell: page reload").Count }
+        $before = & $reloads
         if ($press -eq "invoke") {
             $invoke = $null
             if ($shown.Reload -and $shown.Reload.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) { $invoke.Invoke() }
@@ -1020,11 +1023,12 @@ $shellCases["overlay-browser-late"] = {
             Save-Snapshot $Shell "page-browser-late-card-focus"
             [AgtermInput]::Stroke(0x0D, $false)
         }
-        # the held-back start begins 18 s after the open, so a page up before then came from the card's Reload
+        # the app logs the card's Reload; the held-back start that also comes 18 s after the open logs none, so a loaded VM
+        # slow to press does not pass for the card
         $loaded = Wait-PageLoaded $state $id 30
         if (-not $loaded) { $failures += "the card's Reload ($press) did not start the browser again$(Get-PageFault $state $id)" }
         elseif ($loaded.error) { $failures += "with $press the page that came up still reports '$($loaded.error)'" }
-        elseif ($clock.Elapsed.TotalSeconds -ge 17) { $failures += "with $press the page came up only after $([int]$clock.Elapsed.TotalSeconds) s, with the held-back start" }
+        elseif ((& $reloads) -le $before) { $failures += "with $press the page came up with the held-back start, not the card's Reload" }
         while ($clock.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 500 }
         $after = @((Get-Node $state $id).htmlOverlays)[0]
         if ($loaded -and $after.state -ne "loaded") { $failures += "the held-back start answering after Reload left the page $($after.state)$(Get-PageFault $state $id)" }
