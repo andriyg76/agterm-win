@@ -629,11 +629,17 @@ typedef void (*nt_handoff_callback)(void *context, void *input, void *output, vo
 int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
 // nt_defterm_stop revokes the class, so the console host starts its own window again.
 void nt_defterm_stop(void);
-// nt_defterm_refuse registers the class only to turn down the hand-over that started this process, at once, so the console
-// host opens the program in its own window instead of waiting for a class that never comes; it returns once a hand-over
-// was refused or `wait_ms` passed, with the class revoked: the milliseconds until the refusal, -1 when none came, or
-// -2 when the class could not be registered.
-int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms);
+// nt_defterm_hold registers the class for a launch made for a hand-over and holds the first hand-over, its call waiting,
+// until nt_defterm_answer: so the app can see whose console it is before it claims anything. It returns the UTF-16 length
+// of the program's full path, copied into `image` when `capacity` holds it (0 when the path cannot be read), -1 when none
+// came within `wait_ms` (the class is revoked, so a later one is turned down), -2 when the class could not be registered,
+// or -3 when the hand-over asked for no window (SW_HIDE) and was turned down, the class revoked. Every hidden hand-over is
+// turned down, so Windows runs the program in its own hidden console. A held call is turned down when no answer comes within 15 s.
+int32_t nt_defterm_hold(const uint16_t *clsid, uint32_t wait_ms, uint16_t *image, int32_t capacity);
+// nt_defterm_answer takes the held hand-over (kept for nt_defterm_listen's callback, or delivered when it is set), or turns
+// it down and revokes the class, so the console host opens the program in its own window. It returns 0 when the held call
+// had stopped waiting and was turned down already (the class is revoked then too), else 1.
+int32_t nt_defterm_answer(int32_t take);
 // nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
 uint32_t nt_windows_build(void);
 

@@ -64,14 +64,45 @@ enum DefaultTerminal {
         log(.outcome(result >= 0), "default terminal: class \(result >= 0 ? "registered" : "not registered (0x\(String(UInt32(bitPattern: result), radix: 16)))")")
     }
 
-    /// refuse turns down the hand-over a launch for one brings, when this agterm cannot serve (another one holds the state).
-    static func refuse() {
-        // at warn, so the default log shows how long a launch for a hand-over took to turn it down
-        switch nt_defterm_refuse(Array(clsid.utf16) + [0], 5000) {
-        case -2: log(.warn, "default terminal: could not register the class to refuse a hand-over")
-        case -1: log(.warn, "default terminal: no hand-over within 5 s")
-        case let ms: log(.warn, "default terminal: refused a hand-over after \(ms) ms; Windows opens the program in its own console")
+    /// Held is what a launch made for a hand-over found before claiming anything: the program whose console Windows is
+    /// handing over (its full path, empty when Windows would not say), or none within the wait, after which the class is
+    /// revoked and a later one is turned down.
+    enum Held: Equatable {
+        case program(String)
+        /// hidden is a program that asked for no window: turned down already, so Windows runs it in its own hidden console.
+        case hidden
+        case none
+    }
+
+    /// hold registers agterm's class and holds the hand-over this launch was made for, unanswered, so `claimStateDirectory`
+    /// can turn down agterm-server's own console before it takes the state (#948). `answer` settles it.
+    static func hold() -> Held {
+        var image = [UInt16](repeating: 0, count: 1024)
+        let length = nt_defterm_hold(Array(clsid.utf16) + [0], 5000, &image, Int32(image.count))
+        switch length {
+        case -3:
+            log(.warn, "default terminal: refused a hidden program's console; Windows keeps it hidden")
+            return .hidden
+        case -2:
+            log(.warn, "default terminal: could not register the class to hold a hand-over")
+            return .none
+        case ..<0:
+            log(.warn, "default terminal: no hand-over within 5 s")
+            return .none
+        default: return .program(String(decoding: image.prefix(Int(length)), as: UTF16.self))
         }
+    }
+
+    /// answer takes the held hand-over, which reaches `listen`'s callback once the app is up, or turns it down, so Windows
+    /// opens the program in its own console.
+    /// It is false when the hand-over had stopped waiting for the answer, and Windows opened the program itself.
+    @discardableResult
+    static func answer(take: Bool) -> Bool {
+        let waiting = nt_defterm_answer(take ? 1 : 0) != 0
+        if !take || !waiting {
+            log(.warn, "default terminal: \(waiting ? "refused a hand-over" : "a hand-over stopped waiting"); Windows opens the program in its own console")
+        }
+        return waiting
     }
 
     /// take is the handoff a session's `commandLine` names, once; nil for any other command, or one taken already.
