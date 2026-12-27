@@ -28,8 +28,14 @@ final class ServerWindow {
     private let phones: PhonesModel
     private var shownClients: [String] = []
     private var shownPhones: [String] = []
+    /// phonesRead is whether the first reading of the phones has ended: until then the list says it is reading, not "No phones".
+    private var phonesRead = false
+    private var shownHeading = ""
+    /// noteText and phonesNoteText are the notes shown: each takes its rows only while it has text (reflow).
+    private var noteText = "", phonesNoteText = ""
 
     private static let width: Int32 = 460, height: Int32 = 520
+    private static let style = DWORD(WS_OVERLAPPED) | DWORD(WS_CAPTION) | DWORD(WS_SYSMENU) | DWORD(WS_MINIMIZEBOX)
 
     static func show(status: ServerTrayStatus, signIn: Bool, phones: @autoclosure () -> PhonesModel) {
         if let open = current, let window = open.window {
@@ -61,7 +67,7 @@ final class ServerWindow {
         }
         dpi = Int32(GetDpiForSystem())
         var frame = RECT(left: 0, top: 0, right: scaled(Self.width), bottom: scaled(Self.height))
-        let style = DWORD(WS_OVERLAPPED) | DWORD(WS_CAPTION) | DWORD(WS_SYSMENU) | DWORD(WS_MINIMIZEBOX)
+        let style = Self.style
         AdjustWindowRectExForDpi(&frame, style, false, 0, UINT(dpi))
         // near the notification area, as Windows' own flyouts open: the work area's lower right
         var work = RECT()
@@ -78,35 +84,40 @@ final class ServerWindow {
         nt_window_icons(UnsafeMutableRawPointer(window))
         makeFonts()
 
+        // the skin draws the buttons' text itself, with no mnemonics (ServerTray.WindowLabel); Tab reaches every button
         let skinned = nt_skin_controls_begin()
         let text = Int32(SS_NOPREFIX)
         let list = Int32(LBS_NOTIFY) | Int32(LBS_NOINTEGRALHEIGHT) | Int32(WS_VSCROLL) | Int32(WS_TABSTOP) | Int32(WS_BORDER)
         add("STATIC", "", text, 20, 16, 250, 30, id: .heading, face: .heading)
         add("STATIC", "", text | Int32(SS_ENDELLIPSIS), 20, 48, 280, 20, id: .detail)
-        add("BUTTON", "&Start", DialogButton.push, 348, 20, 92, 28, id: .start)
-        add("BUTTON", "&Restart", DialogButton.push, 248, 20, 92, 28, id: .restart)
-        add("BUTTON", "S&top\u{2026}", DialogButton.push, 348, 20, 92, 28, id: .stop)
+        add("BUTTON", ServerTray.WindowLabel.start.rawValue, DialogButton.push, 348, 20, 92, 28, id: .start)
+        add("BUTTON", ServerTray.WindowLabel.restart.rawValue, DialogButton.push, 248, 20, 92, 28, id: .restart)
+        add("BUTTON", ServerTray.WindowLabel.stop.rawValue, DialogButton.push, 348, 20, 92, 28, id: .stop)
         add("STATIC", "", text, 20, 74, 420, 36, id: .note)
         add("STATIC", "Connected now", text, 20, 116, 420, 20, id: .connectedLabel)
         add("LISTBOX", "", list, 20, 138, 420, 84, id: .clients)
         add("STATIC", "Phones", text, 20, 236, 420, 20, id: .phonesLabel)
         add("LISTBOX", "", list, 20, 258, 420, 84, id: .phones)
-        add("BUTTON", "&Pair a phone\u{2026}", DialogButton.push, 20, 350, 120, 28, id: .pair)
-        add("BUTTON", "Re&move", DialogButton.push, 148, 350, 92, 28, id: .remove)
+        add("BUTTON", ServerTray.WindowLabel.pair.rawValue, DialogButton.push, 20, 350, 120, 28, id: .pair)
+        add("BUTTON", ServerTray.WindowLabel.remove.rawValue, DialogButton.push, 148, 350, 92, 28, id: .remove)
         add("STATIC", "", text, 20, 384, 420, 34, id: .phonesNote)
-        add("BUTTON", "Start agterm-server when I sign &in to Windows",
+        add("BUTTON", ServerTray.WindowLabel.signIn.rawValue,
             Int32(BS_AUTOCHECKBOX) | Int32(WS_TABSTOP), 20, 428, 420, 22, id: .signIn)
-        add("BUTTON", "Open the &log", DialogButton.push, 20, 476, 110, 28, id: .log)
-        add("BUTTON", "Close", DialogButton.push, 348, 476, 92, 28, id: .close)
+        add("BUTTON", ServerTray.WindowLabel.openLog.rawValue, DialogButton.push, 20, 476, 110, 28, id: .log)
+        add("BUTTON", ServerTray.WindowLabel.close.rawValue, DialogButton.push, 348, 476, 92, 28, id: .close)
         nt_skin_controls_end(skinned)
         nt_skin_window(UnsafeMutableRawPointer(window))
 
+        // the state line is a live region: Narrator says "Stopped", "Running", "Failed to start" when it changes
+        nt_access_live(UnsafeMutableRawPointer(item(.heading)), 0)
         SendMessageW(item(.signIn), UINT(BM_SETCHECK), WPARAM(signIn ? BST_CHECKED : BST_UNCHECKED), 0)
-        // the sign-in switch takes install's own registration, which comes with the installer's part (#948 (f))
-        EnableWindow(item(.signIn), false)
         update(status)
-        phones.changed = { [weak self] in self?.showPhones() }
+        phones.changed = { [weak self] in
+            self?.phonesRead = true
+            self?.showPhones()
+        }
         showPhones()
+        reflow()
         Task { @MainActor in await phones.refresh() }
         ShowWindow(window, SW_SHOW)
         SetForegroundWindow(window)
@@ -116,9 +127,17 @@ final class ServerWindow {
     func update(_ status: ServerTrayStatus) {
         guard window != nil else { return }
         let top = ServerTray.window(status)
-        setText(.heading, top.heading)
+        if top.heading != shownHeading {
+            shownHeading = top.heading
+            setText(.heading, top.heading)
+            nt_access_live_changed(UnsafeMutableRawPointer(item(.heading)))
+        }
         setText(.detail, top.detail)
-        setText(.note, top.note ?? "")
+        if (top.note ?? "") != noteText {
+            noteText = top.note ?? ""
+            setText(.note, noteText)
+            reflow()
+        }
         var running = false, startable = false
         switch status.state {
         case .running: running = true
@@ -142,14 +161,40 @@ final class ServerWindow {
     private func showPhones() {
         guard window != nil else { return }
         var lines = phones.phones.map { "\($0.name) · added \(PhonesModel.pairedText($0.paired))" }
-        if lines.isEmpty { lines = ["No phones"] }
+        if lines.isEmpty { lines = [phonesRead ? "No phones" : "Reading the phones…"] }
         if lines != shownPhones {
             shownPhones = lines
             fill(.phones, lines)
         }
         EnableWindow(item(.phones), !phones.phones.isEmpty)
-        EnableWindow(item(.remove), selectedPhone != nil)
-        setText(.phonesNote, phones.note ?? "")
+        nameRemove()
+        if (phones.note ?? "") != phonesNoteText {
+            phonesNoteText = phones.note ?? ""
+            setText(.phonesNote, phonesNoteText)
+            reflow()
+        }
+    }
+
+    /// nameRemove enables Remove for a picked phone, and names it for UI Automation: "Remove Mira's phone".
+    private func nameRemove() {
+        let phone = selectedPhone
+        EnableWindow(item(.remove), phone != nil)
+        let name = Array((phone.map { "Remove \($0.name)" } ?? "").utf16) + [0]
+        nt_access_name(UnsafeMutableRawPointer(item(.remove)), name)
+    }
+
+    /// showSignIn checks the switch as the logon start is, and greys it while `agterm-server autostart` runs.
+    func showSignIn(_ on: Bool, busy: Bool = false) {
+        guard window != nil else { return }
+        SendMessageW(item(.signIn), UINT(BM_SETCHECK), WPARAM(on ? BST_CHECKED : BST_UNCHECKED), 0)
+        EnableWindow(item(.signIn), !busy)
+    }
+
+    /// restyle colors the window again after Windows' app mode changed.
+    func restyle() {
+        guard let window else { return }
+        nt_skin_window(UnsafeMutableRawPointer(window))
+        RedrawWindow(window, nil, nil, UINT(RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN))
     }
 
     private var selectedPhone: AuthorizedPhone? {
@@ -173,7 +218,8 @@ final class ServerWindow {
         case .stop: TrayApp.shared.windowAsked(.stop)
         case .pair: TrayApp.shared.windowAsked(.pair)
         case .log: TrayApp.shared.windowAsked(.openLog)
-        case .phones where notification == LBN_SELCHANGE: EnableWindow(item(.remove), selectedPhone != nil)
+        case .signIn: TrayApp.shared.windowAsked(.signIn)
+        case .phones where notification == LBN_SELCHANGE: nameRemove()
         case .remove: removeSelected()
         case .close: close()
         default:
@@ -195,6 +241,48 @@ final class ServerWindow {
     }
 
     private func scaled(_ value: Int32) -> Int32 { MulDiv(value, dpi, 96) }
+
+    /// reflow stacks the rows under the state line, gives a note its rows only while it has text, and fits the window's
+    /// height to them, keeping its bottom edge: no empty band under the state line or above the switch.
+    private func reflow() {
+        guard let window else { return }
+        var y: Int32 = 76
+        func row(_ control: Control, _ height: Int32, gap: Int32) {
+            place(control, top: y, height: height)
+            y += height + gap
+        }
+        ShowWindow(item(.note), noteText.isEmpty ? SW_HIDE : SW_SHOW)
+        if !noteText.isEmpty { row(.note, 36, gap: 6) }
+        row(.connectedLabel, 20, gap: 2)
+        row(.clients, 84, gap: 14)
+        row(.phonesLabel, 20, gap: 2)
+        row(.phones, 84, gap: 8)
+        place(.remove, top: y, height: 28)
+        row(.pair, 28, gap: 10)
+        ShowWindow(item(.phonesNote), phonesNoteText.isEmpty ? SW_HIDE : SW_SHOW)
+        if !phonesNoteText.isEmpty { row(.phonesNote, 34, gap: 8) }
+        row(.signIn, 22, gap: 16)
+        place(.close, top: y, height: 28)
+        row(.log, 28, gap: 16)
+
+        var frame = RECT(left: 0, top: 0, right: scaled(Self.width), bottom: scaled(y))
+        AdjustWindowRectExForDpi(&frame, Self.style, false, 0, UINT(dpi))
+        var now = RECT()
+        GetWindowRect(window, &now)
+        let height = frame.bottom - frame.top
+        SetWindowPos(window, nil, now.left, now.bottom - height, now.right - now.left, height,
+                     UINT(SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS))
+        // the moved controls and the fields the skin draws around them leave their old places painted otherwise
+        RedrawWindow(window, nil, nil, UINT(RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN))
+    }
+
+    private func place(_ control: Control, top: Int32, height: Int32) {
+        guard let child = item(control), let index = placed.firstIndex(where: { $0.control == child }) else { return }
+        placed[index].frame.top = top
+        placed[index].frame.bottom = top + height
+        let frame = placed[index].frame
+        MoveWindow(child, scaled(frame.left), scaled(frame.top), scaled(frame.right - frame.left), height == 0 ? 0 : scaled(height), true)
+    }
 
     @discardableResult
     private func add(_ className: String, _ text: String, _ style: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32,
@@ -236,6 +324,7 @@ final class ServerWindow {
             MoveWindow(control, scaled(frame.left), scaled(frame.top), scaled(frame.right - frame.left), scaled(frame.bottom - frame.top), true)
         }
         for font in previous.values { DeleteObject(font) }
+        reflow()
         InvalidateRect(window, nil, true)
     }
 
@@ -264,6 +353,12 @@ private let serverWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         case UINT(WM_CLOSE):
             ServerWindow.current?.close()
             return 0
+        case UINT(WM_SETTINGCHANGE):
+            // the window hears a theme change too, so it never waits on the icon's hidden window to restyle it
+            if let name = UnsafePointer<WCHAR>(bitPattern: UInt(lParam)), String(decodingCString: name, as: UTF16.self) == "ImmersiveColorSet" {
+                TrayApp.shared.themeChanged()
+            }
+            return DefWindowProcW(window, message, wParam, lParam)
         default:
             return DefWindowProcW(window, message, wParam, lParam)
         }

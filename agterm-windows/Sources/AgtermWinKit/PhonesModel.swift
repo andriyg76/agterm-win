@@ -57,19 +57,24 @@ public final class PhonesModel {
         return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer)
     }
 
+    /// refresh lists the phones, then asks whether an ssh server answers: the list shows at once, not after a probe that
+    /// may wait out a connect timeout.
     public func refresh() async {
         let (store, identity, chosen) = (store, identity, pairing.port)
-        let (listed, unanswered) = await Self.offMain {
-            let listed = Result { try store.list() }
-            let port = chosen ?? identity.config()?.ports.first ?? 22
-            return (listed, identity.answers(address: "127.0.0.1", port: port) ? nil : Optional(port))
-        }
-        unansweredPort = unanswered
+        let listed = await Self.offMain { Result { try store.list() } }
         switch listed {
         case .success(let list):
             phones = list
             changed()
         case .failure(let error): note = Self.message(error)
+        }
+        let unanswered = await Self.offMain {
+            let port = chosen ?? identity.config()?.ports.first ?? 22
+            return identity.answers(address: "127.0.0.1", port: port) ? nil : Optional(port)
+        }
+        if unanswered != unansweredPort {
+            unansweredPort = unanswered
+            changed()
         }
     }
 

@@ -230,6 +230,7 @@ private func handOffWhileStarting(_ task: JumpListTask) -> Bool {
     return false
 }
 
+MainQueue.log = { log($0, $1) }
 MainQueue.start()
 
 // a Jump List task hands its name to the agterm already serving this state directory, which runs it, and this process

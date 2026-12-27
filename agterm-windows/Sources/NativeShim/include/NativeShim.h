@@ -675,6 +675,13 @@ int32_t nt_defterm_answer(int32_t take);
 // nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
 uint32_t nt_windows_build(void);
 
+// UI Automation properties of a standard control's own element (IAccPropServices): nt_access_live makes `control` a live
+// region (polite, or assertive), nt_access_live_changed tells assistive technology its text changed, and nt_access_name
+// gives it a name other than its text (null or empty: its text again).
+void nt_access_live(void *control, int32_t assertive);
+void nt_access_live_changed(void *control);
+void nt_access_name(void *control, const uint16_t *name);
+
 #ifdef __cplusplus
 }
 #endif

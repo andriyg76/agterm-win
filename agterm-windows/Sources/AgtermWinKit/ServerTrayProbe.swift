@@ -43,8 +43,21 @@ public enum ServerTrayProbe {
         return Reading(state: .stopped, version: nil)
     }
 
+    /// gone is the state to show at once when the server's process has ended while the icon still shows it running or
+    /// starting: what `read` says of a socket that does not answer, without waiting for a poll. Nil while the process
+    /// runs, or when the icon shows something else.
+    public static func gone(shown: ServerTrayStatus.State, serverRuns: Bool, agtermRuns: Bool, lastFailure: String?) -> ServerTrayStatus.State? {
+        guard !serverRuns else { return nil }
+        switch shown {
+        case .running, .starting:
+            return read(socket: "", serverRuns: false, agtermRuns: agtermRuns, lastFailure: lastFailure, call: { _ in nil }).state
+        default:
+            return nil
+        }
+    }
+
     /// call is the socket call `read` makes for `socket`.
-    public static func call(socket: String) -> (ControlRequest) -> ControlResponse? {
-        { ControlSocketCall.send($0, socketPath: socket, timeoutSeconds: 2) }
+    public static func call(socket: String, timeoutSeconds: Int = 2) -> (ControlRequest) -> ControlResponse? {
+        { ControlSocketCall.send($0, socketPath: socket, timeoutSeconds: timeoutSeconds) }
     }
 }

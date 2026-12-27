@@ -120,6 +120,19 @@ public enum ServerTray {
 
     /// Window is the text of the window's top: the state, a line under it, and a note that explains a state the server
     /// cannot leave by itself.
+    /// WindowLabel is the text of the window's buttons and switch. The window's skin draws them itself, with no
+    /// mnemonics, so none carries an "&" (the menu's labels do, where Windows draws them).
+    public enum WindowLabel: String, CaseIterable, Sendable {
+        case start = "Start"
+        case restart = "Restart"
+        case stop = "Stop\u{2026}"
+        case pair = "Pair a phone\u{2026}"
+        case remove = "Remove"
+        case signIn = "Start agterm-server when I sign in to Windows"
+        case openLog = "Open the log"
+        case close = "Close"
+    }
+
     public struct Window: Equatable, Sendable {
         public let heading: String
         public let detail: String

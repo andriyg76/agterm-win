@@ -54,6 +54,11 @@ struct ServerTrayTests {
         #expect(!running.text.contains("stopped") && stopped.text.hasPrefix("The server is stopped"))
     }
 
+    @Test func theWindowFollowsWindowsAppMode() {
+        #expect(!ServerTray.chrome(light: true).isDark)
+        #expect(ServerTray.chrome(light: false).isDark)
+    }
+
     @Test func stopAsksNothingOfAnIdleServer() {
         #expect(ServerTray.stopQuestion(ServerTrayStatus(state: .running(sessions: 0, clients: []), version: "0.50.0")) == nil)
     }
@@ -99,6 +104,15 @@ struct ServerTrayTests {
 }
 
 /// What the icon makes of the socket and the processes.
+struct ServerTrayWindowLabelTests {
+    // the window's skin draws its buttons' text as it is: an "&" would show on screen
+    @Test func theWindowsLabelsCarryNoMnemonic() {
+        for label in ServerTray.WindowLabel.allCases {
+            #expect(!label.rawValue.contains("&"), "\(label)")
+        }
+    }
+}
+
 struct ServerTrayProbeTests {
     @Test func aServerThatAnswersIsRunningWithItsSessionsAndViewers() throws {
         let tree = try JSONDecoder().decode(ControlTree.self, from: Data(#"{"workspaces":[]}"#.utf8))
@@ -129,5 +143,15 @@ struct ServerTrayProbeTests {
         let reading = ServerTrayProbe.read(socket: "s", serverRuns: serverRuns, agtermRuns: agtermRuns, lastFailure: failure) { _ in nil }
 
         #expect(reading.state == state)
+    }
+
+    // a server stopped from outside the icon shows as stopped at the next look at its process, not after a poll
+    @Test func aRunningServerWhoseProcessEndedIsStoppedAtOnce() {
+        let running = ServerTrayStatus.State.running(sessions: 2, clients: [])
+
+        #expect(ServerTrayProbe.gone(shown: running, serverRuns: false, agtermRuns: false, lastFailure: nil) == .stopped)
+        #expect(ServerTrayProbe.gone(shown: .starting, serverRuns: false, agtermRuns: true, lastFailure: nil) == .agtermServes)
+        #expect(ServerTrayProbe.gone(shown: running, serverRuns: true, agtermRuns: false, lastFailure: nil) == nil)
+        #expect(ServerTrayProbe.gone(shown: .stopped, serverRuns: false, agtermRuns: false, lastFailure: nil) == nil)
     }
 }

@@ -39,6 +39,9 @@ if GetLastError() == DWORD(ERROR_ALREADY_EXISTS) {
 
 // per-monitor DPI, as agterm runs, so the window and its fonts are sharp at 150 %
 nt_init_process()
+// main-actor work (each probe's answer, the phones' reading) runs as this loop dispatches, as in agterm
+MainQueue.log = { log($0, $1) }
+MainQueue.start()
 MainActor.assumeIsolated {
     AddPhoneWindow.log = { log($0, $1) }
     TrayApp.shared.start()

@@ -42,12 +42,17 @@ final class TrayApp {
     private var lastFailure: String?
     /// busy is a start or stop under way; the probe leaves its state alone until it ends.
     private var busy: ServerTrayStatus.State?
-    private var probing = false
+    /// probe numbers the readings: only the latest one shows, so a reading stuck on a server that stopped mid-answer is
+    /// passed over by the next instead of holding the icon on the old state.
+    private var probe = 0
+    private var probeStarted: Date?
     /// introduced is whether the first-run notification was shown; a marker file in the state directory keeps it.
     private var introduced = FileManager.default.fileExists(atPath: TrayApp.paths.state + #"\agterm-server-tray.introduced"#)
     private var iconAdded = false
     private var taskbarCreated: UINT = 0
     private var icons: [String: HICON] = [:]
+    /// theme is the modes last applied, taskbar's then apps': both windows hear a theme change, and it is applied once.
+    private var theme: (taskbar: Bool, apps: Bool)?
     /// pairing is whether Pair a phone was open at the last reading, so its close lists the phones again.
     private var pairing = false
 
@@ -75,22 +80,42 @@ final class TrayApp {
 
     // MARK: the state
 
-    /// refresh reads the server's state off the main thread and shows it.
+    /// refresh reads the server's state off the main thread and shows it. A server whose process has ended shows as
+    /// stopped at once, before the socket is asked.
     func refresh() {
-        guard !probing else { return }
-        probing = true
         let paths = Self.paths, failure = lastFailure
         let serverStarted = Self.started(paths.server)
         let serverRuns = serverStarted != nil
         let agtermRuns = Self.agtermRuns()
+        if busy == nil, let gone = ServerTrayProbe.gone(shown: status.state, serverRuns: serverRuns, agtermRuns: agtermRuns, lastFailure: failure) {
+            status.state = gone
+            status.since = nil
+            showStatus()
+        }
+        if let probeStarted, Date().timeIntervalSince(probeStarted) < 6 { return }
+        probe += 1
+        probeStarted = Date()
+        let number = probe
         Task.detached {
             let reading = ServerTrayProbe.read(socket: paths.socket, serverRuns: serverRuns, agtermRuns: agtermRuns, lastFailure: failure)
-            await MainActor.run { TrayApp.shared.show(reading, since: serverStarted) }
+            await MainActor.run { TrayApp.shared.show(reading, since: serverStarted, probe: number) }
         }
     }
 
-    private func show(_ reading: ServerTrayProbe.Reading, since: Date?) {
-        probing = false
+    /// readNow reads the state on the spot, for the menu and the window as they open: what they show first is the
+    /// socket's answer of this moment, never the last poll's.
+    private func readNow() {
+        let paths = Self.paths
+        let serverStarted = Self.started(paths.server)
+        probe += 1
+        let reading = ServerTrayProbe.read(socket: paths.socket, serverRuns: serverStarted != nil, agtermRuns: Self.agtermRuns(),
+                                           lastFailure: lastFailure, call: ServerTrayProbe.call(socket: paths.socket, timeoutSeconds: 1))
+        show(reading, since: serverStarted, probe: probe)
+    }
+
+    private func show(_ reading: ServerTrayProbe.Reading, since: Date?, probe number: Int) {
+        guard number == probe else { return }
+        probeStarted = nil
         status.since = since
         if let busy {
             status.state = busy
@@ -99,13 +124,17 @@ final class TrayApp {
             if case .running = reading.state { lastFailure = nil }
         }
         if let version = reading.version { status.version = version }
-        updateIcon()
+        showStatus()
         if !introduced { introduce() }
-        ServerWindow.current?.update(status)
         let pairingNow = AddPhoneWindow.current != nil
         if pairing, !pairingNow { ServerWindow.current?.refreshPhones() }
         pairing = pairingNow
         SetTimer(window, Self.pollTimer, pollInterval, nil)
+    }
+
+    private func showStatus() {
+        updateIcon()
+        ServerWindow.current?.update(status)
     }
 
     /// pollInterval is short while a start or stop is under way or the window shows the state, long otherwise.
@@ -180,24 +209,46 @@ final class TrayApp {
         return loaded
     }
 
+    /// applyTheme takes Windows' modes: the taskbar's for the icon and its menu, the apps' for the window.
     private func applyTheme() {
-        nt_set_app_dark(Self.lightTaskbar() ? 0 : 1)
+        let now = (taskbar: Self.lightTaskbar(), apps: Self.lightApps())
+        theme = now
+        nt_set_app_dark(now.taskbar ? 0 : 1)
+        let chrome = ServerTray.chrome(light: now.apps)
+        var palette = nt_chrome_palette(
+            chrome_bg: chrome.chromeBg, chrome_text: chrome.chromeText, chrome_dim: chrome.chromeDim, chrome_accent: chrome.chromeAccent,
+            chrome_border: chrome.chromeBorder, sb_bg: chrome.sbBg, sb_active_text: chrome.sbActiveText, sb_header_text: chrome.sbHeaderText,
+            sb_dim: chrome.sbDim, sb_highlight: chrome.sbHighlight, pal_bg: chrome.palBg, pal_border: chrome.palBorder, pal_sel: chrome.palSel,
+            title_hover: chrome.titleHover, title_pressed: chrome.titlePressed, close_hover: chrome.closeHover,
+            close_pressed: chrome.closePressed, title_inactive: chrome.titleInactive, title_disabled: chrome.titleDisabled,
+            client_bg: chrome.clientBg, sel_text: chrome.selText, is_dark: chrome.isDark ? 1 : 0)
+        nt_set_chrome_colors(&palette)
+        nt_set_frame_colors(&palette)
     }
 
     /// lightTaskbar is Windows' mode for the taskbar and its menus (Settings ▸ Personalization ▸ Colors), apart from apps'.
-    private static func lightTaskbar() -> Bool {
+    private static func lightTaskbar() -> Bool { personalize("SystemUsesLightTheme") }
+
+    /// lightApps is Windows' mode for apps, which the window follows as Settings' own windows do.
+    private static func lightApps() -> Bool { personalize("AppsUseLightTheme") }
+
+    private static func personalize(_ name: String) -> Bool {
         var value: DWORD = 0
         var size = DWORD(MemoryLayout<DWORD>.size)
         let read = RegGetValueW(HKEY_CURRENT_USER, Array(#"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"#.utf16) + [0],
-                                Array("SystemUsesLightTheme".utf16) + [0], DWORD(RRF_RT_REG_DWORD), nil, &value, &size)
+                                Array(name.utf16) + [0], DWORD(RRF_RT_REG_DWORD), nil, &value, &size)
         return read == ERROR_SUCCESS && value != 0
     }
 
-    fileprivate func themeChanged() {
+    func themeChanged() {
+        let now = (taskbar: Self.lightTaskbar(), apps: Self.lightApps())
+        guard theme.map({ $0 != now }) ?? true else { return }
+        log(.debug, "theme: light taskbar \(now.taskbar), light apps \(now.apps)")
         icons.values.forEach { DestroyIcon($0) }
         icons = [:]
         applyTheme()
         updateIcon()
+        ServerWindow.current?.restyle()
     }
 
     fileprivate func taskbarRestarted(_ message: UINT) -> Bool {
@@ -220,7 +271,7 @@ final class TrayApp {
     }
 
     fileprivate func showMenu(at point: POINT? = nil) {
-        refresh()
+        readNow()
         guard let menu = CreatePopupMenu() else { return }
         defer { DestroyMenu(menu) }
         append(menu, ServerTray.title(status), id: 0, flags: UINT(MF_STRING | MF_DISABLED))
@@ -230,11 +281,7 @@ final class TrayApp {
             AppendMenuW(menu, UINT(MF_SEPARATOR), 0, nil)
             for item in section {
                 var flags = UINT(MF_STRING)
-                if case .signIn(let on) = item {
-                    if on { flags |= UINT(MF_CHECKED) }
-                    // switching both starts at sign-in is the window's, with install's own command (#948 (e), (f))
-                    flags |= UINT(MF_GRAYED)
-                }
+                if case .signIn(let on) = item, on { flags |= UINT(MF_CHECKED) }
                 append(menu, ServerTray.label(item), id: command(item).rawValue, flags: flags)
             }
         }
@@ -242,9 +289,11 @@ final class TrayApp {
         var at = point ?? POINT()
         if point == nil { GetCursorPos(&at) }
         // the classic pair around a tray menu: in front, so a click elsewhere closes it, and a message after it
-        SetForegroundWindow(window)
+        let foreground = SetForegroundWindow(window)
+        log(.debug, "menu at \(at.x),\(at.y); in front \(foreground)")
         let chosen = nt_track_menu(UnsafeMutableRawPointer(menu), UnsafeMutableRawPointer(window), at.x, at.y)
         PostMessageW(window, UINT(WM_NULL), 0, 0)
+        log(.debug, "menu closed: \(chosen)")
         if chosen > 0, let command = Command(rawValue: UINT(chosen)) { perform(command) }
     }
 
@@ -275,7 +324,7 @@ final class TrayApp {
         case .restart: restart()
         case .stop: confirmStop()
         case .start: startServer()
-        case .signIn: break
+        case .signIn: switchSignIn(to: !signInEnabled())
         case .openAgterm: if let agterm = Self.agtermPath() { Self.open(agterm) }
         case .openLog: Self.open(Self.paths.log)
         case .quit: quit()
@@ -287,8 +336,9 @@ final class TrayApp {
     fileprivate func openWindowFromStart() { openWindow() }
 
     private func openWindow() {
+        log(.debug, "window: open")
+        if busy == nil { readNow() }
         ServerWindow.show(status: status, signIn: signInEnabled(), phones: PhonesModel.live(redeemer: redeemer()))
-        refresh()
     }
 
     private func pair() {
@@ -367,6 +417,26 @@ final class TrayApp {
         updateIcon()
         ServerWindow.current?.update(status)
         SetTimer(window, Self.pollTimer, 1_000, nil)
+    }
+
+    /// switchSignIn runs `agterm-server autostart --on|--off`, install's own registration, and shows what came of it; a
+    /// refusal (a test home, a policy that allows neither a task nor a Run value) is said, and the switch shows the truth.
+    private func switchSignIn(to on: Bool) {
+        ServerWindow.current?.showSignIn(on, busy: true)
+        let server = Self.paths.server
+        Task.detached {
+            let result = TrayApp.run(server, ["autostart", on ? "--on" : "--off"])
+            await MainActor.run { TrayApp.shared.switchedSignIn(result) }
+        }
+    }
+
+    private func switchedSignIn(_ result: (status: Int32, output: String)) {
+        let now = signInEnabled()
+        ServerWindow.current?.showSignIn(now)
+        guard result.status != 0 else { return }
+        let reason = result.output.split(whereSeparator: \.isNewline).last.map(String.init) ?? "agterm-server autostart exited with \(result.status)"
+        log(.warn, "switching the start at sign-in failed: \(reason)")
+        MessageBoxW(dialogOwner, Array(reason.utf16) + [0], Array("agterm-server".utf16) + [0], UINT(MB_OK | MB_ICONWARNING))
     }
 
     /// signInEnabled is whether the server starts at sign-in: this account's logon task agterm-server-USER@DOMAIN or the
