@@ -57,13 +57,22 @@ function Dismiss-WelcomeScreen($Shell, [string]$Name, [int]$Step) {
     if (-not (Wait-Until { Test-Settled $Shell $Step } 5)) { return "$Name did not save step $Step" }
 }
 
+# Every welcome case reads a made-up ssh profile, so the places step and its snapshots never list the VM's own hosts.
+function New-WelcomeSshHome([string]$State) {
+    $ssh = Join-Path $State "ssh-home\.ssh"
+    New-Item -ItemType Directory -Force $ssh | Out-Null
+    Set-Content (Join-Path $ssh "config") "Host build-box`n  HostName 192.0.2.10`nHost staging`n  HostName 192.0.2.20`n"
+    Join-Path $State "ssh-home"
+}
+$welcomeEnvironment = { param($state) @{ AGTERM_TEST_HOOKS = "welcome"; AGTERM_WIN_TEST_SSH_HOME = (New-WelcomeSshHome $state) } }
+
 # A profile whose hooks agterm keeps up to date is not asked about them, only about the system step.
 $shellPreparations["welcome-hooks-on"] = {
     param($state)
     Set-Content (Join-Path $state "native.json") '{"lastOnboardingStep":1,"installAgentHooks":true}'
 }
 foreach ($welcomeCase in "welcome-classic", "welcome-terminal", "welcome-update", "welcome-hooks-on") {
-    $shellLaunches[$welcomeCase] = @{ CaseWaits = $true; Environment = { @{ AGTERM_TEST_HOOKS = "welcome" } } }
+    $shellLaunches[$welcomeCase] = @{ CaseWaits = $true; Environment = $welcomeEnvironment }
     $shellCases[$welcomeCase] = {
         param($Shell)
         $env:AGTERM_TEST_HOOKS = "welcome"
@@ -113,7 +122,7 @@ foreach ($welcomeCase in "welcome-classic", "welcome-terminal", "welcome-update"
 
 # The look step on trial: a change shows at once and is not saved, even when something else saves settings meanwhile;
 # another dialog style draws the step again in it, the trial and the keyboard's row kept; Skip puts the kept look back.
-$shellLaunches["welcome-look"] = @{ CaseWaits = $true; Environment = { @{ AGTERM_TEST_HOOKS = "welcome" } } }
+$shellLaunches["welcome-look"] = @{ CaseWaits = $true; Environment = $welcomeEnvironment }
 $shellCases["welcome-look"] = {
     param($Shell)
     $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 30
@@ -250,7 +259,7 @@ $shellPreparations["welcome-access"] = {
     param($state)
     Set-Content (Join-Path $state "native.json") '{"interface":{"dialogStyle":"terminal"}}'
 }
-$shellLaunches["welcome-access"] = @{ CaseWaits = $true; Environment = { @{ AGTERM_TEST_HOOKS = "welcome" } } }
+$shellLaunches["welcome-access"] = @{ CaseWaits = $true; Environment = $welcomeEnvironment }
 $shellCases["welcome-access"] = {
     param($Shell)
     try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { return @("no UI Automation client: $_") }
