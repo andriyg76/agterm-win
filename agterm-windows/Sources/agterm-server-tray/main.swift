@@ -37,6 +37,8 @@ if GetLastError() == DWORD(ERROR_ALREADY_EXISTS) {
     exit(0)
 }
 
+// per-monitor DPI, as agterm runs, so the window and its fonts are sharp at 150 %
+nt_init_process()
 MainActor.assumeIsolated {
     AddPhoneWindow.log = { log($0, $1) }
     TrayApp.shared.start()

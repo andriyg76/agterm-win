@@ -154,6 +154,17 @@ public enum ServerTray {
         return row.title + " · " + row.detail
     }
 
+    /// introduction is the one notification the icon shows the first time it starts: where Windows put it, how to keep it
+    /// in view, and that the server is stopped when it is. A click on it opens the taskbar's settings.
+    public static func introduction(_ status: ServerTrayStatus) -> (title: String, text: String) {
+        var text = "Its icon is under ^ on the taskbar. To keep it in view, drag it onto the taskbar, or click here and turn it on under Other system tray icons."
+        switch status.state {
+        case .stopped, .failed: text = "The server is stopped: start it from the icon's menu. " + text
+        default: break
+        }
+        return ("agterm-server runs in the notification area", text)
+    }
+
     /// stopQuestion is what Stop asks, or nil when nobody is connected and no session runs, and Stop stops at once.
     public static func stopQuestion(_ status: ServerTrayStatus) -> String? {
         guard case .running(let sessions, let clients) = status.state, sessions > 0 || !clients.isEmpty else { return nil }

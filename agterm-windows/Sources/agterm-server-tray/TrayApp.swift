@@ -27,7 +27,7 @@ final class TrayApp {
 
     private static let iconMessage = UINT(WM_APP + 1)
     /// NIN_SELECT and NIN_KEYSELECT, macros built on WM_USER that the importer does not bring over.
-    private static let selected = Int32(WM_USER), keySelected = Int32(WM_USER) | 1
+    private static let selected = Int32(WM_USER), keySelected = Int32(WM_USER) | 1, balloonClicked = Int32(WM_USER) + 5
     /// NIF_SHOWTIP and NOTIFYICON_VERSION_4, spelled out for the same reason.
     private static let showTip = UINT(0x80), version4 = UINT(4)
     private static let iconID: UINT = 1
@@ -43,6 +43,8 @@ final class TrayApp {
     /// busy is a start or stop under way; the probe leaves its state alone until it ends.
     private var busy: ServerTrayStatus.State?
     private var probing = false
+    /// introduced is whether the first-run notification was shown; a marker file in the state directory keeps it.
+    private var introduced = FileManager.default.fileExists(atPath: TrayApp.paths.state + #"\agterm-server-tray.introduced"#)
     private var iconAdded = false
     private var taskbarCreated: UINT = 0
     private var icons: [String: HICON] = [:]
@@ -98,6 +100,7 @@ final class TrayApp {
         }
         if let version = reading.version { status.version = version }
         updateIcon()
+        if !introduced { introduce() }
         ServerWindow.current?.update(status)
         let pairingNow = AddPhoneWindow.current != nil
         if pairing, !pairingNow { ServerWindow.current?.refreshPhones() }
@@ -133,6 +136,26 @@ final class TrayApp {
         Shell_NotifyIconW(DWORD(NIM_MODIFY), &data)
     }
 
+    /// introduce shows the first-run notification once, after the first reading, so it can say the server is stopped.
+    private func introduce() {
+        introduced = true
+        FileManager.default.createFile(atPath: Self.paths.state + #"\agterm-server-tray.introduced"#, contents: nil)
+        let words = ServerTray.introduction(status)
+        var data = notifyData()
+        data.uFlags = UINT(NIF_INFO)
+        data.dwInfoFlags = DWORD(NIIF_INFO)
+        Self.copy(words.title, into: &data.szInfoTitle)
+        Self.copy(words.text, into: &data.szInfo)
+        Shell_NotifyIconW(DWORD(NIM_MODIFY), &data)
+    }
+
+    private static func copy<T>(_ text: String, into field: inout T) {
+        let units = Array(text.utf16.prefix(MemoryLayout<T>.size / 2 - 1)) + [0]
+        withUnsafeMutableBytes(of: &field) { raw in
+            units.withUnsafeBytes { raw.copyMemory(from: UnsafeRawBufferPointer(rebasing: $0.prefix(raw.count))) }
+        }
+    }
+
     private func notifyData() -> NOTIFYICONDATAW {
         var data = NOTIFYICONDATAW()
         data.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
@@ -140,10 +163,7 @@ final class TrayApp {
         data.uID = Self.iconID
         data.uCallbackMessage = Self.iconMessage
         data.hIcon = icon(ServerTray.icon(status))
-        let tip = Array(ServerTray.tooltip(status).utf16.prefix(127)) + [0]
-        withUnsafeMutableBytes(of: &data.szTip) { raw in
-            tip.withUnsafeBytes { raw.copyMemory(from: UnsafeRawBufferPointer(rebasing: $0.prefix(raw.count))) }
-        }
+        Self.copy(ServerTray.tooltip(status), into: &data.szTip)
         return data
     }
 
@@ -194,6 +214,7 @@ final class TrayApp {
         // as the mock-ups have it: a left click or Enter opens the window, a right click or the Menu key the menu
         case Self.selected, Self.keySelected: openWindow()
         case WM_CONTEXTMENU: showMenu(at: point)
+        case Self.balloonClicked: Self.open("ms-settings:taskbar")
         default: break
         }
     }

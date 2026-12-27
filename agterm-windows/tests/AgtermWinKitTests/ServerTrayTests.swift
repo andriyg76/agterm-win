@@ -45,6 +45,15 @@ struct ServerTrayTests {
         #expect(ServerTray.clientLine(two[1], now: Date(timeIntervalSince1970: 0), timeZone: utc) == "Device · 192.0.2.5 · since 00:00")
     }
 
+    // the notification's text has 255 characters at most and its title 63
+    @Test func theIntroductionFitsTheNotificationAndSaysWhenTheServerIsStopped() {
+        let running = ServerTray.introduction(ServerTrayStatus(state: .running(sessions: 1, clients: []), version: "0.50.0"))
+        let stopped = ServerTray.introduction(ServerTrayStatus(state: .stopped, version: "0.50.0"))
+
+        #expect(running.title.utf16.count <= 63 && stopped.text.utf16.count <= 255)
+        #expect(!running.text.contains("stopped") && stopped.text.hasPrefix("The server is stopped"))
+    }
+
     @Test func stopAsksNothingOfAnIdleServer() {
         #expect(ServerTray.stopQuestion(ServerTrayStatus(state: .running(sessions: 0, clients: []), version: "0.50.0")) == nil)
     }

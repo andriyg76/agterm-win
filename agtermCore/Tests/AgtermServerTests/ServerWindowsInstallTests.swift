@@ -3,6 +3,21 @@ import agtermCore
 @testable import AgtermServerKit
 
 struct ServerWindowsInstallTests {
+    // #948: the installer's checkbox asks; an update asks nothing and keeps what the user chose
+    @Test func theIconFollowsTheInstallersAnswerElseTheLastChoice() {
+        #expect(ServerWindowsInstall.showsIcon(asked: true, hadIcon: true, runValue: false))
+        #expect(!ServerWindowsInstall.showsIcon(asked: false, hadIcon: false, runValue: true))
+        #expect(ServerWindowsInstall.showsIcon(asked: nil, hadIcon: false, runValue: false))
+        #expect(ServerWindowsInstall.showsIcon(asked: nil, hadIcon: true, runValue: true))
+        #expect(!ServerWindowsInstall.showsIcon(asked: nil, hadIcon: true, runValue: false))
+    }
+
+    @Test func theIconsRunValueQuotesItsPath() {
+        let layout = ServerWindowsInstall.Layout(profile: #"C:\Users\a b"#)
+        #expect(ServerWindowsInstall.addTrayRunValueArguments(layout).suffix(3)
+            == ["/d", #""C:\Users\a b\.local\lib\agterm-server\agterm-server-tray.exe""#, "/f"])
+    }
+
     private let layout = ServerWindowsInstall.Layout(profile: #"C:\Users\Jo Smith"#)
 
     @Test func theLayoutIsLinuxsUnderTheProfile() {
