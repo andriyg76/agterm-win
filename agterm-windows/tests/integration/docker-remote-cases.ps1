@@ -115,13 +115,13 @@ function Wait-SessionText([string]$State, [string]$Id, [string]$Pattern, [int]$S
 }
 
 # New-DockerSession makes a session on the remote and waits for its shell's prompt, returning its id or a failure.
-function New-DockerSession([string]$State) {
-    $created = Invoke-Ctl $State @("session", "new", "--remote", $dockerRemoteName)
+function New-DockerSession([string]$State, [string]$Remote = $dockerRemoteName) {
+    $created = Invoke-Ctl $State @("session", "new", "--remote", $Remote)
     if (-not $created.ok) { return [pscustomobject]@{ Failure = "session new --remote replied $($created | ConvertTo-Json -Compress)" } }
     $id = $created.result.id
     $node = Wait-Until { Get-Node $State $id } 30
     if (-not $node) { return [pscustomobject]@{ Failure = "session $id never showed in the tree" } }
-    if ($node.remoteHost -ne $dockerRemoteName) { return [pscustomobject]@{ Failure = "session $id reads remoteHost '$($node.remoteHost)'" } }
+    if ($node.remoteHost -ne $Remote) { return [pscustomobject]@{ Failure = "session $id reads remoteHost '$($node.remoteHost)'" } }
     if (-not (Wait-SessionText $State $id $dockerPrompt)) {
         return [pscustomobject]@{ Failure = "no shell prompt in session $id`: $((Invoke-Ctl $State @("session", "text", "--target", $id)).result.text)" }
     }
@@ -645,4 +645,81 @@ $shellCases["docker-open-timing"] = {
     }
     $failures = @(Measure-ServerOpen $Shell $dockerRemoteName)
     $failures + @(Measure-ServerOpen $Shell $dockerSshName)
+}
+
+# docker-restart-lead (#851): agterm-win killed and started again leads its server panes again. Over docker exec the killed
+# PC's attach stays in the container holding the lead, so each pane takes it back with the attach nonce the window saved;
+# over ssh that attach is gone. A pane another client claimed and typed into meanwhile stays that client's.
+$shellPreparations["docker-restart-lead"] = { param($state) Start-DockerSshRemote $state }
+$shellLaunches["docker-restart-lead"] = @{ Minimized = $true }
+$shellCaseLimits["docker-restart-lead"] = 480
+$shellTeardowns["docker-restart-lead"] = { param($Shell) Remove-SshDestination; Stop-DockerRemote $Shell }
+$shellCases["docker-restart-lead"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $lead = { param($id) ((Get-Node $state $id).surfaces | ? { $_.kind -eq "left" }).lead }
+    foreach ($remote in @($dockerRemoteName, $dockerSshName)) {
+        $opened = Invoke-Ctl $state @("window", "remote", "open", $remote)
+        if (-not $opened.ok) { return @("window remote open $remote replied $($opened | ConvertTo-Json -Compress)") }
+        if (-not (Wait-Until { $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $remote }; $w.remote.state -eq "connected" } 60)) {
+            return @("$remote did not connect")
+        }
+    }
+    $sessions = [ordered]@{}
+    foreach ($name in @("docker", "used", "ssh")) {
+        $made = New-DockerSession $state $(if ($name -eq "ssh") { $dockerSshName } else { $dockerRemoteName })
+        if ($made.Failure) { return @("$name session: $($made.Failure)") }
+        $sessions[$name] = $made.Id
+    }
+    foreach ($name in $sessions.Keys) {
+        if (-not (Wait-Until { (& $lead $sessions[$name]) -eq "leader" } 15)) { return @("the $name pane never led: $(& $lead $sessions[$name])") }
+    }
+    $daemon = @((Get-ServerZmxTree).sessions | ? { $_.id -eq $sessions["used"] } | % { $_.panes } | % { $_.daemon } | ? { $_ })[0]
+    $endpoint = (Get-ServerZmxTree).endpoint
+    if (-not $daemon) { return @("the server's zmx tree does not list the used session") }
+
+    Note "kill agterm-win as soon as every pane leads"
+    Stop-Shell $Shell
+    $orphans = (Invoke-InContainer 'pgrep -fc zmx.attach.agterm').Out
+    Note "attaches left in the container: $orphans"
+
+    Note "another client claims the used pane and types into it, and stays"
+    $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
+    $other = "(printf 'echo other-$nonce\r'; sleep 900) | ZMX_DIR=$($endpoint.socketDirectory) ZMX_MANAGED=other$nonce ZMX_MANAGED_CLAIM=1 " +
+        "script -qfec '$($endpoint.executable) attach $daemon /bin/false' /dev/null"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($other))
+    Invoke-InContainer "echo $encoded | base64 -d > /tmp/other.sh && (setsid sh /tmp/other.sh >/dev/null 2>&1 &)" | Out-Null
+    if (-not (Wait-Until { (Invoke-InContainer "$($endpoint.executable) screen $daemon" @{ ZMX_DIR = $endpoint.socketDirectory }).Out -match "(?m)^other-$nonce" } 20)) {
+        return @("the other client's typing never reached the used pane")
+    }
+
+    $failures = @()
+    $again = Start-Shell (Split-Path $Shell.Dir -Leaf) $null @{ Minimized = $true }
+    try {
+        if (-not $again.Ready) { return @("the relaunched app did not answer") }
+        foreach ($remote in @($dockerRemoteName, $dockerSshName)) {
+            if (-not (Wait-Until { $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $remote }; $w.remote.state -eq "connected" } 60)) {
+                return @("the relaunch did not restore and connect the $remote window")
+            }
+        }
+        foreach ($name in @("docker", "ssh")) {
+            $id = $sessions[$name]
+            if (-not (Wait-Until { (& $lead $id) -eq "leader" } 20)) { $failures += "after the relaunch the $name pane reads lead '$(& $lead $id)'"; continue }
+            $typed = Invoke-Ctl $state @("session", "type", "--target", $id, "echo back-$name-`$((6*7))`r")
+            if (-not $typed.ok) { $failures += "typing into the $name pane after the relaunch replied $($typed | ConvertTo-Json -Compress)" }
+            elseif (-not (Wait-SessionText $state $id "back-$name-42")) { $failures += "the $name pane did not read back what was typed after the relaunch" }
+            else { Note "$name pane leads and takes typing after the relaunch" }
+        }
+        $used = $sessions["used"]
+        if (-not (Wait-Until { (& $lead $used) -eq "follower" } 20)) { $failures += "the pane the other client used reads lead '$(& $lead $used)'" }
+        else {
+            $typed = Invoke-Ctl $state @("session", "type", "--target", $used, "x")
+            if ($typed.ok) { $failures += "typing into the pane the other client leads went through" } else { Note "the pane the other client used stays its" }
+        }
+        Save-Snapshot $again "restart-lead"
+    } finally {
+        Stop-Shell $again
+    }
+    $failures
 }
