@@ -14,6 +14,8 @@ final class TrayApp {
     nonisolated static let className = "agterm-server-tray"
     /// openMessage is what a second start posts to the running icon.
     nonisolated static let openMessage = UINT(WM_APP + 2)
+    /// openWindowMessage is what a second start with --open posts: the window instead of the menu.
+    nonisolated static let openWindowMessage = UINT(WM_APP + 3)
     nonisolated static let paths: ServerTrayPaths = {
         let environment = ProcessInfo.processInfo.environment
         let folder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
@@ -31,7 +33,7 @@ final class TrayApp {
     private static let iconID: UINT = 1
     private static let pollTimer = UINT_PTR(1)
 
-    private enum Command: UINT {
+    enum Command: UINT {
         case open = 100, pair, update, restart, stop, start, signIn, openAgterm, openLog, quit
     }
 
@@ -44,6 +46,8 @@ final class TrayApp {
     private var iconAdded = false
     private var taskbarCreated: UINT = 0
     private var icons: [String: HICON] = [:]
+    /// pairing is whether Pair a phone was open at the last reading, so its close lists the phones again.
+    private var pairing = false
 
     func start() {
         let instance = GetModuleHandleW(nil)
@@ -74,16 +78,18 @@ final class TrayApp {
         guard !probing else { return }
         probing = true
         let paths = Self.paths, failure = lastFailure
-        let serverRuns = Self.processRuns(paths.server)
+        let serverStarted = Self.started(paths.server)
+        let serverRuns = serverStarted != nil
         let agtermRuns = Self.agtermRuns()
         Task.detached {
             let reading = ServerTrayProbe.read(socket: paths.socket, serverRuns: serverRuns, agtermRuns: agtermRuns, lastFailure: failure)
-            await MainActor.run { TrayApp.shared.show(reading) }
+            await MainActor.run { TrayApp.shared.show(reading, since: serverStarted) }
         }
     }
 
-    private func show(_ reading: ServerTrayProbe.Reading) {
+    private func show(_ reading: ServerTrayProbe.Reading, since: Date?) {
         probing = false
+        status.since = since
         if let busy {
             status.state = busy
         } else {
@@ -92,8 +98,18 @@ final class TrayApp {
         }
         if let version = reading.version { status.version = version }
         updateIcon()
-        SetTimer(window, Self.pollTimer, busy == nil ? 15_000 : 1_000, nil)
+        ServerWindow.current?.update(status)
+        let pairingNow = AddPhoneWindow.current != nil
+        if pairing, !pairingNow { ServerWindow.current?.refreshPhones() }
+        pairing = pairingNow
+        SetTimer(window, Self.pollTimer, pollInterval, nil)
     }
+
+    /// pollInterval is short while a start or stop is under way or the window shows the state, long otherwise.
+    private var pollInterval: UINT { busy != nil ? 1_000 : ServerWindow.current != nil || pairing ? 2_000 : 15_000 }
+
+    /// windowAsked does what a button of the window asks, as the menu item of the same name does.
+    func windowAsked(_ command: Command) { perform(command) }
 
     private func installedVersion() -> String {
         let output = Self.run(Self.paths.server, ["--version"]).output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -247,15 +263,16 @@ final class TrayApp {
 
     // MARK: what the items do
 
-    /// openWindow is the window (e) brings; until then it says the state in a message box.
+    fileprivate func openWindowFromStart() { openWindow() }
+
     private func openWindow() {
-        var text = "\(ServerTray.title(status))\n\(ServerTray.summary(status))"
-        if case .failed(let reason) = status.state { text += "\n\n\(reason)" }
-        MessageBoxW(window, Array(text.utf16) + [0], Array("agterm-server".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
+        ServerWindow.show(status: status, signIn: signInEnabled(), phones: PhonesModel.live(redeemer: redeemer()))
+        refresh()
     }
 
     private func pair() {
-        AddPhoneWindow.show(owner: nil, flow: AddPhoneModel(settings: PhonesModel.live(redeemer: redeemer())))
+        pairing = true
+        AddPhoneWindow.show(owner: ServerWindow.current?.handle, flow: AddPhoneModel(settings: PhonesModel.live(redeemer: redeemer())))
     }
 
     private func redeemer() -> String? {
@@ -286,7 +303,7 @@ final class TrayApp {
     private func confirmStop() {
         guard let question = ServerTray.stopQuestion(status) else { return stopServer(thenStart: false) }
         // Cancel has the focus, so Enter does not stop the server by accident
-        let answer = MessageBoxW(window, Array(question.utf16) + [0], Array("Stop agterm-server?".utf16) + [0],
+        let answer = MessageBoxW(dialogOwner, Array(question.utf16) + [0], Array("Stop agterm-server?".utf16) + [0],
                                  UINT(MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2))
         if answer == IDOK { stopServer(thenStart: false) }
     }
@@ -315,21 +332,29 @@ final class TrayApp {
         if !stopped {
             log(.warn, "agterm-server did not stop on request")
             let text = "agterm-server did not stop. Its log may say why."
-            MessageBoxW(window, Array(text.utf16) + [0], Array("agterm-server".utf16) + [0], UINT(MB_OK | MB_ICONWARNING))
+            MessageBoxW(dialogOwner, Array(text.utf16) + [0], Array("agterm-server".utf16) + [0], UINT(MB_OK | MB_ICONWARNING))
         }
         if stopped, thenStart { return startServer() }
         refresh()
     }
 
+    /// dialogOwner is the window a question belongs to: the server window when it is open, so it waits on the answer.
+    private var dialogOwner: HWND? { ServerWindow.current?.handle ?? window }
+
     private func refreshShown() {
         status.state = busy ?? status.state
         updateIcon()
+        ServerWindow.current?.update(status)
         SetTimer(window, Self.pollTimer, 1_000, nil)
     }
 
+    /// signInEnabled is whether the server starts at sign-in: this account's logon task agterm-server-USER@DOMAIN or the
+    /// Run value agterm-server, as install registers them. The icon's own Run value is not the switch's.
     private func signInEnabled() -> Bool {
-        let run = Self.run(Self.system32 + "reg.exe", ["query", #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#, "/v", "agterm-server-tray"])
-        return run.status == 0
+        let environment = ProcessInfo.processInfo.environment
+        let task = "agterm-server-\(environment["USERNAME"] ?? "")@\(environment["USERDOMAIN"] ?? "")"
+        if Self.run(Self.system32 + "schtasks.exe", ["/Query", "/TN", task]).status == 0 { return true }
+        return Self.run(Self.system32 + "reg.exe", ["query", #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#, "/v", "agterm-server"]).status == 0
     }
 
     fileprivate func quit() {
@@ -337,6 +362,7 @@ final class TrayApp {
         Shell_NotifyIconW(DWORD(NIM_DELETE), &data)
         KillTimer(window, Self.pollTimer)
         AddPhoneWindow.current?.close()
+        ServerWindow.current?.close()
         PostQuitMessage(0)
     }
 
@@ -360,6 +386,20 @@ final class TrayApp {
     }
 
     nonisolated static func processRuns(_ image: String) -> Bool { !processes(image: image).isEmpty }
+
+    /// started is when the oldest running process of `image` started, nil when none runs.
+    nonisolated static func started(_ image: String) -> Date? {
+        let starts = processes(image: image).compactMap { pid -> Date? in
+            guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return nil }
+            defer { CloseHandle(process) }
+            var created = FILETIME(), exited = FILETIME(), kernel = FILETIME(), user = FILETIME()
+            guard GetProcessTimes(process, &created, &exited, &kernel, &user) else { return nil }
+            // FILETIME counts 100 ns from 1601; Unix time starts 11644473600 s later
+            let ticks = UInt64(created.dwHighDateTime) << 32 | UInt64(created.dwLowDateTime)
+            return Date(timeIntervalSince1970: Double(ticks) / 10_000_000 - 11_644_473_600)
+        }
+        return starts.min()
+    }
 
     /// agtermRuns is agterm on this PC running, which serves the sessions whenever agterm-server does not.
     nonisolated static func agtermRuns() -> Bool {
@@ -416,6 +456,9 @@ final class TrayApp {
             return 0
         case openMessage:
             app.showMenu()
+            return 0
+        case openWindowMessage:
+            app.openWindowFromStart()
             return 0
         case UINT(WM_TIMER):
             app.refresh()

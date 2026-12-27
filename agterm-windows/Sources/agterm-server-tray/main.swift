@@ -22,22 +22,32 @@ func log(_ level: LogLevel, _ message: @autoclosure () -> String) {
 
 LogState.level = LogLevel.starting(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment, settings: nil)
 
-// one icon per user session: a second start opens the first one's menu and leaves
+// one icon per user session: a second start opens the first one's menu, or with --open its window, and leaves
 let instance = CreateMutexW(nil, true, Array("Local\\agterm-server-tray".utf16) + [0])
 if GetLastError() == DWORD(ERROR_ALREADY_EXISTS) {
-    if let running = FindWindowW(Array(TrayApp.className.utf16) + [0], nil) { PostMessageW(running, TrayApp.openMessage, 0, 0) }
+    let asked = CommandLine.arguments.contains("--open") ? TrayApp.openWindowMessage : TrayApp.openMessage
+    if let running = FindWindowW(Array(TrayApp.className.utf16) + [0], nil) {
+        // the first instance may bring its menu or window forward only with this start's leave: Windows gives the
+        // foreground to whoever was started from it (a shortcut, Start, Explorer), not to a program in the background
+        var first: DWORD = 0
+        GetWindowThreadProcessId(running, &first)
+        AllowSetForegroundWindow(first)
+        PostMessageW(running, asked, 0, 0)
+    }
     exit(0)
 }
 
 MainActor.assumeIsolated {
     AddPhoneWindow.log = { log($0, $1) }
     TrayApp.shared.start()
+    if CommandLine.arguments.contains("--open") { PostMessageW(FindWindowW(Array(TrayApp.className.utf16) + [0], nil), TrayApp.openWindowMessage, 0, 0) }
 }
 
 var message = MSG()
 while GetMessageW(&message, nil, 0, 0) {
-    // Tab, Enter and Esc move through the Pair a phone dialog's controls
+    // Tab, Enter and Esc move through the window's and the Pair a phone dialog's controls
     if let addPhone = MainActor.assumeIsolated({ AddPhoneWindow.current?.handle }), IsDialogMessageW(addPhone, &message) { continue }
+    if let server = MainActor.assumeIsolated({ ServerWindow.current?.handle }), IsDialogMessageW(server, &message) { continue }
     TranslateMessage(&message)
     DispatchMessageW(&message)
 }

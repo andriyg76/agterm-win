@@ -32,6 +32,19 @@ struct ServerTrayTests {
             """)
     }
 
+    @Test func theWindowSaysTheStateAndWhatHoldsItBack() throws {
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let started = Date(timeIntervalSince1970: 1_798_000_000) // 2026-12-23 04:26 UTC
+        let running = ServerTrayStatus(state: .running(sessions: 4, clients: two), version: "0.50.0", since: started)
+
+        #expect(ServerTray.window(running, now: started.addingTimeInterval(3600), timeZone: utc)
+            == ServerTray.Window(heading: "Running", detail: "0.50.0 · since 04:26 · 4 sessions", note: nil))
+        #expect(ServerTray.window(ServerTrayStatus(state: .failed(reason: "exited with code 1"), version: "0.50.0"))
+            == ServerTray.Window(heading: "Failed to start", detail: "Version 0.50.0 · exited with code 1", note: nil))
+        #expect(ServerTray.window(ServerTrayStatus(state: .agtermServes, version: "0.50.0")).note?.hasPrefix("agterm on this PC already serves") == true)
+        #expect(ServerTray.clientLine(two[1], now: Date(timeIntervalSince1970: 0), timeZone: utc) == "Device · 192.0.2.5 · since 00:00")
+    }
+
     @Test func stopAsksNothingOfAnIdleServer() {
         #expect(ServerTray.stopQuestion(ServerTrayStatus(state: .running(sessions: 0, clients: []), version: "0.50.0")) == nil)
     }

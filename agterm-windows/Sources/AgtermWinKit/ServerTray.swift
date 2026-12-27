@@ -20,11 +20,14 @@ public struct ServerTrayStatus: Equatable, Sendable {
     public var version: String
     /// update is a newer release `ServerUpdate.decide` offers; nil for none, a dev build or a copy a package manager owns.
     public var update: String?
+    /// since is when the running server's process started.
+    public var since: Date?
 
-    public init(state: State, version: String, update: String? = nil) {
+    public init(state: State, version: String, update: String? = nil, since: Date? = nil) {
         self.state = state
         self.version = version
         self.update = update
+        self.since = since
     }
 
     public var connected: Int {
@@ -113,6 +116,42 @@ public enum ServerTray {
         case .openLog: "Open the &log"
         case .quit(let serverRuns): serverRuns ? "&Quit the icon\tserver keeps running" : "&Quit the icon"
         }
+    }
+
+    /// Window is the text of the window's top: the state, a line under it, and a note that explains a state the server
+    /// cannot leave by itself.
+    public struct Window: Equatable, Sendable {
+        public let heading: String
+        public let detail: String
+        public let note: String?
+    }
+
+    public static func window(_ status: ServerTrayStatus, now: Date = Date(), timeZone: TimeZone = .current) -> Window {
+        let version = status.version.isEmpty ? "" : status.version
+        switch status.state {
+        case .running(let sessions, _):
+            var parts = [version]
+            if let since = status.since { parts.append("since " + ServerClientRow.since(since, now: now, timeZone: timeZone)) }
+            parts.append(count(sessions, "session"))
+            return Window(heading: "Running", detail: parts.filter { !$0.isEmpty }.joined(separator: " · "), note: nil)
+        case .starting: return Window(heading: "Starting…", detail: version, note: nil)
+        case .stopping: return Window(heading: "Stopping…", detail: version, note: nil)
+        case .stopped:
+            return Window(heading: "Stopped", detail: version.isEmpty ? "" : "Version \(version)",
+                          note: "A paired phone reaches its sessions once the server runs.")
+        case .failed(let reason):
+            return Window(heading: "Failed to start", detail: ["Version \(version)", reason].filter { $0 != "Version " }.joined(separator: " · "),
+                          note: nil)
+        case .agtermServes:
+            return Window(heading: "Stopped", detail: version.isEmpty ? "" : "Version \(version)",
+                          note: "agterm on this PC already serves its sessions, so the server cannot take them. Quit agterm and start the server, or keep using agterm.")
+        }
+    }
+
+    /// clientLine is one row of Connected now, as one line: "iPhone · 192.0.2.4 · since 09:02".
+    public static func clientLine(_ client: ControlServerClient, now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        let row = ServerClientRow.row(client, now: now, timeZone: timeZone)
+        return row.title + " · " + row.detail
     }
 
     /// stopQuestion is what Stop asks, or nil when nobody is connected and no session runs, and Stop stops at once.
