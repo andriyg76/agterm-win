@@ -351,6 +351,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
+. (Join-Path $PSScriptRoot "text-page-cases.ps1")
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "unreadable-settings-cases.ps1")

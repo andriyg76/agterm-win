@@ -6,6 +6,11 @@
   agterm-server on the ones you tick. Nothing is ticked in advance, no ssh host is contacted before that, and Skip
   changes nothing. An existing profile without an agterm-server sees the places step once.
 
+- **Text and log pages open at once, without a browser** (#862). A source file, a config or a log (`--text`, a clicked
+  file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead of
+  several seconds, and code is colored as you look at it. The bar, keys, Find, Wrap, Follow and Columns stay as they
+  were. A patch and a markdown file still open as before.
+
 ## Fixes
 
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show
@@ -28,6 +33,10 @@
   once for all of them. It now takes all of them in one switch, so a long hold neither loses steps nor goes on stepping
   after the key is up; a session it passes over is not visited and keeps its unseen mark. A shortcut that does not
   repeat still runs once.
+- **agterm-server no longer stops answering while a session closes on a busy disk.** Closing a session or a
+  workspace, or a shell's own exit, could hold every other request, the iPhone and the session list for up to two
+  seconds while the server waited for its state files to reach the disk; it now writes them in the background, and a
+  command still answers only once its change is on disk.
 - **A page that could not load says so, with a Reload.** A failed page showed an empty area. It now shows "The page
   could not be loaded", the reason and a Reload button that the keyboard (Tab, then Enter or Space) and a screen reader
   reach. A page whose browser never started stayed empty and "loading" for good; after 30 seconds it now fails with
