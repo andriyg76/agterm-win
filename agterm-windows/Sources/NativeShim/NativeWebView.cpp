@@ -447,6 +447,11 @@ void watchProfile(PageView *view) {
 }
 
 // focusFind hands a text page's Find the keys now, or once the page loading has finished
+static void focusFind(PageView *view) {
+  if (view->web && view->state == 1) view->web->ExecuteScript(kFocusFind, nullptr);
+  else view->findPending = true;
+}
+
 // startBrowser creates the page's browser, failing the page if it has not answered within the start limit; a late answer
 // still brings the page up, and only the first controller to arrive is kept
 void createEnvironment(PageView *view, unsigned attempt);
@@ -819,11 +824,6 @@ void showCard(PageView *view) {
 }
 
 void cardReload(PageView *view) { enqueue(view, 0, L"{\"agtermPageFailureReload\":true}"); }
-
-static void focusFind(PageView *view) {
-  if (view->web && view->state == 1) view->web->ExecuteScript(kFocusFind, nullptr);
-  else view->findPending = true;
-}
 
 LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   if (msg == kPageSetup) {
