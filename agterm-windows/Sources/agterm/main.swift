@@ -1,4 +1,5 @@
 import AgtermWinKit
+import AgtermWinUI
 import Foundation
 import NativeShim
 import WinSDK
@@ -263,6 +264,7 @@ if case .program(let program) = heldHandOver, program.isEmpty || HandOverClient.
 }
 
 MainActor.assumeIsolated {
+    AddPhoneWindow.log = { log($0, $1) }
     // the windows, the toasts and the Jump List share one AppUserModelID, so it is taken before the banner, the first window
     nt_set_app_id(Array(NativeShell.appUserModelID.utf16) + [0])
     // read ahead of the banner, which shows the icon

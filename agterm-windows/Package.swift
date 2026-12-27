@@ -40,9 +40,12 @@ let package = Package(
                                                      .product(name: "SwiftHighlight", package: "SwiftHighlight"),
                                                      .product(name: "Markdown", package: "swift-markdown")]),
         .testTarget(name: "AgtermWinKitTests", dependencies: ["AgtermWinKit"], path: "tests/AgtermWinKitTests"),
+        // the Win32 windows agterm and agterm-server's tray icon both show (#948)
+        .target(name: "AgtermWinUI", dependencies: ["NativeShim", "AgtermWinKit", .product(name: "agtermCore", package: "agtermCore")],
+                swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "agterm",
-            dependencies: ["NativeShim", "AgtermWinKit", .product(name: "agtermCore", package: "agtermCore")],
+            dependencies: ["NativeShim", "AgtermWinKit", "AgtermWinUI", .product(name: "agtermCore", package: "agtermCore")],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedLibrary("user32"),

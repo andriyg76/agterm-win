@@ -8,11 +8,14 @@ import agtermCore
 /// soon as it opens, the address it dials, and the phone's name once the phone has used it. Closing it before then
 /// removes the code's login. Settings ▸ Phones and Pair Phone with This PC… pair this PC with it, and the same command in a server window that host,
 /// which confirms each phone here before it adds one.
+/// It lives in AgtermWinUI so agterm-server's tray icon opens the same dialog (#948).
 @MainActor
-final class AddPhoneWindow {
-    private(set) static var current: AddPhoneWindow?
+public final class AddPhoneWindow {
+    public private(set) static var current: AddPhoneWindow?
+    /// log is where the dialog reports a failure; the program that shows it sets its own.
+    public static var log: (LogLevel, String) -> Void = { _, _ in }
     /// handle is the window the message loop gives Tab, Enter and Esc to, as in a dialog.
-    var handle: HWND? { window }
+    public var handle: HWND? { window }
 
     private enum Control: Int32 {
         case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects, decline, confirm, update, stale
@@ -22,10 +25,10 @@ final class AddPhoneWindow {
     private let owner: HWND?
     private var window: HWND?
     private var dpi: Int32 = 96
-    private var faces: [SettingsWindow.Face: HFONT] = [:]
+    private var faces: [DialogFace: HFONT] = [:]
     /// icon draws the faint QR mark in the square once a code can no longer be used, as the Mac does.
     private var icon: HFONT?
-    private var placed: [(control: HWND, frame: RECT, face: SettingsWindow.Face)] = []
+    private var placed: [(control: HWND, frame: RECT, face: DialogFace)] = []
     private var addresses: [String] = []
     /// committed is the address the code on screen was asked for, picked or typed; nil before the first code.
     private var committed: String?
@@ -40,7 +43,7 @@ final class AddPhoneWindow {
     private static let timer = UINT_PTR(1)
 
     /// show opens the dialog for `flow`, made only when no dialog is open: one already open comes forward instead.
-    static func show(owner: HWND?, flow: @autoclosure () -> any PhonePairingFlow) {
+    public static func show(owner: HWND?, flow: @autoclosure () -> any PhonePairingFlow) {
         if let open = current, let window = open.window {
             SetForegroundWindow(window)
             return
@@ -79,7 +82,7 @@ final class AddPhoneWindow {
         let y = owner == nil ? CW_USEDEFAULT : ownerFrame.top + (ownerFrame.bottom - ownerFrame.top - height) / 2
         guard let window = CreateWindowExW(DWORD(WS_EX_DLGMODALFRAME) | DWORD(WS_EX_CONTROLPARENT), className,
                                            Array("Add Phone".utf16) + [0], style, x, y, width, height, owner, nil, instance, nil) else {
-            log(.error, "add phone: CreateWindowExW failed: \(GetLastError())")
+            Self.log(.error, "add phone: CreateWindowExW failed: \(GetLastError())")
             Self.current = nil
             return
         }
@@ -99,12 +102,12 @@ final class AddPhoneWindow {
         add("STATIC", "", centered, 20, 354, 380, 20, id: .status)
         add("STATIC", "", centered, 20, 376, 380, 36, id: .caution, face: .caption)
         add("STATIC", "Press Update QR for a code for this address.", centered, 110, 170, 200, 48, id: .stale)
-        add("BUTTON", "Show New Code", SettingsWindow.push, 150, 414, 120, 28, id: .renew)
-        add("BUTTON", "Copy Code", SettingsWindow.push, 100, 458, 100, 28, id: .copy)
-        add("BUTTON", "Update QR", SettingsWindow.push, 208, 458, 100, 28, id: .update)
-        add("BUTTON", "Cancel", SettingsWindow.push, 316, 458, 92, 28, id: .cancel)
-        add("BUTTON", "Decline", SettingsWindow.push, 208, 458, 100, 28, id: .decline)
-        add("BUTTON", "Add Phone", SettingsWindow.push, 316, 458, 92, 28, id: .confirm)
+        add("BUTTON", "Show New Code", DialogButton.push, 150, 414, 120, 28, id: .renew)
+        add("BUTTON", "Copy Code", DialogButton.push, 100, 458, 100, 28, id: .copy)
+        add("BUTTON", "Update QR", DialogButton.push, 208, 458, 100, 28, id: .update)
+        add("BUTTON", "Cancel", DialogButton.push, 316, 458, 92, 28, id: .cancel)
+        add("BUTTON", "Decline", DialogButton.push, 208, 458, 100, 28, id: .decline)
+        add("BUTTON", "Add Phone", DialogButton.push, 316, 458, 92, 28, id: .confirm)
         nt_skin_controls_end(skinned)
         nt_skin_window(UnsafeMutableRawPointer(window))
         if let address { setEditMargins(address) }
@@ -157,7 +160,7 @@ final class AddPhoneWindow {
 
     @discardableResult
     private func add(_ className: String, _ text: String, _ style: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32,
-                     id: Control? = nil, face: SettingsWindow.Face = .body) -> HWND? {
+                     id: Control? = nil, face: DialogFace = .body) -> HWND? {
         let child = CreateWindowExW(0, Array(className.utf16) + [0], Array(text.utf16) + [0],
                                     DWORD(WS_CHILD) | DWORD(WS_VISIBLE) | DWORD(bitPattern: style),
                                     scaled(x), scaled(y), scaled(width), scaled(height),
@@ -183,7 +186,7 @@ final class AddPhoneWindow {
             CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
                         DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
         }
-        let made: [SettingsWindow.Face: HFONT?] = [.body: font(points: 9, weight: FW_NORMAL), .heading: font(points: 24, weight: FW_SEMIBOLD),
+        let made: [DialogFace: HFONT?] = [.body: font(points: 9, weight: FW_NORMAL), .heading: font(points: 24, weight: FW_SEMIBOLD),
                                                    .caption: font(points: 8, weight: FW_NORMAL)]
         faces = made.compactMapValues { $0 }
         icon = Self.iconFont(height: -MulDiv(48, dpi, 72))
@@ -366,7 +369,7 @@ final class AddPhoneWindow {
         case .confirm: model.answer(add: true)
         case .decline: model.answer(add: false)
         case .copy:
-            if case .issued(let code, _) = model.step { NativeTerminal.writeClipboard(Array(code.url.utf16) + [0], owner: window, concealed: true) }
+            if case .issued(let code, _) = model.step { Clipboard.write(Array(code.url.utf16) + [0], owner: window, concealed: true) }
         case .cancel: close()
         default:
             if id == Int32(IDCANCEL) { close() }
@@ -397,7 +400,7 @@ final class AddPhoneWindow {
     }
 
     /// close removes a code still live and gives Settings back.
-    func close() {
+    public func close() {
         guard let window else { return }
         self.window = nil
         KillTimer(window, Self.timer)
