@@ -991,8 +991,12 @@ $shellCases["overlay-browser-late"] = {
         }
     }
     Save-Snapshot $Shell "page-browser-late-card"
-    if (-not (Wait-PageLoaded $state $id 40)) { $failures += "the browser's late answer did not bring the page up$(Get-PageFault $state $id)" }
-    elseif (& $card) { $failures += "the card stayed over the page that came up" }
+    $up = Wait-PageLoaded $state $id 40
+    if (-not $up) { $failures += "the browser's late answer did not bring the page up$(Get-PageFault $state $id)" }
+    else {
+        if ($up.error) { $failures += "the page that came up still reports '$($up.error)'" }
+        if (& $card) { $failures += "the card stayed over the page that came up" }
+    }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
 
     foreach ($press in @("invoke", "keys")) {
@@ -1016,6 +1020,7 @@ $shellCases["overlay-browser-late"] = {
         # the held-back start begins 18 s after the open, so a page up before then came from the card's Reload
         $loaded = Wait-PageLoaded $state $id 30
         if (-not $loaded) { $failures += "the card's Reload ($press) did not start the browser again$(Get-PageFault $state $id)" }
+        elseif ($loaded.error) { $failures += "with $press the page that came up still reports '$($loaded.error)'" }
         elseif ($clock.Elapsed.TotalSeconds -ge 17) { $failures += "with $press the page came up only after $([int]$clock.Elapsed.TotalSeconds) s, with the held-back start" }
         while ($clock.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 500 }
         $after = @((Get-Node $state $id).htmlOverlays)[0]

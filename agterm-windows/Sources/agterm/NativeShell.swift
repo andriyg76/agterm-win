@@ -3642,7 +3642,7 @@ final class NativeShell {
         guard var slot = serverPageOverlays[sessionID], let server = server(of: sessionID) else { return }
         var page = slot.page
         page.loadState = slot.frame.loadState()
-        if let error = slot.frame.loadError() { page.loadError = error }
+        page.loadError = slot.frame.loadError()
         if page.loadState == .loaded {
             let history = slot.frame.history
             page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
@@ -6409,7 +6409,7 @@ extension NativeShell: NativeControlHost {
         var page = slot.page
         let state = slot.frame.loadState()
         page.loadState = state
-        if let error = slot.frame.loadError() { page.loadError = error }
+        page.loadError = slot.frame.loadError()
         if state == .loaded {
             let history = slot.frame.history
             page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
