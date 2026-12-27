@@ -167,10 +167,36 @@ function Test-TextFind($Shell, $id, $renderer) {
     $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
     [AgtermInput]::Drag($x, $y, $x, $y)
     Start-Sleep -Milliseconds 300
-    [AgtermInput]::Chord([byte]0x46, $false, $false)
-    foreach ($key in [byte[]](0x50, 0x41, 0x47, 0x45)) { [AgtermInput]::Press($key) }
-    if (-not (Wait-Until { (& $text).search.query -eq "page" } 10)) {
-        $failures += "typing after Ctrl+F left the search $(& $text | ConvertTo-Json -Compress) (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
+    # keys typed while another window holds the foreground reach nothing, which would read as the page losing them
+    if (-not ('AgtermForeground' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class AgtermForeground {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+    public static string Describe() {
+        IntPtr window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return "no window";
+        var name = new StringBuilder(128); GetClassName(window, name, 128);
+        uint pid; GetWindowThreadProcessId(window, out pid);
+        string process; try { process = Process.GetProcessById((int)pid).ProcessName; } catch { process = "pid " + pid; }
+        return name + " of " + process;
+    }
+}
+"@
+    }
+    if ([AgtermForeground]::GetForegroundWindow() -ne $window) {
+        $failures += "after the click on the page the foreground is $([AgtermForeground]::Describe()), so Ctrl+F was not typed"
+    } else {
+        [AgtermInput]::Chord([byte]0x46, $false, $false)
+        foreach ($key in [byte[]](0x50, 0x41, 0x47, 0x45)) { [AgtermInput]::Press($key) }
+        if (-not (Wait-Until { (& $text).search.query -eq "page" } 10)) {
+            $failures += "typing after Ctrl+F left the search $(& $text | ConvertTo-Json -Compress) (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))', foreground $([AgtermForeground]::Describe()))"
+        }
     }
     Start-Sleep -Milliseconds 300
     Save-Snapshot $Shell "text-$renderer-ctrl-f"
