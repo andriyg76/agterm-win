@@ -60,7 +60,8 @@ func windowsHookInstall(resources: String, tool: String) -> (lines: [String], co
 
 /// WindowsInstaller runs `Install`; each step says what it does, since `server install` passes its lines to the user.
 enum WindowsInstaller {
-    private static let system32 = (ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#) + #"\System32\"#
+    private static let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#
+    private static let system32 = systemRoot + #"\System32\"#
     private static let answerWait: TimeInterval = 15
 
     static func run(executableDirectory: String) -> Int32 {
@@ -303,7 +304,7 @@ enum WindowsInstaller {
     private static func registerAutostart(_ layout: ServerWindowsInstall.Layout) -> Autostart {
         let schtasks = system32 + "schtasks.exe", reg = system32 + "reg.exe", me = account
         let own = ServerWindowsInstall.taskName(account: me.name)
-        let created = execute(schtasks, ServerWindowsInstall.createTaskArguments(layout, account: me.name))
+        let created = execute(schtasks, ServerWindowsInstall.createTaskArguments(layout, account: me.name, systemRoot: systemRoot))
         var autostart = Autostart.none
         var older = [ServerWindowsInstall.sharedTaskName]
         if created.status == 0 {
@@ -313,7 +314,7 @@ enum WindowsInstaller {
         } else {
             older.append(own)
             let reason = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            if execute(reg, ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
+            if execute(reg, ServerWindowsInstall.addRunValueArguments(layout, systemRoot: systemRoot)).status == 0 {
                 say("no logon task (\(reason)); agterm-server starts at logon from \(ServerWindowsInstall.runKey)")
                 autostart = .runValue
             } else {

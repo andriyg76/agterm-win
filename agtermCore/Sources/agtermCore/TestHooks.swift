@@ -20,6 +20,10 @@ public enum TestHook: String, CaseIterable, Sendable {
     /// `AGTERM_WIN_TEST_STEP_MS` milliseconds a Windows session step holds the window after it switches, so a held key's
     /// repeats queue up and Windows merges them on any machine, as on a loaded one
     case slowSessionStep = "slow-session-step"
+    /// each Windows page's first browser start is held back twice its start limit, or until the file
+    /// `AGTERM_WIN_TEST_BROWSER_RELEASE` names exists, as a browser that answers late does, so a case sees the page fail,
+    /// come up after all, and start again at once on Reload
+    case pageBrowserLate = "page-browser-late"
 }
 
 /// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names, in every build.

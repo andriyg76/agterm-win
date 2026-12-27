@@ -37,6 +37,15 @@
   workspace, or a shell's own exit, could hold every other request, the iPhone and the session list for up to two
   seconds while the server waited for its state files to reach the disk; it now writes them in the background, and a
   command still answers only once its change is on disk.
+- **With agterm as Windows' default terminal, this PC's sessions stay with agterm-server** (#948). At sign-in agterm
+  could open by itself in a window titled "agterm-server.exe" and take this PC's sessions, while the server closed; a
+  phone or a Mac then lost them whenever agterm was quit. The server now starts with no console for Windows to hand
+  over, and agterm turns down the server's console if it is ever handed one. Update agterm-server (or install it again)
+  to fix an existing install: its sign-in task is registered again with the new start.
+- **A page that could not load says so, with a Reload.** A failed page showed an empty area. It now shows "The page
+  could not be loaded", the reason and a Reload button that the keyboard (Tab, then Enter or Space) and a screen reader
+  reach. A page whose browser never started stayed empty and "loading" for good; after 30 seconds it now fails with
+  "The browser did not start", Reload starts the browser again, and a browser that answers late still shows the page.
 
 ## Infrastructure
 
@@ -53,3 +62,5 @@ Fixes
 - A question that came while the window was behind takes the keyboard when the window comes forward.
 - Shift+Esc closes the palettes and the Attention list.
 - A held shortcut steps once for every repeat, also on a busy machine.
+- With agterm as the default terminal, this PC's sessions stay with agterm-server; update the server to fix an existing install.
+- A page that could not load says so, with a Reload, and a page whose browser never started no longer stays empty.

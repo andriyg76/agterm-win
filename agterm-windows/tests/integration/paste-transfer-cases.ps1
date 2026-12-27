@@ -98,7 +98,7 @@ $shellCases["page-accept-files"] = {
     $files = @("one-408.txt", "two 408.txt") | % { $f = Join-Path $folder $_; Set-Content -LiteralPath $f "x"; $f }
     foreach ($round in @(@{ Name = "files"; Set = { Set-ClipboardFiles $files } }, @{ Name = "image"; Set = { Set-ClipboardImage } })) {
         $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--accept-files", "--target", $id)
-        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the accepting page never loaded: $($open | ConvertTo-Json -Compress)"; break }
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the accepting page never loaded: $($open | ConvertTo-Json -Compress)$(Get-PageFault $state $id)"; break }
         if ((Get-Node $state $id).htmlOverlays[0].acceptFiles -ne $true) { $failures += "the tree does not read back acceptFiles" }
         & $round.Set
         if (-not (Bring-Front $window)) { $failures += "could not bring the window forward for real input"; break }

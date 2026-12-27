@@ -513,6 +513,8 @@ typedef struct nt_panel_element {
 } nt_panel_element;
 int64_t nt_panel_access_set(void *window, const uint16_t *name, const nt_panel_element *elements, int32_t count, int32_t focus);
 void nt_panel_access_drop(void *window);
+/// nt_panel_access_notify has a screen reader say `text` for the panel `window` published, as it appears.
+void nt_panel_access_notify(void *window, const uint16_t *text);
 intptr_t nt_panel_access_object(void *window, uintptr_t wParam, intptr_t lParam);
 
 // Page overlays (WebView2) in a child HWND. `state` is 0 loading, 1 loaded, 2 failed; each change posts
@@ -557,6 +559,20 @@ int32_t nt_page_history(void *page);
 int32_t nt_page_go(void *page, int32_t delta);
 /// nt_page_reload reloads the page shown, as a browser's Reload does.
 void nt_page_reload(void *page);
+/// nt_page_start_limit sets how long a page's browser may take to start before the page fails with an error; a navigation
+/// or a reload of that page starts it again, and a start that answers late still brings the page up. `late_start`
+/// above 0 holds each page's first start back that long (TestHook.pageBrowserLate).
+void nt_page_start_limit(uint32_t milliseconds, uint32_t late_start);
+/// nt_page_late_release makes a held first start wait until the file at `path` exists instead of `late_start`; null clears it.
+void nt_page_late_release(const uint16_t *path);
+/// nt_page_failure_card covers a failed page that shows no document with a card: a warning glyph, `title`, `detail` and a
+/// `button` that queues `{"agtermPageFailureReload":true}`, in `foreground` on `background` (0xRRGGBB). WebView2's own
+/// error page after a failed navigation keeps the view. A null `title` takes the card down. While shown, the card is the
+/// page host's UI Automation content, and with the page's keys off Tab puts the keys on its button, Enter or Space presses it.
+void nt_page_failure_card(void *page, const uint16_t *title, const uint16_t *detail, const uint16_t *button, uint32_t foreground,
+                          uint32_t background);
+/// nt_page_start_took is how long the page's browser took to start, in milliseconds; 0 until it has.
+uint32_t nt_page_start_took(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
 /// the listeners `scripts` adds, so the page then posts PageEscapeKeys's message itself for a bare Esc or Ctrl+.;
@@ -629,11 +645,17 @@ typedef void (*nt_handoff_callback)(void *context, void *input, void *output, vo
 int32_t nt_defterm_listen(const uint16_t *clsid, nt_handoff_callback callback, void *context);
 // nt_defterm_stop revokes the class, so the console host starts its own window again.
 void nt_defterm_stop(void);
-// nt_defterm_refuse registers the class only to turn down the hand-over that started this process, at once, so the console
-// host opens the program in its own window instead of waiting for a class that never comes; it returns once a hand-over
-// was refused or `wait_ms` passed, with the class revoked: the milliseconds until the refusal, -1 when none came, or
-// -2 when the class could not be registered.
-int32_t nt_defterm_refuse(const uint16_t *clsid, uint32_t wait_ms);
+// nt_defterm_hold registers the class for a launch made for a hand-over and holds the first hand-over, its call waiting,
+// until nt_defterm_answer: so the app can see whose console it is before it claims anything. It returns the UTF-16 length
+// of the program's full path, copied into `image` when `capacity` holds it (0 when the path cannot be read), -1 when none
+// came within `wait_ms` (the class is revoked, so a later one is turned down), -2 when the class could not be registered,
+// or -3 when the hand-over asked for no window (SW_HIDE) and was turned down, the class revoked. Every hidden hand-over is
+// turned down, so Windows runs the program in its own hidden console. A held call is turned down when no answer comes within 15 s.
+int32_t nt_defterm_hold(const uint16_t *clsid, uint32_t wait_ms, uint16_t *image, int32_t capacity);
+// nt_defterm_answer takes the held hand-over (kept for nt_defterm_listen's callback, or delivered when it is set), or turns
+// it down and revokes the class, so the console host opens the program in its own window. It returns 0 when the held call
+// had stopped waiting and was turned down already (the class is revoked then too), else 1.
+int32_t nt_defterm_answer(int32_t take);
 // nt_windows_build is the running Windows' build number (RtlGetVersion, which no manifest shims); 0 when unknown.
 uint32_t nt_windows_build(void);
 

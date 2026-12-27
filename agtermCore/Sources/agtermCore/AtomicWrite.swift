@@ -19,10 +19,16 @@ func retryingWhileHeld<T>(_ held: (Error) -> Bool, _ body: () throws -> T) throw
     var pause = 0.01
     while true {
         do { return try body() } catch let error where pause < 0.5 && held(error) {
+            HeldRetry.observer?()
             Thread.sleep(forTimeInterval: pause)
             pause *= 2
         }
     }
+}
+
+/// HeldRetry lets a test act when `retryingWhileHeld` meets a held file, instead of racing it on a clock.
+enum HeldRetry {
+    @TaskLocal static var observer: (@Sendable () -> Void)?
 }
 #endif
 

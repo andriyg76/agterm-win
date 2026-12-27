@@ -5,6 +5,24 @@ import WinSDK
 #endif
 @testable import agtermCore
 
+#if os(Windows)
+/// HeldRetries counts the retries a held file caused.
+private final class HeldRetries: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen = 0
+
+    var total: Int { lock.withLock { seen } }
+
+    /// count records one retry and returns how many came before it.
+    func count() -> Int {
+        lock.withLock {
+            defer { seen += 1 }
+            return seen
+        }
+    }
+}
+#endif
+
 struct AtomicWriteTests {
     @Test func replacingTheSameFileInQuickSuccessionKeepsEveryWrite() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-atomic-\(UUID().uuidString)")
@@ -29,8 +47,14 @@ struct AtomicWriteTests {
             CreateFileW($0, GENERIC_READ, DWORD(FILE_SHARE_READ), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
         }
         let held = try #require(handle.flatMap { $0 == INVALID_HANDLE_VALUE ? nil : Int(bitPattern: $0) })
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { CloseHandle(HANDLE(bitPattern: held)) }
-        try WindowsFileReplace.replace(file, with: Data("new".utf8))
+        // the handle closes when the replace meets it, not on a clock that a loaded run outlasts
+        let retries = HeldRetries()
+        try HeldRetry.$observer.withValue({
+            if retries.count() == 0 { _ = CloseHandle(HANDLE(bitPattern: held)) }
+        }) {
+            try WindowsFileReplace.replace(file, with: Data("new".utf8))
+        }
+        #expect(retries.total >= 1, "the replace never met the held handle")
         #expect(try String(contentsOf: file, encoding: .utf8) == "new")
     }
     #endif
