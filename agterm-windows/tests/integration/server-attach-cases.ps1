@@ -166,7 +166,8 @@ function Invoke-ServerAttach($Shell, $Backend) {
     # a session of its own, so the picker step below still lists the agent and its companion
     $doomedMade = & $Backend.Ctl @("session", "new", "--workspace-name", "attach-380", "--name", "doomed", "--json")
     $doomed = & $idOf $doomedMade
-    $doomedRow = if ($doomed -and (Wait-Until { @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30)) {
+    # the attach looks the session up in this app's listing of the server, which can trail the server's own tree
+    $doomedRow = if ($doomed -and (Wait-Until { @((Invoke-Ctl $state @("zmx", "tree", $Backend.Name)).result.remote.sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30)) {
         (Invoke-Ctl $state @("zmx", "attach", $Backend.Name, $doomed)).result.id
     }
     if (-not $doomedRow) { $failures += "could not attach a session to terminate: $($doomedMade.Out)" }
