@@ -58,6 +58,18 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup", "-Xlinker", iconResource]),
             ]
         ),
+        // agterm-server's icon in the notification area (#948), shipped in the server's zip beside agterm-server.exe
+        .executableTarget(
+            name: "agterm-server-tray",
+            dependencies: ["NativeShim", "AgtermWinKit", "AgtermWinUI", .product(name: "agtermCore", package: "agtermCore")],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [
+                .linkedLibrary("user32"),
+                .linkedLibrary("shell32"),
+                .linkedLibrary("advapi32"),
+                .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"]),
+            ]
+        ),
     ],
     cxxLanguageStandard: .cxx17
 )
