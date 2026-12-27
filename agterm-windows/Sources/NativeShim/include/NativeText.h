@@ -13,7 +13,7 @@ extern "C" {
 #define NT_TEXT_ESCAPE 1  // Esc or Ctrl+. the page left unhandled
 #define NT_TEXT_FIND 2    // Ctrl+F
 #define NT_TEXT_RELOAD 3  // F5 or Ctrl+R
-#define NT_TEXT_ZOOM 4    // Ctrl+wheel or Ctrl+plus, minus or 0: a is +1, -1 or 0 to reset; b a key's milliseconds in the queue
+#define NT_TEXT_ZOOM 4    // Ctrl+wheel or Ctrl+plus, minus or 0: a is +1, -1 or 0 to reset; b a key's milliseconds in the queue, -1 for the wheel
 #define NT_TEXT_KEY 5     // any other key with Ctrl or Alt: a is the virtual key, b the modifiers (1 Shift, 2 Ctrl, 4 Alt)
 #define NT_TEXT_LOADED 6  // the whole text nt_text_set gave is in the page: a is its generation
 #define NT_TEXT_QUERY 7   // the Find field's text changed; nt_text_query reads it

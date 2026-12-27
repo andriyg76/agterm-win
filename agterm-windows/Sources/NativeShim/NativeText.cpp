@@ -507,8 +507,17 @@ public:
         if (FAILED(document->Range2(0, 0, &range)) || !range) return;
         ITextPara2 *para = nullptr;
         if (SUCCEEDED(range->GetPara2(&para)) && para) {
-            float points = static_cast<float>(12 * 0.75 * this->points / 9.75 * dpi() / greater(logical, 1));
-            editable([&] { para->SetSpaceBefore(points); });
+            float points = static_cast<float>(12 * 0.75 * this->points / 9.75 * dpi() / greater(logical, 1)), now = 0;
+            para->GetSpaceBefore(&now);
+            if (now != points) {
+                // the space pushes every line down: a scrolled view (a centred --line) keeps its top line where it stood
+                POINT scroll{};
+                send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&scroll));
+                LONG anchor = scroll.y > 0 ? offsetAt(gutterWidth + 1, top() + 1) : -1;
+                int y = anchor >= 0 ? position(anchor).y : 0;
+                editable([&] { para->SetSpaceBefore(points); });
+                if (anchor >= 0) scrollLineTo(anchor, y);
+            }
             para->Release();
         }
         range->Release();
@@ -1613,7 +1622,7 @@ LRESULT CALLBACK pageProcedure(HWND window, UINT message, WPARAM wParam, LPARAM 
         }
     case WM_MOUSEWHEEL:
         if (GET_KEYSTATE_WPARAM(wParam) & MK_CONTROL) {
-            page->report(NT_TEXT_ZOOM, GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1);
+            page->report(NT_TEXT_ZOOM, GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1, -1);
             return 0;
         }
         {

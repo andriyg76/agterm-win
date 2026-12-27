@@ -211,6 +211,8 @@ function Measure-TextZoom($Shell, $id, $label) {
     # each step after the first lands while the page colours the text again: a key waits for no slice of it
     $waited = @(& $waits | Select-Object -Skip $before)
     Write-Host "text-page-zoom: $label zoom keys waited $($waited -join ', ') ms in the queue"
+    # every key the native page took is measured: a missing measure is a key that never reached it, not a fast one
+    if ($label -like "native-*" -and $waited.Count -lt $times.Count) { $failures += "$($times.Count) zoom keys sent, $($waited.Count) measured by the page" }
     if (@($waited | Where-Object { $_ -gt 100 }).Count) { $failures += "a zoom key waited $(($waited | Measure-Object -Maximum).Maximum) ms behind the page's own work" }
     Save-Snapshot $Shell "text-$label-zoom-150"
     [AgtermInput]::Chord([byte]0x30, $false, $false)

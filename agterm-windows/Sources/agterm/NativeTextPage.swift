@@ -102,7 +102,7 @@ final class NativeTextPage: OverlayPage {
         case NT_TEXT_FIND: onFind?()
         case NT_TEXT_RELOAD: onReload?()
         case NT_TEXT_ZOOM:
-            if b > 0 { log(.debug, "native text page: zoom key waited \(b) ms") }
+            if b >= 0 { log(.debug, "native text page: zoom key waited \(b) ms") }
             onZoom?(a == 0 ? 1 : a > 0 ? Self.steps.first { $0 > zoom + 0.001 } ?? 3 : Self.steps.last { $0 < zoom - 0.001 } ?? 0.5)
         case NT_TEXT_KEY:
             // read while the key's message is handled, so the modifiers are still the held ones
