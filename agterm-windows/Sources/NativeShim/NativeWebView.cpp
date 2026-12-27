@@ -908,12 +908,28 @@ void publishCard(PageView *view) {
                                              view->cardFocus ? 2 : -1);
 }
 
+// placeButton lays the card out for the host's size now, so what UI Automation is told matches what the next paint draws
+void placeButton(PageView *view) {
+  HDC dc = GetDC(view->host);
+  int dpi = static_cast<int>(GetDpiForWindow(view->host));
+  HFONT title = cardFont(dpi, 15, FW_SEMIBOLD, L"Segoe UI"), detail = cardFont(dpi, 12, FW_NORMAL, L"Segoe UI"),
+        button = cardFont(dpi, 13, FW_NORMAL, L"Segoe UI");
+  HGDIOBJ previous = SelectObject(dc, title);
+  view->cardButtonRect = layoutCard(view, dc, title, detail, button).button;
+  SelectObject(dc, previous);
+  DeleteObject(title);
+  DeleteObject(detail);
+  DeleteObject(button);
+  ReleaseDC(view->host, dc);
+}
+
 // showCard puts the card up or takes it down as the page's failure and its document say
 void showCard(PageView *view) {
   bool shown = view->cardTitle && !(view->web && view->webErrorPage);
   if (shown == view->cardShown) {
     if (shown) {
       InvalidateRect(view->host, nullptr, TRUE);
+      placeButton(view);
       publishCard(view);
     }
     return;
@@ -922,18 +938,7 @@ void showCard(PageView *view) {
   if (view->controller) view->controller->put_IsVisible(shown ? FALSE : TRUE);
   InvalidateRect(view->host, nullptr, TRUE);
   if (shown) {
-    // the button's place comes from the first paint, so the elements are laid out once before they are published
-    HDC dc = GetDC(view->host);
-    int dpi = static_cast<int>(GetDpiForWindow(view->host));
-    HFONT title = cardFont(dpi, 15, FW_SEMIBOLD, L"Segoe UI"), detail = cardFont(dpi, 12, FW_NORMAL, L"Segoe UI"),
-          button = cardFont(dpi, 13, FW_NORMAL, L"Segoe UI");
-    HGDIOBJ previous = SelectObject(dc, title);
-    view->cardButtonRect = layoutCard(view, dc, title, detail, button).button;
-    SelectObject(dc, previous);
-    DeleteObject(title);
-    DeleteObject(detail);
-    DeleteObject(button);
-    ReleaseDC(view->host, dc);
+    placeButton(view);
     publishCard(view);
     wchar_t spoken[640];
     swprintf_s(spoken, L"%ls. %ls", view->cardTitle, view->cardDetail ? view->cardDetail : L"");
