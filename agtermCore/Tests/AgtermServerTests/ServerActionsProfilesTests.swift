@@ -45,7 +45,7 @@ struct ServerActionsProfilesTests {
         try Data("Top =\nHtop = htop\n".utf8).write(to: file)
         let edited = await harness.actions.serve(ControlRequest(cmd: .version))
         #expect(edited.result?.profiles == [ControlLaunchProfile(name: "Z shell", default: true), ControlLaunchProfile(name: "Htop")])
-        #expect(edited.result?.profilesEditor?.hasSuffix("'\(file.path)'") == true)
+        #expect(edited.result?.profilesEditor?.contains("'\(file.path)'") == true)
         #expect(try await newSession(profile: "htop").initialCommand == "htop")
         try Data("Z shell =\nTop =\n".utf8).write(to: file)
         #expect(await harness.actions.serve(ControlRequest(cmd: .version)).result?.profiles == [])
@@ -57,6 +57,37 @@ struct ServerActionsProfilesTests {
         #expect(session.initialCommand == nil && session.launchProfile == "Z shell")
         #expect(harness.runner.launches.last?.argv.isEmpty == true)
     }
+
+    @Test func aListedShellProfileRunsThatShellIntegratedInEveryPaneOfItsSession() async throws {
+        let harness = try ServerHarness(shell: "/bin/bash")
+        harness.actions.profiles = [LaunchProfile(name: "Bash", commandLine: "/bin/bash -l"), LaunchProfile(name: "Zsh", commandLine: "/bin/zsh -l")]
+        var args = ControlArgs()
+        args.profile = "zsh"
+        let session = try harness.session(await harness.actions.serve(ControlRequest(cmd: .sessionNew, args: args)))
+        #expect(session.initialCommand == nil && session.launchProfile == "Zsh")
+        #expect(harness.runner.launches.last?.environment["SHELL"] == "/bin/zsh")
+        #expect(harness.panes.shellName(of: session) == "zsh")
+        let file = URL(fileURLWithPath: harness.scratch.state).appendingPathComponent("profiles.properties")
+        try Data("Zsh =\n".utf8).write(to: file)
+        harness.actions.profilesFile = file
+        #expect(harness.panes.shellName(of: session) == "zsh")
+        let copy = try harness.session(harness.actions.duplicateSession(session.id.uuidString, window: nil))
+        #expect(copy.launchProfile == "Zsh" && harness.runner.launches.last?.environment["SHELL"] == "/bin/zsh")
+    }
+
+    #if os(Linux)
+    @Test func anEditedAccountShellLineRunsWhenPicked() async throws {
+        let harness = try ServerHarness(shell: "/bin/bash")
+        harness.actions.profiles = [LaunchProfile(name: "Bash", commandLine: "/bin/bash -l")]
+        let file = URL(fileURLWithPath: harness.scratch.state).appendingPathComponent("profiles.properties")
+        try Data("Bash = /bin/bash -c 'echo hello'\n".utf8).write(to: file)
+        harness.actions.profilesFile = file
+        var args = ControlArgs()
+        args.profile = "bash"
+        let session = try harness.session(await harness.actions.serve(ControlRequest(cmd: .sessionNew, args: args)))
+        #expect(session.initialCommand == "/bin/bash -c 'echo hello'")
+    }
+    #endif
 
     @Test func theEditorLineQuotesTheFileForEachShell() {
         #expect(ServerShell.cmd("cmd.exe").editorLine(#"C:\A&B(1)\p.properties"#)

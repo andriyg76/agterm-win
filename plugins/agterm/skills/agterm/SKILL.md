@@ -398,7 +398,7 @@ omitted when expanded; a workspace opened to reveal a session still reports its 
 - `session new [--cwd DIR] [--workspace W] [--workspace-name NAME] [--create-workspace] [--command CMD] [--profile NAME] [--wait] [--name NAME] [--after SID | --before SID] [--no-select]` —
   create (and focus) a session. Target the workspace by id/prefix (`--workspace`) OR by name
   (`--workspace-name`, mutually exclusive); add `--create-workspace` to reuse-or-create the named
-  workspace when absent. On a **Windows host only**, `--profile NAME` starts a saved **launch profile**
+  workspace when absent. On a **Windows host or an agterm-server host** (Windows, or Linux: its bash, zsh and fish plus `profiles.properties`), `--profile NAME` starts a saved **launch profile**
   (`agtermctl version` lists names and marks the default); it is mutually exclusive with `--command`. See
   [agterm-win: launch profiles](#agterm-win-launch-profiles) below. `--command` runs that program as the session process instead of a login shell
   (outside Live sessions bash runs it as `exec <line>`, so wrap a `;` or `&&` list in `sh -c`, and it gets the

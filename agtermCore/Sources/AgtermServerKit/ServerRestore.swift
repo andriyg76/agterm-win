@@ -56,9 +56,9 @@ enum ServerRestore {
     @MainActor
     static func captureAll(store: AppStore, panes: ServerPanes, leaders: [String: Int32],
                            observe: (_ leader: Int32, _ shell: String?) -> RestartReplay.Observation) -> (programs: Int, changed: Bool) {
-        let shell = (panes.shellPath as NSString).lastPathComponent
         var programs = 0, changed = false
         for session in store.workspaces.flatMap(\.sessions) where !session.ended && session.content == .terminal {
+            let shell = panes.shellName(of: session)
             // no key paths: a write through one called a null pointer in the Windows release build (--static-swift-stdlib)
             var targets: [(UUID, split: Bool)] = [(session.paneIdentity, false)]
             if session.hasSplit, let split = session.splitPaneIdentity { targets.append((split, true)) }

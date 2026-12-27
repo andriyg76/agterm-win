@@ -54,6 +54,6 @@ extension ServerActions {
 
     /// restoreProgram is what `pane` of an ended `session` runs when it restarts.
     func restoreProgram(_ session: Session, pane: StatusPane) -> ServerShell.Program {
-        ServerRestore.program(for: session, pane: pane, shell: (panes.shellPath as NSString).lastPathComponent, denylist: panes.restoreDenylist())
+        ServerRestore.program(for: session, pane: pane, shell: panes.shellName(of: session), denylist: panes.restoreDenylist())
     }
 }
