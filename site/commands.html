@@ -3571,6 +3571,38 @@
           </div>
 
           <div class="cmd">
+            <div class="sig">agtermctl review move ID --target SESSION</div>
+            <div class="wire">review.move</div>
+            <p>
+              Show an open review over another session of its window, with everything written so far, or bring it back by
+              naming its own session. It covers the whole session it is moved over, at the size it has at home, or 95 percent
+              when it has none. The review still belongs to its own session, which stays <code>blocked</code>, and a command that waits for the answer
+              goes on waiting.
+            </p>
+            <p>
+              It goes back, still open, when the user presses Later, when <code>session overlay close</code> runs on
+              that session, when that session closes, and when agterm restarts. <code>review show</code> and
+              <code>tree</code> have the session as <code>shownOver</code>. <code>session overlay close</code> is
+              refused, with the review left where it is, while text typed there cannot be saved.
+            </p>
+            <p class="note">
+              Refused: a session that already has an overlay (a <a href="#hud">HUD</a> gives way), a page companion, a
+              session of another window or another host, a review another host keeps, a review whose own session is closed,
+              and one that is over a third session.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl review later ID</div>
+            <div class="wire">review.later</div>
+            <p>
+              Mark a review as one the user answers later, and bring it back to its own session when it is over another.
+              <code>review show</code> and <code>tree</code> have the time as <code>later</code>, in seconds since 1970.
+              Moving the review over a session again removes the mark.
+            </p>
+          </div>
+
+          <div class="cmd">
             <div class="sig">agtermctl review result ID [--wait]</div>
             <div class="wire">review.result</div>
             <p>
