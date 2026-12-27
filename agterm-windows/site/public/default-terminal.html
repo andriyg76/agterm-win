@@ -81,6 +81,8 @@
           <h2><a class="anchor" href="#outside">What stays outside</a></h2>
           <ul>
             <li><strong>Programs started as administrator</strong> keep a console window of their own.</li>
+            <li><strong>Programs started with no window</strong> (a scheduled task, an updater, a tool's helper) stay hidden in
+              Windows' own console, as they would without a default terminal.</li>
             <li><strong>Windows 10</strong> cannot hand its consoles to another terminal.</li>
             <li><strong>The Microsoft Store copy</strong> cannot be the default terminal yet.</li>
             <li><strong>A PC where agterm-server runs on Windows itself</strong> opens these programs in an ordinary Windows

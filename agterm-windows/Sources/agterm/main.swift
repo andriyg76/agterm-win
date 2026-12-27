@@ -160,6 +160,9 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
 /// process loaded from it would overwrite the owner's saves with its own stale copy.
 nonisolated(unsafe) private var stateLock: StateDirectoryLock?
 
+/// isHandOverLaunch is a launch COM made for a console hand-over (#908): `-Embedding`, as COM spells it.
+private let isHandOverLaunch = CommandLine.arguments.contains(where: { ["-embedding", "/embedding"].contains($0.lowercased()) })
+
 /// claimStateDirectory exits, saying why, unless this process owns the state directory; whoever took it first serves.
 @MainActor
 private func claimStateDirectory() {
@@ -167,6 +170,11 @@ private func claimStateDirectory() {
     switch StateDirectoryLock.acquire(directory: stateDirectory) {
     case .owned(let lock):
         stateLock = lock
+        // a hand-over that stopped waiting meanwhile went to Windows' own console: nothing is left to serve
+        if isHandOverLaunch, !DefaultTerminal.answer(take: true) {
+            Startup.abandon()
+            exit(0)
+        }
         return
     case .heldByAnother:
         // a task clicked while that agterm is still starting reaches it once its app window is up
@@ -188,8 +196,8 @@ private func claimStateDirectory() {
     // a launch COM made for a console hand-over (#908) ends at once: nobody asked for this window, and a dialog would keep
     // the process (and its files) until dismissed. It turns the hand-over down first, so Windows opens the program in its
     // own console right away rather than after waiting out the class this process would never register.
-    if CommandLine.arguments.contains(where: { ["-embedding", "/embedding"].contains($0.lowercased()) }) {
-        DefaultTerminal.refuse()
+    if isHandOverLaunch {
+        DefaultTerminal.answer(take: false)
     } else {
         _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
     }
@@ -235,6 +243,22 @@ if let jumpListTask, JumpListHandOff.send(jumpListTask, stateDirectory: stateDir
 private let launchedLink = SshLink.launched(CommandLine.arguments)
 if let launchedLink, JumpListHandOff.sendLink(launchedLink, stateDirectory: stateDirectory.path) {
     log("ssh links: handed a link to the running agterm")
+    exit(0)
+}
+
+// a launch COM made for a console hand-over (#908) sees whose console it is before it shows or claims anything (#948):
+// agterm-server's own, which its sign-in task gets when agterm is Windows' default terminal, is turned down, and the state
+// is left to the server, which is starting to serve it; a hidden program's was turned down already. Either way this
+// process ends with nothing left behind, so Windows runs the program in its own console.
+private let heldHandOver = isHandOverLaunch ? DefaultTerminal.hold() : .none
+// with none to take (none came in time, or the class could not be registered) it has nothing to serve either, and never
+// claims the state unseen
+if isHandOverLaunch, heldHandOver == .hidden || heldHandOver == .none { exit(0) }
+if case .program(let program) = heldHandOver, program.isEmpty || HandOverClient.isServer(program) {
+    // a program Windows would not name could be the server as well, so it is not taken unseen either
+    log(.warn, program.isEmpty ? "default terminal: refused a console whose program Windows would not name"
+        : "default terminal: agterm-server's own console was handed to agterm; refused it, so the server keeps this PC's sessions")
+    DefaultTerminal.answer(take: false)
     exit(0)
 }
 
