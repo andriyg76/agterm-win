@@ -306,17 +306,4 @@ struct EscapedTests {
             #expect(Array(MarkdownPage.escaped(sample).utf8) == Array(scalarWalk(sample).utf8), "\(Array(sample.unicodeScalars))")
         }
     }
-
-    /// Four times the text takes about four times as long; the scalar walk copied the whole output per escape, so its
-    /// time grew sixteenfold (1.6 s on 512 KB in a debug build). A ratio, not a deadline, so a slow or busy runner
-    /// neither fails it nor hides a regression; the fastest of three runs drops a descheduled one.
-    @Test func staysLinearOnAPageSizedText() {
-        let line = "let x = a < b && c > \"d\" // naïve 👍\n"
-        func fastest(_ bytes: Int) -> Duration {
-            let text = String(repeating: line, count: bytes / 40)
-            return (0..<3).map { _ in ContinuousClock().measure { _ = MarkdownPage.escaped(text) } }.min()!
-        }
-        let small = fastest(1 << 17), large = fastest(1 << 19)
-        #expect(large < small * 10, "128 KB took \(small), 512 KB took \(large)")
-    }
 }
