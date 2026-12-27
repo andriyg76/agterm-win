@@ -952,14 +952,18 @@ $shellCases["overlay-failed-page-keys"] = {
 
 # A page whose browser does not answer fails at the start limit and shows the failure card with its reason, comes up when
 # the browser answers after all, and the card's Reload (UI Automation's Invoke, or Tab and Enter) starts a browser at once.
-# page-browser-late holds each page's first start back twice the limit.
+# page-browser-late holds each page's first start back until the case writes the release file, so which start brought a
+# page up is the case's choice, never a race.
 # the first browser of a fresh stage can take over a minute to start on a loaded VM (77 s seen on win11), and the late
 # answer waits for it
 $shellCaseLimits["overlay-browser-late"] = 300
-$shellLaunches["overlay-browser-late"] = @{ Environment = { @{ AGTERM_TEST_HOOKS = "page-browser-late,short-deadlines" } } }
+$shellLaunches["overlay-browser-late"] = @{ Environment = { param($state)
+    @{ AGTERM_TEST_HOOKS = "page-browser-late,short-deadlines"; AGTERM_WIN_TEST_BROWSER_RELEASE = (Join-Path $state "browser-release") } } }
 $shellCases["overlay-browser-late"] = {
     param($Shell)
     $state = $Shell.State
+    $release = Join-Path $state "browser-release"
+    Remove-Item $release -ErrorAction SilentlyContinue
     $page = Join-Path $overlayFixtures "overlay-page.html"
     if (-not (Test-Path $page)) { return @("missing fixture $page") }
     $id = New-PowerShellSession $state
@@ -994,6 +998,7 @@ $shellCases["overlay-browser-late"] = {
         }
     }
     Save-Snapshot $Shell "page-browser-late-card"
+    Set-Content $release ""
     $up = Wait-PageLoaded $state $id 120
     if (-not $up) { $failures += "the browser's late answer did not bring the page up$(Get-PageFault $state $id)" }
     else {
@@ -1003,7 +1008,7 @@ $shellCases["overlay-browser-late"] = {
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
 
     foreach ($press in @("invoke", "keys")) {
-        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Remove-Item $release -ErrorAction SilentlyContinue
         $opened = & $open
         if (-not $opened.ok) { $failures += "the open for $press replied $($opened | ConvertTo-Json -Compress)"; continue }
         if (-not (& $failedPage)) { $failures += "the page for $press never failed at the start limit$(Get-PageFault $state $id)"; continue }
@@ -1023,13 +1028,14 @@ $shellCases["overlay-browser-late"] = {
             Save-Snapshot $Shell "page-browser-late-card-focus"
             [AgtermInput]::Stroke(0x0D, $false)
         }
-        # the app logs the card's Reload; the held-back start that also comes 18 s after the open logs none, so a loaded VM
-        # slow to press does not pass for the card
+        # the held-back start waits for the release file, so only the card's Reload can bring the page up here; its log line
+        # tells that apart from a stray start
         $loaded = Wait-PageLoaded $state $id 30
         if (-not $loaded) { $failures += "the card's Reload ($press) did not start the browser again$(Get-PageFault $state $id)" }
         elseif ($loaded.error) { $failures += "with $press the page that came up still reports '$($loaded.error)'" }
         elseif ((& $reloads) -le $before) { $failures += "with $press the page came up with the held-back start, not the card's Reload" }
-        while ($clock.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 500 }
+        Set-Content $release ""
+        Start-Sleep -Milliseconds 1000
         $after = @((Get-Node $state $id).htmlOverlays)[0]
         if ($loaded -and $after.state -ne "loaded") { $failures += "the held-back start answering after Reload left the page $($after.state)$(Get-PageFault $state $id)" }
         Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null

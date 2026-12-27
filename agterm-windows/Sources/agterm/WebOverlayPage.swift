@@ -61,6 +61,9 @@ final class WebOverlayPage: OverlayPage {
     private static let startConfigured: Void = {
         let limit = UInt32(startLimit * 1000)
         nt_page_start_limit(limit, TestHooks.enabled(.pageBrowserLate) ? 2 * limit : 0)
+        if TestHooks.enabled(.pageBrowserLate), let release = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_BROWSER_RELEASE"] {
+            nt_page_late_release(nullTerminatedUTF16(release))
+        }
     }()
 
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {

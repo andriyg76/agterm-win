@@ -11,6 +11,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -26,6 +27,9 @@ constexpr UINT_PTR kStartTimer = 1, kLateStartTimer = 2;
 constexpr UINT kBrowserGone = WM_APP + 41;
 UINT g_startLimit = 30000;
 UINT g_lateStart = 0;
+// with a release file, a held start waits for that file instead of g_lateStart, checking it every kLateReleasePoll ms
+std::wstring g_lateRelease;
+constexpr UINT kLateReleasePoll = 200;
 unsigned g_nextSerial = 0;
 constexpr int kMaxPages = 32;
 // PageNewWindow.token in AgtermWinKit: beyond every nt_page_execute token, so no page message can pose as one
@@ -475,7 +479,7 @@ void startBrowser(PageView *view) {
   if (g_lateStart && !view->lateDone) {
     view->lateDone = true;
     view->lateAttempt = attempt;
-    SetTimer(view->host, kLateStartTimer, g_lateStart, nullptr);
+    SetTimer(view->host, kLateStartTimer, g_lateRelease.empty() ? g_lateStart : kLateReleasePoll, nullptr);
     return;
   }
   createEnvironment(view, attempt);
@@ -855,6 +859,10 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     view->startScriptId = view->themeScriptId = nullptr;
     view->startFailed = true;
     if (view->cardShown) InvalidateRect(hwnd, nullptr, TRUE);
+    return 0;
+  }
+  if (msg == WM_TIMER && wParam == kLateStartTimer && !g_lateRelease.empty() &&
+      GetFileAttributesW(g_lateRelease.c_str()) == INVALID_FILE_ATTRIBUTES) {
     return 0;
   }
   if (msg == WM_TIMER && (wParam == kStartTimer || wParam == kLateStartTimer)) {
@@ -1273,6 +1281,10 @@ extern "C" void nt_page_reload(void *page) {
   PageView *view = pageOf(static_cast<HWND>(page));
   if (view && view->web) view->web->Reload();
   else if (view) retryStart(view);
+}
+
+extern "C" void nt_page_late_release(const uint16_t *path) {
+  g_lateRelease = path ? std::wstring(reinterpret_cast<const wchar_t *>(path)) : std::wstring();
 }
 
 extern "C" void nt_page_start_limit(uint32_t milliseconds, uint32_t lateStart) {

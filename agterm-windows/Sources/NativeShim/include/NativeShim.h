@@ -563,6 +563,8 @@ void nt_page_reload(void *page);
 /// or a reload of that page starts it again, and a start that answers late still brings the page up. `late_start`
 /// above 0 holds each page's first start back that long (TestHook.pageBrowserLate).
 void nt_page_start_limit(uint32_t milliseconds, uint32_t late_start);
+/// nt_page_late_release makes a held first start wait until the file at `path` exists instead of `late_start`; null clears it.
+void nt_page_late_release(const uint16_t *path);
 /// nt_page_failure_card covers a failed page that shows no document with a card: a warning glyph, `title`, `detail` and a
 /// `button` that queues `{"agtermPageFailureReload":true}`, in `foreground` on `background` (0xRRGGBB). WebView2's own
 /// error page after a failed navigation keeps the view. A null `title` takes the card down. While shown, the card is the
