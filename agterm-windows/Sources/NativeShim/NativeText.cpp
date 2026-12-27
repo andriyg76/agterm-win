@@ -202,10 +202,11 @@ public:
     bool gutter = false;
     int targetLine = 0;
     bool targetShown = false;
-    // held is the centred target line's offset and its y, kept against a later layout that snaps the view back to a line
-    // boundary and drops showTarget's pixels (keepHeld); -1 once the view moved by a line or more, or after a few tries
+    // held is the centred target line's offset, kept centred against a later layout that snaps the view back to a line
+    // boundary and drops showTarget's pixels, and against a new size, DPI or zoom (keepHeld); -1 once the user moves the
+    // view, or after a few tries at one size
     LONG held = -1;
-    int heldY = 0, heldScroll = 0, heldTries = 0;
+    int heldScroll = 0, heldTries = 0, heldSize = 0;
     int generation = 0;
     // the bar: Find's field, the state Swift draws in it, and its buttons' places
     HWND field = nullptr;
@@ -664,18 +665,24 @@ public:
         if (static_cast<size_t>(start) >= appended && appended < content.size()) return;
         targetShown = true;
         send(EM_SETSEL, start, start);
-        RECT client;
-        GetClientRect(window, &client);
-        // text.js centres the band in the scroller's client height: the bar's included, the horizontal bar's not
-        int height = lineHeight(), wanted = (client.bottom - (bars[1] ? barSize() : 0) - height) / 2;
-        scrollLineTo(start, wanted);
+        scrollLineTo(start, centre());
         POINT now{};
         send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&now));
         held = start;
-        heldY = wanted;
         heldScroll = now.y;
         heldTries = 3;
+        heldSize = sizeKey();
     }
+
+    // centre is the y that puts a line in the middle of the view: text.js centres the band in the scroller's client
+    // height, the bar's included, the horizontal bar's not
+    int centre() {
+        RECT client;
+        GetClientRect(window, &client);
+        return (client.bottom - (bars[1] ? barSize() : 0) - lineHeight()) / 2;
+    }
+    // sizeKey changes with whatever moves the centre: the view's height, the horizontal bar, the line height (DPI, zoom)
+    int sizeKey() { return centre() * 4096 + lineHeight(); }
 
     // keepHeld puts the centred line back where showTarget put it when RichEdit's layout snapped the view to a line
     // boundary (padTop's space makes that 11 px at 100%), until the view moves by a line or more
@@ -684,13 +691,19 @@ public:
         POINT now{};
         send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&now));
         int moved = now.y - heldScroll;
-        if (heldTries <= 0 || moved >= lineHeight() || -moved >= lineHeight()) {
+        // a new size, DPI or zoom moves the centre itself and gives the hold its tries again
+        int size = sizeKey();
+        if (size != heldSize) {
+            heldSize = size;
+            heldTries = 3;
+        } else if (heldTries <= 0 || moved >= lineHeight() || -moved >= lineHeight()) {
             held = -1;
             return;
         }
-        if (position(held).y == heldY) return;
+        int wanted = centre();
+        if (position(held).y == wanted) return;
         heldTries--;
-        scrollLineTo(held, heldY);
+        scrollLineTo(held, wanted);
         send(EM_GETSCROLLPOS, 0, reinterpret_cast<LPARAM>(&now));
         heldScroll = now.y;
     }

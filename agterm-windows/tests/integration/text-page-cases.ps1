@@ -50,12 +50,13 @@ $shellCases["text-page-shot"] = {
         Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
         Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
     }
-    if ($renderer -eq "native") { foreach ($move in "wheel", "pagedown") { $failures += Test-TextHold $Shell $id $source $move } }
+    if ($renderer -eq "native") { foreach ($move in "wheel", "pagedown", "resize") { $failures += Test-TextHold $Shell $id $source $move } }
     $failures + (Test-TextFollow $Shell $id $renderer $log) + (Test-TextExpand $Shell $id $renderer)
 }
 
 # the page holds a centred --line against a layout that snaps it back; the user's first wheel or PageDown ends that hold,
-# so the view stays where the user put it and never jumps back to the centred line
+# so the view stays where the user put it and never jumps back to the centred line; a new window size before any of them
+# keeps the line in view, centred for the new height, and the view still at once
 function Test-TextHold($Shell, $id, $file, $move) {
     $state = $Shell.State
     if (-not ('AgtermWheel' -as [type])) {
@@ -86,6 +87,31 @@ public static class AgtermWheel {
         $before = & $topLine
         $bounds = New-Object AgtermSnapshot+Rect
         [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+        if ($move -eq "resize") {
+            $node = @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1
+            $was = $node.geometry
+            if (-not $was) { return @("the resize hold read no window geometry") }
+            $resized = Invoke-Ctl $state @("window", "resize", $node.id, "--width", "$($was.width)", "--height", "$([int]($was.height - 160))")
+            try {
+                if (-not $resized.ok) { return @("the resize hold's window resize replied $($resized | ConvertTo-Json -Compress)") }
+                Start-Sleep -Milliseconds 300
+                $line40 = (Get-Content $file)[39].Trim()
+                $tops = @(); $inView = $true
+                foreach ($sample in 1..16) {
+                    Start-Sleep -Milliseconds 100
+                    $visible = ($pattern.GetVisibleRanges() | % { $_.GetText(-1) }) -join ""
+                    if (-not $visible.Contains($line40)) { $inView = $false }
+                    $tops += & $topLine
+                }
+                $distinct = @($tops | Select-Object -Unique)
+                Write-Host "text-page-shot: native resize after --line 40: line 40 in view $inView, $($distinct.Count) top(s) in 1.5 s"
+                if (-not $inView) { $failures += "after a resize at --line 40 line 40 left the view" }
+                if ($distinct.Count -gt 1) { $failures += "the view moved for 1.5 s after a resize at --line 40: '$($distinct -join "', '")'" }
+            } finally {
+                Invoke-Ctl $state @("window", "resize", $node.id, "--width", "$($was.width)", "--height", "$($was.height)") | Out-Null
+            }
+            return $failures
+        }
         if ($move -eq "wheel") { [AgtermWheel]::Down([int](($bounds.Left + $bounds.Right) / 2), [int](($bounds.Top + $bounds.Bottom) / 2)) }
         else { [AgtermInput]::Press(0x22) }
         # a wheel notch scrolls smoothly, so the top may go on down for a moment; a jump back is a top above one seen before
