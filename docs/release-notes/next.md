@@ -6,6 +6,11 @@
   agterm-server on the ones you tick. Nothing is ticked in advance, no ssh host is contacted before that, and Skip
   changes nothing. An existing profile without an agterm-server sees the places step once.
 
+- **Text and log pages open at once, without a browser** (#862). A source file, a config or a log (`--text`, a clicked
+  file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead of
+  several seconds, and code is colored as you look at it. The bar, keys, Find, Wrap, Follow and Columns stay as they
+  were. A patch and a markdown file still open as before.
+
 ## Fixes
 
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show

@@ -6,7 +6,7 @@ import agtermCore
 /// server page), builds the page, pushes model changes into it, takes its reports back, and follows a log page's file
 /// once a second while it is on screen. agterm-linux's `LinuxTextPage`, on WebView2's script channel.
 @MainActor
-final class TextPageController: TextPageSteps {
+final class TextPageController: TextPageDriver {
     private let page: WebOverlayPage
     private let store: AppStore
     private let sessionID: UUID
@@ -68,7 +68,7 @@ final class TextPageController: TextPageSteps {
         follower = nil
     }
 
-    func load(fresh: Bool = true) {
+    func load(fresh: Bool) {
         guard !stopped, let overlay else { return }
         guard !(markdown == nil ? assets.textScript : assets.markdownTextScript).isEmpty else { return store.failHtmlOverlay(pageID, error: "Text renderer resources are not bundled") }
         Task { await reload(overlay, fresh: fresh) }

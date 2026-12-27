@@ -85,6 +85,8 @@ agterm-win builds on upstream agterm: its `agtermCore` model, control API, `agte
 
 The bundled Nordic Light, Nordic Dark, Nordic Blue Light and Nordic Blue Dark terminal themes are adapted from [Nordic Theme](https://github.com/coltondick/nordic-theme-main) by [@coltondick](https://github.com/coltondick) (Apache-2.0, on the [Nord](https://www.nordtheme.com) palette); its license and notice ship in `licenses\nordic-theme`. The other bundled themes come from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes) (MIT).
 
+Text pages color code with [SwiftHighlight](https://github.com/CreatureSurvive/SwiftHighlight) (MIT), as the Mac does; `agterm-windows\Packages\SwiftHighlight` holds the copy built here, and its license ships in `licenses\SwiftHighlight`.
+
 ## License
 
 agterm-win is licensed under the [MIT License](LICENSE).

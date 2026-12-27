@@ -6,7 +6,7 @@ import agtermCore
 
 private nonisolated(unsafe) var pageFrames: [HWND: PageOverlayFrame] = [:]
 
-/// PageOverlayFrame hosts a WebView2 page over a session, in the same overlay rectangle as a program overlay, under the
+/// PageOverlayFrame hosts a page over a session, in the same overlay rectangle as a program overlay, under the
 /// strip it paints itself (PageStrip) unless the page is chromeless.
 @MainActor
 final class PageOverlayFrame {
@@ -21,8 +21,12 @@ final class PageOverlayFrame {
     var onHide: (() -> Void)?
     /// onNavigate takes the strip's other buttons: history, Reload, Open in Browser, Show in Explorer and Copy Link.
     var onNavigate: ((PageStrip.Button) -> Void)?
-    /// web is the WebView2 page under the strip, which a loader drives directly.
-    let web: WebOverlayPage
+    /// web is the WebView2 page under the strip, which a loader drives directly; nil for a page `text` draws.
+    let web: WebOverlayPage?
+    /// text is the native text or log page under the strip (#862), nil for a page WebView2 draws.
+    let text: NativeTextPage?
+    /// page is what the frame shows under its strip, whichever renderer draws it.
+    let page: any OverlayPage
     private var strip: PageStrip.Content?
     private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
     private var inset: Int32 = 0
@@ -63,10 +67,21 @@ final class PageOverlayFrame {
         let host = CreateWindowExW(0, className, nil, DWORD(WS_CHILD) | DWORD(WS_CLIPCHILDREN) | DWORD(WS_CLIPSIBLINGS),
                                    0, 0, 1, 1, parent, nil, instance, nil)
         window = host
-        web = WebOverlayPage(host: host, dataFolder: dataFolder, overlay: overlay, usesSavedStore: saved)
+        // a text page RichEdit cannot draw opens in WebView2, slower but the same page
+        if NativeTextPage.renders(overlay), let native = NativeTextPage(host: host) {
+            text = native
+            web = nil
+            page = native
+        } else {
+            if NativeTextPage.renders(overlay) { log(.outcome(false), "page: windowless RichEdit did not start; the text page opens in WebView2") }
+            let browser = WebOverlayPage(host: host, dataFolder: dataFolder, overlay: overlay, usesSavedStore: saved)
+            text = nil
+            web = browser
+            page = browser
+        }
         if let host { pageFrames[host] = self }
-        web.setZoom(Self.zoom)
-        web.onZoom = { Self.setZoom($0) }
+        page.setZoom(Self.zoom)
+        page.onZoom = { Self.setZoom($0) }
     }
 
     /// bounded keeps a zoom within the Mac's ladder, 50% to 300%.
@@ -80,8 +95,6 @@ final class PageOverlayFrame {
         onZoom?(zoom)
     }
 
-    /// page is what the frame shows under its strip, whichever renderer draws it.
-    var page: any OverlayPage { web }
     /// usesSavedStore is true for a page on the saved profile that `browser.clear` empties, as on a Mac.
     var usesSavedStore: Bool { page.usesSavedStore }
 
@@ -126,7 +139,7 @@ final class PageOverlayFrame {
     func loadError() -> String? { page.loadError() }
 
     static func drainAll() {
-        for frame in pageFrames.values { frame.web.drain() }
+        for frame in pageFrames.values { frame.web?.drain() }
     }
 
     // MARK: strip
