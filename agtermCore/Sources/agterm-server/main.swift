@@ -114,6 +114,7 @@ if let update = parsed as? Update { exit(ServerUpdater.run(update, executableDir
 #if os(Windows)
 if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
 if parsed is Start { exit(WindowsInstaller.startInstalled()) }
+if let uninstall = parsed as? Uninstall { exit(WindowsInstaller.uninstall(uninstall, executableDirectory: executableDirectory())) }
 #else
 if parsed is HealUserManager { exit(HealUserManager.run()) }
 #endif

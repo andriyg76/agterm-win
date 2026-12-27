@@ -61,4 +61,13 @@ struct ServerWindowsInstallTests {
         #expect(ServerWindowsInstall.isRetired("agtermctl.exe.old-1765000000"))
         #expect(!ServerWindowsInstall.isRetired("agtermctl.exe") && !ServerWindowsInstall.isRetired("notes.old-draft"))
     }
+
+    @Test func aFolderHoldsItselfAndWhatIsUnderItOnly() {
+        let lib = #"C:\Users\me\.local\lib\agterm-server"#
+        #expect(ServerWindowsInstall.isInside(lib, lib))
+        #expect(ServerWindowsInstall.isInside(#"c:/users/ME/.local/lib/agterm-server/resources"#, lib))
+        #expect(ServerWindowsInstall.isInside(lib + #"\"#, lib + #"\"#))
+        #expect(!ServerWindowsInstall.isInside(lib + ".new", lib))
+        #expect(!ServerWindowsInstall.isInside(#"C:\Users\me\AppData\Local\Temp\x"#, lib))
+    }
 }

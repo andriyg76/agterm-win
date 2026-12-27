@@ -25,6 +25,25 @@ struct Start: ParsableCommand {
         discussion: "Exits 0 when the server answers, already running or started, and 1 when it does not.")
 }
 
+struct Uninstall: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Remove agterm-server for this user: its icon, its logon starts and its program files.",
+        discussion: """
+        Stops the tray icon and agterm-server (which saves first), deletes this account's logon task agterm-server-USER@DOMAIN \
+        and the Run values agterm-server and agterm-server-tray, and removes %USERPROFILE%\\.local\\lib\\agterm-server and the \
+        files install put into .local\\bin. Run from that folder it works from a copy in %TEMP%, so the folder can go. --here \
+        keeps the program files, for a copy that Program Files or a package manager owns. The state directory, the sessions' \
+        programs, the phones (authorized_keys) and the agent hooks, which agterm-win shares, stay. Exits 0 when everything is \
+        removed, 3 when something busy stays (it goes with the next sign-in or by hand), 1 on failure.
+        """)
+
+    @Flag(name: .long, help: "Remove this user's logon starts only, and keep the program files.")
+    var here = false
+    /// copyOf is the installed folder a copy in %TEMP% removes; set only by the uninstall that started the copy.
+    @Option(name: .long, help: .hidden)
+    var copyOf: String?
+}
+
 /// windowsHookInstall installs agterm-win's PowerShell adapters and the agterm skill with this server's agtermctl baked
 /// in. They are the hooks agterm-win installs, in the same folder: whichever installed last serves both, since a pane's
 /// own environment names the socket its status goes to.
@@ -63,6 +82,8 @@ enum WindowsInstaller {
     private static let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#
     private static let system32 = systemRoot + #"\System32\"#
     private static let answerWait: TimeInterval = 15
+    /// stopWait bounds how long a server asked to stop has to save and exit before it is ended.
+    private static let stopWait: TimeInterval = 10
 
     static func run(executableDirectory: String) -> Int32 {
         let source = ServerWindowsInstall.windowsPath(executableDirectory)
@@ -160,9 +181,15 @@ enum WindowsInstaller {
 
     // MARK: stop
 
-    /// stopServer ends the task's run, then every process running the installed server's image; the
-    /// zmx daemons it started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
+    /// stopServer asks the running server to stop, which saves first, and waits for it; then it ends the task's run and every
+    /// process still running the installed server's image, as it did for a server predating `server.stop`. The zmx daemons
+    /// it started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
     private static func stopServer(_ layout: ServerWindowsInstall.Layout, task: Bool) {
+        if !processes(image: layout.server).isEmpty, ServerStopRequest.send(socketPath: socketPath(layout)) {
+            let deadline = Date().addingTimeInterval(stopWait)
+            while Date() < deadline, !processes(image: layout.server).isEmpty { Thread.sleep(forTimeInterval: 0.2) }
+            if processes(image: layout.server).isEmpty { say("agterm-server saved and stopped") }
+        }
         if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName(account: account.name)]) }
         for pid in processes(image: layout.server) {
             guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(SYNCHRONIZE), false, pid) else { continue }
@@ -178,14 +205,17 @@ enum WindowsInstaller {
         defer { CloseHandle(snapshot) }
         var entry = PROCESSENTRY32W()
         entry.dwSize = DWORD(MemoryLayout<PROCESSENTRY32W>.size)
-        var found: [DWORD] = []
+        // this process and its parent are left out: an uninstall's copy runs under the installed agterm-server.exe,
+        // which waits on it and must not be stopped as the server
+        var entries: [(pid: DWORD, parent: DWORD)] = []
         var more = Process32FirstW(snapshot, &entry)
         while more {
-            let pid = entry.th32ProcessID
-            if pid != GetCurrentProcessId(), imagePath(pid)?.lowercased() == image.lowercased() { found.append(pid) }
+            entries.append((entry.th32ProcessID, entry.th32ParentProcessID))
             more = Process32NextW(snapshot, &entry)
         }
-        return found
+        let me = GetCurrentProcessId()
+        let parent = entries.first { $0.pid == me }?.parent
+        return entries.map(\.pid).filter { $0 != me && $0 != parent && imagePath($0)?.lowercased() == image.lowercased() }
     }
 
     private static func imagePath(_ pid: DWORD) -> String? {
@@ -253,6 +283,133 @@ enum WindowsInstaller {
         }
         timer.resume()
         return timer
+    }
+
+    // MARK: uninstall
+
+    /// uninstall runs `Uninstall`: each step says what it does, for the installer's page and its log.
+    static func uninstall(_ command: Uninstall, executableDirectory: String) -> Int32 {
+        let environment = ProcessInfo.processInfo.environment
+        guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
+        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let test = ServerWindowsInstall.testHome(environment) != nil
+        // a running exe cannot be deleted, so the removal of its own folder runs from a copy
+        if !command.here, command.copyOf == nil, ServerWindowsInstall.isInside(executableDirectory, layout.lib) {
+            return uninstallFromCopy(executableDirectory: executableDirectory, layout: layout)
+        }
+        let tray = layout.lib + "\\" + ServerWindowsInstall.trayExecutable
+        let icons = processes(image: tray)
+        if !icons.isEmpty {
+            say("stopping the agterm-server icon")
+            terminate(icons)
+        }
+        if !processes(image: layout.server).isEmpty { say("stopping agterm-server") }
+        stopServer(layout, task: !test)
+        if !test { removeAutostart() }
+        var busy: [String] = []
+        if command.here {
+            say("kept the program files (--here)")
+        } else {
+            busy += removeFolder(layout.lib)
+            for name in ServerWindowsInstall.binFiles {
+                let path = layout.bin + "\\" + name
+                guard FileManager.default.fileExists(atPath: path) else { continue }
+                if (try? FileManager.default.removeItem(atPath: path)) == nil { busy.append(path) }
+            }
+            if busy.isEmpty { say("removed \(layout.lib) and agterm-server's files in \(layout.bin)") }
+        }
+        say("kept the state directory \(layout.state): the sessions' programs keep running, and a new install takes them back")
+        say("kept the phones in \(HostIdentity.current().defaultKeysFile.path)")
+        say("kept the agent hooks and the agterm skill, which agterm-win shares; with no agtermctl they do nothing")
+        if let copyOf = command.copyOf, !ServerWindowsInstall.isInside(executableDirectory, copyOf) {
+            removeCopyLater(executableDirectory)
+        }
+        guard busy.isEmpty else {
+            busy.forEach { say("in use, left in place: \($0)") }
+            say("remove what is left after the next sign-in")
+            return 3
+        }
+        say("agterm-server is removed")
+        return 0
+    }
+
+    /// uninstallFromCopy copies agterm-server.exe and the libraries it loads to a folder of their own in %TEMP% and runs the
+    /// uninstall there, with this process's output, returning its exit code.
+    private static func uninstallFromCopy(executableDirectory: String, layout: ServerWindowsInstall.Layout) -> Int32 {
+        let manager = FileManager.default
+        let copy = (NSTemporaryDirectory() as NSString).appendingPathComponent("agterm-server-uninstall-\(GetCurrentProcessId())")
+        do {
+            try? manager.removeItem(atPath: copy)
+            try manager.createDirectory(atPath: copy, withIntermediateDirectories: true)
+            for name in try manager.contentsOfDirectory(atPath: executableDirectory)
+            where name.lowercased() == "agterm-server.exe" || name.lowercased().hasSuffix(".dll") {
+                try manager.copyItem(atPath: executableDirectory + "\\" + name, toPath: copy + "\\" + name)
+            }
+        } catch {
+            return fail("could not copy agterm-server to \(copy) to remove \(layout.lib): \(error)")
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: copy + #"\agterm-server.exe"#)
+        process.arguments = ["uninstall", "--copy-of", layout.lib]
+        process.currentDirectoryURL = URL(fileURLWithPath: copy, isDirectory: true)
+        do { try process.run() } catch { return fail("could not run the copy in \(copy): \(error)") }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    /// removeCopyLater deletes the uninstall's copy once it has exited: a hidden cmd waits a few seconds, then removes it.
+    private static func removeCopyLater(_ folder: String) {
+        // cmd starts in this process's directory, the copy itself, so it leaves it before removing it
+        let line = "\"\(system32)cmd.exe\" /d /c cd /d \"\(system32)\" & ping -n 4 127.0.0.1 >nul & rmdir /s /q \"\(folder)\""
+        let log = (NSTemporaryDirectory() as NSString).appendingPathComponent("agterm-server-uninstall.log")
+        if let detached = spawnDetached(line: line, log: log) { CloseHandle(detached.process) }
+    }
+
+    /// removeAutostart deletes this account's logon task, the shared one an install before #759 left when it runs as this
+    /// account, and both Run values; another account's task is theirs.
+    private static func removeAutostart() {
+        let schtasks = system32 + "schtasks.exe", reg = system32 + "reg.exe", me = account
+        for name in [ServerWindowsInstall.taskName(account: me.name), ServerWindowsInstall.sharedTaskName] {
+            let existing = execute(schtasks, ["/Query", "/TN", name, "/XML"])
+            guard existing.status == 0, ServerWindowsInstall.taskRunsAs(account: me.name, sid: me.sid, xml: existing.output) else { continue }
+            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status == 0 {
+                say("removed the logon task \(name)")
+            } else {
+                say(staleTask(name))
+            }
+        }
+        for (name, arguments) in [(ServerWindowsInstall.runValueName, ServerWindowsInstall.deleteRunValueArguments),
+                                  (ServerWindowsInstall.trayRunValueName, ServerWindowsInstall.deleteTrayRunValueArguments)]
+        where execute(reg, ["query", ServerWindowsInstall.runKey, "/v", name]).status == 0 {
+            if execute(reg, arguments).status == 0 { say("removed the Run value \(name)") }
+        }
+    }
+
+    /// removeFolder deletes `folder` file by file and returns what stays in use; an empty folder left behind goes too.
+    private static func removeFolder(_ folder: String) -> [String] {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: folder) else { return [] }
+        var busy: [String] = []
+        for name in (try? manager.contentsOfDirectory(atPath: folder)) ?? [] {
+            let path = folder + "\\" + name
+            var isDirectory: ObjCBool = false
+            if manager.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
+                busy += removeFolder(path)
+            } else if (try? manager.removeItem(atPath: path)) == nil {
+                busy.append(path)
+            }
+        }
+        if busy.isEmpty { try? manager.removeItem(atPath: folder) }
+        return busy
+    }
+
+    private static func terminate(_ pids: [DWORD]) {
+        for pid in pids {
+            guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(SYNCHRONIZE), false, pid) else { continue }
+            TerminateProcess(process, 1)
+            WaitForSingleObject(process, 5000)
+            CloseHandle(process)
+        }
     }
 
     // MARK: start

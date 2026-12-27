@@ -6,7 +6,7 @@ import WinSDK
 #endif
 
 #if os(Windows)
-let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self, Start.self, Update.self]
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self, Start.self, Update.self, Uninstall.self]
 #elseif os(Linux)
 let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self, Update.self]
 #else
