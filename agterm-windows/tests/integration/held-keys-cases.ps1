@@ -197,7 +197,7 @@ $shellCases["held-keys"] = {
 "@ -Encoding UTF8
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $selected, "--follow")
     if (-not $open.ok) { return $failures + "overlay open replied $($open | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { $n = Get-Node $state $selected; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 45)) { return $failures + "the page never loaded" }
+    if (-not (Wait-Until { $n = Get-Node $state $selected; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 45)) { return $failures + "the page never loaded$(Get-PageFault $state $selected)" }
     Start-Sleep 1
     & $front
     $foreign = Foreign-Front $Shell; if ($foreign) { return $failures + $foreign }

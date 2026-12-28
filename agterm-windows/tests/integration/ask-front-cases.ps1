@@ -43,7 +43,9 @@ function Get-FrontScale([IntPtr]$Window) { "$([int]([AgtermWin32]::GetDpiForWind
 function Push-Behind([IntPtr]$Window, [switch]$Desktop) {
     if ($Desktop) {
         $desk = [AgtermAskFront.Win]::FindWindowW("Progman", $null)
-        if ($desk -ne [IntPtr]::Zero -and [AgtermInput]::Front($desk, 5, 5)) { return $null }
+        # the desktop in front can be another of its windows than the one found here, so agterm's leaving the front counts
+        if ($desk -ne [IntPtr]::Zero) { [AgtermInput]::Front($desk, 5, 5) | Out-Null }
+        if ([AgtermInput]::GetForegroundWindow() -ne $Window) { return $null }
         $title = New-Object System.Text.StringBuilder 128
         [AgtermAskFront.Win]::GetWindowTextW([AgtermInput]::GetForegroundWindow(), $title, 128) | Out-Null
         Note "the desktop did not take the front (in front: '$title'); a window of the case's own stands in for it"

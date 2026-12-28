@@ -49,7 +49,7 @@ t.addEventListener('keydown', e => { if (e.key === 'Enter') k.textContent = (e.i
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id, "--follow")
     if (-not $open.ok) { return $failures + @("overlay open replied $($open | ConvertTo-Json -Compress)") }
     $node = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n } } 45
-    if (-not $node) { return $failures + @("the page never loaded") }
+    if (-not $node) { return $failures + @("the page never loaded$(Get-PageFault $state $id)") }
     $pageID = $node.htmlOverlays[0].id
     Start-Sleep 1
     [AgtermInput]::Front($front, $rect.Right - 700, $rect.Top + 12) | Out-Null
@@ -101,7 +101,7 @@ b.addEventListener('keydown', e => { if (e.key === 'Enter') k.textContent = 'ret
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id, "--follow")
     if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
     $node = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n } } 45
-    if (-not $node) { return @("the page never loaded") }
+    if (-not $node) { return @("the page never loaded$(Get-PageFault $state $id)") }
     $pageID = $node.htmlOverlays[0].id
     Start-Sleep 1
     $front = Get-ShellWindow $Shell
@@ -140,7 +140,7 @@ $shellCases["insert-submit-form"] = {
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id, "--follow")
     if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
     $node = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n } } 45
-    if (-not $node) { return @("the page never loaded") }
+    if (-not $node) { return @("the page never loaded$(Get-PageFault $state $id)") }
     $pageID = $node.htmlOverlays[0].id
     Start-Sleep 1
     $front = Get-ShellWindow $Shell

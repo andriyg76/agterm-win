@@ -512,6 +512,20 @@ extern "C" int64_t nt_panel_access_set(void *handle, const uint16_t *name, const
     return generation;
 }
 
+extern "C" void nt_panel_access_notify(void *handle, const uint16_t *text) {
+    HWND window = static_cast<HWND>(handle);
+    if (!text || !UiaClientsAreListening()) return;
+    Held content(contentOf(window));
+    if (!content) return;
+    IRawElementProviderFragment *root = rootOf(window);
+    BSTR spoken = SysAllocString(reinterpret_cast<const wchar_t *>(text));
+    BSTR activity = SysAllocString(L"agterm.panel");
+    UiaRaiseNotificationEvent(static_cast<Root *>(root), NotificationKind_Other, NotificationProcessing_ImportantMostRecent, spoken, activity);
+    SysFreeString(spoken);
+    SysFreeString(activity);
+    root->Release();
+}
+
 extern "C" void nt_panel_access_drop(void *window) {
     release(swap(static_cast<HWND>(window), nullptr));
 }

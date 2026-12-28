@@ -725,6 +725,18 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   file) still held it, so the installer's move was refused once.
 - **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
 
+### `docker-attach-remote`: the attached split's restart "could not be verified in time"
+
+- **Log:** `session restart on the attached row replied {"error":"the old shell ended (pid N) and the replacement was
+  requested but could not be verified in time","ok":false}`; agterm-win's log has the refusal 11 s after the restart and,
+  5 s later, the new pane reporting `lead role leader`. Seen once, on the win11 VM (r115, fix/050-remote-defects
+  97da69d9f, 2026-12-27); `attach-remote` passed the same step on the local server in that run.
+- **Consistent cause, not demonstrated:** the server confirms the replacement shell within its 10 s follow window (the
+  core tests' entry above, "`ServerActionsRestartTests`: restarts answer…"); in a loaded VM's container the new shell came
+  up after it, so the restart worked and answered a refusal. The core tests' fix raised only their own windows; the
+  server's window is unchanged.
+- **Fix:** none; rerun the case. A longer server window, or a reply that reports a late replacement, would remove it.
+
 ### `page-accept-files`: the page never got the pasted image or files
 
 - **Log:** `page-accept-files` (or `server-panes`) fails with `the page never got the pasted image` or `... pasted files`

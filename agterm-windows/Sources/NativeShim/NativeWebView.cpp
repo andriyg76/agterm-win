@@ -4,8 +4,10 @@
 #include <wrl.h>
 
 #include "NativeBuffer.h"
+#include "NativePageCard.h"
 
 #include <shlwapi.h>
+#include <windowsx.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,6 +21,15 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr UINT kPageSetup = WM_APP + 40;
+// a browser that starts and never answers would leave its page loading for good, so its start has a limit (nt_page_start_limit)
+constexpr UINT_PTR kStartTimer = 1, kLateStartTimer = 2;
+constexpr UINT kBrowserGone = WM_APP + 41;
+UINT g_startLimit = 30000;
+UINT g_lateStart = 0;
+// with a release file, a held start waits for that file instead of g_lateStart, checking it every kLateReleasePoll ms
+wchar_t g_lateRelease[MAX_PATH * 2] = {};
+constexpr UINT kLateReleasePoll = 200;
+unsigned g_nextSerial = 0;
 constexpr int kMaxPages = 32;
 // PageNewWindow.token in AgtermWinKit: beyond every nt_page_execute token, so no page message can pose as one
 constexpr int64_t kNewWindowToken = INT64_MAX;
@@ -45,6 +56,20 @@ struct PageView {
   ComPtr<ICoreWebView2Controller> controller;
   ComPtr<ICoreWebView2> web;
   int32_t state = 0; // 0 loading, 1 loaded, 2 failed
+  // serial tells this page's browser callbacks from those of an earlier page that had the same host window
+  unsigned serial = 0;
+  // starting while a browser start runs; startFailed once one failed or ran past its limit, which a navigation or a reload retries
+  bool starting = false, startFailed = false, lateDone = false;
+  // attempt numbers each start; only the latest one's failure fails the page, while any one's controller is taken
+  unsigned attempt = 0, lateAttempt = 0;
+  ULONGLONG startedAt = 0, startTook = 0;
+  // the failure card (nt_page_failure_card) covers a failed page that shows no document; WebView2's own error page after a
+  // failed navigation is such a document, so the card stays away from it
+  wchar_t *cardTitle = nullptr, *cardDetail = nullptr, *cardButton = nullptr;
+  uint32_t cardForeground = 0, cardBackground = 0xFFFFFF;
+  bool cardShown = false, cardFocus = false, webErrorPage = false;
+  RECT cardButtonRect{};
+  int64_t cardGeneration = 0;
   bool findPending = false; // Ctrl+F came while loading: Find takes the keys once the document has drawn it
   wchar_t error[256]{};
   wchar_t title[512]{};
@@ -235,6 +260,24 @@ void fail(PageView *view, const wchar_t *what, HRESULT result) {
   changed(view);
 }
 
+void failStart(PageView *view, const wchar_t *what, HRESULT result) {
+  KillTimer(view->host, kStartTimer);
+  view->starting = false;
+  view->startFailed = true;
+  fail(view, what, result);
+}
+
+// comReady initializes COM for the page's UI thread, which WebView2 needs as an STA and nothing else in the app sets up.
+// A failure is a start failure, so the card's Reload tries again.
+bool comReady(PageView *view) {
+  HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(com) && com != RPC_E_CHANGED_MODE) {
+    failStart(view, L"COM initialization failed", com);
+    return false;
+  }
+  return true;
+}
+
 PageView *g_pages[kMaxPages]{};
 HWND g_pageHosts[kMaxPages]{};
 
@@ -243,6 +286,12 @@ PageView *pageOf(HWND host) {
     if (g_pageHosts[i] == host) return g_pages[i];
   }
   return nullptr;
+}
+
+// livePage is the page a browser callback was started for, null once it is gone: a start can answer after the page closed
+PageView *livePage(HWND host, unsigned serial) {
+  PageView *view = pageOf(host);
+  return view && view->serial == serial ? view : nullptr;
 }
 
 // replaces one document-start script slot; a later navigation runs the new script before the page's own scripts
@@ -417,303 +466,450 @@ static void focusFind(PageView *view) {
   else view->findPending = true;
 }
 
+// startBrowser creates the page's browser, failing the page if it has not answered within the start limit; a late answer
+// still brings the page up, and only the first controller to arrive is kept
+void createEnvironment(PageView *view, unsigned attempt);
+
+void startBrowser(PageView *view) {
+  view->starting = true;
+  view->startedAt = GetTickCount64();
+  unsigned attempt = ++view->attempt;
+  SetTimer(view->host, kStartTimer, g_startLimit, nullptr);
+  if (g_lateStart && !view->lateDone) {
+    view->lateDone = true;
+    view->lateAttempt = attempt;
+    SetTimer(view->host, kLateStartTimer, !g_lateRelease[0] ? g_lateStart : kLateReleasePoll, nullptr);
+    return;
+  }
+  createEnvironment(view, attempt);
+}
+
+void createEnvironment(PageView *view, unsigned attempt) {
+  HWND host = view->host;
+  unsigned serial = view->serial;
+  auto envHandler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+      [host, serial, attempt](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
+        PageView *view = livePage(host, serial);
+        if (!view || view->controller) return S_OK;
+        if (FAILED(result) || !env) {
+          if (attempt == view->attempt) failStart(view, L"WebView2 environment failed", result);
+          return S_OK;
+        }
+        view->env = env;
+        HRESULT created = createController(
+            view, env,
+            Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                [host, serial, attempt, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
+                  PageView *view = livePage(host, serial);
+                  if (!view || view->controller) {
+                    if (controller) controller->Close();
+                    return S_OK;
+                  }
+                  if (FAILED(result) || !controller) {
+                    if (attempt == view->attempt) failStart(view, L"WebView2 controller failed", result);
+                    return S_OK;
+                  }
+                  KillTimer(view->host, kStartTimer);
+                  view->starting = false;
+                  view->startTook = GetTickCount64() - view->startedAt;
+                  if (view->state == 2) {
+                    // the start had run past its limit: the page comes up after all
+                    view->state = 0;
+                    view->error[0] = 0;
+                    view->startFailed = false;
+                    changed(view);
+                  }
+                  view->controller = controller;
+                  ComPtr<ICoreWebView2> web;
+                  controller->get_CoreWebView2(&web);
+                  view->web = web;
+                  if (view->isolated) watchProfile(view);
+                  controller->put_IsVisible(TRUE);
+                  RECT bounds{0, 0, 0, 0};
+                  GetClientRect(view->host, &bounds);
+                  if (bounds.right < 1) bounds.right = 1;
+                  if (bounds.bottom < 1) bounds.bottom = 1;
+                  controller->put_Bounds(bounds);
+                  applySettings(view);
+                  applyStartScript(view);
+                  applyTheme(view);
+                  // with page scripts off (a PDF page) PageEscapeKeys cannot run, so a bare Esc or Ctrl+. is read here;
+                  // WebView2 counts Esc as an accelerator always and Ctrl+. as one since Ctrl is held
+                  EventRegistrationToken keyToken{};
+                  controller->add_AcceleratorKeyPressed(
+                      Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
+                          [view](ICoreWebView2Controller *, ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
+                            // the browser's reload keys reload through agterm, so a page reloads from its source as the
+                            // strip's Reload does (upstream #1306's reload_page), not the document WebView2 last loaded
+                            {
+                              COREWEBVIEW2_KEY_EVENT_KIND kind{};
+                              UINT key = 0;
+                              COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+                              args->get_KeyEventKind(&kind);
+                              args->get_VirtualKey(&key);
+                              args->get_PhysicalKeyStatus(&status);
+                              bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                              if ((kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) &&
+                                  !status.WasKeyDown && (ctrl || alt)) {
+                                view->pressedKey = key;
+                                view->pressedMods = (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0);
+                                view->pressedAt = GetTickCount64();
+                              }
+                              bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
+                              // and Ctrl+F is agterm's Find, never WebView2's own find bar
+                              bool find = ctrl && !alt && !shift && key == 'F';
+                              // WebView2's own Ctrl+0 goes back to the factor the app last set, not to actual size
+                              if (ctrl && !alt && !shift && (key == '0' || key == VK_NUMPAD0) &&
+                                  (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                args->put_Handled(TRUE);
+                                if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
+                                  enqueue(view, 0, L"{\"agtermPageZoom\":1.0000}");
+                                }
+                                return S_OK;
+                              }
+                              if ((reload || find) && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+                                bool first = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown;
+                                // the browser holds the next keys until Handled is set, so a script sent first focuses a text
+                                // page's Find before them; through the host it came after a fast typist's first letters
+                                if (first && find) focusFind(view);
+                                args->put_Handled(TRUE);
+                                if (first) {
+                                  enqueue(view, 0, find ? L"{\"agtermPageFind\":true}" : L"{\"agtermPageReload\":true}");
+                                }
+                                return S_OK;
+                              }
+                            }
+                            if (view->pageScripts && !view->keysOff) return S_OK;
+                            // a failed page whose document still has the focus hands it to the host on its next key
+                            if (view->keysOff) {
+                              args->put_Handled(TRUE);
+                              PostMessageW(view->host, kPageRefocus, 0, 0);
+                            }
+                            COREWEBVIEW2_KEY_EVENT_KIND kind{};
+                            UINT key = 0;
+                            COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+                            if (FAILED(args->get_KeyEventKind(&kind)) || kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) return S_OK;
+                            args->get_VirtualKey(&key);
+                            args->get_PhysicalKeyStatus(&status);
+                            bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                            bool escape = key == VK_ESCAPE && !ctrl && !alt && !shift;
+                            bool period = key == VK_OEM_PERIOD && ctrl && !alt && !shift;
+                            if (!(escape || period)) return S_OK;
+                            args->put_Handled(TRUE);
+                            if (!status.WasKeyDown) enqueue(view, 0, L"{\"agtermPageEscape\":true}");
+                            return S_OK;
+                          })
+                          .Get(),
+                      &keyToken);
+                  controller->put_ZoomFactor(view->zoom);
+                  EventRegistrationToken zoomToken{};
+                  controller->add_ZoomFactorChanged(
+                      Callback<ICoreWebView2ZoomFactorChangedEventHandler>([view](ICoreWebView2Controller *sender, IUnknown *) -> HRESULT {
+                        double factor = 1;
+                        if (FAILED(sender->get_ZoomFactor(&factor)) || fabs(factor - view->zoom) < 0.001) return S_OK;
+                        wchar_t json[64];
+                        swprintf_s(json, L"{\"agtermPageZoom\":%.4f}", factor);
+                        enqueue(view, 0, json);
+                        return S_OK;
+                      }).Get(),
+                      &zoomToken);
+                  EventRegistrationToken gotFocusToken{}, lostFocusToken{};
+                  controller->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
+                                               [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
+                                                 view->webFocused = true;
+                                                 // a click on a failed page gives its document the focus back
+                                                 if (view->keysOff) PostMessageW(view->host, kPageRefocus, 0, 0);
+                                                 return S_OK;
+                                               })
+                                               .Get(),
+                                           &gotFocusToken);
+                  controller->add_LostFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
+                                                [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
+                                                  view->webFocused = false;
+                                                  return S_OK;
+                                                })
+                                                .Get(),
+                                            &lostFocusToken);
+                  // a page whose browser or renderer ended shows nothing live, and fails as a Mac page whose web
+                  // content process terminated does
+                  EventRegistrationToken processToken{};
+                  web->add_ProcessFailed(
+                      Callback<ICoreWebView2ProcessFailedEventHandler>(
+                          [view](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
+                            COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+                            if (FAILED(args->get_ProcessFailedKind(&kind))) return S_OK;
+                            if (kind != COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED &&
+                                kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) {
+                              return S_OK;
+                            }
+                            view->state = 2;
+                            view->webErrorPage = false;
+                            wcscpy_s(view->error, kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                                                      ? L"the page's browser process ended"
+                                                      : L"the page's renderer process ended");
+                            // a browser that ended cannot reload, so the page lets it go and its Reload starts another
+                            if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED) PostMessageW(view->host, kBrowserGone, 0, 0);
+                            changed(view);
+                            return S_OK;
+                          })
+                          .Get(),
+                      &processToken);
+                  EventRegistrationToken messageToken{};
+                  web->add_WebMessageReceived(
+                      Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                          [view](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
+                            PWSTR json = nullptr;
+                            if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
+                              WideText wrapped;
+                              wrapped.add(L"{\"agtermPaths\":");
+                              if (filePaths(args, wrapped)) {
+                                wrapped.add(L",\"message\":");
+                                wrapped.add(json);
+                                wrapped.add(L"}");
+                                enqueue(view, 0, wrapped.text);
+                              } else {
+                                enqueue(view, 0, json);
+                              }
+                              CoTaskMemFree(json);
+                            }
+                            return S_OK;
+                          })
+                          .Get(),
+                      &messageToken);
+                  // no WebView2 popup window, ever: the app decides the address as a Mac does (#600)
+                  EventRegistrationToken windowToken{};
+                  web->add_NewWindowRequested(
+                      Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+                          [view](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
+                            args->put_Handled(TRUE);
+                            LPWSTR uri = nullptr;
+                            BOOL user = FALSE;
+                            args->get_IsUserInitiated(&user);
+                            if (FAILED(args->get_Uri(&uri)) || !uri) return S_OK;
+                            WideText request;
+                            request.add(L"{\"url\":");
+                            addJSONString(request, uri);
+                            request.add(user ? L",\"user\":true}" : L",\"user\":false}");
+                            enqueue(view, kNewWindowToken, request.text);
+                            CoTaskMemFree(uri);
+                            return S_OK;
+                          })
+                          .Get(),
+                      &windowToken);
+                  ComPtr<ICoreWebView2_2> web2;
+                  if (SUCCEEDED(web.As(&web2))) {
+                    EventRegistrationToken loadedToken{};
+                    web2->add_DOMContentLoaded(
+                        Callback<ICoreWebView2DOMContentLoadedEventHandler>(
+                            [view](ICoreWebView2 *, ICoreWebView2DOMContentLoadedEventArgs *) -> HRESULT {
+                              // a page with scripts off may skip the document-start copy; the theme script is idempotent
+                              if (view->themeScript && view->web) view->web->ExecuteScript(view->themeScript, nullptr);
+                              if (view->scripts && view->web) view->web->ExecuteScript(view->scripts, nullptr);
+                              return S_OK;
+                            })
+                            .Get(),
+                        &loadedToken);
+                  }
+                  web->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+                  EventRegistrationToken requestToken{};
+                  ComPtr<ICoreWebView2Environment> requestEnv = env;
+                  web->add_WebResourceRequested(
+                      Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+                          [view, requestEnv](ICoreWebView2 *, ICoreWebView2WebResourceRequestedEventArgs *args) -> HRESULT {
+                            if (view->servedHost[0] && holdServed(view, args)) return S_OK;
+                            if (!view->blockNetwork) return S_OK;
+                            COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+                            args->get_ResourceContext(&context);
+                            if (context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) return S_OK;
+                            ComPtr<ICoreWebView2WebResourceResponse> refusal;
+                            requestEnv->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &refusal);
+                            args->put_Response(refusal.Get());
+                            return S_OK;
+                          })
+                          .Get(),
+                      &requestToken);
+                  EventRegistrationToken navToken{};
+                  web->add_NavigationCompleted(
+                      Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                          [view](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
+                            BOOL success = FALSE;
+                            args->get_IsSuccess(&success);
+                            view->webErrorPage = !success;
+                            if (success) {
+                              view->state = 1;
+                              view->error[0] = 0;
+                              readLocation(view);
+                              if (view->findPending && view->web) view->web->ExecuteScript(kFocusFind, nullptr);
+                            } else {
+                              COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                              args->get_WebErrorStatus(&status);
+                              view->state = 2;
+                              swprintf_s(view->error, L"navigation failed (web error %d)", static_cast<int>(status));
+                            }
+                            view->findPending = false;
+                            changed(view);
+                            return S_OK;
+                          })
+                          .Get(),
+                      &navToken);
+                  // a history step, a fragment change or a title the page sets later reach the model too
+                  EventRegistrationToken historyToken{}, titleToken{};
+                  web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
+                                              [view](ICoreWebView2 *, IUnknown *) -> HRESULT {
+                                                readLocation(view);
+                                                changed(view);
+                                                return S_OK;
+                                              })
+                                              .Get(),
+                                          &historyToken);
+                  web->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>(
+                                                    [view](ICoreWebView2 *, IUnknown *) -> HRESULT {
+                                                      readLocation(view);
+                                                      changed(view);
+                                                      return S_OK;
+                                                    })
+                                                    .Get(),
+                                                &titleToken);
+                  if (view->pendingFile && view->pendingPath[0]) {
+                    wchar_t uri[MAX_PATH + 16];
+                    fileUri(uri, sizeof(uri) / sizeof(uri[0]), view->pendingPath);
+                    view->web->Navigate(uri);
+                  } else if (view->pendingUrl[0]) {
+                    view->web->Navigate(view->pendingUrl);
+                  } else if (view->pendingHtml) {
+                    view->web->NavigateToString(view->pendingHtml);
+                  }
+                  free(view->pendingHtml);
+                  view->pendingHtml = nullptr;
+                  if (view->wantsFocus && !view->keysOff && GetFocus() == view->host) {
+                    controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                  }
+                  return S_OK;
+                })
+                .Get());
+        if (FAILED(created) && attempt == view->attempt) failStart(view, L"WebView2 controller failed", created);
+        return S_OK;
+      });
+  // a failure returned here never reaches the handler
+  HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, view->dataFolder[0] ? view->dataFolder : nullptr,
+                                                             nullptr, envHandler.Get());
+  if (FAILED(started) && attempt == view->attempt) failStart(view, L"WebView2 environment failed", started);
+}
+
+// retryStart starts the browser again for a page whose start failed, when it is told to show something
+void retryStart(PageView *view) {
+  if (view->controller || view->starting || !view->startFailed) return;
+  view->state = 0;
+  view->error[0] = 0;
+  if (comReady(view)) startBrowser(view);
+  changed(view);
+}
+
+shim::PageCard cardOf(PageView *view) {
+  return shim::PageCard{view->cardTitle, view->cardDetail, view->cardButton, view->cardForeground, view->cardBackground,
+                        view->cardFocus && GetFocus() == view->host};
+}
+
+void publishCard(PageView *view) {
+  view->cardButtonRect = shim::pageCardMeasure(view->host, cardOf(view)).button;
+  view->cardGeneration = shim::pageCardPublish(view->host, cardOf(view), view->cardButtonRect);
+}
+
+// showCard puts the card up or takes it down as the page's failure and its document say
+void showCard(PageView *view) {
+  bool shown = view->cardTitle && !(view->web && view->webErrorPage);
+  if (shown == view->cardShown) {
+    if (shown) {
+      InvalidateRect(view->host, nullptr, TRUE);
+      publishCard(view);
+    }
+    return;
+  }
+  view->cardShown = shown;
+  if (view->controller) view->controller->put_IsVisible(shown ? FALSE : TRUE);
+  InvalidateRect(view->host, nullptr, TRUE);
+  if (shown) {
+    publishCard(view);
+    shim::pageCardAnnounce(view->host, cardOf(view));
+  } else {
+    view->cardFocus = false;
+    nt_panel_access_drop(view->host);
+  }
+}
+
+void cardReload(PageView *view) { enqueue(view, 0, L"{\"agtermPageFailureReload\":true}"); }
+
 LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   if (msg == kPageSetup) {
     PageView *view = pageOf(hwnd);
     if (!view) return DefWindowProcW(hwnd, msg, wParam, lParam);
-    // WebView2 needs an STA UI thread, and nothing else in the app initializes COM
-    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    if (FAILED(com) && com != RPC_E_CHANGED_MODE) {
-      fail(view, L"COM initialization failed", com);
-      return 0;
-    }
-    auto envHandler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-        [view](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
-          if (FAILED(result) || !env) {
-            fail(view, L"WebView2 environment failed", result);
-            return S_OK;
-          }
-          view->env = env;
-          HRESULT created = createController(
-              view, env,
-              Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                  [view, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
-                    if (FAILED(result) || !controller) {
-                      fail(view, L"WebView2 controller failed", result);
-                      return S_OK;
-                    }
-                    view->controller = controller;
-                    ComPtr<ICoreWebView2> web;
-                    controller->get_CoreWebView2(&web);
-                    view->web = web;
-                    if (view->isolated) watchProfile(view);
-                    controller->put_IsVisible(TRUE);
-                    RECT bounds{0, 0, 0, 0};
-                    GetClientRect(view->host, &bounds);
-                    if (bounds.right < 1) bounds.right = 1;
-                    if (bounds.bottom < 1) bounds.bottom = 1;
-                    controller->put_Bounds(bounds);
-                    applySettings(view);
-                    applyStartScript(view);
-                    applyTheme(view);
-                    // with page scripts off (a PDF page) PageEscapeKeys cannot run, so a bare Esc or Ctrl+. is read here;
-                    // WebView2 counts Esc as an accelerator always and Ctrl+. as one since Ctrl is held
-                    EventRegistrationToken keyToken{};
-                    controller->add_AcceleratorKeyPressed(
-                        Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
-                            [view](ICoreWebView2Controller *, ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
-                              // the browser's reload keys reload through agterm, so a page reloads from its source as the
-                              // strip's Reload does (upstream #1306's reload_page), not the document WebView2 last loaded
-                              {
-                                COREWEBVIEW2_KEY_EVENT_KIND kind{};
-                                UINT key = 0;
-                                COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
-                                args->get_KeyEventKind(&kind);
-                                args->get_VirtualKey(&key);
-                                args->get_PhysicalKeyStatus(&status);
-                                bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
-                                if ((kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) &&
-                                    !status.WasKeyDown && (ctrl || alt)) {
-                                  view->pressedKey = key;
-                                  view->pressedMods = (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0);
-                                  view->pressedAt = GetTickCount64();
-                                }
-                                bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
-                                // and Ctrl+F is agterm's Find, never WebView2's own find bar
-                                bool find = ctrl && !alt && !shift && key == 'F';
-                                // WebView2's own Ctrl+0 goes back to the factor the app last set, not to actual size
-                                if (ctrl && !alt && !shift && (key == '0' || key == VK_NUMPAD0) &&
-                                    (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
-                                  args->put_Handled(TRUE);
-                                  if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown) {
-                                    enqueue(view, 0, L"{\"agtermPageZoom\":1.0000}");
-                                  }
-                                  return S_OK;
-                                }
-                                if ((reload || find) && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
-                                  bool first = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && !status.WasKeyDown;
-                                  // the browser holds the next keys until Handled is set, so a script sent first focuses a text
-                                  // page's Find before them; through the host it came after a fast typist's first letters
-                                  if (first && find) focusFind(view);
-                                  args->put_Handled(TRUE);
-                                  if (first) {
-                                    enqueue(view, 0, find ? L"{\"agtermPageFind\":true}" : L"{\"agtermPageReload\":true}");
-                                  }
-                                  return S_OK;
-                                }
-                              }
-                              if (view->pageScripts && !view->keysOff) return S_OK;
-                              // a failed page whose document still has the focus hands it to the host on its next key
-                              if (view->keysOff) {
-                                args->put_Handled(TRUE);
-                                PostMessageW(view->host, kPageRefocus, 0, 0);
-                              }
-                              COREWEBVIEW2_KEY_EVENT_KIND kind{};
-                              UINT key = 0;
-                              COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
-                              if (FAILED(args->get_KeyEventKind(&kind)) || kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) return S_OK;
-                              args->get_VirtualKey(&key);
-                              args->get_PhysicalKeyStatus(&status);
-                              bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
-                              bool escape = key == VK_ESCAPE && !ctrl && !alt && !shift;
-                              bool period = key == VK_OEM_PERIOD && ctrl && !alt && !shift;
-                              if (!(escape || period)) return S_OK;
-                              args->put_Handled(TRUE);
-                              if (!status.WasKeyDown) enqueue(view, 0, L"{\"agtermPageEscape\":true}");
-                              return S_OK;
-                            })
-                            .Get(),
-                        &keyToken);
-                    controller->put_ZoomFactor(view->zoom);
-                    EventRegistrationToken zoomToken{};
-                    controller->add_ZoomFactorChanged(
-                        Callback<ICoreWebView2ZoomFactorChangedEventHandler>([view](ICoreWebView2Controller *sender, IUnknown *) -> HRESULT {
-                          double factor = 1;
-                          if (FAILED(sender->get_ZoomFactor(&factor)) || fabs(factor - view->zoom) < 0.001) return S_OK;
-                          wchar_t json[64];
-                          swprintf_s(json, L"{\"agtermPageZoom\":%.4f}", factor);
-                          enqueue(view, 0, json);
-                          return S_OK;
-                        }).Get(),
-                        &zoomToken);
-                    EventRegistrationToken gotFocusToken{}, lostFocusToken{};
-                    controller->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
-                                                 [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
-                                                   view->webFocused = true;
-                                                   // a click on a failed page gives its document the focus back
-                                                   if (view->keysOff) PostMessageW(view->host, kPageRefocus, 0, 0);
-                                                   return S_OK;
-                                                 })
-                                                 .Get(),
-                                             &gotFocusToken);
-                    controller->add_LostFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
-                                                  [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
-                                                    view->webFocused = false;
-                                                    return S_OK;
-                                                  })
-                                                  .Get(),
-                                              &lostFocusToken);
-                    // a page whose browser or renderer ended shows nothing live, and fails as a Mac page whose web
-                    // content process terminated does
-                    EventRegistrationToken processToken{};
-                    web->add_ProcessFailed(
-                        Callback<ICoreWebView2ProcessFailedEventHandler>(
-                            [view](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
-                              COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
-                              if (FAILED(args->get_ProcessFailedKind(&kind))) return S_OK;
-                              if (kind != COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED &&
-                                  kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) {
-                                return S_OK;
-                              }
-                              view->state = 2;
-                              wcscpy_s(view->error, kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
-                                                        ? L"the page's browser process ended"
-                                                        : L"the page's renderer process ended");
-                              changed(view);
-                              return S_OK;
-                            })
-                            .Get(),
-                        &processToken);
-                    EventRegistrationToken messageToken{};
-                    web->add_WebMessageReceived(
-                        Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-                            [view](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
-                              PWSTR json = nullptr;
-                              if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
-                                WideText wrapped;
-                                wrapped.add(L"{\"agtermPaths\":");
-                                if (filePaths(args, wrapped)) {
-                                  wrapped.add(L",\"message\":");
-                                  wrapped.add(json);
-                                  wrapped.add(L"}");
-                                  enqueue(view, 0, wrapped.text);
-                                } else {
-                                  enqueue(view, 0, json);
-                                }
-                                CoTaskMemFree(json);
-                              }
-                              return S_OK;
-                            })
-                            .Get(),
-                        &messageToken);
-                    // no WebView2 popup window, ever: the app decides the address as a Mac does (#600)
-                    EventRegistrationToken windowToken{};
-                    web->add_NewWindowRequested(
-                        Callback<ICoreWebView2NewWindowRequestedEventHandler>(
-                            [view](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
-                              args->put_Handled(TRUE);
-                              LPWSTR uri = nullptr;
-                              BOOL user = FALSE;
-                              args->get_IsUserInitiated(&user);
-                              if (FAILED(args->get_Uri(&uri)) || !uri) return S_OK;
-                              WideText request;
-                              request.add(L"{\"url\":");
-                              addJSONString(request, uri);
-                              request.add(user ? L",\"user\":true}" : L",\"user\":false}");
-                              enqueue(view, kNewWindowToken, request.text);
-                              CoTaskMemFree(uri);
-                              return S_OK;
-                            })
-                            .Get(),
-                        &windowToken);
-                    ComPtr<ICoreWebView2_2> web2;
-                    if (SUCCEEDED(web.As(&web2))) {
-                      EventRegistrationToken loadedToken{};
-                      web2->add_DOMContentLoaded(
-                          Callback<ICoreWebView2DOMContentLoadedEventHandler>(
-                              [view](ICoreWebView2 *, ICoreWebView2DOMContentLoadedEventArgs *) -> HRESULT {
-                                // a page with scripts off may skip the document-start copy; the theme script is idempotent
-                                if (view->themeScript && view->web) view->web->ExecuteScript(view->themeScript, nullptr);
-                                if (view->scripts && view->web) view->web->ExecuteScript(view->scripts, nullptr);
-                                return S_OK;
-                              })
-                              .Get(),
-                          &loadedToken);
-                    }
-                    web->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
-                    EventRegistrationToken requestToken{};
-                    ComPtr<ICoreWebView2Environment> requestEnv = env;
-                    web->add_WebResourceRequested(
-                        Callback<ICoreWebView2WebResourceRequestedEventHandler>(
-                            [view, requestEnv](ICoreWebView2 *, ICoreWebView2WebResourceRequestedEventArgs *args) -> HRESULT {
-                              if (view->servedHost[0] && holdServed(view, args)) return S_OK;
-                              if (!view->blockNetwork) return S_OK;
-                              COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
-                              args->get_ResourceContext(&context);
-                              if (context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) return S_OK;
-                              ComPtr<ICoreWebView2WebResourceResponse> refusal;
-                              requestEnv->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &refusal);
-                              args->put_Response(refusal.Get());
-                              return S_OK;
-                            })
-                            .Get(),
-                        &requestToken);
-                    EventRegistrationToken navToken{};
-                    web->add_NavigationCompleted(
-                        Callback<ICoreWebView2NavigationCompletedEventHandler>(
-                            [view](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
-                              BOOL success = FALSE;
-                              args->get_IsSuccess(&success);
-                              if (success) {
-                                view->state = 1;
-                                view->error[0] = 0;
-                                readLocation(view);
-                                if (view->findPending && view->web) view->web->ExecuteScript(kFocusFind, nullptr);
-                              } else {
-                                COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
-                                args->get_WebErrorStatus(&status);
-                                view->state = 2;
-                                swprintf_s(view->error, L"navigation failed (web error %d)", static_cast<int>(status));
-                              }
-                              view->findPending = false;
-                              changed(view);
-                              return S_OK;
-                            })
-                            .Get(),
-                        &navToken);
-                    // a history step, a fragment change or a title the page sets later reach the model too
-                    EventRegistrationToken historyToken{}, titleToken{};
-                    web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
-                                                [view](ICoreWebView2 *, IUnknown *) -> HRESULT {
-                                                  readLocation(view);
-                                                  changed(view);
-                                                  return S_OK;
-                                                })
-                                                .Get(),
-                                            &historyToken);
-                    web->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>(
-                                                      [view](ICoreWebView2 *, IUnknown *) -> HRESULT {
-                                                        readLocation(view);
-                                                        changed(view);
-                                                        return S_OK;
-                                                      })
-                                                      .Get(),
-                                                  &titleToken);
-                    if (view->pendingFile && view->pendingPath[0]) {
-                      wchar_t uri[MAX_PATH + 16];
-                      fileUri(uri, sizeof(uri) / sizeof(uri[0]), view->pendingPath);
-                      view->web->Navigate(uri);
-                    } else if (view->pendingUrl[0]) {
-                      view->web->Navigate(view->pendingUrl);
-                    } else if (view->pendingHtml) {
-                      view->web->NavigateToString(view->pendingHtml);
-                    }
-                    free(view->pendingHtml);
-                    view->pendingHtml = nullptr;
-                    if (view->wantsFocus && !view->keysOff && GetFocus() == view->host) {
-                      controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
-                    }
-                    return S_OK;
-                  })
-                  .Get());
-          if (FAILED(created)) fail(view, L"WebView2 controller failed", created);
-          return S_OK;
-        });
-    // a failure returned here never reaches the handler
-    HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, view->dataFolder[0] ? view->dataFolder : nullptr,
-                                                               nullptr, envHandler.Get());
-    if (FAILED(started)) fail(view, L"WebView2 environment failed", started);
+    if (comReady(view)) startBrowser(view);
     return 0;
+  }
+  if (msg == kBrowserGone) {
+    PageView *view = pageOf(hwnd);
+    if (!view || !view->controller) return 0;
+    view->controller->Close();
+    view->controller.Reset();
+    view->web.Reset();
+    view->env.Reset();
+    free(view->startScriptId);
+    free(view->themeScriptId);
+    view->startScriptId = view->themeScriptId = nullptr;
+    view->startFailed = true;
+    if (view->cardShown) InvalidateRect(hwnd, nullptr, TRUE);
+    return 0;
+  }
+  if (msg == WM_TIMER && wParam == kLateStartTimer && g_lateRelease[0] &&
+      GetFileAttributesW(g_lateRelease) == INVALID_FILE_ATTRIBUTES) {
+    return 0;
+  }
+  if (msg == WM_TIMER && (wParam == kStartTimer || wParam == kLateStartTimer)) {
+    KillTimer(hwnd, wParam);
+    PageView *view = pageOf(hwnd);
+    if (!view) return 0;
+    if (wParam == kLateStartTimer) { if (!view->controller) createEnvironment(view, view->lateAttempt); }
+    else if (view->starting && !view->controller) failStart(view, L"the browser did not start", HRESULT_FROM_WIN32(ERROR_TIMEOUT));
+    return 0;
+  }
+  if (msg == WM_PAINT) {
+    PageView *view = pageOf(hwnd);
+    if (!view || !view->cardShown) return DefWindowProcW(hwnd, msg, wParam, lParam);
+    PAINTSTRUCT paint{};
+    HDC dc = BeginPaint(hwnd, &paint);
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    view->cardButtonRect = shim::pageCardPaint(dc, client, static_cast<int>(GetDpiForWindow(hwnd)), cardOf(view)).button;
+    EndPaint(hwnd, &paint);
+    return 0;
+  }
+  if (msg == WM_SIZE) {
+    PageView *view = pageOf(hwnd);
+    if (view && view->cardShown) showCard(view);
+  }
+  if (msg == WM_LBUTTONUP) {
+    PageView *view = pageOf(hwnd);
+    POINT at{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+    if (view && view->cardShown && PtInRect(&view->cardButtonRect, at)) cardReload(view);
+    return 0;
+  }
+  if (msg == WM_GETOBJECT) {
+    PageView *view = pageOf(hwnd);
+    if (view && view->cardShown) {
+      if (LRESULT answer = nt_panel_access_object(hwnd, wParam, lParam)) return answer;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+  }
+  if (msg == NT_PANEL_ACT) {
+    PageView *view = pageOf(hwnd);
+    if (view && view->cardShown && wParam == 2 && static_cast<int64_t>(lParam) == view->cardGeneration)
+      cardReload(view);
+    return 0;
+  }
+  if (msg == WM_KILLFOCUS || msg == WM_SETFOCUS) {
+    PageView *view = pageOf(hwnd);
+    if (view && view->cardShown && view->cardFocus) InvalidateRect(hwnd, &view->cardButtonRect, TRUE);
+    if (msg == WM_KILLFOCUS) return DefWindowProcW(hwnd, msg, wParam, lParam);
   }
   if (msg == WM_ERASEBKGND) {
     PageView *view = pageOf(hwnd);
@@ -748,6 +944,19 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
     bool escape = wParam == VK_ESCAPE && !ctrl && !alt && !shift;
     bool period = wParam == VK_OEM_PERIOD && ctrl && !alt && !shift;
+    // Tab puts the keys on the card's one button and takes them off it again; Enter or Space there reloads
+    if (view->cardShown && msg == WM_KEYDOWN && !ctrl && !alt) {
+      if (wParam == VK_TAB) {
+        view->cardFocus = !view->cardFocus;
+        InvalidateRect(hwnd, nullptr, TRUE);
+        publishCard(view);
+        return 0;
+      }
+      if ((wParam == VK_RETURN || wParam == VK_SPACE) && view->cardFocus && !repeat) {
+        cardReload(view);
+        return 0;
+      }
+    }
     if (msg == WM_KEYDOWN && !repeat && (escape || period)) enqueue(view, 0, L"{\"agtermPageEscape\":true}");
     return 0;
   }
@@ -777,6 +986,7 @@ extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_
                               GetModuleHandleW(nullptr), nullptr);
   if (!host) return nullptr;
   auto *view = new PageView();
+  view->serial = ++g_nextSerial;
   view->parent = parentHwnd;
   view->host = host;
   view->persistent = mode == NT_PAGE_SAVED;
@@ -815,6 +1025,10 @@ extern "C" void nt_page_destroy(void *page) {
     free(view->startScriptId);
     free(view->themeScript);
     free(view->themeScriptId);
+    free(view->cardTitle);
+    free(view->cardDetail);
+    free(view->cardButton);
+    nt_panel_access_drop(host);
     while (view->messages) {
       PageMessage *message = view->messages;
       view->messages = message->next;
@@ -914,6 +1128,8 @@ extern "C" void nt_page_navigate_file(void *page, const uint16_t *path) {
     wchar_t uri[MAX_PATH + 16];
     fileUri(uri, sizeof(uri) / sizeof(uri[0]), view->pendingPath);
     view->web->Navigate(uri);
+  } else {
+    retryStart(view);
   }
 }
 
@@ -930,6 +1146,7 @@ extern "C" void nt_page_navigate_html(void *page, const uint16_t *html) {
   view->pendingUrl[0] = 0;
   free(view->pendingHtml);
   view->pendingHtml = _wcsdup(reinterpret_cast<const wchar_t *>(html));
+  retryStart(view);
 }
 
 extern "C" void nt_page_navigate_url(void *page, const uint16_t *url) {
@@ -942,6 +1159,7 @@ extern "C" void nt_page_navigate_url(void *page, const uint16_t *url) {
   wcscpy_s(view->pendingUrl, reinterpret_cast<const wchar_t *>(url));
   view->state = 0;
   if (view->web) view->web->Navigate(view->pendingUrl);
+  else retryStart(view);
 }
 
 extern "C" void nt_page_focus_find(void *page) {
@@ -1061,6 +1279,42 @@ extern "C" int32_t nt_page_go(void *page, int32_t delta) {
 extern "C" void nt_page_reload(void *page) {
   PageView *view = pageOf(static_cast<HWND>(page));
   if (view && view->web) view->web->Reload();
+  else if (view) retryStart(view);
+}
+
+extern "C" void nt_page_late_release(const uint16_t *path) {
+  lstrcpynW(g_lateRelease, path ? reinterpret_cast<const wchar_t *>(path) : L"", ARRAYSIZE(g_lateRelease));
+}
+
+extern "C" void nt_page_start_limit(uint32_t milliseconds, uint32_t lateStart) {
+  g_startLimit = milliseconds;
+  g_lateStart = lateStart;
+}
+
+extern "C" void nt_page_failure_card(void *page, const uint16_t *title, const uint16_t *detail, const uint16_t *button,
+                                     uint32_t foreground, uint32_t background) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  auto copy = [](wchar_t *&slot, const uint16_t *text) {
+    const wchar_t *wide = reinterpret_cast<const wchar_t *>(text);
+    if (slot && wide && !wcscmp(slot, wide)) return false;
+    if (!slot && !wide) return false;
+    free(slot);
+    slot = wide ? _wcsdup(wide) : nullptr;
+    return true;
+  };
+  bool changedText = copy(view->cardTitle, title);
+  changedText = copy(view->cardDetail, title ? detail : nullptr) || changedText;
+  changedText = copy(view->cardButton, title ? button : nullptr) || changedText;
+  bool changedLook = view->cardForeground != foreground || view->cardBackground != background;
+  view->cardForeground = foreground;
+  view->cardBackground = background;
+  if (changedText || changedLook || (view->cardTitle != nullptr) != view->cardShown) showCard(view);
+}
+
+extern "C" uint32_t nt_page_start_took(void *page) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  return view ? static_cast<uint32_t>(view->startTook) : 0;
 }
 
 extern "C" int32_t nt_page_history(void *page) {

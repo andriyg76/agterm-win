@@ -124,6 +124,12 @@ final class PageOverlayFrame {
     /// keysOff is upstream #1176's failed page (OverlayPage.keysOff).
     func keysOff(_ off: Bool) { page.keysOff(off) }
 
+    /// showFailure keeps the keys off a failed `overlay` and covers it with the failure card (WebOverlayPage.showFailure).
+    func showFailure(_ overlay: HtmlOverlay, keysOff off: Bool) {
+        keysOff(off)
+        web?.showFailure(overlay.loadState == .failed ? overlay.loadError ?? "" : nil)
+    }
+
     var hasFocus: Bool {
         guard let window, let focused = GetFocus() else { return false }
         return focused == window || IsChild(window, focused)

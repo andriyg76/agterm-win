@@ -2229,8 +2229,20 @@ final class NativeShell {
         let waiting = Task { @MainActor in await self.pickController.pick(pick) }
         for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
         interactionsChanged(follow: false)
-        guard let picked = await waiting.value else { busy(); return nil }
+        guard let picked = await waiting.value else {
+            log("native shell: pick refused: another picker or dialog holds the window")
+            busy()
+            return nil
+        }
         return picked.result == .picked ? picked : nil
+    }
+
+    /// focusedClass names the window class holding the keyboard, for a log line that says where focus went.
+    static func focusedClass() -> String {
+        guard let focus = GetFocus() else { return "nothing" }
+        var name = [WCHAR](repeating: 0, count: 64)
+        let count = GetClassNameW(focus, &name, Int32(name.count))
+        return count > 0 ? String(decoding: name.prefix(Int(count)), as: UTF16.self) : "a window"
     }
 
     /// canExposeWindow is whether Show to Other Hosts acts on this window: any but a server window whose catalog its
@@ -2956,7 +2968,7 @@ final class NativeShell {
                 if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(session.id) }
                 page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                                  strip: pageStrip(page.page), colors: stripColors)
-                page.frame.keysOff(page.page.loadState == .failed)
+                page.frame.showFailure(page.page, keysOff: page.page.loadState == .failed)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue
             }
@@ -2987,7 +2999,8 @@ final class NativeShell {
             if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(sessionID) }
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                              strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
-            page.frame.keysOff((serverPageOverlays[sessionID]?.page ?? page.page).loadState == .failed)
+            let overlay = serverPageOverlays[sessionID]?.page ?? page.page
+            page.frame.showFailure(overlay, keysOff: overlay.loadState == .failed)
             if shown { remoteEnabled = false }
         }
         for id in Array(huds.keys) where hudStore(id)?.session(withID: id)?.hudActive != true { dropHudPanel(id) }
@@ -3471,6 +3484,7 @@ final class NativeShell {
             self?.pageEscape(self?.server(of: sessionID)?.remote.store.escapeAction(pageID), page: pageID, session: sessionID)
         }
         frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.web?.onFailureReload = { [weak self] in _ = self?.reloadPage(sessionID, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
         var overlay = slot.page
@@ -3663,7 +3677,7 @@ final class NativeShell {
         guard var slot = serverPageOverlays[sessionID], let server = server(of: sessionID) else { return }
         var page = slot.page
         page.loadState = slot.frame.loadState()
-        if let error = slot.frame.loadError() { page.loadError = error }
+        page.loadError = slot.frame.loadError()
         if page.loadState == .loaded {
             let history = slot.frame.history
             page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
@@ -5169,11 +5183,12 @@ final class NativeShell {
         focus()
     }
 
-    func closePalette(refocus: Bool) {
+    func closePalette(refocus: Bool, why: String = "closed") {
         guard paletteMode != nil || pickPalette != nil else { return }
         let cancelled = pickPalette.map { pick in pickController.pending?.id == pick.id } == true
         let headingsDone = paletteMode == .headings ? headingsPalette?.done : nil
         headingsPalette = nil
+        if cancelled { log("native shell: palette cancels pick \(pickPalette?.id ?? ""): \(why)") }
         pickPalette = nil
         paletteMode = nil
         paletteRows = []
@@ -5721,7 +5736,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.paletteRun(Int(Int32(truncatingIfNeeded: wParam)))
             return 0
         case UINT(NT_PALETTE_CLOSE):
-            shell.closePalette(refocus: wParam == 0)
+            shell.closePalette(refocus: wParam == 0, why: wParam == 0 ? "Esc" : "focus moved to \(NativeShell.focusedClass())")
             return 0
         case UINT(NT_FIND_NEXT):
             shell.findNext(newer: wParam != 0)
@@ -6455,7 +6470,7 @@ extension NativeShell: NativeControlHost {
         var page = slot.page
         let state = slot.frame.loadState()
         page.loadState = state
-        if let error = slot.frame.loadError() { page.loadError = error }
+        page.loadError = slot.frame.loadError()
         if state == .loaded {
             let history = slot.frame.history
             page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
@@ -6544,6 +6559,7 @@ extension NativeShell: NativeControlHost {
         let pageID = page.id
         frame.page.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
         frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
+        frame.web?.onFailureReload = { [weak self] in _ = self?.reloadPage(id, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
         return frame
