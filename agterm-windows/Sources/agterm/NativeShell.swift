@@ -6902,17 +6902,17 @@ extension NativeShell: NativeControlHost {
             removeServerOverlay(id, frame: slot.frame, notifyOrigin: serverOverlayOriginNotify(id))
             return
         }
+        if let review = reviewBridge(id) {
+            // a review page closes as its review ends, here or on its server, which asks first when it holds anything
+            review.cancel()
+            return
+        }
         if let slot = serverPageOverlays[id] {
             if let origin = slot.page.replicaOf?.uuidString {
                 server(of: id)?.remote.store.closeReplicaPage(origin, forSession: id)
             } else {
                 removeServerViewerPage(id, frame: slot.frame)
             }
-            return
-        }
-        if let review = reviewPages[id] {
-            // a review page closes as its review ends, which asks first when it holds anything
-            review.cancel()
             return
         }
         if let page = locals.first(where: { $0.id == id })?.pageOverlay {
