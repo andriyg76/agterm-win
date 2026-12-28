@@ -302,7 +302,7 @@ $shellCases["review-notes-shots"] = {
     $cards = Join-Path $paths.Docs "cards.json"
     Set-Content -Path $cards -Encoding utf8 -Value ('[{"kind":"question","lines":"3","text":"Where should the cache live?","options":[' +
         '{"label":"LocalAppData","description":"per user, not roamed","recommended":true},{"label":"Roaming"},{"label":"Next to the app"}]},' +
-        '{"kind":"remark","lines":"11","text":"The second instance is the one that worries me."}]')
+        '{"kind":"remark","lines":"12","text":"The second instance is the one that worries me."}]')
     $diffCards = Join-Path $paths.Docs "diff-cards.json"
     Set-Content -Path $diffCards -Encoding utf8 -Value '[{"kind":"question","path":"store.swift","side":"new","lines":"4","text":"Should load throw?","options":[{"label":"Yes","recommended":true},{"label":"Return nil"}]}]'
     $failures = @()
