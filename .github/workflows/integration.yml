@@ -71,7 +71,8 @@ jobs:
           if ($env:SHA -and $env:SHA -ne $env:GITHUB_SHA) {
             git fetch -q --depth 1 origin $env:SHA
             if ($LASTEXITCODE) { throw "git fetch $env:SHA failed" }
-            git archive -o (Join-Path $env:RUNNER_TEMP "tests.zip") $env:SHA agterm-windows/tests
+            # the page cases show the repository's own sources and docs
+            git archive -o (Join-Path $env:RUNNER_TEMP "tests.zip") $env:SHA agterm-windows docs README.md
             if ($LASTEXITCODE) { throw "git archive $env:SHA failed" }
             Expand-Archive (Join-Path $env:RUNNER_TEMP "tests.zip") (Join-Path $env:RUNNER_TEMP "tree")
             $cases = Join-Path $env:RUNNER_TEMP "tree\agterm-windows\tests\integration"
