@@ -395,15 +395,19 @@ $shellCases["review-step-back"] = {
 
 # Stop-PageChannel ends the helpers carrying this window's page channels, the transport of a dropped connection: only the
 # app's own children, so no other program's page-serve goes with them
+function Get-PageChannels($Shell) {
+    @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($Shell.Process.Id)" | ? { $_.CommandLine -match 'page-serve' } | % { $_.ProcessId })
+}
+
 function Stop-PageChannel($Shell) {
-    $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($Shell.Process.Id)" | ? { $_.CommandLine -match 'page-serve' })
-    foreach ($helper in $helpers) { Stop-Process -Id $helper.ProcessId -Force -ErrorAction SilentlyContinue }
-    $helpers.Count
+    $helpers = Get-PageChannels $Shell
+    foreach ($helper in $helpers) { Stop-Process -Id $helper -Force -ErrorAction SilentlyContinue }
+    $helpers
 }
 
 # Invoke-ServerReview: an agterm-server session's review shows in its window, in a dark and a light theme; a note typed
-# there and review commands run here reach the server; a connection dropped while a note is half typed leaves the review
-# on the server with every saved note, and the window shows it again when it reconnects
+# there and review commands run here reach the server; a page channel dropped while a note is half typed leaves the review
+# on the server with every saved note, and the page comes back over a new channel, as it does after the window reconnects
 function Invoke-ServerReview($Shell, $Backend) {
     $state = $Shell.State
     $open = Open-ServerWindow $Shell $Backend.Name
@@ -449,9 +453,11 @@ function Invoke-ServerReview($Shell, $Backend) {
     $saved = & $notes $review
     if (-not (& $type "half typed")) { $failures += "the page could not take the keyboard again" }
     Start-Sleep -Milliseconds 300
-    $stopped = Stop-PageChannel $Shell
-    if ($stopped -lt 1) { $failures += "no page channel helper ran under the app" }
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the page outlived its dropped channel" }
+    $stopped = @(Stop-PageChannel $Shell)
+    if ($stopped.Count -lt 1) { $failures += "no page channel helper ran under the app" }
+    # the server still shows the review, so the window opens it again over a new channel
+    $again = { @(Get-PageChannels $Shell | ? { $stopped -notcontains $_ }).Count -gt 0 -and (& $shown) }
+    if (-not (Wait-Until $again 20)) { $failures += "the page never came back over a new channel after its channel dropped" }
     $kept = & $show $review
     if ($kept.state -ne "open") { $failures += "the dropped connection ended the server's review: $($kept | ConvertTo-Json -Compress -Depth 8)" }
     $lost = @($saved | ? { (& $notes $review) -notcontains $_ })
