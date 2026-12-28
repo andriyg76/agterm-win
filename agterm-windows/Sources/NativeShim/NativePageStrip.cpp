@@ -22,7 +22,8 @@ int textWidth(HDC dc, const wchar_t *text) {
 }
 
 // label draws the identity and, after a dim dot, the title, centred in `area`; the identity keeps its width first and
-// gives up the middle of its text, the title its end
+// gives up the middle of its text, the title its end. With `title_first` the title comes first in the text color and the
+// identity after it dimmed, still keeping its width first.
 void label(HDC dc, const nt_page_strip &strip, RECT area) {
     auto identity = reinterpret_cast<const wchar_t *>(strip.identity);
     auto title = reinterpret_cast<const wchar_t *>(strip.title);
@@ -39,18 +40,34 @@ void label(HDC dc, const nt_page_strip &strip, RECT area) {
     const int total = shownIdentity + (withTitle ? dotWidth + shownTitle : 0);
     int left = area.left + (available - total) / 2;
     const UINT line = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
-    SetTextColor(dc, strip.text);
-    RECT rect{left, area.top, left + shownIdentity, area.bottom};
-    DrawTextW(dc, identity, -1, &rect, line | DT_LEFT | (shownIdentity < identityWidth ? DT_PATH_ELLIPSIS : 0));
-    if (!withTitle) return;
-    left += shownIdentity;
-    SetTextColor(dc, strip.separator);
-    rect = RECT{left, area.top, left + dotWidth, area.bottom};
-    DrawTextW(dc, dot, -1, &rect, line | DT_LEFT);
-    left += dotWidth;
-    SetTextColor(dc, strip.title_color);
-    rect = RECT{left, area.top, left + shownTitle, area.bottom};
-    DrawTextW(dc, title, -1, &rect, line | DT_LEFT | DT_END_ELLIPSIS);
+    auto identityPart = [&](COLORREF color) {
+        SetTextColor(dc, color);
+        RECT rect{left, area.top, left + shownIdentity, area.bottom};
+        DrawTextW(dc, identity, -1, &rect, line | DT_LEFT | (shownIdentity < identityWidth ? DT_PATH_ELLIPSIS : 0));
+        left += shownIdentity;
+    };
+    auto titlePart = [&](COLORREF color) {
+        SetTextColor(dc, color);
+        RECT rect{left, area.top, left + shownTitle, area.bottom};
+        DrawTextW(dc, title, -1, &rect, line | DT_LEFT | DT_END_ELLIPSIS);
+        left += shownTitle;
+    };
+    auto dotPart = [&] {
+        SetTextColor(dc, strip.separator);
+        RECT rect{left, area.top, left + dotWidth, area.bottom};
+        DrawTextW(dc, dot, -1, &rect, line | DT_LEFT);
+        left += dotWidth;
+    };
+    if (!withTitle) return identityPart(strip.text);
+    if (strip.title_first) {
+        titlePart(strip.text);
+        dotPart();
+        identityPart(strip.title_color);
+    } else {
+        identityPart(strip.text);
+        dotPart();
+        titlePart(strip.title_color);
+    }
 }
 
 }  // namespace

@@ -327,6 +327,20 @@ $shellCases["dashboard-cards"] = {
     Save-Snapshot $Shell "dashboard-cards-entered"
     Invoke-Ctl $state @("session", "status", "idle", "--target", $a) | Out-Null
     Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
+
+    Note "a titled page over the idle shell: its card's cover names the title, then the page's file dimmed"
+    Invoke-Ctl $state @("session", "overlay", "open", "--html", (Join-Path $overlayFixtures "overlay-page.html"), "--target", $c) | Out-Null
+    if (-not (Wait-Until { $p = (Get-Node $state $c).htmlOverlays; if ($p -and $p[0].title) { $p } } 30)) { $failures += "the page over the idle shell never reported its title" }
+    else {
+        Invoke-Ctl $state @("dashboard", $a, $b, $c) | Out-Null
+        if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers } 5)) { $failures += "the dashboard with the page did not open" }
+        else {
+            Start-Sleep -Milliseconds 300
+            Save-Snapshot $Shell "dashboard-cards-page"
+        }
+        Invoke-Ctl $state @("dashboard", "--close") | Out-Null
+    }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $c) | Out-Null
     $failures
 }
 

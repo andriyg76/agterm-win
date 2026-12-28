@@ -62,9 +62,11 @@ public enum PageStrip {
         public let faces: [Button: Face]
         /// alarm shows the title as a problem the user has to see.
         public let alarm: Bool
+        /// titleFirst puts a page's title before its identity, which is then dimmed (upstream cc06e1871).
+        public let titleFirst: Bool
 
         public init(identity: String, title: String?, leading: [Button] = [], trailing: [Button], disabled: Set<Button> = [],
-                    faces: [Button: Face] = [:], alarm: Bool = false) {
+                    faces: [Button: Face] = [:], alarm: Bool = false, titleFirst: Bool = false) {
             self.identity = identity
             self.title = title
             self.leading = leading
@@ -72,6 +74,7 @@ public enum PageStrip {
             self.disabled = disabled
             self.faces = faces
             self.alarm = alarm
+            self.titleFirst = titleFirst
         }
 
         /// buttons are every button in layout order, as `Layout.buttons` spans them.
@@ -99,8 +102,10 @@ public enum PageStrip {
     /// content is what `page`'s strip shows, nil for a chromeless page; `hideShown` follows the title bar's overlays button.
     public static func content(_ page: HtmlOverlay, hideShown: Bool) -> Content? {
         guard !page.chromeless else { return nil }
-        let identity = page.identity
-        let title = page.current?.title.flatMap { $0.isEmpty || $0 == identity ? nil : $0 }
+        var identity = page.identity
+        var title = page.current?.title.flatMap { $0.isEmpty || $0 == identity ? nil : $0 }
+        // a titled page on this machine or its network shows its title alone
+        if page.isLocalSite, let shown = title { (identity, title) = (shown, nil) }
         var trailing: [Button] = []
         if page.navigation {
             switch page.source {
@@ -115,7 +120,7 @@ public enum PageStrip {
         if page.current?.canGoBack != true { disabled.insert(.back) }
         if page.current?.canGoForward != true { disabled.insert(.forward) }
         return Content(identity: identity, title: title, leading: page.navigation ? [.back, .forward, .reload] : [],
-                       trailing: trailing, disabled: page.navigation ? disabled : [])
+                       trailing: trailing, disabled: page.navigation ? disabled : [], titleFirst: true)
     }
 
     /// height is the strip and the rule under it in pixels at `dpi`; the rule is the strip's last pixel row.

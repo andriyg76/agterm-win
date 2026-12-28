@@ -29,6 +29,10 @@
   scrolling on its own. While a screen reader runs, a markdown file opens in the browser page as before, which a screen
   reader can move through by heading. A patch still opens as before.
 
+- **A page's title comes before its address** (upstream 0.50). The strip over a page shows the page's own title first
+  and its file or address dimmed after it; a long title is cut before the address. A titled page on this PC or the local
+  network shows only its title. A dashboard card covered by a page shows the title, then the address under it.
+
 - **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
   first two levels, as on the Mac.
 

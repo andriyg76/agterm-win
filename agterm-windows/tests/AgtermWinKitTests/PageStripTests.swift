@@ -9,12 +9,15 @@ struct PageStripTests {
         #expect(PageStrip.content(page, hideShown: true) == nil)
     }
 
-    @Test func theIdentityNamesThePageAndTheTitleFollowsDimmed() {
+    @Test func theTitleComesFirstAndALocalSiteShowsItAlone() {
         var page = HtmlOverlay(source: .file(path: #"C:\work\report.html"#, grantRoot: nil))
-        #expect(PageStrip.content(page, hideShown: false) == PageStrip.Content(identity: "report.html", title: nil, trailing: [.close]))
+        #expect(PageStrip.content(page, hideShown: false) == PageStrip.Content(identity: "report.html", title: nil, trailing: [.close], titleFirst: true))
         page.current = HtmlPageInfo(page: #"C:\work\notes.html"#, title: "Quarterly report", canGoBack: true, canGoForward: false)
         #expect(PageStrip.content(page, hideShown: false)?.identity == "notes.html")
         #expect(PageStrip.content(page, hideShown: false)?.title == "Quarterly report")
+        var local = HtmlOverlay(source: .url(URL(string: "http://localhost:3000/")!))
+        local.current = HtmlPageInfo(page: "http://localhost:3000/", title: "Dev server", canGoBack: false, canGoForward: false)
+        #expect(PageStrip.content(local, hideShown: false).map { [$0.identity, $0.title] } == ["Dev server", nil])
     }
 
     @Test func aTitleThatRepeatsTheIdentityIsLeftOut() {
