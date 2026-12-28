@@ -12,7 +12,7 @@ final class PageServeProcessTransport: PageServeTransport, @unchecked Sendable {
 
     @MainActor
     static func start(host: RemoteHost, token: String) throws -> PageServeProcessTransport {
-        PageServeProcessTransport(try host.start(try RemoteSession.pageServeCommand(host: host.name, token: token), captureErrors: true))
+        PageServeProcessTransport(try host.start(try RemoteSession.pageServeCommand(host: host.name, token: token), captureErrors: false))
     }
 
     func start(onLine: @escaping @MainActor (Data) -> Void, onClose: @escaping @MainActor () -> Void) {
