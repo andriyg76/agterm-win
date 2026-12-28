@@ -1155,7 +1155,7 @@ final class NativeShell {
             return (server(of: id)?.remote.session(id) ?? local(id)?.stored)?.relayWindow
         }
         terminal.pasteHud = { [unowned self, unowned terminal] in
-            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
+            NativeRemoteAttachHud.paste(host: self, session: paneOrigin(terminal)?.session) { [weak self] in
                 self?.present(.notice($0))
             }
         }
@@ -6546,7 +6546,7 @@ extension NativeShell: NativeControlHost {
             Task { @MainActor in _ = await frame?.web?.execute(script) }
         }, refuse: { [weak self] reason in
             guard let self else { return }
-            NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
+            NativeRemoteAttachHud.paste(host: self, session: id) { [weak self] in self?.present(.notice($0)) }.fail(reason)
         })
     }
 

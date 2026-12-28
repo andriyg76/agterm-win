@@ -115,6 +115,8 @@ public enum NativeRemoteAttach {
     public static let errorSeconds: Double = 5
     /// progressSeconds makes a progress panel timed, so a soft-closed session drops it.
     public static let progressSeconds: Double = 30
+    /// pasteSeconds is a paste's: its copy may run for minutes and closes the panel itself (upstream 82f4ca2b6).
+    public static let pasteSeconds: Double = 600
 }
 
 /// NativeRemoteAttachHud owns an attach's progress and error panels over a local session, as macOS `RemoteAttachHud`:
@@ -125,19 +127,27 @@ public final class NativeRemoteAttachHud {
     private let host: NativeControlHost
     private var session: UUID?
     private let action: String
+    private let progressSeconds: Double
     private let notify: (String) -> Void
     private var owned: Int?
     private static var failed: [UUID: Int] = [:]
 
-    public init(host: NativeControlHost, session: UUID?, action: String = "Attach Remote", notify: @escaping (String) -> Void) {
+    public init(host: NativeControlHost, session: UUID?, action: String = "Attach Remote",
+                progressSeconds: Double = NativeRemoteAttach.progressSeconds, notify: @escaping (String) -> Void) {
         self.host = host
         self.session = session
         self.action = action
+        self.progressSeconds = progressSeconds
         self.notify = notify
     }
 
+    /// paste is a paste's panel, timed by `pasteSeconds`.
+    public static func paste(host: NativeControlHost, session: UUID?, notify: @escaping (String) -> Void) -> NativeRemoteAttachHud {
+        NativeRemoteAttachHud(host: host, session: session, action: "Paste", progressSeconds: NativeRemoteAttach.pasteSeconds, notify: notify)
+    }
+
     public func progress(_ text: String) {
-        open(HudSpec(message: message(text), spinner: .bar, hideAfter: NativeRemoteAttach.progressSeconds), error: false)
+        open(HudSpec(message: message(text), spinner: .bar, hideAfter: progressSeconds), error: false)
     }
 
     public func close() {
