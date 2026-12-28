@@ -3268,7 +3268,7 @@ final class NativeShell {
     }
 
     func reviewChanged(_ id: Foundation.UUID?, opened: Bool) {
-        if opened, let id, let session = localStore.session(withID: id), !localStore.snoozeHoldsDelivery(session),
+        if opened, let id, let session = reviewStore.session(withID: id) ?? localStore.session(withID: id), !reviewStore.snoozeHoldsDelivery(session),
            let sound = settings.blockedStatusSound {
             StatusSoundPlayer.shared.play(sound, source: "review.open")
         }
