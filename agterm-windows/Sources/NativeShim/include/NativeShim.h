@@ -623,6 +623,11 @@ void nt_page_serve_host(void *page, const uint16_t *host);
 /// nt_page_served_scripts set to 0 answers every later served document with `script-src 'none'`: a page opened without
 /// --js runs none of its own scripts, as on a Mac, while agterm's injected ones still run.
 void nt_page_served_scripts(void *page, int32_t on);
+/// nt_page_lock set to 1 lets the page load only https://HOST/ of nt_page_serve_host and data:, navigate only there, load one
+/// about:srcdoc frame per document, open no window and download nothing, and drops a message from any other source.
+void nt_page_lock(void *page, int32_t on);
+/// nt_page_post sends `json` to the page's document as a chrome.webview message event.
+void nt_page_post(void *page, const uint16_t *json);
 /// nt_page_respond answers held request `resource`: `data` as `mime` for status 200, else an empty refusal with `status`.
 void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_t *mime, const uint8_t *data, int32_t length);
 
