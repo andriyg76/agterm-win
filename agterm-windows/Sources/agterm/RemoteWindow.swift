@@ -67,9 +67,21 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// hosts (#763, NativeOrigin+Relay).
     private var relayed: [UUID: RelayedPresentationState] = [:]
     private var ticking: Task<Void, Never>?
-    /// viewStateFile keeps what this window detached, its workspace folders and its rows' snoozes, as a Mac's window
-    /// library does; the rest of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
+    /// viewStateFile keeps what this window detached, its workspace folders, focus and filter, its rows' snoozes and its
+    /// panes' leads, as a Mac's window library does; the rest of a Mac's remote view state (fonts, ratios, folds) is not
+    /// kept on Windows.
     private let viewStateFile: URL
+    /// restartLeads are the saved leads each pane's first attach after a restart takes back (#851); kept apart from the
+    /// mirror's view, whose `apply` would also reset the row's context, font and fold.
+    private var restartLeads: [Foundation.UUID: String] = [:]
+    /// savedLeads are the leads the view file last got, so a lead change writes only when one moved.
+    private var savedLeads: [Foundation.UUID: String] = [:]
+    private var leadSavePending = false
+    /// savedFocus and savedSessionLeads are what the file last got, kept by a save made while no catalog is mirrored,
+    /// whose store has no workspaces or panes to read them from.
+    private var savedFocus: (workspaces: [Foundation.UUID], filter: Bool) = ([], false)
+    private var savedSessionLeads: [Foundation.UUID: [Foundation.UUID: String]] = [:]
+    private static let viewWriter = DispatchQueue(label: "agterm.remote-view-state")
 
     /// `claimOnOpen` is a user's open, whose first rows take the lead on a Mac origin; a relaunch or reconnect never claims.
     init(key: String, stateDirectory: URL, claimOnOpen: Bool = false, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
@@ -88,10 +100,16 @@ final class RemoteWindow: RemoteCatalogEffects {
                          controlEventSink: controlEventSink, paneFinalizer: nil)
         viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
         let saved = (try? Data(contentsOf: viewStateFile)).flatMap { try? JSONDecoder().decode(RemoteWindowViewState.self, from: $0) }
+        restartLeads = Self.leads(saved?.sessions)
+        savedSessionLeads = (saved?.sessions ?? [:]).compactMapValues(\.leads)
+        savedFocus = (saved?.focusedWorkspaces ?? [], saved?.workspaceFilter ?? false)
+        savedLeads = restartLeads
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
                                      viewState: RemoteWindowViewState(sessions: Self.snoozes(saved?.sessions),
                                                                       detachedSessions: saved?.detachedSessions ?? [],
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
+                                                                      focusedWorkspaces: saved?.focusedWorkspaces ?? [],
+                                                                      workspaceFilter: saved?.workspaceFilter ?? false,
                                                                       workspaceDirectories: saved?.workspaceDirectories ?? [:]),
                                      originWindow: parts.origin, claimOnOpen: claimOnOpen)
         // the panel is this PC's own, kept with the window's view state as a Mac's remote window keeps it
@@ -114,6 +132,33 @@ final class RemoteWindow: RemoteCatalogEffects {
         }
         logins.onChange = { [weak self] in self?.changed() }
         watchSnoozes()
+        watchLeads()
+        watchFocus()
+    }
+
+    private static func leads(_ views: [Foundation.UUID: RemoteWindowViewState.SessionView]?) -> [Foundation.UUID: String] {
+        (views ?? [:]).values.reduce(into: [:]) { $0.merge($1.leads ?? [:]) { _, new in new } }
+    }
+
+    /// watchLeads saves the view state soon after a pane's lead moves, merging the changes of one turn into one write,
+    /// so a lead taken just before agterm-win is killed is still on disk.
+    private func watchLeads() {
+        withObservationTracking {
+            _ = ZmxLeadBook.shared.states
+        } onChange: {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if !leadSavePending {
+                    leadSavePending = true
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        leadSavePending = false
+                        if Self.leads(RemoteWindowViewState.capture(from: store).sessions) != savedLeads { saveViewState() }
+                    }
+                }
+                watchLeads()
+            }
+        }
     }
 
     /// snoozes keeps each snoozed row's snooze and its context, which restoring the view sets back on the row.
@@ -121,6 +166,20 @@ final class RemoteWindow: RemoteCatalogEffects {
         (views ?? [:]).compactMapValues { view in
             view.snooze == nil && view.snoozeWaiting != true ? nil
                 : RemoteWindowViewState.SessionView(context: view.context, snooze: view.snooze, snoozeWaiting: view.snoozeWaiting)
+        }
+    }
+
+    /// watchFocus saves the view state whenever the window's focus set or filter changes, so a server window opens again
+    /// with the workspaces it showed (#336).
+    private func watchFocus() {
+        withObservationTracking {
+            _ = store.focusedWorkspaceIDs
+            _ = store.focusEnabled
+        } onChange: {
+            Task { @MainActor [weak self] in
+                self?.saveViewState()
+                self?.watchFocus()
+            }
         }
     }
 
@@ -240,6 +299,10 @@ final class RemoteWindow: RemoteCatalogEffects {
 
     /// stop ends the catalog stream and every presentation stream, as the server's window closes.
     func stop() {
+        // bounded, so a stalled disk never holds the window's close or quit
+        let drained = DispatchSemaphore(value: 0)
+        Self.viewWriter.async { drained.signal() }
+        if drained.wait(timeout: .now() + 2) == .timedOut { log(.warn, "remote \(host.name): the view state was still being written at close") }
         client.stop()
         for id in Array(presenters.keys) { stopPresentation(id) }
         ticking?.cancel()
@@ -253,7 +316,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     // MARK: RemoteCatalogEffects
 
     func attachCommand(host _: String, pane: CatalogPane, claim: Bool) -> String {
-        let lead = ZmxLeadAttachment(claim: claim, reclaim: claim ? nil : ZmxLeadBook.shared.pendingReclaim(pane: pane.identity))
+        let restart = restartLeads.removeValue(forKey: pane.identity)
+        let lead = ZmxLeadAttachment(claim: claim, reclaim: claim ? nil : ZmxLeadBook.shared.pendingReclaim(pane: pane.identity) ?? restart)
         guard let line = attachLine(pane, lead: lead) else { return "cmd.exe /k echo agterm: cannot attach \(pane.daemon)" }
         ZmxLeadBook.shared.begin(lead, pane: pane.identity)
         return line
@@ -512,22 +576,42 @@ final class RemoteWindow: RemoteCatalogEffects {
         changed()
     }
 
-    /// saveViewState writes what this PC keeps of the window: its detached rows, workspace folders and sidebar panel.
+    /// saveViewState writes what this PC keeps of the window: its detached rows, workspace folders, focus, filter and
+    /// sidebar panel.
     func saveViewState() {
         let captured = RemoteWindowViewState.capture(from: store)
-        var kept = RemoteWindowViewState(sessions: Self.snoozes(captured.sessions),
+        var sessions = Self.snoozes(captured.sessions)
+        for (id, view) in captured.sessions {
+            guard let leads = view.leads else { continue }
+            sessions[id, default: RemoteWindowViewState.SessionView()].leads = leads
+        }
+        var kept = RemoteWindowViewState(sessions: sessions,
                                          detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
+                                         focusedWorkspaces: captured.focusedWorkspaces, workspaceFilter: captured.workspaceFilter,
                                          workspaceDirectories: captured.workspaceDirectories)
         kept.sidebarPanel = store.sidebarPanelSnapshot
-        do {
-            try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)
-        } catch {
-            log(.error, "remote \(host.name): saving the view state failed: \(error)")
+        // before its catalog the store has no workspaces or panes, so what the file had stays for the catalog to apply
+        if !store.catalogMirrored {
+            kept.focusedWorkspaces = savedFocus.workspaces
+            kept.workspaceFilter = savedFocus.filter
+            for (id, leads) in savedSessionLeads { kept.sessions[id, default: RemoteWindowViewState.SessionView()].leads = leads }
         }
+        savedFocus = (kept.focusedWorkspaces, kept.workspaceFilter)
+        savedSessionLeads = kept.sessions.compactMapValues(\.leads)
+        savedLeads = Self.leads(kept.sessions)
+        let file = viewStateFile, name = host.name
+        guard let data = try? JSONEncoder().encode(kept) else { return log(.error, "remote \(name): encoding the view state failed") }
+        let write = { @Sendable in
+            do { try data.write(to: file, options: .atomic) } catch { log(.error, "remote \(name): saving the view state failed: \(error)") }
+        }
+        // off the main thread, so a slow disk never stalls the window; stop waits for what is queued
+        Self.viewWriter.async(execute: write)
     }
 
     func catalogStateChanged(_ state: RemoteCatalogMirror.State) {
         log("catalog state: \(state)")
+        // as the mirror's armed leads: only the panes of the first snapshot take back a lead saved before the open
+        if state == .connected { restartLeads = [:] }
         if state == .connected, reconnectPausedStreams { reconnectWaitingStreams() }
         changed()
         NativeOrigin.shared.serverCatalogStateChanged(key, state)

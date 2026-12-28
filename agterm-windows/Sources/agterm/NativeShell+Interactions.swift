@@ -30,7 +30,7 @@ extension NativeShell {
         SessionPickBook.shared.drain(pickController)
         if let pending = pickController.pending {
             if pickPalette?.id != pending.id {
-                closePalette(refocus: false)
+                closePalette(refocus: false, why: "replaced by another pick")
                 openPickPalette(pending)
             }
         } else if pickPalette != nil {

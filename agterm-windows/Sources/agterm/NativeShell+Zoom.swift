@@ -70,7 +70,7 @@ extension NativeShell {
         if let target = zoom.target, !zoomAvailable(target) { zoom.clear() }
         if case let .session(id, _)? = zoom.target {
             if dashboard != nil { closeDashboard(refocus: false) }
-            closePalette(refocus: false)
+            closePalette(refocus: false, why: "zoom")
             ShowWindow(findBar, SW_HIDE)
             if selected != id { select(id) }
         }
