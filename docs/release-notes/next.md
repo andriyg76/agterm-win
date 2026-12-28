@@ -47,6 +47,10 @@
 
 ## Fixes
 
+- **Updating agterm no longer turns ssh:// links or the default terminal back on.** The installer ticked again what
+  an earlier install chose, so an update, a silent one through winget too, made agterm the ssh:// handler or Windows'
+  default terminal again after you had turned it off in Settings. Now both start ticked only while agterm holds them,
+  and unticking them at an update changes nothing: Settings turns them off.
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show
   "Reconnecting…" and an error before saying that the session ended, since the server still listed it for up to a second
   or two.

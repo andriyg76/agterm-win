@@ -3,6 +3,8 @@
 ; Silent install for winget and the Store: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; /CHANNEL=winget|choco names the install channel Check for Updates follows; without it the channel is github
 ; /TASKS=icon<color> (iconemerald, iconblue, iconterracotta, iconred, iconcrimson, iconnavy, iconocean, iconlime) picks the app icon; without it the icon is indigo
+; sshlinks and defaultterminal start ticked only while agterm holds that registration now, whatever an earlier install
+; chose (Wanted); /TASKS or /MERGETASKS naming one decides it instead
 
 #ifndef AppVersion
   #error pass /DAppVersion
@@ -87,18 +89,18 @@ Name: "sshlinks"; Description: "Open ssh:// links in agterm"; GroupDescription: 
 Name: "defaultterminal"; Description: "Open console programs in agterm (Windows' default terminal)"; GroupDescription: "System:"; Flags: unchecked
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueData: "agterm ssh link"; Flags: uninsdeletekey; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\Classes\agterm.ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\Classes\agterm.ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "agterm"; Flags: uninsdeletekey; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "A simply good terminal with a full control API."; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\agterm\Capabilities\URLAssociations"; ValueType: string; ValueName: "ssh"; ValueData: "agterm.ssh"; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "agterm"; ValueData: "Software\agterm\Capabilities"; Flags: uninsdeletevalue; Tasks: sshlinks
-Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueData: "URL:ssh"; Tasks: sshlinks; Check: SshSchemeFree
-Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: sshlinks; Check: SshSchemeFree
-Root: HKCU; Subkey: "Software\Classes\ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Tasks: sshlinks; Check: SshSchemeFree
-Root: HKCU; Subkey: "Software\Classes\ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Tasks: sshlinks; Check: SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueData: "agterm ssh link"; Flags: uninsdeletekey; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\Classes\agterm.ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "agterm"; Flags: uninsdeletekey; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "A simply good terminal with a full control API."; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\agterm\Capabilities\URLAssociations"; ValueType: string; ValueName: "ssh"; ValueData: "agterm.ssh"; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "agterm"; ValueData: "Software\agterm\Capabilities"; Flags: uninsdeletevalue; Check: Wanted('sshlinks')
+Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueData: "URL:ssh"; Check: Wanted('sshlinks') and SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: Wanted('sshlinks') and SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh\DefaultIcon"; ValueType: string; ValueData: """{app}\agterm.exe"",0"; Check: Wanted('sshlinks') and SshSchemeFree
+Root: HKCU; Subkey: "Software\Classes\ssh\shell\open\command"; ValueType: string; ValueData: """{app}\agterm.exe"" --url ""%1"""; Check: Wanted('sshlinks') and SshSchemeFree
 ; an uninstall takes away what Settings > SSH and System registered, without the task
 Root: HKCU; Subkey: "Software\Classes\agterm.ssh"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\agterm\Capabilities"; ValueType: none; Flags: uninsdeletekey dontcreatekey
@@ -277,6 +279,70 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + AgtermClsid);
 end;
 
+// HeldSsh and HeldTerminal say whether agterm held each registration when setup started, before it wrote anything:
+// Settings > SSH removes agterm.ssh when it turns links off, and a terminal picked since leaves DelegationTerminal
+var
+  HeldSsh, HeldTerminal, TasksPageSeen: Boolean;
+
+function InitializeSetup(): Boolean;
+var
+  Command: String;
+begin
+  HeldSsh := RegKeyExists(HKCU, 'Software\Classes\agterm.ssh')
+    or (RegQueryStringValue(HKCU, 'Software\Classes\ssh\shell\open\command', '', Command)
+      and (Pos(Lowercase('\agterm.exe" --url "%1"'), Lowercase(Command)) > 0));
+  HeldTerminal := CompareText(ValueOr(Startup, 'DelegationTerminal', ''), AgtermClsid) = 0;
+  Result := True;
+end;
+
+function Held(Task: String): Boolean;
+begin
+  if Task = 'sshlinks' then Result := HeldSsh else Result := HeldTerminal;
+end;
+
+// NamedOnCommandLine: /TASKS lists every task it wants, so it decides them all; /MERGETASKS only those it names
+function NamedOnCommandLine(Task: String): Boolean;
+var
+  I: Integer;
+  Arg, List: String;
+begin
+  Result := False;
+  for I := 1 to ParamCount do begin
+    Arg := Lowercase(ParamStr(I));
+    if Pos('/tasks=', Arg) = 1 then begin
+      Result := True;
+      Exit;
+    end;
+    if Pos('/mergetasks=', Arg) = 1 then begin
+      List := ',' + Copy(Arg, Length('/mergetasks=') + 1, Length(Arg)) + ',';
+      StringChangeEx(List, ' ', '', True);
+      StringChangeEx(List, '"', '', True);
+      StringChangeEx(List, '!', '', True);
+      StringChangeEx(List, '*', '', True);
+      if Pos(',' + Task + ',', List) > 0 then Result := True;
+    end;
+  end;
+end;
+
+// Inno ticks the tasks an earlier install chose (UsePreviousTasks, which keeps the icon); the system tasks follow
+// what agterm holds now instead, so an update never registers again what was turned off in Settings since
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID <> wpSelectTasks) or TasksPageSeen then Exit;
+  TasksPageSeen := True;
+  if not NamedOnCommandLine('sshlinks') then
+    if HeldSsh then WizardSelectTasks('sshlinks') else WizardSelectTasks('!sshlinks');
+  if not NamedOnCommandLine('defaultterminal') then
+    if HeldTerminal then WizardSelectTasks('defaultterminal') else WizardSelectTasks('!defaultterminal');
+end;
+
+// Wanted: a ticked system task is carried out when the user saw it on the tasks page, the command line named it or
+// agterm holds it now; a silent install skips the page, so an earlier choice alone never registers it
+function Wanted(Task: String): Boolean;
+begin
+  Result := WizardIsTaskSelected(Task) and (TasksPageSeen or NamedOnCommandLine(Task) or Held(Task));
+end;
+
 // the ssh scheme's key is agterm's to write or remove only while it is free or runs this agterm.exe (#909)
 function SshCommand(): String;
 begin
@@ -313,7 +379,7 @@ var
 begin
   if CurStep <> ssPostInstall then Exit;
   AddToUserPath(ExpandConstant('{app}'));
-  if WizardIsTaskSelected('defaultterminal') then RegisterDefaultTerminal();
+  if Wanted('defaultterminal') then RegisterDefaultTerminal();
   // where Check for Updates looks and what it offers: winget and choco pass /CHANNEL, a plain run is GitHub's installer
   SaveStringToFile(ExpandConstant('{app}\channel'), Lowercase(ExpandConstant('{param:CHANNEL|github}')), False);
   // the icon a window shows while Settings names none, matching the Start menu shortcut's
