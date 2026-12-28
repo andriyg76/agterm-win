@@ -27,33 +27,76 @@ extension NativeShell {
                 frame.destroy()
                 continue
             }
-            let bridge = ReviewWebBridge(review, replica: nil, web: web, assets: reviewAssets, host: .init(
-                fail: { [weak self] reason in
-                    self?.localStore.failHtmlOverlay(placed.id, error: reason)
-                    self?.placeOverlays()
-                },
-                openLink: { [weak self] url in self?.askToOpen(url) },
-                leave: { [weak self] in self?.leaveReviewPage(id, review: review) },
-                changed: { [weak self] in
-                    self?.placeOverlays()
-                    self?.rebuild()
-                }))
-            bridge.end = { [weak self] exit, done in
-                done(NativeApp.reviews.closeReview(review, exit))
-                self?.reviewChanged(id, opened: false)
-            }
-            bridge.wear(pageTheme(id, store: localStore))
-            reviewPages[id] = bridge
+            reviewPages[id] = keptReview(review, page: placed, over: id, web: web, store: localStore)
             locals[index].pageFrame = frame
-            bridge.load()
             log("native shell: review page over \(locals[index].name) [\(id)]")
+        }
+        syncServerReviewPages()
+    }
+
+    /// syncServerReviewPages does the same for a review this PC keeps over a server session, whose page takes the slot of
+    /// the pages its server presents. It stays while the server is out of reach: the review is this PC's.
+    private func syncServerReviewPages() {
+        let store = reviewStore
+        for (id, bridge) in reviewPages where local(id) == nil {
+            let placed = store.session(withID: id)?.htmlOverlay
+            guard placed?.replicaOf != nil || placed?.source.reviewID != bridge.review else { continue }
+            reviewPages.removeValue(forKey: id)
+            guard let slot = serverPageOverlays[id], slot.review == nil, slot.page.replicaOf == nil else {
+                bridge.close()
+                continue
+            }
+            serverPageOverlays.removeValue(forKey: id)
+            if let window = slot.frame.window { ShowWindow(window, SW_HIDE) }
+            bridge.close { slot.frame.destroy() }
+        }
+        guard serverName != nil else { return }
+        for session in store.workspaces.flatMap(\.sessions) {
+            let id = session.id
+            guard let placed = session.htmlOverlay, placed.replicaOf == nil, let review = placed.source.reviewID, reviewPages[id] == nil,
+                  serverPageOverlays[id] == nil, serverOverlays[id] == nil else { continue }
+            let frame = viewerPageFrame(id, page: placed, store: store)
+            guard let web = frame.web else {
+                frame.destroy()
+                continue
+            }
+            serverPageOverlays[id] = ServerPageOverlay(page: placed, sizePercent: session.overlaySizePercent, hidden: false, frame: frame,
+                                                       channel: nil, offer: nil)
+            reviewPages[id] = keptReview(review, page: placed, over: id, web: web, store: store)
+            log("native shell: review page kept here over server session [\(id)]")
         }
     }
 
+    /// keptReview is the bridge of review `review`, which this PC keeps, on session `id`'s page `placed` in `store`.
+    private func keptReview(_ review: Foundation.UUID, page placed: HtmlOverlay, over id: Foundation.UUID, web: WebOverlayPage,
+                            store: AppStore) -> ReviewWebBridge {
+        let bridge = ReviewWebBridge(review, replica: nil, web: web, assets: reviewAssets, host: .init(
+            fail: { [weak self, weak store] reason in
+                store?.failHtmlOverlay(placed.id, error: reason)
+                self?.placeOverlays()
+            },
+            openLink: { [weak self] url in self?.askToOpen(url) },
+            leave: { [weak self, weak store] in
+                guard let store else { return }
+                self?.leaveReviewPage(id, review: review, store: store)
+            },
+            changed: { [weak self] in
+                self?.placeOverlays()
+                self?.rebuild()
+            }))
+        bridge.end = { [weak self] exit, done in
+            done(NativeApp.reviews.closeReview(review, exit))
+            self?.reviewChanged(id, opened: false)
+        }
+        bridge.wear(pageTheme(id, store: store))
+        bridge.load()
+        return bridge
+    }
+
     /// leaveReviewPage takes down session `id`'s page of review `review`, which went elsewhere or whose record is gone.
-    private func leaveReviewPage(_ id: Foundation.UUID, review: Foundation.UUID) {
-        if localStore.session(withID: id)?.htmlOverlay?.source.reviewID == review, ReviewRegistry.shared.entry(review) == nil {
-            localStore.closeOverlay(id)
+    private func leaveReviewPage(_ id: Foundation.UUID, review: Foundation.UUID, store: AppStore) {
+        if store.session(withID: id)?.htmlOverlay?.source.reviewID == review, ReviewRegistry.shared.entry(review) == nil {
+            store.closeOverlay(id)
         }
         reviewChanged(id, opened: false)
     }

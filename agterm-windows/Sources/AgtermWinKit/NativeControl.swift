@@ -302,8 +302,11 @@ public protocol NativeControlHost: AnyObject {
     func hasScratch(_ id: UUID) -> Bool
     /// backgroundChanged redraws session `id`'s panes with the backgrounds its store now holds.
     func backgroundChanged(_ id: UUID)
-    /// reviews routes the local windows' reviews, open or closed.
+    /// reviews routes the reviews this PC keeps, open or closed.
     var reviews: HostReviews { get }
+    /// reviewStore holds this window's sessions for a review: a local window's own store, a server window's copy of its
+    /// server's sessions.
+    var reviewStore: AppStore { get }
     /// reviewChanged shows session `session`'s review pages and status as its store now holds them; `opened` plays the
     /// blocked sound for a review that just blocked it.
     func reviewChanged(_ session: UUID?, opened: Bool)

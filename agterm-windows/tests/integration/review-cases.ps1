@@ -597,7 +597,7 @@ $shellCases["docker-server-review"] = {
 }
 
 # docker-older-server-review: a server older than reviews (0.49.3) still serves its window, which the hello's page.review
-# does not upset; review open from here onto its session is refused with the advice to run it there
+# does not upset; a review this PC keeps shows over its session all the same
 $olderServerRelease = "0.49.3-agw"
 $shellPreparations["docker-older-server-review"] = {
     param($state)
@@ -643,7 +643,96 @@ $shellCases["docker-older-server-review"] = {
     & $dockerServerBackend.Ctl @("session", "overlay", "close", "--target", $id) | Out-Null
     $here = Join-Path $Shell.Dir "here.md"
     Set-Content -Path $here -Encoding utf8 -Value "# On this PC"
-    $refused = Invoke-Ctl $state @("review", "open", $here, "--target", $id)
-    if ($refused.ok -or $refused.error -notmatch "run agtermctl review there") { $failures += "review open here onto a server session replied $($refused | ConvertTo-Json -Compress)" }
+    $kept = Open-Review $state $id @($here)
+    if (-not $kept) { $failures += "a review kept here never showed over the older server's session" }
+    else {
+        Invoke-Ctl $state @("review", "cancel", $kept) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the cancelled review stayed over the older server's session" }
+    }
+    $failures
+}
+
+# server-local-review: a review this PC keeps over an agterm-server session, as a Mac keeps one over a remote row. The
+# server never sees it; it blocks the session here until it ends; a server review on the same session waits for the slot;
+# review commands reach whichever host keeps each one; it outlives the window and comes back with it; and it ends when
+# the server closes its session
+$shellPreparations["server-local-review"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-local-review"] = $localServerLaunch
+$shellCaseLimits["server-local-review"] = 420
+$shellTeardowns["server-local-review"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-local-review"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    $state = $Shell.State
+    $backend = $localServerBackend
+    $open = Open-ServerWindow $Shell $backend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $backend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    $paths = New-ReviewDocs $Shell
+    $plan = Join-Path $paths.Docs "plan.md"
+    $serverShow = { param([string]$Review) $r = & $backend.Ctl @("review", "show", $Review, "--json"); try { ($r.Out | ConvertFrom-Json) } catch { $null } }
+    $failures = @()
+
+    $review = Open-Review $state $id @($plan)
+    if (-not $review) { return @("a review kept here never showed over the server session") }
+    if (-not (Wait-Until { (Get-Node $state $id).status -eq "blocked" } 10)) { $failures += "the session is not blocked by the review kept here" }
+    if ((& $serverShow $review).ok) { $failures += "the server knows the review this PC keeps" }
+    $serverTree = (& $backend.Ctl @("tree", "--json")).Out
+    if ($serverTree -match [regex]::Escape($review)) { $failures += "the server's tree names the review this PC keeps" }
+    Save-Snapshot $Shell "server-local-review" | Out-Null
+
+    Note "a server review on the same session"
+    $serverPlan = & $backend.Write "server-plan.md" ([Text.Encoding]::UTF8.GetBytes("# The server's plan`n"))
+    $opened = & $backend.Ctl @("review", "open", $serverPlan, "--target", $id, "--json")
+    $theirs = try { ($opened.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $theirs) { $failures += "review open on the server replied $($opened.Out)" }
+    Start-Sleep -Milliseconds 2000
+    $shown = (Get-Node $state $id).htmlOverlays
+    Write-Host "server-local-review: with both open the window shows $($shown | ConvertTo-Json -Compress -Depth 4)"
+    if ((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.state -ne "open") { $failures += "the server's review ended the one kept here" }
+    $noted = Invoke-Ctl $state @("review", "note", $review, "--lines", "3", "kept here")
+    if (-not $noted.ok) { $failures += "review note on the review kept here replied $($noted | ConvertTo-Json -Compress)" }
+    if ($theirs) {
+        $theirNote = Invoke-Ctl $state @("review", "note", $theirs, "--lines", "1", "for the server")
+        Write-Host "server-local-review: a note here on the server's review replied $($theirNote | ConvertTo-Json -Compress)"
+    }
+
+    Note "the window closes and opens again"
+    Invoke-Ctl $state @("window", "close", (Get-RemoteWindow $state $backend.Name).id) | Out-Null
+    Wait-Until { -not (Get-RemoteWindow $state $backend.Name) } 15 | Out-Null
+    $kept = Invoke-Ctl $state @("review", "show", $review, "--json")
+    if ($kept.result.review.state -ne "open" -or -not (@($kept.result.review.draft.notes) | ? { $_.text -eq "kept here" })) {
+        $failures += "the review kept here did not outlive its window: $($kept | ConvertTo-Json -Compress -Depth 8)"
+    }
+    $open = Open-ServerWindow $Shell $backend.Name
+    if ($open.Failure) { return $failures + @($open.Failure) }
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    $back = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.status -eq "blocked") { $n } } 30
+    if (-not $back) { $failures += "the reopened window did not show the review kept here: $((Get-Node $state $id) | ConvertTo-Json -Compress -Depth 4)" }
+    Save-Snapshot $Shell "server-local-review-again" | Out-Null
+
+    $submitted = Invoke-Ctl $state @("review", "submit", $review)
+    if (-not $submitted.ok) { $failures += "review submit here replied $($submitted | ConvertTo-Json -Compress)" }
+    if ($theirs) {
+        $after = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays) { $n } } 15
+        Write-Host "server-local-review: once the slot freed the window shows $($after.htmlOverlays | ConvertTo-Json -Compress -Depth 4)"
+        & $backend.Ctl @("review", "cancel", $theirs) | Out-Null
+    }
+    if (-not (Wait-Until { $n = Get-Node $state $id; -not $n.htmlOverlays -and $n.status -ne "blocked" } 15)) {
+        $failures += "the session kept a page or its block after both reviews ended: $((Get-Node $state $id) | ConvertTo-Json -Compress -Depth 4)"
+    }
+
+    Note "the server closes the session"
+    $last = Open-Review $state $id @($plan)
+    if (-not $last) { $failures += "a second review kept here never showed" }
+    else {
+        & $backend.Ctl @("session", "close", "--target", $id) | Out-Null
+        if (-not (Wait-Until { (Invoke-Ctl $state @("review", "show", $last, "--json")).result.review.state -eq "cancelled" } 30)) {
+            $failures += "the review kept here outlived its closed session: $((Invoke-Ctl $state @("review", "show", $last, "--json")) | ConvertTo-Json -Compress -Depth 6)"
+        }
+    }
     $failures
 }

@@ -73,8 +73,9 @@ enum NativeApp {
 
     static var localShells: [NativeShell] { shells.filter { $0.serverName == nil } }
 
-    /// reviews routes the reviews of the local windows, open or closed.
-    static let reviews = HostReviews { Dictionary(localShells.map { ($0.windowID, $0.localStore) }) { first, _ in first } }
+    /// reviews routes the reviews this PC keeps, open or closed: a local window's, and one shown over a server window's
+    /// session, which that window's copy of its server's sessions holds (`reviewStore`).
+    static let reviews = HostReviews { Dictionary(shells.map { ($0.windowID, $0.reviewStore) }) { first, _ in first } }
 
     /// frontLocal is the local window last in front.
     static var frontLocal: NativeShell? {
@@ -151,6 +152,8 @@ enum NativeApp {
             if opening.contains(entry.id) { stores[entry.id] = loaded.store }
             held[entry.id] = loaded.paneIdentities == nil ? .some(nil) : Set(loaded.store.workspaces.flatMap(\.sessions).map(\.id))
         }
+        // a server window's sessions are known only once its server answers, which keeps or ends their reviews then
+        for name in book.servers + book.closedServers { held[NativeControl.remoteWindowID(name)] = .some(nil) }
         reviews.adopt(held: held)
         if !settings.localSessions.isEmpty || settings.selectedLocal != nil {
             settings.localSessions = []
@@ -1090,7 +1093,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
         case .success(let id):
             guard let shell = NativeApp.shells.first(where: { $0.windowID == id }) else { return ControlResponse(ok: false, error: "window is not open") }
             // an open review's last change is saved first, as on a Mac; a window that cannot save it stays open
-            let reviews = ReviewClosing(windows: shell.serverName == nil ? [id] : [])
+            let reviews = ReviewClosing(windows: [id])
             if reviews.isNeeded, let problem = await reviews.save() {
                 reviews.keepOpen()
                 return ControlResponse(ok: false, error: "window.close: \(problem)")

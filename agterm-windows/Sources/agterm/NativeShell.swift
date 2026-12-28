@@ -1474,7 +1474,7 @@ final class NativeShell {
     /// close box. It runs `then` with the answer. "Don't ask again" turns it off only on Quit or Close: Cancel confirmed
     /// nothing. A second request while the question is up waits for the same answer.
     func confirmClose(quitting: Bool = false, then: @escaping (Bool) -> Void) {
-        let reviews = ReviewClosing(windows: serverName == nil ? [windowID] : [])
+        let reviews = ReviewClosing(windows: [windowID])
         guard !reviews.isNeeded else {
             Task { [self] in
                 guard await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else { return then(false) }
@@ -3256,6 +3256,8 @@ final class NativeShell {
 
     var reviews: HostReviews { NativeApp.reviews }
 
+    var reviewStore: AppStore { servers.first?.remote.store ?? localStore }
+
     var remoteReviews: Set<Foundation.UUID> { Set(NativeApp.reviewHosts.keys) }
 
     func runRemoteReview(_ request: ControlRequest, id: Foundation.UUID) async -> ControlResponse {
@@ -3834,7 +3836,9 @@ final class NativeShell {
     }
 
     private func clearServerPageOverlay(_ id: Foundation.UUID, notifyOrigin _: Bool) {
-        if let slot = serverPageOverlays.removeValue(forKey: id) {
+        // a review this PC keeps stays over the session through a lost connection
+        let keptHere = reviewPages[id] != nil && serverPageOverlays[id]?.page.replicaOf == nil
+        if !keptHere, let slot = serverPageOverlays.removeValue(forKey: id) {
             release(slot)
             if slot.page.replicaOf == nil { server(of: id)?.remote.store.closeOverlay(id) }
         }
