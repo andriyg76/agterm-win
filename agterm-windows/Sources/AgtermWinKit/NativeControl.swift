@@ -302,6 +302,11 @@ public protocol NativeControlHost: AnyObject {
     func hasScratch(_ id: UUID) -> Bool
     /// backgroundChanged redraws session `id`'s panes with the backgrounds its store now holds.
     func backgroundChanged(_ id: UUID)
+    /// reviews routes the local windows' reviews, open or closed.
+    var reviews: HostReviews { get }
+    /// reviewChanged shows session `session`'s review pages and status as its store now holds them; `opened` plays the
+    /// blocked sound for a review that just blocked it.
+    func reviewChanged(_ session: UUID?, opened: Bool)
 }
 
 /// NativeControl answers the control requests the native window serves, in agtermCore's wire shapes so agtermctl's
@@ -462,6 +467,9 @@ public enum NativeControl {
         case .sessionBackground:
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
                 ?? failure("session.background is not supported on Windows")
+        case _ where NativeStructure.reviewCommands.contains(request.cmd):
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, reviews: host)).dispatch(request)
+                ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         case _ where NativeStructure.hudCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")

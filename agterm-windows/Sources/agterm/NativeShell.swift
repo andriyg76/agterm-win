@@ -3222,6 +3222,17 @@ final class NativeShell {
         }
     }
 
+    var reviews: HostReviews { NativeApp.reviews }
+
+    func reviewChanged(_ id: Foundation.UUID?, opened: Bool) {
+        if opened, let id, let session = localStore.session(withID: id), !localStore.snoozeHoldsDelivery(session),
+           let sound = settings.blockedStatusSound {
+            StatusSoundPlayer.shared.play(sound, source: "review.open")
+        }
+        placeOverlays()
+        rebuild()
+    }
+
     func hudStore(_ id: Foundation.UUID) -> AppStore? {
         local(id) != nil ? localStore : server(of: id)?.remote.store
     }
