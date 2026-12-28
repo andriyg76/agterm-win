@@ -647,8 +647,11 @@ struct NativeControlTests {
         #expect(host.localStore.session(withID: attached)?.hasSplit == false)
         // the origin's companions do not follow in while the forwarded action runs
         #expect(host.followHolds == ["hold box", "run", "release box"])
+        // a bare toggle on a row showing no split asks for one: the origin may have opened its own meanwhile
+        _ = await handle(ControlRequest(cmd: .sessionSplit, target: attached.uuidString), host)
+        #expect(host.forwarded.last == ["session", "split", "visibility", "on", "--target", "R1"])
         _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
-        #expect(host.forwarded.count == 1)
+        #expect(host.forwarded.count == 2)
     }
 
     @Test func anAttachedRowsRestartRunsOnItsOriginForTheNamedPane() async throws {

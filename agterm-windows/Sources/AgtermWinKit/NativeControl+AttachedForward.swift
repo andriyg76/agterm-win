@@ -196,7 +196,13 @@ extension NativeControl {
             if case .failure(let refusal) = store.canPromoteCompanion(row.id, to: promotion) { return .failure(Refusal(message: refusal.message)) }
             plan = planned(.promoteCompanion(session: session))
             plan.promotion = promotion
-        case .sessionSplit: plan = planned(.split(session: session, mode: args?.mode ?? "toggle", axis: args?.axis))
+        case .sessionSplit:
+            // a toggle goes as what it does to the split shown here: the origin's own can differ (upstream 2e307ea9f)
+            var mode = args?.mode ?? "toggle"
+            if ControlToggleMode.parse(mode) == .toggle {
+                mode = (row.isSplit && (args?.axis == nil || args?.axis == row.splitAxis.rawValue) ? ControlToggleMode.off : .on).rawValue
+            }
+            plan = planned(.split(session: session, mode: mode, axis: args?.axis))
         case .sessionSplitClose:
             // the origin ends the pane this row shows on the right, which a reconnect can have reordered (upstream #1445)
             switch originPane(ControlArgs(pane: "right"), row: row, origin: origin, policy: .strict) {

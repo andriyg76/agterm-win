@@ -45,6 +45,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onReplicaPickDismiss: (@MainActor (UUID, PresentationPickRef) -> Void)?
     /// onReplicaHud shows, updates, or clears the HUD the origin mirrors on a catalog session row.
     var onReplicaHud: (@MainActor (UUID, PresentationHud?) -> Void)?
+    /// onFocusSplit moves the keyboard to the split this PC added to a row, once the server shows it.
+    var onFocusSplit: (@MainActor (UUID) -> Void)?
     /// onReplicaPage shows a page the origin handed over; nil when shown, otherwise the refusal sent upstream.
     var onReplicaPage: (@MainActor (UUID, PresentationPage) -> String?)?
     var onReplicaPageClose: (@MainActor (UUID, PresentationPageChange) -> Void)?
@@ -350,6 +352,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     func listedPane(_ identity: UUID, of id: UUID) -> CatalogPane? {
         mirror.catalog?.workspaces.lazy.flatMap(\.sessions).first { $0.id == id }?.panes.first { $0.identity == identity }
     }
+
+    func catalogFocusSplit(_ session: Session) { onFocusSplit?(session.id) }
 
     func catalogRowAdded(_ session: Session) {
         startPresentation(session)

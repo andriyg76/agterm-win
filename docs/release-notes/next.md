@@ -43,6 +43,11 @@
   host to answer, or has stopped there, `session type`, `session paste`, Ctrl+V and a file drop are refused with the
   reason instead of going nowhere.
 
+- **A split asked for in a server session takes the keyboard** (upstream 0.50). Ctrl+D or `session split` in an
+  agterm-server session moves the focus to the new pane once the server shows it, unless a rename or Find took the
+  keyboard meanwhile. A bare `session split` on a session attached from another host now asks for what the split shown
+  here needs, so a split the host opened meanwhile is not hidden.
+
 - **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
   first two levels, as on the Mac.
 

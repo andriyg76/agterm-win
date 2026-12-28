@@ -755,6 +755,7 @@ final class NativeShell {
             guard let self, let started else { return }
             self.dismissReplicaPick(sessionID: id, ref: ref)
         }
+        started.remote.onFocusSplit = { [weak self] id in self?.serverSplitAdded(id) }
         started.remote.onReplicaHud = { [weak self, weak started] id, hud in
             guard let self, let started else { return }
             self.showReplicaHud(in: started.remote.store, sessionID: id, hud: hud)
@@ -4505,6 +4506,17 @@ final class NativeShell {
     }
 
     /// focus gives the keyboard to what is in view: the dashboard's grid takes it in the window itself.
+    /// serverSplitAdded gives the keyboard to the split this PC asked for in server row `id` (upstream dd2cbbd95), unless
+    /// something other than a terminal took it meanwhile, as a rename or Find does.
+    func serverSplitAdded(_ id: Foundation.UUID) {
+        guard id == running else { return }
+        let focused = GetFocus()
+        let inTerminal = focused == window || terminalsShown.contains { $0.window == focused }
+        placeSessions()
+        rebuild()
+        if inTerminal { focus() }
+    }
+
     func focus() {
         if focusAsk() { return }
         if let page = coveringPage { return page.focus() }
