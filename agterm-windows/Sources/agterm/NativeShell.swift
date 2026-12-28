@@ -3950,7 +3950,7 @@ final class NativeShell {
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
         [NativeApp.unreadableSettingsNotice, NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.agentHooksNotice, NativeApp.defaultShellNotice,
-         NativeUpdates.shared.notice,
+         NativeUpdates.shared.notice, windowFileNotice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice {
                 guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }
@@ -3966,6 +3966,12 @@ final class NativeShell {
             return NoticeBar.Message(source: server.name, text: text, severity: connecting ? .progress : .error,
                                      actions: connecting ? [] : [.openLog])
         }
+    }
+
+    /// windowFileNotice says what became of a local window's saved file that did not read at launch.
+    private var windowFileNotice: NoticeBar.Message? {
+        guard serverName == nil, let problem = LocalWindow.problems[windowID] else { return nil }
+        return NoticeBar.Message(source: "window-file", text: problem.notice, severity: .error, actions: [.showFile, .openLog])
     }
 
     private func makeNoticeBar() {
@@ -3987,6 +3993,10 @@ final class NativeShell {
         case .openLog: openLog()
         case .editRemotes: editRemotes()
         case .openSettings: showSettings(tab: .general)
+        case .showFile:
+            guard let path = LocalWindow.problems[windowID]?.path else { return }
+            let arguments = "/select,\"\(TerminalLink.native(path))\""
+            _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("explorer.exe".utf16) + [0], Array(arguments.utf16) + [0], nil, SW_SHOWNORMAL)
         case .stop: server(message.source)?.attempt?.end("stopped")
         case .keepWaiting:
             guard let server = server(message.source), let attempt = server.attempt else { return }
