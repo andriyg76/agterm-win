@@ -1004,12 +1004,13 @@ struct SocketClientTests {
         #expect(reply.response.result?.tree?.idleMs == 1)
     }
 
-    @Test func jsonPrintsTheServerLineUnchanged() throws {
+    @Test(arguments: [["tree", "--json"], ["call", "tree"], ["call", "catalog.subscribe"]])
+    func jsonPrintsTheServerLineUnchanged(argv: [String]) throws {
         let server = StubServer(line: Data(Self.unmodeledLine.utf8))
         try server.start()
         defer { server.stop() }
 
-        let run = try runCLI(["tree", "--json", "--socket", server.path])
+        let run = try runCLI(argv + ["--socket", server.path])
         #expect(run.status == 0)
         #expect(run.out == Data((Self.unmodeledLine + "\n").utf8))
     }

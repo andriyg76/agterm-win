@@ -81,7 +81,7 @@ public enum HeadlessCommandPolicy {
         .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelHeight, .sidebarPanelAttach,
         .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete, .dialogStyle, .appIcon, .fontInc, .fontDec, .fontReset, .quick, .quickType,
         .quickText, .dashboard,
-        .surfaceZoom, .themeSet, .themeList, .keymapReload, .keymapList, .keymapRun, .keymapRunPane,
+        .actionRun, .surfaceZoom, .themeSet, .themeList, .keymapReload, .keymapList, .keymapRun, .keymapRunPane,
         .configReload, .browserClear, .browserLinks, .browserProfile, .serverUpdates, .insert, .insertSubmit,
     ]
 

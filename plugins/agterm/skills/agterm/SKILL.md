@@ -791,6 +791,11 @@ without a reload). Use it for something the user wants always in view, such
 as agent usage limits; reference.md has the details.
 Visibility acts on the frontmost window; `sidebar mode`, `sidebar projection` and `sidebar expand`/`collapse`/`width`
 default to the frontmost but take a `--window` selector to target any open window.
+**act and call** — `act NAME` queues a built-in action in the current Mac UI and returns on acceptance.
+The palette checks availability again when the action runs. Use `call COMMAND [--target T] [--args JSON]` for a wire command such as
+`call session.split --args '{"mode":"on"}'`. It prints the JSON reply. Discover names with `act --list`
+and `call --list`. For a user's custom command use `keymap run NAME`.
+
 
 **notify** — `notify <body> [--title T]` — post a desktop notification attributed to a session. To signal that you need the user, prefer `session status` (`blocked`/`completed`), a persistent typed attention state rather than a one-shot banner; keep `notify` for a one-off nudge.
 

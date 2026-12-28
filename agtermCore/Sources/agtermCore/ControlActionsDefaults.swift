@@ -238,6 +238,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("server.updates"))
     }
 
+    func runAction(_: Action) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message(Command.actionRun.rawValue))
+    }
+
     func runCustomCommand(name _: String, target _: String?, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run"))
     }
