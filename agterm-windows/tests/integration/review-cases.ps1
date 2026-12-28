@@ -1,5 +1,24 @@
 # Reviews (upstream 0.50.0): a review shows on upstream's page in a locked WebView2 page under the window's own strip.
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermReviewKeys {
+    [StructLayout(LayoutKind.Sequential)] struct KeyInput { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] struct Input { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public KeyInput Key; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] inputs, int size);
+    // Text types `text` into whatever has the keyboard, a web page's field too, as Unicode key presses
+    public static void Text(string text) {
+        foreach (char c in text) {
+            var down = new Input { Type = 1, Key = new KeyInput { Scan = c, Flags = 0x0004 } };
+            var up = new Input { Type = 1, Key = new KeyInput { Scan = c, Flags = 0x0004 | 0x0002 } };
+            SendInput(2, new[] { down, up }, Marshal.SizeOf(typeof(Input)));
+            System.Threading.Thread.Sleep(15);
+        }
+    }
+}
+'@ -ErrorAction SilentlyContinue
+
 # Open-Review opens `$Arguments` as a review of session `$id` and returns its id once its page has loaded, nil otherwise.
 function Open-Review($state, [string]$id, [string[]]$Arguments) {
     $open = Invoke-Ctl $state (@("review", "open") + $Arguments + @("--target", $id))
@@ -184,7 +203,9 @@ $shellCases["review-document"] = {
     if (-not (Bring-Front $window)) { $failures += "the window would not come to the front" }
     if (-not (Click-Page $window)) { return $failures + "no page frame to click" }
     Start-Sleep -Milliseconds 800
-    foreach ($key in [byte[]](0x48, 0x45, 0x4C, 0x4C, 0x4F)) { [AgtermInput]::Press($key) }
+    foreach ($key in [byte[]](0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    Start-Sleep -Milliseconds 400
+    [AgtermReviewKeys]::Text("hello from the keyboard")
     Start-Sleep -Milliseconds 400
     [AgtermInput]::Chord([byte]0x0D, $false, $false)
     $typed = Wait-Until { $show = Invoke-Ctl $state @("review", "show", $review, "--json"); if ($show.ok -and (@($show.result.review.draft.notes) | ? { $_.text -match 'hello' })) { $show } } 10
@@ -256,7 +277,7 @@ $shellCases["review-narrow"] = {
     $node = @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1
     $failures = @()
     $cards = Join-Path $paths.Docs "cards.json"
-    Set-Content -Path $cards -Encoding utf8 -Value '[{"id":"A1","kind":"question","text":"Which folder?","options":[{"label":"LocalAppData"},{"label":"Roaming"}]}]'
+    Set-Content -Path $cards -Encoding utf8 -Value '[{"kind":"question","lines":"3","text":"Which folder?","options":[{"label":"LocalAppData","recommended":true},{"label":"Roaming"}]}]'
     $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"), "--cards", $cards)
     if (-not $review) { return @("the review never showed") }
     foreach ($width in 1200, 760, 480) {
@@ -265,5 +286,74 @@ $shellCases["review-narrow"] = {
         Save-Snapshot $Shell "review-narrow-$width" | Out-Null
     }
     Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+    $failures
+}
+
+# review-notes-shots: what a review is for, in a dark and a light theme: a document with a saved note, an agent's question
+# card and a note being typed, its Contents list, a diff with a note on a line, and a narrow window's "…" menu
+$shellCases["review-notes-shots"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $window = Get-ShellWindow $Shell
+    $node = @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1
+    $cards = Join-Path $paths.Docs "cards.json"
+    Set-Content -Path $cards -Encoding utf8 -Value ('[{"kind":"question","lines":"3","text":"Where should the cache live?","options":[' +
+        '{"label":"LocalAppData","description":"per user, not roamed","recommended":true},{"label":"Roaming"},{"label":"Next to the app"}]},' +
+        '{"kind":"remark","lines":"11","text":"The second instance is the one that worries me."}]')
+    $diffCards = Join-Path $paths.Docs "diff-cards.json"
+    Set-Content -Path $diffCards -Encoding utf8 -Value '[{"kind":"question","path":"store.swift","side":"new","lines":"4","text":"Should load throw?","options":[{"label":"Yes","recommended":true},{"label":"Return nil"}]}]'
+    $failures = @()
+    foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
+        $set = Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off")
+        if (-not $set.ok) { $failures += "theme set $($theme.Name) replied $($set | ConvertTo-Json -Compress)"; continue }
+        Invoke-Ctl $state @("window", "resize", $node.id, "--width", "1100", "--height", "760") | Out-Null
+        $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"), "--cards", $cards)
+        if (-not $review) { $failures += "the document review never showed under $($theme.Tag)"; continue }
+        $note = Invoke-Ctl $state @("review", "note", $review, "--lines", "7", "Read it twice: a crash between the steps leaves both.")
+        if (-not $note.ok) { $failures += "review note replied $($note | ConvertTo-Json -Compress)" }
+        Start-Sleep -Milliseconds 1200
+        Save-Snapshot $Shell "notes-document-$($theme.Tag)" | Out-Null
+        if (-not (Bring-Front $window) -or -not (Click-Page $window)) { $failures += "the page could not take the keyboard under $($theme.Tag)" }
+        Start-Sleep -Milliseconds 600
+        # j steps to the next block and a opens its editor; the text stays a draft
+        foreach ($key in [byte[]](0x4A, 0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+        Start-Sleep -Milliseconds 600
+        [AgtermReviewKeys]::Text("Keep the old folder for one release.")
+        Start-Sleep -Milliseconds 1200
+        Save-Snapshot $Shell "notes-editor-$($theme.Tag)" | Out-Null
+        [AgtermInput]::Chord([byte]0x0D, $false, $false)
+        Start-Sleep -Milliseconds 800
+        [AgtermInput]::Press([byte]0x54)
+        Start-Sleep -Milliseconds 1000
+        Save-Snapshot $Shell "notes-contents-$($theme.Tag)" | Out-Null
+        [AgtermInput]::Press([byte]0x1B)
+        Start-Sleep -Milliseconds 600
+        Invoke-Ctl $state @("window", "resize", $node.id, "--width", "560", "--height", "640") | Out-Null
+        Start-Sleep -Milliseconds 1200
+        Save-Snapshot $Shell "notes-narrow-$($theme.Tag)" | Out-Null
+        # the strip's "…" sits left of Cancel and Submit in a window this narrow
+        Click-At $window -150 54 | Out-Null
+        Start-Sleep -Milliseconds 900
+        Save-ScreenSnapshot $Shell "notes-narrow-menu-$($theme.Tag)" | Out-Null
+        [AgtermInput]::Press([byte]0x1B)
+        $drafted = @((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.draft.notes)
+        Write-Host "review-notes-shots: $($theme.Tag) notes $($drafted.Count): $(@($drafted | % { $_.text }) -join ' | ')"
+        if ($drafted.Count -lt 2) { $failures += "the typed note did not reach the review under $($theme.Tag)" }
+        Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+        Invoke-Ctl $state @("window", "resize", $node.id, "--width", "1100", "--height", "760") | Out-Null
+        Push-Location $paths.Repo
+        try { $diff = Open-Review $state $id @("--diff", "HEAD~1", "HEAD", "--cards", $diffCards) } finally { Pop-Location }
+        if (-not $diff) { $failures += "the diff review never showed under $($theme.Tag)"; continue }
+        $line = Invoke-Ctl $state @("review", "note", $diff, "--path", "store.swift", "--side", "new", "--lines", "3", "A URL here, a String above it.")
+        if (-not $line.ok) { $failures += "a diff line note replied $($line | ConvertTo-Json -Compress)" }
+        Start-Sleep -Milliseconds 1200
+        Save-Snapshot $Shell "notes-diff-$($theme.Tag)" | Out-Null
+        Invoke-Ctl $state @("review", "cancel", $diff) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
     $failures
 }
