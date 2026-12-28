@@ -622,6 +622,15 @@ struct NativeControlTests {
         #expect(node?.remoteHost == "box" && node?.presentation?.state == "connected")
     }
 
+    @Test func theTreeKeepsTheSidebarsMarkedSessions() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        _ = host.localStore.selectSession(a)
+        host.localStore.setSidebarSelection([a, b])
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.sidebarSelection == [a.uuidString, b.uuidString])
+    }
+
     @Test func anAttachedRowsSplitRunsOnItsOriginAndALocalRowsStaysHere() async {
         let host = FakeHost()
         let attached = host.add("attached", remoteHost: "box")

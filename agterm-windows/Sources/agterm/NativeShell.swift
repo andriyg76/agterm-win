@@ -4293,6 +4293,10 @@ final class NativeShell {
     /// showMarks paints `marks` as selected and every other row but the selection as not, dropping a row no longer shown.
     func showMarks(_ marks: [Foundation.UUID]) {
         sidebarMarks = marks.count > 1 ? marks.filter { items[$0] != nil } : []
+        // `tree`'s sidebarSelection (upstream 5dafc6929); the store keeps them in row order, and none reads as the selection
+        for store in [localStore] + servers.map(\.remote.store) {
+            store.setSidebarSelection(sidebarMarks.filter { store.session(withID: $0) != nil })
+        }
         if ownSidebar != nil { pushOwnSidebar() }
     }
 

@@ -36,6 +36,10 @@
 - **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
   first two levels, as on the Mac.
 
+- **`tree` reports the sidebar's selected sessions** (upstream 0.50). `sidebarSelection` lists the sessions marked with
+  Ctrl or Shift clicks in row order, or the selected session alone, so a custom command can act on a multi-selection.
+  `workspace new --after` and `--before` place the new workspace next to another one.
+
 - **`agtermctl act` and `call` run an action or a control command by name** (upstream 0.50). `agtermctl act toggle_split`
   runs a keymap action in the frontmost window, with the menu's availability checks; `act --list` shows the names.
   `agtermctl call session.split --args '{"mode":"on"}'` sends any control command with JSON arguments and prints the
