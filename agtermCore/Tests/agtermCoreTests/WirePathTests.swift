@@ -36,5 +36,8 @@ struct WirePathTests {
         #expect(local.args?.cwd == #"C:\src"#)
         #expect(local.target == "/C:/y")
         #expect(local.args?.name == "/C:/x")
+        args.review = ControlReviewArgs(open: ReviewOpenRequest(kind: .document, file: "/C:/r/plan.md", path: "/C:/r/plan.md", cards: "/C:/r/c.json"))
+        let review = ControlRequest(cmd: .reviewOpen, target: "active", args: args).mappingPaths { WirePath.local(windows: $0) }.args?.review?.open
+        #expect(review?.file == #"C:\r\plan.md"# && review?.cards == #"C:\r\c.json"#)
     }
 }

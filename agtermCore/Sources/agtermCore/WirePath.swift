@@ -38,6 +38,15 @@ public enum WirePath {
         #endif
     }
 
+    /// isAbsolute tells a path this host can read without a folder to resolve it in: `/x`, and on Windows `C:\x` or a UNC path.
+    public static func isAbsolute(_ path: String) -> Bool {
+        #if os(Windows)
+            path.hasPrefix("/") || (isDrive(path) && path.count > 2) || path.hasPrefix("\\\\")
+        #else
+            path.hasPrefix("/")
+        #endif
+    }
+
     /// isDrive tells `C:`, `C:\x` and `C:/x` from every other path.
     public static func isDrive(_ path: String) -> Bool {
         let head = Array(path.prefix(3))
@@ -48,7 +57,12 @@ public enum WirePath {
 
 extension ControlRequest {
     /// wirePaths is this request with its path arguments as this host sends them.
-    public var wirePaths: ControlRequest { mappingPaths(WirePath.toWire) }
+    public var wirePaths: ControlRequest {
+        var request = mappingPaths(WirePath.toWire)
+        // a review's path names the document in its answer, so a host keeps the wire form a reader of any host can use
+        if let path = request.args?.review?.open?.path { request.args?.review?.open?.path = WirePath.toWire(path) }
+        return request
+    }
 
     /// localPaths is a received request with its path arguments as this host uses them.
     public var localPaths: ControlRequest { mappingPaths(WirePath.fromWire) }
@@ -62,6 +76,11 @@ extension ControlRequest {
         args.markdownFile = args.markdownFile.map(map)
         args.textFile = args.textFile.map(map)
         args.pdf = args.pdf.map(map)
+        if var open = args.review?.open {
+            open.file = map(open.file)
+            open.cards = open.cards.map(map)
+            args.review?.open = open
+        }
         var request = self
         request.args = args
         return request
