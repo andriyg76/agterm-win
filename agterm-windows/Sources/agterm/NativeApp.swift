@@ -636,6 +636,23 @@ enum NativeApp {
 
     // MARK: server windows
 
+    /// catalogBindings are the catalogs the open server windows show, so a second name for one server is refused.
+    static let catalogBindings = ServerCatalogBindings()
+
+    /// catalogDuplicate replaces server window `key`, whose server turned out to be `existing`'s, with `existing`, as a
+    /// Mac's `remoteCatalogDuplicate` does: that window opens or comes forward, and `key`'s closes and is not kept for the
+    /// next launch. Deferred one turn: the mirror is still inside the snapshot that found it.
+    static func catalogDuplicate(_ key: String, of existing: String) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let open = serverShell(existing) { raise(open) } else { openServerWindow(existing) }
+                if let duplicate = serverShell(key) { close(duplicate) }
+                book.forgetServer(key)
+                saveBook()
+            }
+        }
+    }
+
     /// openServerWindow opens `name`'s server window and connects it, installing the server first when `installing`, or
     /// raises an open one and probes it again while it is not connected; nil once open, else why not. While nothing is
     /// chosen for the name, a first start that is `asking` first asks whether the server starts at launch. A window
@@ -650,6 +667,7 @@ enum NativeApp {
             if raising { raise(open) }
             return nil
         }
+        catalogBindings.opening(name)
         let shell = NativeShell(windowID: NativeControl.remoteWindowID(name), serverName: name, store: serverWindowStore(name))
         open(shell)
         book.setServerOpen(name, true)

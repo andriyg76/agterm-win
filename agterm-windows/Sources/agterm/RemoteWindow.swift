@@ -314,6 +314,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         if drained.wait(timeout: .now() + 2) == .timedOut { log(.warn, "remote \(host.name): the view state was still being written at close") }
         client.stop()
         for id in Array(presenters.keys) { stopPresentation(id) }
+        NativeApp.catalogBindings.release(key)
         ticking?.cancel()
         ticking = nil
     }
@@ -613,9 +614,16 @@ final class RemoteWindow: RemoteCatalogEffects {
         log("pane \(identity) of \(session) needs an attach")
         onPaneNeedsAttach(identity, session)
     }
+    /// catalogBound refuses a catalog another open window shows, as a Mac's `catalogBound` does: this remote is another
+    /// name for that window's server, so this window closes and that one comes forward (`NativeApp.catalogDuplicate`).
     func catalogBound(_ catalogID: UUID) -> Bool {
-        log(.trace, "bound to catalog \(catalogID)")
-        return true
+        guard case .duplicate(let existing) = NativeApp.catalogBindings.bind(catalogID, key: key) else {
+            log(.trace, "bound to catalog \(catalogID)")
+            return true
+        }
+        log("remote \(key): catalog \(catalogID) is already shown by \(existing)'s window; \(host.name) is another name for that server")
+        NativeApp.catalogDuplicate(key, of: existing)
+        return false
     }
     func catalogViewStateChanged() {
         saveViewState()

@@ -6450,6 +6450,15 @@ extension NativeShell: NativeControlHost {
         NativeApp.openServerWindow(name, asking: false, timeout: timeout)
     }
 
+    func settledServerWindow(_ key: String) -> String? {
+        let bindings = NativeApp.catalogBindings
+        if let other = bindings.settled(key, connecting: true) { return other }
+        // a window that closed, or never had a connection to wait for, has nothing more to settle
+        guard let server = NativeApp.serverShell(key)?.server(key) else { return key }
+        let state = server.remote.store.catalogState
+        return bindings.settled(key, connecting: state == nil || state == .connecting)
+    }
+
     func startOriginWindow(_ key: String, originName: String) -> String? {
         NativeApp.nameOrigin(key, originName)
         return NativeApp.openServerWindow(key, asking: false)
