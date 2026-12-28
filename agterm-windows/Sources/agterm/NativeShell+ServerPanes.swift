@@ -76,7 +76,8 @@ extension NativeShell {
             serverUnseen[id] = nil
             setNeedsRebuild()
         }
-        terminal.onLink = { [unowned self] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id) }
+        terminal.onLink = { [unowned self, unowned terminal] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id, terminal: terminal) }
+        terminal.onSaveLink = { [unowned self] raw in saveServerLink(raw, pane: pane, of: id) }
         terminal.sessionName = { [unowned self] in sessionName($0) }
         terminal.onHeldKey = { [unowned self] in pane.map { handBackServerHeld(id, pane: $0) } ?? false }
         if pane == .left || pane == .right {
@@ -111,7 +112,7 @@ extension NativeShell {
     /// openServerLink sends a path clicked in a server pane to the server, which opens the page from its own files and
     /// hands it here, as a Mac forwards a remote pane's click (`ForwardedClick`); a web link opens in the browser, and
     /// Shift cannot reveal a server's file here. A refused click beeps, as a Mac's does when its notice cannot show.
-    private func openServerLink(_ raw: String, shift: Bool, pane: StatusPane?, of id: Foundation.UUID) {
+    private func openServerLink(_ raw: String, shift: Bool, pane: StatusPane?, of id: Foundation.UUID, terminal: NativeTerminal) {
         // an `ssh://` link opens a session running ssh from this PC, as a local pane's does (#909)
         if let link = SshLink.parse(raw) { return openSshLink(link) }
         let mode = shift ? LinkOpenMode.browser : settings.general.effectiveLinkOpenMode
@@ -129,7 +130,9 @@ extension NativeShell {
             case .scratch, nil: row.originScratch ?? row.scratchClientIdentity
             }
             let click = RemoteLinkClick(raw: path, session: session, pane: identity, mode: mode)
-            if let refusal = server.remote.forwardLinkClick(click, hidden: zoomed || row.hudActive) {
+            // an `open` rule may take the file, which comes here as a copy (upstream #1465)
+            let book = Keys.keymap.keymap.openers.isEmpty ? nil : bookOpener(raw: path, session: session, terminal: terminal)
+            if let refusal = server.remote.forwardLinkClick(click, hidden: zoomed || row.hudActive, book: book) {
                 log(.warn, "native shell: a click on server session [\(session)] was not forwarded: \(refusal.rawValue)")
                 MessageBeep(UINT(MB_OK))
             }

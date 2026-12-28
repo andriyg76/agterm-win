@@ -37,6 +37,14 @@
   sessions but not yet a server's: a server session with a review open reads blocked here until it is answered from the
   Mac, the phone or `agtermctl review submit` / `cancel`.
 
+- **Save a file from a server session** (upstream 0.50). Ctrl+Alt+click on a path in a server window's pane copies the
+  file, up to 64 MB, and asks where to save it on this PC, naming the host and the path; Windows may ask before opening
+  it, as for a download. When it cannot be saved, a panel over the session says why. The server needs this version too.
+
+- **`open` rules take any file, also from a server** (upstream 0.50). A keymap `open` line now runs on a file agterm has
+  no page for, such as `open *.xlsx start "" "%AGT_PATH%"`, where a Ctrl+click used to reveal it. In a server window the
+  rule runs on a copy of the server's file here; a copy of a type with no page is limited to 64 MB.
+
 ## Fixes
 
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show
@@ -95,6 +103,8 @@
 What's new since 0.49.3
 
 New
+- Ctrl+Alt+click saves a file from a server session to this PC.
+- Open rules in the keymap take any file, also a server's, which they get as a copy.
 - agtermctl call runs any control command by name with JSON arguments.
 
 Fixes

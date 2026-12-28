@@ -123,7 +123,8 @@ extension NativeShell {
         let link = TerminalLink.portable(raw), home = TerminalLink.portable(NSHomeDirectory())
         let locations = LinkPolicy.locations(for: link, origin: origin, cwd: cwd.map(TerminalLink.portable), home: home)
         guard !locations.isEmpty else {
-            return openRoute(LinkPolicy.route(for: link, mode: mode, origin: origin, home: home), raw: raw, browser: browser, from: terminal)
+            return openRoute(LinkPolicy.route(for: link, mode: mode, origin: origin, home: home), origin: origin, raw: raw, browser: browser,
+                             from: terminal)
         }
         Task { @MainActor [weak self] in
             let found = await Task.detached(priority: .userInitiated) {
@@ -132,7 +133,7 @@ extension NativeShell {
             let route = found.map { LinkPolicy.route(for: $0, mode: mode, origin: origin) }
                 ?? LinkPolicy.route(for: link, mode: mode, origin: origin, home: home)
             // the line of the spelling that was found reaches an `open` rule as $AGT_LINE (umputun/agterm#1210)
-            self?.openRoute(route, raw: raw, browser: browser, from: terminal, line: found?.line)
+            self?.openRoute(route, origin: origin, raw: raw, browser: browser, from: terminal, line: found?.line)
         }
     }
 
@@ -169,14 +170,29 @@ extension NativeShell {
         }
     }
 
-    /// openRoute carries out a local pane's route; a keymap `open` rule taking the file runs instead of its page.
-    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?, line: Int? = nil) {
-        if let file = LinkPolicy.openerFile(for: route, source: .detected, intent: browser ? .browser : .normal),
-           case let path = TerminalLink.native(file.path), case .success = BoundedFile.check(path: path, maxBytes: Int.max),
+    /// openRoute carries out a local pane's route. A keymap `open` rule naming the file runs instead, on any regular file a
+    /// page shows or not (upstream #1465), and a symlink only when the rule also names the file it ends at.
+    private func openRoute(_ route: LinkPolicy.Route, origin: LinkPolicy.ClickOrigin, raw: String, browser: Bool,
+                           from terminal: NativeTerminal?, line: Int? = nil) {
+        if let file = LinkPolicy.openerFile(for: route, origin: origin, source: .detected, intent: browser ? .browser : .normal),
            let rule = Keys.keymap.keymap.opener(forFile: file.lastPathComponent) {
-            runCustomCommand(rule.command, from: terminal, openerPath: path, openerLine: line)
+            let path = TerminalLink.native(file.path)
+            Task { @MainActor [weak self, weak terminal] in
+                let takes = await Task.detached(priority: .userInitiated) {
+                    guard case .success = BoundedFile.check(path: path, maxBytes: Int.max) else { return false }
+                    return rule.takesTarget(ofPath: path)
+                }.value
+                guard let self else { return }
+                guard takes else { return showRoute(route, raw: raw, browser: browser) }
+                runCustomCommand(rule.command, from: terminal, openerPath: path, openerLine: line)
+            }
             return
         }
+        showRoute(route, raw: raw, browser: browser)
+    }
+
+    /// showRoute opens a clicked route's page, or the browser, or reveals the file.
+    private func showRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool) {
         if browser, let file = route.localFile { return revealFile(file) }
         switch route {
         case .overlay(let url, let id, let percent):

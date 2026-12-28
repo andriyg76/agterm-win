@@ -32,15 +32,17 @@ final class ReplicaPageServeClient: @unchecked Sendable {
         if process.isRunning { process.terminate() }
     }
 
-    /// fetch reads `path` on the origin and returns the assembled bytes.
-    func fetch(path: String) async throws -> (mime: String, data: Data) {
+    /// fetch reads `path` on the origin and returns the assembled bytes, failing past `maxBytes`.
+    func fetch(path: String, maxBytes: Int = .max) async throws -> (mime: String, data: Data) {
         try await run { id in
             try self.send(.resource(id: id, path: path))
             var buffer = Data(), mime = "text/html"
             while let frame = try self.frame(for: id) {
                 switch frame {
                 case .head(_, let mimeType): mime = mimeType
-                case .chunk(_, let chunk): buffer.append(chunk)
+                case .chunk(_, let chunk):
+                    buffer.append(chunk)
+                    if buffer.count > maxBytes { throw RemoteHost.Failure.reply("the file is larger than offered") }
                 case .end: return (mime, buffer)
                 case .failure(_, let error): throw RemoteHost.Failure.reply(error)
                 default: continue

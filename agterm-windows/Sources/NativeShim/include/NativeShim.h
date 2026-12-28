@@ -642,6 +642,10 @@ void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_
 // nt_pick_folder shows the system folder picker over `owner`, opening in `start` when it names a folder; it returns 1
 // with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.
 int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity);
+// nt_save_file shows the system Save dialog over `owner`, opening in folder `start` with file name `name`, and asking before
+// it replaces a file; it returns 1 with the chosen path in `path`, and 0 on Cancel or a path longer than `capacity`.
+int32_t nt_save_file(void *owner, const uint16_t *title, const uint16_t *start, const uint16_t *name, uint16_t *path,
+                     int32_t capacity);
 // nt_pick_file shows the system file picker over `owner` for an existing file, opening in folder `start`, its type list
 // `kind` (`pattern`, such as `*.exe`) and All files when both are given; it returns 1 with the path in `path`, and 0 on
 // Cancel or a path longer than `capacity`.

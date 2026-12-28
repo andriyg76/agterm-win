@@ -326,6 +326,9 @@ final class NativeShell {
     private(set) var userMoves = 0
     /// running is the server session the remote terminals show.
     var running: Foundation.UUID?
+    /// serverOpeners are the clicks on server files waiting for a copy, for an `open` rule or a save (upstream #1465, #1472).
+    let serverOpeners = ServerOpeners()
+    var serverOpenersTicking = false
     /// serverDeck is every server session's terminals, by session; idleDeck shows while none is in view.
     var serverDeck: [Foundation.UUID: ServerDeckEntry] = [:]
     var idleDeck: ServerDeckEntry!
@@ -767,6 +770,7 @@ final class NativeShell {
             guard let self, let started else { return }
             self.applyReplicaPageCommand(on: started, sessionID: id, command: command)
         }
+        installServerOpeners(started.remote)
         started.remote.onLinkRefused = { id, refusal in
             log(.warn, "native shell: the server refused a click on session [\(id)]: \(refusal.rawValue)")
             MessageBeep(UINT(MB_OK))

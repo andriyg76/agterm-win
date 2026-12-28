@@ -1,6 +1,8 @@
 import Foundation
 #if os(macOS)
 import CoreServices
+#elseif os(Windows)
+import WinSDK
 #endif
 
 /// OpenerStaging keeps the private copies of files an `open` rule runs on or the user saves when they live on another
@@ -53,7 +55,7 @@ public struct OpenerStaging: Sendable {
             throw Failure.system(failure.description)
         }
         sweep()
-        let folder = root.path + "/" + UUID().uuidString
+        let folder = root.path + "/" + Foundation.UUID().uuidString
         #if os(Windows)
         let made = _mkdir(folder)
         #else
@@ -93,6 +95,9 @@ public struct OpenerStaging: Sendable {
         }
         do {
             try WindowsFileReplace.replace(destination, with: Data(contentsOf: URL(fileURLWithPath: path)))
+            try quarantine(destination.path)
+        } catch let failure as Failure {
+            throw failure
         } catch let failure as WindowsFileReplace.Failure {
             throw Failure.system(failure.message)
         } catch {
@@ -129,6 +134,18 @@ public struct OpenerStaging: Sendable {
         } catch {
             throw Failure.system("cannot quarantine \(path): \(error.localizedDescription)")
         }
+        #elseif os(Windows)
+        // the Mark of the Web, Internet zone and no host address, so SmartScreen and Office check the file before opening
+        // it; a volume without alternate data streams (FAT, a network share) keeps the file unmarked
+        // through Win32: Foundation writes a file by replacing it, and a stream cannot be replaced that way
+        let stream = (path + ":Zone.Identifier").withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, DWORD(GENERIC_WRITE), 0, nil, DWORD(CREATE_ALWAYS), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        guard let stream, stream != INVALID_HANDLE_VALUE else { return }
+        defer { CloseHandle(stream) }
+        let mark = Array("[ZoneTransfer]\r\nZoneId=3\r\n".utf8)
+        var written: DWORD = 0
+        _ = mark.withUnsafeBytes { WriteFile(stream, $0.baseAddress, DWORD($0.count), &written, nil) }
         #endif
     }
 
@@ -142,7 +159,7 @@ public struct OpenerStaging: Sendable {
     public func remove(_ path: String) {
         let folder = (path as NSString).deletingLastPathComponent
         guard (folder as NSString).deletingLastPathComponent == root.path, PasteStaging.isPrivateDirectory(root.path),
-              UUID(uuidString: (folder as NSString).lastPathComponent) != nil else { return }
+              Foundation.UUID(uuidString: (folder as NSString).lastPathComponent) != nil else { return }
         try? FileManager.default.removeItem(atPath: folder)
     }
 }
