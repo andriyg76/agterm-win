@@ -228,12 +228,24 @@ $shellCases["docker-remote"] = {
     Note ("limit: the container's 127.0.0.1:8099 (served: $([bool]$served)) is " + $(if ($reached) { "reachable" } else { "not reachable" }) + " from Windows")
     Set-Content (Join-Path $Shell.Dir "loopback.txt") "served in container: $([bool]$served); reachable from Windows: $reached"
 
+    # a session kept open across the stop: with its host gone nothing reads its pane, so input is refused (upstream d1696328f)
+    $held = New-DockerSession $state
+    if ($held.Failure) { $failures += "before the stop: $($held.Failure)" }
     $stopped = Invoke-Docker @("stop", "-t", "15", $dockerRemote.Container)
     if ($stopped.Code -ne 0) { return $failures + @("docker stop failed: $($stopped.Out)") }
     $down = Wait-Until { $w = Get-DockerRemoteWindow $state; if ($w -and $w.remote.state -ne "connected") { $w } } 60
     if (-not $down) { $failures += "the remote still reads connected 60 s after the container stopped" }
     $remote = (Get-DockerRemoteWindow $state).remote
     Note "container stopped; remote reads $($remote.state)"
+    if (-not $held.Failure) {
+        $box = @{}
+        $refused = Wait-Until { $box.Reply = Invoke-Ctl $state @("session", "type", "--target", $held.Id, "echo lost`r"); -not $box.Reply.ok } 60
+        $typed = $box.Reply
+        if (-not $refused) { $failures += "session type into a pane whose host stopped still answered ok" }
+        elseif ($typed.error -notmatch "not connected") { $failures += "session type into a pane whose host stopped replied '$($typed.error)', not a not-connected refusal" }
+        else { Note "input refused: $($typed.error)" }
+        Save-Snapshot $Shell "docker-remote-input-refused"
+    }
 
     $started = Invoke-Docker @("start", $dockerRemote.Container)
     if ($started.Code -ne 0) { return $failures + @("docker start failed: $($started.Out)") }
@@ -252,6 +264,7 @@ $shellCases["docker-remote"] = {
         Set-Content (Join-Path $Shell.Dir "reconnect.txt") "not reconnected: $($remote | ConvertTo-Json -Compress -Depth 4)"
     }
     Save-Snapshot $Shell "after-restart"
+    if (-not $held.Failure) { Invoke-Ctl $state @("session", "close", "--target", $held.Id) | Out-Null }
     $failures
 }
 

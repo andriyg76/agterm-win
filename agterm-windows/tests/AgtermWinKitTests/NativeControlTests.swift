@@ -445,6 +445,7 @@ private final class FakeHost: NativeControlHost {
     func panesChanged(_ id: UUID) {}
     func closeSplit(_ id: UUID) { localStore.closeSplit(id) }
     func closePrimaryPane(_ id: UUID) { primaryCloses.append(id) }
+    func inputRefusal(of id: UUID, pane: NativePane?) -> String? { nil }
     var swaps = 0
     var primaryCloses: [UUID] = []
     func swapPanes(_ id: UUID) { swaps += 1 }

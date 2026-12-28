@@ -39,6 +39,10 @@
 - **`session split close --pane-id` closes either pane** (upstream 0.50). Naming the left pane ends it and the split
   takes its place, in a local session and one attached from another host; a pane that is not one of two is refused.
 
+- **A disconnected remote pane refuses input** (upstream 0.50). While a server's or another host's pane waits for its
+  host to answer, or has stopped there, `session type`, `session paste`, Ctrl+V and a file drop are refused with the
+  reason instead of going nowhere.
+
 - **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
   first two levels, as on the Mac.
 

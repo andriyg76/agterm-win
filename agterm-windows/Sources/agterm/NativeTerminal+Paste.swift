@@ -74,6 +74,7 @@ extension NativeTerminal {
     /// here, and files or an image for a program running on another host are copied there first, their paths pasted
     /// once the copy answers. Progress and a failure show over the pane's row.
     func paste(_ paste: NativePasteOffer) -> NativePasteOutcome {
+        if let refusal = inputRefusal?() { return .finished(refusal) }
         if pasteCopying { return .finished(Self.stillCopying) }
         let origin = pasteOrigin?()
         let relay = pasteRelay?()

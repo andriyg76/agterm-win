@@ -59,6 +59,17 @@ extension NativeShell {
         terminal.reattach?(ZmxLeadAttachment(claim: true))
     }
 
+    /// disconnectedRefusal is why a remote pane takes no input (upstream d1696328f): it waits for its host to answer, or
+    /// its daemon stopped there, so nothing reads what is sent.
+    func disconnectedRefusal(_ terminal: NativeTerminal) -> String? {
+        guard let (pane, store) = leadPane(of: terminal) else { return nil }
+        if RemoteReconnectBook.shared.waiting(pane: pane) { return "pane is not connected; it is waiting for its host to answer" }
+        guard let row = store.workspaces.lazy.flatMap(\.sessions).first(where: { $0.paneIdentity == pane || $0.splitPaneIdentity == pane }),
+              row.remoteHost != nil || store !== localStore else { return nil }
+        let stopped = row.ended || row.catalogPaneHeld(pane) || store.remotePaneIsHeld(pane, forSession: row.id)
+        return stopped ? "pane is not connected; it has stopped on its host" : nil
+    }
+
     /// syncLeadCover shows the Mac's PaneLeadCover wording over a pane that does not lead.
     func syncLeadCover(_ terminal: NativeTerminal) {
         let found = leadPane(of: terminal)

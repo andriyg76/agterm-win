@@ -236,6 +236,8 @@ public protocol NativeControlHost: AnyObject {
     func closeSplit(_ id: UUID)
     /// closePrimaryPane ends a local split session's primary pane, the split taking its place.
     func closePrimaryPane(_ id: UUID)
+    /// inputRefusal is why a session's pane takes no typed or pasted input, nil when it does.
+    func inputRefusal(of id: UUID, pane: NativePane?) -> String?
     /// swapPanes exchanges a split session's two terminals, focus following its terminal.
     func swapPanes(_ id: UUID)
     /// setScratch shows or hides a local session's scratch, starting its shell, or `command`, when it has none; a
@@ -550,7 +552,8 @@ public enum NativeControl {
             guard let text = request.args?.text else { return failure("session.type requires text") }
             guard !text.contains("\0") else { return failure("text must not contain a NUL byte") }
             return await withPane(request, host: host) { id, pane in
-                host.type(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+                if let refusal = host.inputRefusal(of: id, pane: pane) { return failure(refusal) }
+                return host.type(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
                     : failure(pane == nil ? "session not realized" : "no \(pane!.rawValue) pane")
             }
         case .sessionText:

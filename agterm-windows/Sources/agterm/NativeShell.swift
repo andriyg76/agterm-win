@@ -1167,6 +1167,7 @@ final class NativeShell {
     /// wirePaste points `terminal`'s paste at the host its program runs on and at the panel over its row.
     func wirePaste(_ terminal: NativeTerminal) {
         terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
+        terminal.inputRefusal = { [unowned self, unowned terminal] in disconnectedRefusal(terminal) }
         terminal.pasteRelay = { [unowned self, unowned terminal] in
             guard let id = paneOrigin(terminal)?.session else { return nil }
             return (server(of: id)?.remote.session(id) ?? local(id)?.stored)?.relayWindow
@@ -6284,6 +6285,10 @@ extension NativeShell: NativeControlHost {
 
     /// type defaults to the primary pane, as the control contract and agterm-linux do; only `session text` reads the pane in view.
     func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.type(text) ?? false }
+
+    func inputRefusal(of id: Foundation.UUID, pane: NativePane?) -> String? {
+        terminal(of: id, pane: pane ?? .primary).flatMap(disconnectedRefusal)
+    }
 
     func screen(of id: Foundation.UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { terminal(of: id, pane: pane)?.screen }
 

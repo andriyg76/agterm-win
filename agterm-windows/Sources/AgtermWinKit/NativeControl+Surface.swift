@@ -59,6 +59,7 @@ extension NativeControl {
                     case .pane(let resolved): pane = resolved.flatMap { NativePane(rawValue: $0.rawValue) }
                     }
                 }
+                if let refusal = host.inputRefusal(of: id, pane: pane) { return failure(refusal) }
                 return host.pasteText(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
                     : missingPane(pane)
             }
