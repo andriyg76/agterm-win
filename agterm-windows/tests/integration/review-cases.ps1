@@ -393,65 +393,157 @@ $shellCases["review-step-back"] = {
     $failures
 }
 
-# server-review: an agterm-server session's review shows in its window; a note typed there and review commands run here
-# reach the server, and the review outlives the window's connection, showing again with its notes when it reconnects
-$shellPreparations["server-review"] = { param($state) Start-LocalServer $state }
-$shellLaunches["server-review"] = $localServerLaunch
-$shellCaseLimits["server-review"] = 360
-$shellTeardowns["server-review"] = { param($Shell) Stop-LocalServer $Shell }
-$shellCases["server-review"] = {
-    param($Shell)
-    if ($localServer.Failure) { return @($localServer.Failure) }
+# Stop-PageChannel ends the helpers carrying this window's page channels, the transport of a dropped connection: only the
+# app's own children, so no other program's page-serve goes with them
+function Stop-PageChannel($Shell) {
+    $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($Shell.Process.Id)" | ? { $_.CommandLine -match 'page-serve' })
+    foreach ($helper in $helpers) { Stop-Process -Id $helper.ProcessId -Force -ErrorAction SilentlyContinue }
+    $helpers.Count
+}
+
+# Invoke-ServerReview: an agterm-server session's review shows in its window, in a dark and a light theme; a note typed
+# there and review commands run here reach the server; a connection dropped while a note is half typed leaves the review
+# on the server with every saved note, and the window shows it again when it reconnects
+function Invoke-ServerReview($Shell, $Backend) {
     $state = $Shell.State
-    $backend = $localServerBackend
-    $open = Open-ServerWindow $Shell $backend.Name
+    $open = Open-ServerWindow $Shell $Backend.Name
     if ($open.Failure) { return @($open.Failure) }
-    $session = New-ServerSession $state $backend
+    $session = New-ServerSession $state $Backend
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
     Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
-    $plan = & $backend.Write "plan.md" ([Text.Encoding]::UTF8.GetBytes("# Server plan`n`nStep one.`n`nStep two.`n`nStep three.`n"))
+    $plan = & $Backend.Write "plan.md" ([Text.Encoding]::UTF8.GetBytes("# Server plan`n`nStep one.`n`nStep two.`n`nStep three.`n`nStep four.`n"))
     $shown = { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" }
-    $show = { param([string]$Review) $r = & $backend.Ctl @("review", "show", $Review, "--json"); try { $r.Out | ConvertFrom-Json } catch { $null } }
+    $show = { param([string]$Review) $r = & $Backend.Ctl @("review", "show", $Review, "--json"); try { ($r.Out | ConvertFrom-Json).result.review } catch { $null } }
+    $notes = { param([string]$Review) @((& $show $Review).draft.notes | % { $_.text }) }
+    $type = {
+        param([string]$Text)
+        if (-not (Bring-Front $open.Window) -or -not (Click-Page $open.Window)) { return $false }
+        Start-Sleep -Milliseconds 600
+        foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+        [AgtermReviewKeys]::Text($Text)
+        $true
+    }
     $failures = @()
 
-    $opened = & $backend.Ctl @("review", "open", $plan, "--target", $id, "--json")
+    $opened = & $Backend.Ctl @("review", "open", $plan, "--target", $id, "--json")
     $review = try { ($opened.Out | ConvertFrom-Json).result.id } catch { $null }
     if (-not $review) { return @("review open on the server replied $($opened.Out)") }
     if (-not (Wait-Until $shown 30)) { return @("the window never showed the server's review: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
     Start-Sleep -Milliseconds 1500
 
-    $window = $open.Window
-    if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
-    Start-Sleep -Milliseconds 600
-    foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
-    [AgtermReviewKeys]::Text("typed on Windows")
+    if (-not (& $type "typed on Windows")) { return @("the page could not take the keyboard") }
     [AgtermInput]::Chord([byte]0x0D, $false, $false)
-    if (-not (Wait-Until { (& $show $review).result.review.draft.notes | ? { $_.text -eq "typed on Windows" } } 15)) {
+    if (-not (Wait-Until { (& $notes $review) -contains "typed on Windows" } 15)) {
         $failures += "a note typed on the page never reached the server: $((& $show $review) | ConvertTo-Json -Compress -Depth 8)"
     }
     $noted = Invoke-Ctl $state @("review", "note", $review, "--lines", "5", "sent from here")
     if (-not $noted.ok) { $failures += "review note here replied $($noted | ConvertTo-Json -Compress)" }
-    Start-Sleep -Milliseconds 1500
-    Save-Snapshot $Shell "server-review" | Out-Null
+    foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
+        Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off") | Out-Null
+        Start-Sleep -Milliseconds 1500
+        Save-Snapshot $Shell "server-review-$($theme.Tag)" | Out-Null
+    }
 
-    Note "connection"
-    Invoke-Ctl $state @("window", "close", (Get-RemoteWindow $state $backend.Name).id) | Out-Null
-    if (-not (Wait-Until { -not (Get-RemoteWindow $state $backend.Name) } 15)) { $failures += "the server window did not close" }
+    Note "dropped connection"
+    $saved = & $notes $review
+    if (-not (& $type "half typed")) { $failures += "the page could not take the keyboard again" }
+    Start-Sleep -Milliseconds 300
+    $stopped = Stop-PageChannel $Shell
+    if ($stopped -lt 1) { $failures += "no page channel helper ran under the app" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the page outlived its dropped channel" }
     $kept = & $show $review
-    if (-not $kept.ok -or @($kept.result.review.draft.notes).Count -lt 2) { $failures += "the server lost the review or its notes with the window: $($kept | ConvertTo-Json -Compress -Depth 8)" }
-    $open = Open-ServerWindow $Shell $backend.Name
+    if ($kept.state -ne "open") { $failures += "the dropped connection ended the server's review: $($kept | ConvertTo-Json -Compress -Depth 8)" }
+    $lost = @($saved | ? { (& $notes $review) -notcontains $_ })
+    if ($lost) { $failures += "the server lost saved notes with the connection: $($lost -join ', ')" }
+    Invoke-Ctl $state @("window", "close", (Get-RemoteWindow $state $Backend.Name).id) | Out-Null
+    Wait-Until { -not (Get-RemoteWindow $state $Backend.Name) } 15 | Out-Null
+    $open = Open-ServerWindow $Shell $Backend.Name
     if ($open.Failure) { return $failures + @($open.Failure) }
     Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
     if (-not (Wait-Until $shown 30)) { $failures += "the reconnected window never showed the review again" }
-    Start-Sleep -Milliseconds 1500
-    Save-Snapshot $Shell "server-review-again" | Out-Null
+    Start-Sleep -Milliseconds 2000
+    # the half-typed note either reached the server or the page says the last text may be missing: the shot shows which
+    Write-Host "server-review: after the drop the server holds $((& $notes $review) -join ' | ')"
+    Save-Snapshot $Shell "server-review-after-drop" | Out-Null
 
     $submitted = Invoke-Ctl $state @("review", "submit", $review)
     if (-not $submitted.ok) { $failures += "review submit here replied $($submitted | ConvertTo-Json -Compress)" }
-    $result = (& $show $review).result.review
+    $result = & $show $review
     Write-Host "server-review: $($result.state) with $(@($result.answer.notes).Count) notes"
     if ($result.state -ne "submitted" -or @($result.answer.notes).Count -lt 2) { $failures += "the server's review reads $($result | ConvertTo-Json -Compress -Depth 8)" }
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the submitted review's page stayed in the window" }
+    $failures
+}
+
+$shellPreparations["server-review"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-review"] = $localServerLaunch
+$shellCaseLimits["server-review"] = 420
+$shellTeardowns["server-review"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-review"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    Invoke-ServerReview $Shell $localServerBackend
+}
+
+# the same on the Linux agterm-server built from this tree (a stage with -ServerAssets), where an agent's reviews come from
+$shellPreparations["docker-server-review"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["docker-server-review"] = 480
+$shellTeardowns["docker-server-review"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-server-review"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    Invoke-ServerReview $Shell $dockerServerBackend
+}
+
+# docker-older-server-review: a server older than reviews (0.49.3) still serves its window, which the hello's page.review
+# does not upset; review open from here onto its session is refused with the advice to run it there
+$olderServerRelease = "0.49.3-agw"
+$shellPreparations["docker-older-server-review"] = {
+    param($state)
+    Start-DockerRemote $state -NoInstall
+    if ($dockerRemote.Failure) { return }
+    try {
+        $name = "agterm-server-$olderServerRelease-linux-x86_64.tar.gz"
+        $tarball = Join-Path (Split-Path $state) $name
+        $tag = "v" + ($olderServerRelease -replace '-agw$', '')
+        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/andriyg76/agterm-win/releases/download/$tag/$name" -OutFile $tarball
+        $copied = Invoke-Docker @("cp", $tarball, "$($dockerRemote.Container):/tmp/server.tar.gz")
+        if ($copied.Code -ne 0) { throw "docker cp failed: $($copied.Out)" }
+        $installed = Invoke-InContainer 'lib=$HOME/.local/lib/agterm-server && mkdir -p $lib && tar -xzf /tmp/server.tar.gz -C $lib && sh $lib/install.sh'
+        if ($installed.Code -ne 0) { throw "the $olderServerRelease installer exited $($installed.Code): $($installed.Out)" }
+        # a server with another suffix is kept, so no update question stands in the way
+        Set-Content (Join-Path $state "native.json") '{"general": {"serverUpdates": "older"}}'
+    } catch {
+        $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
+    }
+}
+$shellCaseLimits["docker-older-server-review"] = 300
+$shellTeardowns["docker-older-server-review"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-older-server-review"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $state = $Shell.State
+    $version = (Invoke-InContainer '$HOME/.local/bin/agtermctl version --json').Out
+    if ($version -notmatch [regex]::Escape(($olderServerRelease -replace '-agw$', ''))) { return @("the container runs another server: $version") }
+    $open = Open-ServerWindow $Shell $dockerServerBackend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $dockerServerBackend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    $failures = @()
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    if (-not (Wait-Until { $n = Get-Node $state $id; $n.presentation.state -eq "connected" -and $n.presentation.mode -eq "presenter" } 30)) {
+        $failures += "the older server's session is not a connected presenter: $((Get-Node $state $id).presentation | ConvertTo-Json -Compress)"
+    }
+    $page = & $dockerServerBackend.Ctl @("session", "overlay", "open", "--markdown", (& $dockerServerBackend.Write "older.md" ([Text.Encoding]::UTF8.GetBytes("# Still served`n"))), "--target", $id)
+    if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
+        $failures += "the older server's markdown page never showed: $($page.Out)"
+    }
+    & $dockerServerBackend.Ctl @("session", "overlay", "close", "--target", $id) | Out-Null
+    $here = Join-Path $Shell.Dir "here.md"
+    Set-Content -Path $here -Encoding utf8 -Value "# On this PC"
+    $refused = Invoke-Ctl $state @("review", "open", $here, "--target", $id)
+    if ($refused.ok -or $refused.error -notmatch "run agtermctl review there") { $failures += "review open here onto a server session replied $($refused | ConvertTo-Json -Compress)" }
     $failures
 }
