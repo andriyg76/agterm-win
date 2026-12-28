@@ -390,6 +390,14 @@ extension NativeShell {
         if dashboard != nil { dashboardSessionsChanged() }
     }
 
+    func closePrimaryPane(_ id: Foundation.UUID) {
+        guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].splitTerminal != nil else { return }
+        let hadFocus = hasFocus(id)
+        dashboardSplitPromoted(id)
+        guard localStore.closePane(id, identity: locals[index].stored.paneIdentity) else { return }
+        panesLeft(id, hadFocus: hadFocus)
+    }
+
     func closeSplit(_ id: Foundation.UUID) {
         if id == running, serverRowInView?.hasSplit == true { return sendServerPane(.closeSplit(id)) }
         guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].splitTerminal != nil else { return }

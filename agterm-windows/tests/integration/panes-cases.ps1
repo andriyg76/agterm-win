@@ -70,6 +70,19 @@ $shellCases["split"] = {
     if ($panes.Count -eq 2 -and (Get-Rect $panes[0]).Top -eq (Get-Rect $panes[1]).Top) { $failures += "a top and bottom split's panes share a top edge" }
     Save-Snapshot $Shell "split-horizontal"
 
+    Note "close the primary pane by its id: the other pane takes its place"
+    # the tree names a pane only while a daemon or mail holds it, so the primary pane's shell reports its own id
+    $file = Join-Path $state "pane-$id.txt"
+    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "`$env:AGTERM_PANE_ID | Set-Content -Encoding ascii '$file'`r") | Out-Null
+    $left = Wait-Until { if (Test-Path $file) { "$(Get-Content $file -Raw)".Trim() } } 15
+    $closed = if ($left) { Invoke-Ctl $state @("session", "split", "close", "--pane-id", $left, "--target", $id) }
+    if (-not $left) { $failures += "the primary pane did not report its AGTERM_PANE_ID" }
+    elseif (-not $closed.ok) { $failures += "split close --pane-id replied $($closed | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { -not (Get-Node $state $id).hasSplit } 10)) { $failures += "split close --pane-id of the primary left the split" }
+    elseif ((Get-PaneText $state $id "left") -notmatch "bare-type-ok") { $failures += "the pane left after closing the primary is not the other terminal" }
+    Invoke-Ctl $state @("session", "split", "on", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match ">" } 30)) { return $failures + "the new split's shell never showed a prompt" }
+
     Note "hide and close"
     Invoke-Ctl $state @("session", "split", "off", "--target", $id) | Out-Null
     $node = Get-Node $state $id

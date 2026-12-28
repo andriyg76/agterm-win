@@ -36,6 +36,9 @@
 - **A dashboard card follows a split that takes the left pane's place** (upstream 0.50). When the left pane's program
   exits and the split moves into its place, a dashboard showing that split keeps its card.
 
+- **`session split close --pane-id` closes either pane** (upstream 0.50). Naming the left pane ends it and the split
+  takes its place, in a local session and one attached from another host; a pane that is not one of two is refused.
+
 - **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
   first two levels, as on the Mac.
 

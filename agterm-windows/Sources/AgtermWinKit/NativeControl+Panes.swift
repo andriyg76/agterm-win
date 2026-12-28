@@ -46,6 +46,18 @@ extension NativeControl {
         case .sessionSplitClose:
             if session.hasSplit { host.closeSplit(id) }
             return done
+        case .sessionSplitClosePane:
+            let raw = args?.paneID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !raw.isEmpty else { return failure("session.split.close.pane requires --pane-id") }
+            guard session.hasSplit, let identity = UUID(uuidString: raw) else { return failure(AppStore.closePaneRefusal(raw)) }
+            if identity == session.splitPaneIdentity {
+                host.closeSplit(id)
+            } else if identity == session.paneIdentity {
+                host.closePrimaryPane(id)
+            } else {
+                return failure(AppStore.closePaneRefusal(raw))
+            }
+            return done
         case .sessionScratch:
             guard let mode = ControlToggleMode.parse(args?.mode) else { return failure("invalid scratch mode: \(args?.mode ?? "toggle")") }
             let want = mode.desiredValue(current: session.scratchActive)

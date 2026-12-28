@@ -234,6 +234,8 @@ public protocol NativeControlHost: AnyObject {
     func panesChanged(_ id: UUID)
     /// closeSplit ends a local session's split pane and whatever it runs.
     func closeSplit(_ id: UUID)
+    /// closePrimaryPane ends a local split session's primary pane, the split taking its place.
+    func closePrimaryPane(_ id: UUID)
     /// swapPanes exchanges a split session's two terminals, focus following its terminal.
     func swapPanes(_ id: UUID)
     /// setScratch shows or hides a local session's scratch, starting its shell, or `command`, when it has none; a
@@ -728,7 +730,7 @@ public enum NativeControl {
             return await restore(request, host: host)
         case .sessionRemoteNew:
             return await newRemoteSession(request, host: host)
-        case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionFocus, .sessionResize, .sessionScratch:
+        case .sessionSplit, .sessionSplitClose, .sessionSplitClosePane, .sessionSwap, .sessionFocus, .sessionResize, .sessionScratch:
             return await panes(request, host: host)
         case .quick, .quickType, .quickText:
             return quick(request, host: host)

@@ -444,7 +444,9 @@ private final class FakeHost: NativeControlHost {
     /// exitOverlay is the overlay's program ending without `--wait`, which closes it.
     func panesChanged(_ id: UUID) {}
     func closeSplit(_ id: UUID) { localStore.closeSplit(id) }
+    func closePrimaryPane(_ id: UUID) { primaryCloses.append(id) }
     var swaps = 0
+    var primaryCloses: [UUID] = []
     func swapPanes(_ id: UUID) { swaps += 1 }
     var scratchCommands: [String?] = []
     func setScratch(_ id: UUID, shown: Bool, command: String?) {
@@ -1797,6 +1799,21 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionSplitClose), host).ok)
         #expect(NativeControl.tree(host).workspaces[0].sessions[0].hasSplit == nil)
         #expect(await handle(ControlRequest(cmd: .sessionSplitClose), host).ok)
+    }
+
+    @Test func aPaneCloseByIdEndsOnlyThePaneItNames() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        let stranger = UUID().uuidString
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: stranger)), host).error == AppStore.closePaneRefusal(stranger))
+        #expect(await handle(ControlRequest(cmd: .sessionSplit), host).ok)
+        let session = host.localStore.session(withID: a)!
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: stranger)), host).error == AppStore.closePaneRefusal(stranger))
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: session.paneIdentity.uuidString)), host).ok)
+        #expect(host.primaryCloses == [a] && session.hasSplit)
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: session.splitPaneIdentity!.uuidString)), host).ok)
+        #expect(!session.hasSplit && host.primaryCloses == [a])
     }
 
     @Test func focusResizeAndSwapNeedASplit() async {

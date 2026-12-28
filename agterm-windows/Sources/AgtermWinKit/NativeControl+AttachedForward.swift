@@ -9,7 +9,7 @@ extension NativeControl {
     /// following yet, so that stays the viewer's own.
     public static let attachedCommands: Set<agtermCore.Command> = [
         .sessionRestart, .zmxKill, .zmxKillPane, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote,
-        .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionRestore,
+        .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionSplitClosePane, .sessionRestore,
     ]
 
     struct AttachedPlan {
@@ -200,6 +200,12 @@ extension NativeControl {
         case .sessionSplitClose:
             // the origin ends the pane this row shows on the right, which a reconnect can have reordered (upstream #1445)
             switch originPane(ControlArgs(pane: "right"), row: row, origin: origin, policy: .strict) {
+            case .failure(let refusal): return .failure(refusal)
+            case .success(let pane): plan = planned(.closeSplit(session: session, paneID: pane.token))
+            }
+        case .sessionSplitClosePane:
+            guard row.hasSplit else { return .failure(Refusal(message: AppStore.closePaneRefusal(args?.paneID ?? ""))) }
+            switch originPane(args, row: row, origin: origin, policy: .strict) {
             case .failure(let refusal): return .failure(refusal)
             case .success(let pane): plan = planned(.closeSplit(session: session, paneID: pane.token))
             }
