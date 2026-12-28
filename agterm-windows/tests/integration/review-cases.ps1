@@ -357,3 +357,38 @@ $shellCases["review-notes-shots"] = {
     }
     $failures
 }
+
+# review-step-back: Ctrl+W on a review page steps back as a Mac's ⌘W does: an open note's editor first, then the review,
+# which asks first while it holds a note, and ends on the second press
+$shellCases["review-step-back"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"))
+    if (-not $review) { return @("the review never showed") }
+    Invoke-Ctl $state @("review", "note", $review, "--lines", "7", "kept") | Out-Null
+    if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
+    Start-Sleep -Milliseconds 600
+    foreach ($key in [byte[]](0x4A, 0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    [AgtermReviewKeys]::Text("a draft")
+    Start-Sleep -Milliseconds 800
+    $open = { (Invoke-Ctl $state @("review", "show", $review, "--json")).ok }
+    [AgtermInput]::Chord([byte]0x57, $false, $false)
+    Start-Sleep -Milliseconds 1000
+    Save-Snapshot $Shell "step-back-editor-closed" | Out-Null
+    if (-not (& $open)) { $failures += "the first Ctrl+W ended the review instead of closing the note's editor" }
+    [AgtermInput]::Chord([byte]0x57, $false, $false)
+    Start-Sleep -Milliseconds 1000
+    Save-Snapshot $Shell "step-back-asks" | Out-Null
+    if (-not (& $open)) { $failures += "Ctrl+W ended a review that holds a note without asking" }
+    [AgtermInput]::Chord([byte]0x57, $false, $false)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the confirming Ctrl+W left the review open" }
+    $result = Invoke-Ctl $state @("review", "result", $review)
+    Write-Host "review-step-back: outcome $($result.outcome) by $($result.by)"
+    if ($result.outcome -ne "cancelled" -or $result.by -ne "user") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    $failures
+}
