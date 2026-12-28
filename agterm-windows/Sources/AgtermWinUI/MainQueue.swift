@@ -8,8 +8,10 @@ import agtermCore
 /// MainQueue drains Swift's main actor, the main dispatch queue, which on Windows only a loop calling libdispatch's
 /// CoreFoundation hooks drains. A thread waits on the queue's handle and posts to a message-only window whose procedure
 /// drains it, so every modal loop (message boxes, task dialogs, menus, moving or sizing a window) runs main-actor work
-/// too, the control socket's requests included (#354).
-enum MainQueue {
+/// too, the control socket's requests included (#354). agterm and agterm-server's tray icon both start it (#948).
+public enum MainQueue {
+    /// log is where `start` reports a failure: the program's own log.
+    public static var log: (LogLevel, String) -> Void = { _, _ in }
     private static let drainMessage = UINT(WM_APP + 1)
     private static let modalMessage = UINT(WM_APP + 2)
     private static let drained = CreateEventW(nil, false, false, nil)
@@ -18,7 +20,7 @@ enum MainQueue {
     private nonisolated(unsafe) static var modals: [() -> Void] = []
 
     /// start runs on the main thread before anything is queued there; the app's message loop then only dispatches.
-    static func start() {
+    public static func start() {
         let instance = GetModuleHandleW(nil)
         let className = Array("agterm-main-queue".utf16) + [0]
         className.withUnsafeBufferPointer { name in
@@ -59,7 +61,7 @@ enum MainQueue {
 
     /// modal runs `body`, which opens a modal loop, outside a drain: libdispatch skips a drain nested in another, so a
     /// dialog opened from main-actor work would stop it until answered.
-    static func modal(_ body: @escaping () -> Void) {
+    public static func modal(_ body: @escaping () -> Void) {
         guard draining else { return body() }
         modals.append(body)
         PostMessageW(window, modalMessage, 0, 0)

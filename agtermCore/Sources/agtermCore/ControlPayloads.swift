@@ -395,3 +395,108 @@ public struct ControlRemoteEntry: Codable, Sendable, Equatable {
         self.isSelf = isSelf ? true : nil
     }
 }
+
+/// ControlServerClient is one entry of `server.clients`: the viewers of one kind connected from one address. A viewer is one ssh
+/// connection (`SSH_CONNECTION`'s address and port, which every stream it opens over that connection shares); `address` is
+/// nil for streams opened on this host or by an agtermctl predating `peer`. `device` is a phone's own word from a
+/// presentation hello (`PresentationDevice`), nil for a Mac's or agterm-win's viewer and for a phone that presents no
+/// session. `connections` counts the viewers, `since` is epoch seconds of the oldest stream. None of it proves anything.
+public struct ControlServerClient: Codable, Sendable, Equatable {
+    public let address: String?
+    public let device: String?
+    public let connections: Int
+    public let catalogs: Int
+    public let sessions: Int
+    public let since: Double
+
+    public init(address: String?, device: String?, connections: Int = 1, catalogs: Int, sessions: Int, since: Double) {
+        self.address = address
+        self.device = device
+        self.connections = connections
+        self.catalogs = catalogs
+        self.sessions = sessions
+        self.since = since
+    }
+
+    /// Stream is one open viewer stream as `group` takes it: `peer` as its opening request named it, and no session for a
+    /// catalog stream.
+    public struct Stream: Sendable, Equatable {
+        public let peer: String?
+        public let device: String?
+        public let session: UUID?
+        public let since: Date
+
+        public init(peer: String?, device: String?, session: UUID?, since: Date) {
+            self.peer = peer
+            self.device = device
+            self.session = session
+            self.since = since
+        }
+    }
+
+    /// ConnectionKinds keeps the device a viewer's presentation hello named for as long as its ssh connection holds a
+    /// stream: a phone that leaves its session keeps its catalog stream, which names no device, and stays the phone it
+    /// said it was instead of turning into an unnamed viewer. A connection whose last stream closed is forgotten.
+    public struct ConnectionKinds: Sendable, Equatable {
+        private var kinds: [String: String] = [:]
+
+        public init() {}
+
+        /// apply remembers the devices `streams` name by their connection and gives each unnamed stream its
+        /// connection's device, dropping the connections no stream holds any more.
+        public mutating func apply(_ streams: [Stream]) -> [Stream] {
+            func connection(_ stream: Stream) -> String? { stream.peer.flatMap { $0.isEmpty ? nil : $0 } }
+            for stream in streams {
+                if let peer = connection(stream), let device = stream.device { kinds[peer] = device }
+            }
+            let open = Set(streams.compactMap(connection))
+            kinds = kinds.filter { open.contains($0.key) }
+            return streams.map { stream in
+                guard stream.device == nil, let peer = connection(stream), let device = kinds[peer] else { return stream }
+                return Stream(peer: stream.peer, device: device, session: stream.session, since: stream.since)
+            }
+        }
+    }
+
+    /// group folds streams into viewers by their ssh connection, then viewers into one entry per address and device,
+    /// oldest first. Streams with no peer are one viewer of their own.
+    public static func group(_ streams: [Stream]) -> [ControlServerClient] {
+        var viewerOrder: [String?] = []
+        var viewers: [String?: [Stream]] = [:]
+        for stream in streams.sorted(by: { $0.since < $1.since }) {
+            let key = stream.peer.flatMap { $0.isEmpty ? nil : $0 }
+            if viewers[key] == nil { viewerOrder.append(key) }
+            viewers[key, default: []].append(stream)
+        }
+        struct Key: Hashable { let address: String?, device: String? }
+        var order: [Key] = []
+        var entries: [Key: [[Stream]]] = [:]
+        for peer in viewerOrder {
+            let members = viewers[peer] ?? []
+            let key = Key(address: peer.map(address(peer:)), device: members.lazy.compactMap(\.device).first)
+            if entries[key] == nil { order.append(key) }
+            entries[key, default: []].append(members)
+        }
+        return order.map { key in
+            let groups = entries[key] ?? []
+            let members = groups.flatMap { $0 }
+            return ControlServerClient(address: key.address, device: key.device, connections: groups.count,
+                                       catalogs: members.filter { $0.session == nil }.count,
+                                       sessions: Set(members.compactMap(\.session)).count,
+                                       since: members.map(\.since).min()?.timeIntervalSince1970 ?? 0)
+        }
+    }
+
+    /// peer is an `SSH_CONNECTION` value's client address and port (`client-ip client-port server-ip server-port`), which
+    /// name one ssh connection; nil when unset.
+    public static func peer(sshConnection: String?) -> String? {
+        let fields = sshConnection?.split(separator: " ") ?? []
+        guard let first = fields.first, !first.isEmpty else { return nil }
+        return fields.count > 1 ? "\(first) \(fields[1])" : String(first)
+    }
+
+    /// address is a peer's address without its port.
+    public static func address(peer: String) -> String {
+        peer.split(separator: " ").first.map(String.init) ?? peer
+    }
+}

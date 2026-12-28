@@ -94,11 +94,7 @@ public struct Agtermctl: ParsableCommand {
                       + [Clipboard.self, Update.self, Version.self, TestHooksCommand.self, RelayAttach.self, DebugCommands.self, LogCommand.self]
     )
 
-    #if os(macOS) || os(Windows)
     private static let hostSubcommands: [ParsableCommand.Type] = [Server.self]
-    #else
-    private static let hostSubcommands: [ParsableCommand.Type] = []
-    #endif
 
     public init() {}
 }

@@ -442,7 +442,7 @@
           </div>
           <div class="strip">
             <h3>Remote hosts</h3>
-            <div role="group" aria-label="Remote hosts"><button type="button" aria-pressed="true">Linux over ssh</button><button type="button" aria-pressed="false">Container on a host</button><button type="button" aria-pressed="false">Any ssh host</button><button type="button" aria-pressed="false">Windows PC</button><button type="button" aria-pressed="false">PuTTY</button><button type="button" aria-pressed="false">Attach</button></div>
+            <div role="group" aria-label="Remote hosts"><button type="button" aria-pressed="true">Linux over ssh</button><button type="button" aria-pressed="false">Container on a host</button><button type="button" aria-pressed="false">Any ssh host</button><button type="button" aria-pressed="false">Windows PC</button><button type="button" aria-pressed="false">Server icon</button><button type="button" aria-pressed="false">PuTTY</button><button type="button" aria-pressed="false">Attach</button></div>
             <div aria-live="polite">
               <figure>
                 <div class="stage code"><pre>[remote.box]
@@ -472,6 +472,10 @@ PS&gt; agtermctl session new --remote user@host</pre></div>
 PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption `
       -Value &quot;-c&quot; -PropertyType String -Force</pre></div>
                 <figcaption><p>Another PC serves its sessions over OpenSSH Server, from agterm-win or from agterm-server installed there by hand, once <code>agterm-sh.exe</code> is sshd's default shell.</p><p class="where"><a href="phone">Set up OpenSSH Server</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/server-tray.webp"><img class="crop" src="assets/crops/server-tray.webp" width="688" height="688" loading="lazy" alt="agterm-server's window from its notification-area icon: running, who is connected now, the paired phones" /></a>
+                <figcaption><p>On a Windows PC, agterm-server has an icon in the notification area: its state at a glance, start, stop and restart, who is connected now and the paired phones. Quitting the icon leaves the server running.</p><p class="where">agterm-server install · autostart --on|--off · uninstall</p></figcaption>
               </figure>
               <figure hidden>
                 <div class="stage code"><pre>[remote.lab]

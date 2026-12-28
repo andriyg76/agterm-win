@@ -11,7 +11,7 @@ import agtermCore
 struct Server: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "agterm-server on Linux hosts.",
-        subcommands: [Install.self, Probe.self, Start.self]
+        subcommands: [Install.self, Probe.self, Start.self, ServerClients.self, ServerStop.self]
     )
 
     struct Install: ParsableCommand {

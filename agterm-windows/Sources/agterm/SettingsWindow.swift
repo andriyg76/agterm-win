@@ -1,4 +1,5 @@
 import AgtermWinKit
+import AgtermWinUI
 import Foundation
 import NativeShim
 import WinSDK
@@ -44,7 +45,7 @@ final class SettingsWindow {
     }
 
     /// Face is a control's font: body text, a section's heading, or a caption over a group of rows.
-    enum Face { case body, heading, caption }
+    typealias Face = DialogFace
 
     private(set) static var current: SettingsWindow?
 
@@ -103,7 +104,7 @@ final class SettingsWindow {
     static let tabStop = Int32(WS_TABSTOP)
     static let toggle = Int32(BS_AUTOCHECKBOX) | Int32(WS_TABSTOP)
     static let dropList = Int32(CBS_DROPDOWNLIST) | Int32(WS_VSCROLL) | Int32(WS_TABSTOP)
-    static let push = Int32(BS_PUSHBUTTON) | Int32(WS_TABSTOP)
+    static let push = DialogButton.push
     /// navigationWidth is the left column the sections are listed in, in points.
     private static let navigationWidth: Int32 = 144
 

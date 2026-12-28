@@ -43,6 +43,9 @@ public final class CatalogStream: CatalogSink {
                                                   maxPendingLines: PresentationCodec.maxPendingFrames, writeTimeoutSeconds: 5)
     static let heartbeatSeconds: UInt64 = 10
 
+    /// peer is the `peer` the opening request named, for `server.clients`; openedAt is when the stream was adopted.
+    public let peer: String?
+    public let openedAt = Date()
     private let owner: ControlStreamOwner
     private weak var host: (any CatalogStreamHost)?
     private var hub: CatalogHub?
@@ -52,7 +55,8 @@ public final class CatalogStream: CatalogSink {
     /// pingedAt is when the all-windows stream's own ping went out unanswered.
     private var pingedAt: Date?
 
-    init(owner: ControlStreamOwner, host: any CatalogStreamHost) {
+    init(owner: ControlStreamOwner, host: any CatalogStreamHost, peer: String? = nil) {
+        self.peer = peer
         self.owner = owner
         self.host = host
     }
@@ -282,9 +286,9 @@ extension CatalogStreamHost {
     public var catalogStaleTimeout: TimeInterval { 30 }
 
     /// adoptCatalogStream takes over a connection whose `catalog.subscribe` was just answered ok.
-    public func adoptCatalogStream(descriptor: Int32) {
+    public func adoptCatalogStream(descriptor: Int32, peer: String? = nil) {
         let owner = ControlStreamOwner(descriptor: descriptor, limits: CatalogStream.limits)
-        let stream = CatalogStream(owner: owner, host: self)
+        let stream = CatalogStream(owner: owner, host: self, peer: peer)
         catalogStreams.append(stream)
         startCatalogHeartbeat()
         // reads carry no idle timeout, so a peer that takes the reply and says nothing would hold the connection

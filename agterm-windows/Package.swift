@@ -30,7 +30,7 @@ let package = Package(
                              .linkedLibrary("comctl32"), .linkedLibrary("uxtheme"), .linkedLibrary("gdi32"),
                              .linkedLibrary("ntdll"), .linkedLibrary("runtimeobject"), .linkedLibrary("advapi32"), .linkedLibrary("shell32"),
                              .linkedLibrary("ole32"), .linkedLibrary("oleaut32"), .linkedLibrary("shlwapi"), .linkedLibrary("version"), .linkedLibrary("shcore"), .linkedLibrary("windowscodecs"),
-                             .linkedLibrary("uiautomationcore"),
+                             .linkedLibrary("uiautomationcore"), .linkedLibrary("oleacc"),
                              .unsafeFlags(["\(webviewRoot)/lib/\(webviewArch)/WebView2LoaderStatic.lib"])]
         ),
         // the Win32-free logic the native window runs, so `swift test` covers it on any host
@@ -40,9 +40,12 @@ let package = Package(
                                                      .product(name: "SwiftHighlight", package: "SwiftHighlight"),
                                                      .product(name: "Markdown", package: "swift-markdown")]),
         .testTarget(name: "AgtermWinKitTests", dependencies: ["AgtermWinKit"], path: "tests/AgtermWinKitTests"),
+        // the Win32 windows agterm and agterm-server's tray icon both show (#948)
+        .target(name: "AgtermWinUI", dependencies: ["NativeShim", "AgtermWinKit", .product(name: "agtermCore", package: "agtermCore")],
+                swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "agterm",
-            dependencies: ["NativeShim", "AgtermWinKit", .product(name: "agtermCore", package: "agtermCore")],
+            dependencies: ["NativeShim", "AgtermWinKit", "AgtermWinUI", .product(name: "agtermCore", package: "agtermCore")],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedLibrary("user32"),
@@ -52,6 +55,18 @@ let package = Package(
                 .linkedLibrary("winmm"),
                 .linkedLibrary("comdlg32"),
                 .linkedLibrary("imm32"),
+                .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup", "-Xlinker", iconResource]),
+            ]
+        ),
+        // agterm-server's icon in the notification area (#948), shipped in the server's zip beside agterm-server.exe
+        .executableTarget(
+            name: "agterm-server-tray",
+            dependencies: ["NativeShim", "AgtermWinKit", "AgtermWinUI", .product(name: "agtermCore", package: "agtermCore")],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [
+                .linkedLibrary("user32"),
+                .linkedLibrary("shell32"),
+                .linkedLibrary("advapi32"),
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup", "-Xlinker", iconResource]),
             ]
         ),

@@ -78,9 +78,10 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
 /// Explicit addresses resolve as they would over the socket.
 public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
-    // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor
+    // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor;
+    // a page shown from agterm-server would stop it or list who views it
     private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
-                                                .zmxRelay, .logLevel, .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit]
+                                                .zmxRelay, .logLevel, .serverClients, .serverStop, .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit]
     // commands that cannot default to the page's session
     private static let notSessionTargeted: Set<Command> = [.sessionNew, .sessionRemoteNew, .sessionGo, .sessionUndo, .sessionCloseChecked, .sessionOverlayJobRun,
                                                                   .sessionOverlayPageServe]

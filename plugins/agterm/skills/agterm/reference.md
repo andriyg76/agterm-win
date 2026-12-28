@@ -3429,6 +3429,21 @@ waits for agterm-linux. It asks nothing: a step needing one of these, or an inst
 Exit 0 when the host serves, 1 on failure or when nothing is installed (`server install` installs). On Windows it takes
 only a `remotes.conf` name.
 
+`agtermctl server clients [--socket PATH] [--json]` — agterm-server only: who views it now. A viewer is one ssh
+connection (`SSH_CONNECTION`'s address and port, which the viewer's `catalog subscribe` and `zmx present` pass as
+`args.peer`); viewers of one device kind behind one address make one entry, oldest first, and streams opened on the host
+itself one with no address ("this host"). `result.clients` holds `{address?, device?, connections, catalogs, sessions,
+since}`: `device` is `iphone` or `android` when a phone's presentation hello said so (a phone presenting no session has
+none), `connections` the viewers, `catalogs` the catalog streams, `sessions` the sessions they present, `since` epoch
+seconds of the oldest stream. Only streams past their hello count; a viewer gone silent drops out within about 40 s
+(an unanswered heartbeat ping past the 30 s stale timeout). The address and the device are the viewer's own word.
+agterm-win, a Mac and an HTML page refuse it.
+
+`agtermctl server stop [--socket PATH]` — agterm-server only: it answers ok, then saves, lets go of its state
+directory and exits 0, as a console stop or SIGTERM makes it. The panes' programs keep running in their zmx daemons
+and its next start takes them back; viewers reconnect then. Nothing restarts it: not systemd (a stop is not a failure),
+not the Windows sign-in task. agterm-win, a Mac and an HTML page refuse it.
+
 ## phone
 
 `agtermctl phone pair|list|remove|push` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's

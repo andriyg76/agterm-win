@@ -1,11 +1,12 @@
 # agterm-server's zip for one Windows architecture, as scripts/server-package.sh packs the Linux tarball: agterm-server,
-# agtermctl, agterm-sh (sshd's DefaultShell for this server, #608), zmx, msvcp140.dll and the vcruntime DLLs it imports, the agent
+# agtermctl, agterm-server-tray (its notification-area icon, #948) with its icons, agterm-sh (sshd's DefaultShell for this server, #608), zmx, msvcp140.dll and the vcruntime DLLs it imports, the agent
 # hooks, the skill and zmx's license, at the archive root.
 # The exes link the Swift runtime and vcruntime statically (scripts\swift-build-static.ps1); msvcp140.dll and its vcruntime DLLs ship app-local for
 # hosts without the VC++ runtime.
 # usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
 #   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
-# needs scripts\fetch-zmx.ps1 -Arch ARCH and Go; builds agtermCore's release products and agterm-sh (scripts\build-agterm-sh.ps1).
+# needs scripts\fetch-zmx.ps1 -Arch ARCH and Go; builds agtermCore's release products, agterm-sh (scripts\build-agterm-sh.ps1)
+# and agterm-windows' agterm-server-tray, fetching the libghostty-vt and WebView2 SDK it links when they are missing.
 param(
     [ValidateSet("x64", "arm64")][string]$Arch = "x64",
     [Parameter(Mandatory)][string]$Version,
@@ -32,6 +33,16 @@ try {
     if ($LASTEXITCODE) { throw "swift build agtermctl failed" }
     $build = (& $static --show-bin-path | Select-Object -Last 1).Trim()
 } finally { Pop-Location; [IO.File]::WriteAllText($stamp, $original) }
+# the icon is agterm-windows' (AgtermWinUI shares Add Phone with agterm), so it builds there, with that package's vendor SDKs
+Push-Location $root
+try {
+    & (Join-Path $PSScriptRoot "fetch-ghostty-vt.ps1") -Arch $Arch
+    & (Join-Path $PSScriptRoot "fetch-webview2.ps1") -Arch $Arch
+    $env:AGTERM_WEBVIEW2_ARCH = $Arch
+    & $static --product agterm-server-tray
+    if ($LASTEXITCODE) { throw "swift build agterm-server-tray failed" }
+    $trayBuild = (& $static --show-bin-path | Select-Object -Last 1).Trim()
+} finally { Pop-Location }
 $reported = (& (Join-Path $build "agterm-server.exe") --version | Select-Object -First 1).Trim()
 if ($reported -ne $Version) { throw "agterm-server reports version $reported, not $Version" }
 
@@ -39,6 +50,8 @@ $stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
 Copy-Item (Join-Path $build "agterm-server.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $zmx "zmx.exe") $stage
+Copy-Item (Join-Path $trayBuild "agterm-server-tray.exe") $stage
+Copy-Item -Recurse (Join-Path $root "Resources\server-tray") (Join-Path $stage "resources\server-tray")
 & (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $stage -Arch $Arch
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
 "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }

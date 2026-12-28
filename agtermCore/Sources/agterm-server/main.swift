@@ -112,8 +112,10 @@ if let install = parsed as? InstallHooks { installHooks(install) }
 if let update = parsed as? Update { exit(ServerUpdater.run(update, executableDirectory: executableDirectory())) }
 #endif
 #if os(Windows)
-if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
+if let install = parsed as? Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory(), icon: install.icon)) }
 if parsed is Start { exit(WindowsInstaller.startInstalled()) }
+if let uninstall = parsed as? Uninstall { exit(WindowsInstaller.uninstall(uninstall, executableDirectory: executableDirectory())) }
+if let autostart = parsed as? AutostartCommand { exit(WindowsInstaller.autostart(on: autostart.on)) }
 #else
 if parsed is HealUserManager { exit(HealUserManager.run()) }
 #endif
@@ -152,6 +154,11 @@ do {
 }
 ServerLog.report("serving \(configuration.socketPath)", .debug)
 if perfCountersAtStart { server.startPerfCounters() }
+// `server.stop` (agtermctl server stop, the tray icon's Stop) ends the program as a console stop or SIGTERM does
+server.onStopRequest = {
+    server.stop()
+    exit(0)
+}
 
 #if os(Windows)
 let retiredSweep = WindowsInstaller.sweepRetired(every: 600)
