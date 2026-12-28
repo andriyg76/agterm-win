@@ -1,3 +1,4 @@
+import AgtermWinKit
 import Foundation
 import agtermCore
 
@@ -143,16 +144,22 @@ final class LoginPause {
         if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() }
     }
 
-    func hold() {
+    /// cancelled is the hold's reason when the user cancelled an ssh question or refused a host key (#588), nil for the
+    /// SSH agent's refusal; the notice and a held pane's cover name it.
+    private(set) var cancelled: String?
+
+    func hold(cancelled reason: String? = nil) {
         guard !paused else { return }
         paused = true
-        log(.warn, "remote logins paused: the SSH agent refused one")
+        cancelled = reason
+        log(.warn, "remote logins paused: " + (reason ?? "the SSH agent refused one"))
         onChange()
     }
 
     func resume() {
         guard paused else { return }
         paused = false
+        cancelled = nil
         let panes = held
         held = []
         for pane in panes { pane.resume() }
@@ -175,6 +182,12 @@ final class RemoteLink: RemotePresentationLink {
         var data = Data()
         /// stopped is set by `stop`, whose termination is no failure to log
         var stopped = false
+        /// login guards `sawOutput` and `watching`, which the stdout, stderr and grace threads share with the end decision
+        let login = NSLock()
+        /// sawOutput is set by the first frame of ours on stdout: the login completed, so `SshLoginEnd` no longer ends it
+        var sawOutput = false
+        /// watching are the ssh.exe pids a grace check already waits on
+        var watching: Set<UInt32> = []
     }
 
     /// lastLines is a failed command's stderr for one log line: its last few lines, joined.
@@ -196,11 +209,35 @@ final class RemoteLink: RemotePresentationLink {
         let errors = ErrorTail()
         self.errors = errors
         Thread {
+            var lines = SshLoginEnd.Lines()
             while true {
                 let chunk = process.readErrors()
                 if chunk.isEmpty { break }
                 errors.data.append(chunk)
                 if errors.data.count > ErrorTail.limit { errors.data = errors.data.suffix(ErrorTail.limit) }
+                // an ssh on an anonymous-pipe stderr may not exit after its fatal line (#588): the ssh.exe running as the
+                // line comes is ended a grace later if it still runs, never one a wrapper started since to retry
+                errors.login.lock()
+                let fatal = SshLoginEnd.ends(lines: lines.take(RemoteCommands.outputText(chunk)), sawOutput: errors.sawOutput)
+                errors.login.unlock()
+                guard fatal else { continue }
+                let root = UInt32(bitPattern: process.processID)
+                errors.login.lock()
+                let sshes = SshLoginEnd.failed(in: SshLoginEnd.tree(of: root, in: ForegroundCommand.snapshot())).subtracting(errors.watching)
+                errors.watching.formUnion(sshes)
+                errors.login.unlock()
+                guard !sshes.isEmpty else { continue }
+                let held = HiddenProcess.Held(sshes)
+                DispatchQueue.global().asyncAfter(deadline: .now() + SshLoginEnd.grace) {
+                    errors.login.lock()
+                    defer { errors.login.unlock() }
+                    errors.watching.subtract(sshes)
+                    guard process.isRunning, !errors.sawOutput, !errors.stopped else { return }
+                    let hung = SshLoginEnd.hung(held.running, in: ForegroundCommand.snapshot())
+                    guard !hung.isEmpty else { return }
+                    log(.warn, "remote stream: ssh wrote a fatal line before the login completed and did not exit; ending it")
+                    held.end(hung)
+                }
             }
             errors.done.signal()
         }.start()
@@ -214,6 +251,12 @@ final class RemoteLink: RemotePresentationLink {
                     let line = buffer[buffer.startIndex..<newline]
                     buffer.removeSubrange(buffer.startIndex...newline)
                     let copy = Data(line.last == 0x0D ? line.dropLast() : line)
+                    // our own frame, not a banner, is what shows the login completed
+                    if SshLoginEnd.isProtocol(copy) {
+                        errors.login.lock()
+                        errors.sawOutput = true
+                        errors.login.unlock()
+                    }
                     DispatchQueue.main.async { MainActor.assumeIsolated { onLine(copy) } }
                 }
             }
@@ -240,7 +283,9 @@ final class RemoteLink: RemotePresentationLink {
     func stop() {
         stopped = true
         early = []
+        errors?.login.lock()
         errors?.stopped = true
+        errors?.login.unlock()
         process?.closeInput()
         if let process, process.isRunning { process.terminate() }
         process = nil

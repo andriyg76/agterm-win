@@ -101,7 +101,7 @@ extension NativeShell {
         RemoteRespawnBook.shared.attachStarted(pane: pane, session: id)
         // only an outstanding wait: a probe that just answered keeps its history, so a pane that drops again backs off
         if RemoteReconnectBook.shared.entries[pane] != nil { RemoteReconnectBook.shared.cancel(pane: pane) }
-        terminal.start(line)
+        terminal.start(line, environment: serverPaneEnvironment)
         syncLeadCover(terminal)
         store.leadRoleChanged()
         return true

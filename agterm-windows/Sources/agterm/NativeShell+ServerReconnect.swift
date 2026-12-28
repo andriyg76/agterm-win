@@ -106,7 +106,7 @@ extension NativeShell {
         if let deck = serverDeck[entry.session], terminal === deck.scratch, let command = deck.panes.scratch {
             log("native shell: server scratch \(pane) of [\(entry.session)] attaches again")
             terminal.leadCover = nil
-            terminal.start(command)
+            terminal.start(command, environment: serverPaneEnvironment)
             return
         }
         guard reattachServerPane(terminal, of: entry.session, lead: ZmxLeadAttachment(claim: false, reclaim: entry.reclaim)) else { return wait() }
@@ -124,7 +124,8 @@ extension NativeShell {
     /// reconnectCover is what a pane waiting to attach again says: that it waits for the window's Retry while the logins
     /// are paused, which a pane saying only "Reconnecting…" would hide.
     func reconnectCover(_ id: Foundation.UUID) -> (title: String, hint: String?) {
-        guard server(of: id)?.remote.logins.paused == true else { return ("Reconnecting…", nil) }
+        guard let logins = server(of: id)?.remote.logins, logins.paused else { return ("Reconnecting…", nil) }
+        if logins.cancelled != nil { return ("Paused", "The login was cancelled: Retry in the notice bar logs in again") }
         return ("Paused", "The SSH agent refused a login: Retry in the notice bar logs in again")
     }
 

@@ -44,7 +44,8 @@ extension NativeShell {
         if let client = attachedPresentations.clients[id] { return client.reconnect() ? nil : Self.noStreamToReconnect }
         guard let server = servers.first(where: { $0.remote.store.session(withID: id) != nil }) else { return Self.noStreamToReconnect }
         if server.remote.logins.paused {
-            return "the window's logins to \(server.remote.host.name) are paused after the SSH agent refused one: "
+            let after = server.remote.logins.cancelled.map { "after \($0)" } ?? "after the SSH agent refused one"
+            return "the window's logins to \(server.remote.host.name) are paused \(after): "
                 + "run window remote reconnect \(NativeControl.remoteWindowID(server.name).uuidString)"
         }
         return server.remote.reconnectPresentation(id) ? nil : Self.noStreamToReconnect

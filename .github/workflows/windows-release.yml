@@ -231,6 +231,7 @@ jobs:
   #                   <include path="stage-*/agterm.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agtermctl.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agterm-sh.exe" min-matches="2" max-matches="2"/>
+  #                   <include path="stage-*/agterm-askpass.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/zmx/*/zmx.exe" min-matches="2" max-matches="2"/>
   #                   <for-each><authenticode-sign/></for-each>
   #                 </pe-file-set>

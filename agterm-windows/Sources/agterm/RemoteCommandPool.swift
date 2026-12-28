@@ -42,16 +42,18 @@ final class RemoteCommandPool: @unchecked Sendable {
         let until = deadline.map { Date().addingTimeInterval($0) }
         func left() -> Double { until?.timeIntervalSinceNow ?? .infinity }
         let key = shell.joined(separator: "\u{1F}")
-        let shellLine = RemoteHost.commandLine(shell)
+        // a shell started while the host's server window can ask may ask the user what ssh asks (#588)
+        let prepared = AskpassAccess.shared.prepared(shell, host: host.name)
+        let shellLine = RemoteHost.commandLine(prepared.argv)
         var taken = take(key, within: left)
         if taken == nil {
             guard left() > 0, reserve(key) else { return .unpooled }
-            taken = PooledShell.start(shellLine, name: host.name, wait: min(Self.connectWait, left()))
+            taken = PooledShell.start(shellLine, name: host.name, environment: prepared.environment, wait: min(Self.connectWait, left()))
             if taken == nil { release(key); return .unpooled }
             // the next command finds one waiting
             if reserve(key) {
                 Thread { [self] in
-                    if let spare = PooledShell.start(shellLine, name: host.name) { give(key, spare) } else { release(key) }
+                    if let spare = PooledShell.start(shellLine, name: host.name, environment: prepared.environment) { give(key, spare) } else { release(key) }
                 }.start()
             }
         }
@@ -166,8 +168,10 @@ final class PooledShell: @unchecked Sendable {
     }
 
     /// start opens the shell and waits for it to answer, so a host that cannot serve one is known before a command goes.
-    static func start(_ commandLine: String, name: String, wait: Double = 20) -> PooledShell? {
-        guard let process = try? HiddenProcess(commandLine: commandLine, captureErrors: false, endsWithApp: true) else { return nil }
+    static func start(_ commandLine: String, name: String, environment: [String: String]? = nil, wait: Double = 20) -> PooledShell? {
+        guard let process = try? HiddenProcess(commandLine: commandLine, captureErrors: false, environment: environment, endsWithApp: true) else {
+            return nil
+        }
         let shell = PooledShell(process)
         let token = Self.token()
         // the stderr file lives as long as the shell

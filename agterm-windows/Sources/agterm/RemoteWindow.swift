@@ -97,6 +97,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         let parts = NativeControl.serverParts(key)
         let host = RemoteHost(name: parts.name)
         self.host = host
+        // this window's commands may ask the user what ssh asks (#588)
+        AskpassService.shared.open(parts.name)
         self.key = key
         let name = host.name
         let logins = LoginPause { RemoteLogin.needed(program: RemoteCommands.current.invocation(for: name, ["true"])?.first) }
@@ -265,6 +267,7 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// resumeLogins is `window.remote.reconnect` and the paused notice's Retry: logins start again, the catalog connects
     /// now, and the session streams that wait follow once it is up.
     func resumeLogins() {
+        AskpassService.shared.resume(host.name)
         logins.resume()
         if connected {
             reconnectWaitingStreams()
@@ -315,6 +318,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         client.stop()
         for id in Array(presenters.keys) { stopPresentation(id) }
         NativeApp.catalogBindings.release(key)
+        AskpassService.shared.forget(host.name)
         ticking?.cancel()
         ticking = nil
     }

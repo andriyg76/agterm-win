@@ -968,9 +968,13 @@ public enum NativeControl {
             case .success(nil):
                 if let refusal = host.startRemoteServer(name, timeout: timeout) { return failure(refusal) }
                 // as a Mac's openRemote: up to 20 s for the window to know its server, so another name for an open
-                // server answers with that window, which came forward in its place
+                // server answers with that window, which came forward in its place. The 20 s are the clock's: while a
+                // question is up a wait can take far longer than asked, and a login waiting for the user's answer is no
+                // reason to hold the reply (#588)
                 var settled: String?
-                for _ in 0..<400 {
+                let clock = ContinuousClock()
+                let deadline = clock.now + .seconds(20)
+                while clock.now < deadline {
                     settled = host.settledServerWindow(name)
                     if settled != nil { break }
                     try? await Task.sleep(nanoseconds: 50_000_000)

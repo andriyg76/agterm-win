@@ -30,7 +30,7 @@ let package = Package(
                              .linkedLibrary("comctl32"), .linkedLibrary("uxtheme"), .linkedLibrary("gdi32"),
                              .linkedLibrary("ntdll"), .linkedLibrary("runtimeobject"), .linkedLibrary("advapi32"), .linkedLibrary("shell32"),
                              .linkedLibrary("ole32"), .linkedLibrary("oleaut32"), .linkedLibrary("shlwapi"), .linkedLibrary("version"), .linkedLibrary("shcore"), .linkedLibrary("windowscodecs"),
-                             .linkedLibrary("uiautomationcore"), .linkedLibrary("oleacc"),
+                             .linkedLibrary("uiautomationcore"), .linkedLibrary("oleacc"), .linkedLibrary("crypt32"), .linkedLibrary("bcrypt"),
                              .unsafeFlags(["\(webviewRoot)/lib/\(webviewArch)/WebView2LoaderStatic.lib"])]
         ),
         // the Win32-free logic the native window runs, so `swift test` covers it on any host

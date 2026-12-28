@@ -295,7 +295,7 @@ extension NativeShell {
             guard let command = row.scratchCommand ?? entry.panes.scratch else { return }
             entry.panes.scratch = command
             serverAttachStarted(identity, entry.scratch)
-            entry.scratch.start(command)
+            entry.scratch.start(command, environment: serverPaneEnvironment)
         } else {
             attachServerPrimary(row, hostLabel: owner.label, in: entry, again: true)
         }
@@ -305,7 +305,7 @@ extension NativeShell {
     private func attach(_ terminal: NativeTerminal, _ command: String?, _ attached: inout String?) {
         guard command != attached else { return }
         attached = command
-        if let command { terminal.start(command) } else { terminal.show(notice: "") }
+        if let command { terminal.start(command, environment: serverPaneEnvironment) } else { terminal.show(notice: "") }
     }
 
     /// placeServerPanes lays the running session's panes over `area`, all hidden while a local session is in view. Every

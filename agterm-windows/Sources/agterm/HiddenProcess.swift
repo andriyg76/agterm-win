@@ -1,3 +1,4 @@
+import AgtermWinKit
 import Foundation
 import WinSDK
 import agtermCore
@@ -12,11 +13,15 @@ final class HiddenProcess {
     private var input: HANDLE?
     private let output: HANDLE?
     private let errors: HANDLE?
+    /// errorsOverlapped is stderr on a named pipe whose ends are both overlapped (`SshErrorPipe`), read with an OVERLAPPED.
+    private let errorsOverlapped: Bool
 
     /// End is one of the child's standard handles: a pipe this side reads or writes, or an existing file.
     private enum End {
         case pipe
         case file(String)
+        /// overlappedPipe is a named pipe the child writes through an overlapped handle, for ssh's stderr (`SshErrorPipe`)
+        case overlappedPipe
     }
 
     /// `input` is a file for the child's stdin, else a pipe `write` feeds. `captureErrors` false sends its stderr to NUL;
@@ -26,7 +31,8 @@ final class HiddenProcess {
     convenience init(commandLine: String, input file: URL? = nil, captureErrors: Bool, environment: [String: String]? = nil,
                      endsWithApp: Bool = false) throws {
         try self.init(commandLine: commandLine, input: file.map { .file($0.path) } ?? .pipe, output: .pipe,
-                      errors: captureErrors ? .pipe : .file("NUL"), environment: environment, directory: nil)
+                      errors: captureErrors ? (SshErrorPipe.applies(to: commandLine) ? .overlappedPipe : .pipe) : .file("NUL"),
+                      environment: environment, directory: nil)
         if endsWithApp, let job = Self.appJob { AssignProcessToJobObject(job, process) }
     }
 
@@ -67,6 +73,30 @@ final class HiddenProcess {
             childEnds.append(childReads ? read : write)
             return parent
         }
+        func overlappedPipe() throws -> HANDLE {
+            let name = "\\\\.\\pipe\\agterm-stderr-\(GetCurrentProcessId())-\(UUID().uuidString)"
+            let flags = DWORD(PIPE_ACCESS_INBOUND) | DWORD(FILE_FLAG_OVERLAPPED) | DWORD(FILE_FLAG_FIRST_PIPE_INSTANCE)
+            let parent = name.withCString(encodedAs: UTF16.self) {
+                CreateNamedPipeW($0, flags, DWORD(PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS),
+                                 1, 64 * 1024, 64 * 1024, 0, nil)
+            }
+            guard let parent, parent != INVALID_HANDLE_VALUE else {
+                parentEnds.forEach { CloseHandle($0) }
+                throw PseudoConsole.Failure.win32("CreateNamedPipeW", GetLastError())
+            }
+            let child = name.withCString(encodedAs: UTF16.self) {
+                CreateFileW($0, DWORD(GENERIC_WRITE), 0, &security, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OVERLAPPED), nil)
+            }
+            guard let child, child != INVALID_HANDLE_VALUE else {
+                let code = GetLastError()
+                CloseHandle(parent)
+                parentEnds.forEach { CloseHandle($0) }
+                throw PseudoConsole.Failure.win32("CreateFileW(stderr pipe)", code)
+            }
+            parentEnds.append(parent)
+            childEnds.append(child)
+            return parent
+        }
         func open(_ path: String, access: DWORD) throws {
             let handle = path.withCString(encodedAs: UTF16.self) {
                 CreateFileW($0, access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), &security, DWORD(OPEN_EXISTING), 0, nil)
@@ -80,6 +110,7 @@ final class HiddenProcess {
         func end(_ end: End, childReads: Bool) throws -> HANDLE? {
             switch end {
             case .pipe: return try pipe(childReads: childReads)
+            case .overlappedPipe: return try overlappedPipe()
             case .file(let path):
                 try open(path, access: childReads ? DWORD(GENERIC_READ) : DWORD(GENERIC_WRITE))
                 return nil
@@ -139,6 +170,7 @@ final class HiddenProcess {
         self.input = input
         self.output = output
         self.errors = errors
+        if case .overlappedPipe = errorsEnd { errorsOverlapped = true } else { errorsOverlapped = false }
     }
 
     deinit {
@@ -159,11 +191,17 @@ final class HiddenProcess {
 
     /// readErrors returns the next chunk of stderr, empty once the child's end is closed or stderr is not captured.
     func readErrors() -> Data {
-        errors.map(Self.read) ?? Data()
+        guard let errors else { return Data() }
+        return errorsOverlapped ? Self.readOverlapped(errors) : Self.read(errors)
     }
 
     func readErrorsToEnd() -> Data {
-        errors.map(Self.readToEnd) ?? Data()
+        var data = Data()
+        while true {
+            let chunk = readErrors()
+            if chunk.isEmpty { return data }
+            data.append(chunk)
+        }
     }
 
     func write(_ data: Data) {
@@ -210,11 +248,62 @@ final class HiddenProcess {
         TerminateProcess(process, 1)
     }
 
+    /// Held is a handle to each process of a set, taken at once, so a later check asks about those very processes and
+    /// never one that reused a pid since.
+    final class Held: @unchecked Sendable {
+        private var handles: [UInt32: HANDLE] = [:]
+
+        init(_ pids: Set<UInt32>) {
+            for pid in pids {
+                if let handle = OpenProcess(DWORD(SYNCHRONIZE) | DWORD(PROCESS_TERMINATE), false, pid) { handles[pid] = handle }
+            }
+        }
+
+        deinit { handles.values.forEach { CloseHandle($0) } }
+
+        /// running are the held processes that have not exited.
+        var running: Set<UInt32> {
+            Set(handles.filter { WaitForSingleObject($0.value, 0) == DWORD(WAIT_TIMEOUT) }.keys)
+        }
+
+        /// end terminates `processes` (from `SshLoginEnd.hung`: a held ssh and what runs under it), deepest first: a held
+        /// one through its own handle, one under it by pid, which its live parent keeps from being reused. A wrapper
+        /// above them is left to see its ssh exit, as it would after ssh gave up by itself.
+        func end(_ processes: [WindowsRestore.Process]) {
+            for member in processes.reversed() {
+                if let handle = handles[member.pid] {
+                    TerminateProcess(handle, 1)
+                } else if let handle = OpenProcess(DWORD(PROCESS_TERMINATE), false, member.pid) {
+                    TerminateProcess(handle, 1)
+                    CloseHandle(handle)
+                }
+            }
+        }
+    }
+
     private static func read(_ handle: HANDLE) -> Data {
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
         var count: DWORD = 0
         guard ReadFile(handle, &buffer, DWORD(buffer.count), &count, nil), count > 0 else { return Data() }
         return Data(buffer[0..<Int(count)])
+    }
+
+    /// readOverlapped reads an overlapped handle as `read` reads a plain one: it waits for the chunk, empty at the end.
+    /// The buffer and the OVERLAPPED stay at one address until the read completes, so they are allocated, not inout.
+    private static func readOverlapped(_ handle: HANDLE) -> Data {
+        let size = 64 * 1024
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+        defer { buffer.deallocate() }
+        let overlapped = UnsafeMutablePointer<OVERLAPPED>.allocate(capacity: 1)
+        defer { overlapped.deallocate() }
+        overlapped.initialize(to: OVERLAPPED())
+        guard let event = CreateEventW(nil, true, false, nil) else { return Data() }
+        defer { CloseHandle(event) }
+        overlapped.pointee.hEvent = event
+        if !ReadFile(handle, buffer, DWORD(size), nil, overlapped), GetLastError() != DWORD(ERROR_IO_PENDING) { return Data() }
+        var count: DWORD = 0
+        guard GetOverlappedResult(handle, overlapped, &count, true), count > 0 else { return Data() }
+        return Data(bytes: buffer, count: Int(count))
     }
 
     private static func readToEnd(_ handle: HANDLE) -> Data {

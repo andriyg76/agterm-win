@@ -699,6 +699,41 @@ void nt_access_live(void *control, int32_t assertive);
 void nt_access_live_changed(void *control);
 void nt_access_name(void *control, const uint16_t *name);
 
+// An answer typed for ssh's askpass (#588). nt_secret_take reads a masked edit's text into a new block sealed with
+// CryptProtectMemory for this process, empties the control and wipes every plain copy; null for an empty field.
+// `bytes` is the answer's UTF-8 length, `capacity` the block's. nt_secret_write writes the plain answer to a pipe through
+// a scratch block it wipes; nt_secret_free wipes and frees a block.
+void *nt_secret_take(void *edit, uint32_t *bytes, uint32_t *capacity);
+int32_t nt_secret_write(void *pipe, const void *sealed, uint32_t bytes, uint32_t capacity);
+void nt_secret_free(void *sealed, uint32_t capacity);
+
+// The askpass pipe (#588). nt_askpass_start serves a new `\\.\pipe\agterm-askpass-<pid>-<random>` for this user, writes
+// its name to `name` and returns 1, or 0 when it could not. `ask` runs on a thread of the pipe's for each question of
+// the helper at `helper` (its JSON request line, and `asker`, the helper's parent by pid and creation time); agterm
+// replies exactly once with one of the nt_askpass_ calls below, from any thread. `gone` runs first when the helper ended before that reply. The helper
+// is matched by file, not by spelling; `refused` hears each client that is not it: the client's image path (empty when
+// unread), the helper's, and why.
+typedef void (*nt_askpass_fn)(void *context, void *connection, const uint8_t *request, uint32_t length, uint64_t asker);
+typedef void (*nt_askpass_gone_fn)(void *context, void *connection);
+typedef void (*nt_askpass_refused_fn)(void *context, const uint16_t *image, const uint16_t *helper, const uint16_t *why);
+int32_t nt_askpass_start(const uint16_t *helper, nt_askpass_fn ask, nt_askpass_gone_fn gone, nt_askpass_refused_fn refused,
+                         void *context, uint16_t *name, uint32_t capacity);
+// nt_askpass_answer sends a sealed answer (nt_secret_take's), which stays the caller's; a null one refuses.
+void nt_askpass_answer(void *connection, const void *sealed, uint32_t bytes, uint32_t capacity);
+// nt_askpass_answer_text sends a plain answer: the host key's yes or no, never a secret.
+void nt_askpass_answer_text(void *connection, const uint8_t *text, uint32_t length);
+void nt_askpass_refuse(void *connection);
+// nt_package_family writes this process's package family name and returns 1, or 0 when it runs with no package identity.
+int32_t nt_package_family(uint16_t *name, uint32_t capacity);
+// nt_ask_dialog_secret makes the next nt_ask_dialog's field masked (ES_PASSWORD, no initial text, nothing copied out):
+// on a button other than Cancel its text is sealed into `sealed`/`bytes`/`capacity` (nt_secret_take's), null otherwise.
+// nt_ask_dialog_secret_end clears the mode after that call returns.
+// `name`, when given, is the field's accessible name.
+// `footnote`, when given, is the card's dim footer text, which nt_ask_dialog_footnote changes while it is up.
+void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name, const uint16_t *footnote);
+void nt_ask_dialog_footnote(int32_t token, const uint16_t *text);
+void nt_ask_dialog_secret_end(void);
+
 #ifdef __cplusplus
 }
 #endif

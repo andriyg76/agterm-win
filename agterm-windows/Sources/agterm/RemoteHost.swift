@@ -39,6 +39,9 @@ struct RemoteHost {
         if let served = askVersion() { return served }
         let ping = runLine(":")
         guard ping.status == 0 else {
+            if let reason = SshLoginEnd.reason(ping.stderr) {
+                return WSLServerInspection(health: .cannotServe(reason), detail: ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             let detail = (ping.stderr.isEmpty ? "exit \(ping.status)" : ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
                 + "; a Windows host needs agterm-win or agterm-server running there and agterm-sh.exe as sshd's DefaultShell"
             return WSLServerInspection(health: .distributionUnreachable(detail), detail: detail)
@@ -119,7 +122,9 @@ struct RemoteHost {
     /// remote's command runs in that ConPTY, which is the pty the attach needs.
     func attachCommandLine(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment? = nil) throws -> String {
         let daemon = Self.testAttachesGone.take(daemon) ? ZmxSupport.daemonName(for: UUID()) : daemon
-        return Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon, lead: lead))
+        // the pane's environment carries the askpass variables while the window can ask (NativeShell.sessionEnvironment)
+        return Self.commandLine(AskpassAccess.shared.prepared(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon,
+                                                                                               lead: lead), host: name, inherited: [:]).argv)
     }
 
     /// testAttachesGone is `TestHook.attachesGone`: the first attach of each of the first n daemons finds none, which
@@ -131,8 +136,11 @@ struct RemoteHost {
 
     /// start runs `argv`, with `input` on its stdin when given.
     func start(_ argv: [String], input: URL? = nil, captureErrors: Bool) throws -> HiddenProcess {
-        let line = Self.commandLine(argv)
-        let process = try HiddenProcess(commandLine: line, input: input, captureErrors: captureErrors, endsWithApp: true)
+        // with a server window open for this host, agtermCore's ssh may ask the user (#588)
+        let prepared = AskpassAccess.shared.prepared(argv, host: name)
+        let line = Self.commandLine(prepared.argv)
+        let process = try HiddenProcess(commandLine: line, input: input, captureErrors: captureErrors, environment: prepared.environment,
+                                        endsWithApp: true)
         if let attempt, !attempt.add(process, command: line) { process.terminate() }
         return process
     }

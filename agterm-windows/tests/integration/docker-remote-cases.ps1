@@ -335,24 +335,41 @@ $dockerPlinkName = "agterm-docker-plink"
 $dockerSshDestination = "agterm-docker-destination"
 # the destination's Host block in the user's ssh config, between these lines, which the teardown removes
 $sshConfigMarks = @("# agterm integration $dockerSshDestination begin", "# agterm integration $dockerSshDestination end")
-function Remove-SshDestination {
-    $config = Join-Path $env:USERPROFILE ".ssh\config"
-    if (-not (Test-Path $config)) { return }
-    $inside = $false
-    $kept = Get-Content $config | ? {
-        if ($_ -eq $sshConfigMarks[0]) { $inside = $true; return $false }
-        if ($_ -eq $sshConfigMarks[1]) { $inside = $false; return $false }
-        -not $inside
-    }
-    Set-Content $config $kept -Encoding ascii
+# Add-SshBlock and Remove-SshBlock add and remove one marked block in the user's ssh config, byte for byte: the rest of the
+# file is never rewritten (no encoding or newline change, no copy restored over it), and a config that did not exist
+# before is gone again after. A block left by a run that died is removed at the next run's start.
+$sshConfigFile = Join-Path $env:USERPROFILE ".ssh\config"
+$sshConfigCreated = @{}
+function Get-SshConfigHash { if (Test-Path $sshConfigFile) { (Get-FileHash $sshConfigFile -Algorithm SHA256).Hash } else { "(no file)" } }
+function Remove-SshBlock([string[]]$Marks) {
+    if (-not (Test-Path $sshConfigFile)) { return }
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $text = $latin.GetString([IO.File]::ReadAllBytes($sshConfigFile))
+    $start = $text.IndexOf($Marks[0])
+    if ($start -lt 0) { return }
+    $end = $text.IndexOf($Marks[1], $start)
+    if ($end -lt 0) { return }
+    $end += $Marks[1].Length
+    # the newline Add-SshBlock put before the block and the one after it go with it
+    if ($start -ge 2 -and $text.Substring($start - 2, 2) -eq "`r`n") { $start -= 2 }
+    if ($end + 2 -le $text.Length -and $text.Substring($end, 2) -eq "`r`n") { $end += 2 }
+    $kept = $text.Remove($start, $end - $start)
+    if ($kept.Length -eq 0 -and $sshConfigCreated[$Marks[0]] -ne $false) { Remove-Item -LiteralPath $sshConfigFile -Force; return }
+    [IO.File]::WriteAllBytes($sshConfigFile, $latin.GetBytes($kept))
 }
+function Add-SshBlock([string[]]$Marks, [string[]]$Lines) {
+    Remove-SshBlock $Marks
+    New-Item -ItemType Directory -Force (Split-Path $sshConfigFile) | Out-Null
+    $sshConfigCreated[$Marks[0]] = -not (Test-Path $sshConfigFile)
+    $block = "`r`n" + ((@($Marks[0]) + $Lines + @($Marks[1])) -join "`r`n") + "`r`n"
+    $stream = [IO.File]::Open($sshConfigFile, [IO.FileMode]::Append, [IO.FileAccess]::Write)
+    try { $bytes = [Text.Encoding]::ASCII.GetBytes($block); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Close() }
+}
+function Remove-SshDestination { Remove-SshBlock $sshConfigMarks }
 function Add-SshDestination([string]$port, [string]$key, [string]$known) {
-    Remove-SshDestination
-    $ssh = Join-Path $env:USERPROFILE ".ssh"
-    New-Item -ItemType Directory -Force $ssh | Out-Null
-    Add-Content (Join-Path $ssh "config") -Encoding ascii (@("", $sshConfigMarks[0], "Host $dockerSshDestination", "    HostName 127.0.0.1",
-        "    Port $port", "    User agterm", "    IdentityFile `"$key`"", "    IdentitiesOnly yes", "    BatchMode yes",
-        "    StrictHostKeyChecking accept-new", "    UserKnownHostsFile `"$known`"", $sshConfigMarks[1]) -join "`r`n")
+    Add-SshBlock $sshConfigMarks @("Host $dockerSshDestination", "    HostName 127.0.0.1", "    Port $port", "    User agterm",
+        "    IdentityFile `"$key`"", "    IdentitiesOnly yes", "    BatchMode yes", "    StrictHostKeyChecking accept-new",
+        "    UserKnownHostsFile `"$known`"")
 }
 # Start-DockerSshRemote starts the remote with its sshd published on loopback, authorizes a fresh key and adds
 # `$dockerSshName` to remote.properties; $dockerSsh keeps the port, the key and its public line for the cases.
