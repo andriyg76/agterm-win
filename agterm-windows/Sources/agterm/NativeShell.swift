@@ -142,6 +142,15 @@ final class NativeShell {
         var appliedSeq = 0
         /// presentation is what the origin sent, which Reload loads again.
         var presentation: PresentationPage?
+        /// review is the page's review, which the server keeps, and the channel it goes back over.
+        var review: ServerReview?
+    }
+
+    /// ServerReview is this window's copy of a review a server keeps, on its page.
+    struct ServerReview {
+        let bridge: ReviewWebBridge
+        let replica: ReviewReplica
+        let channel: PageServeClient
     }
 
     /// Server is an agterm-server started this launch, under its sidebar group.
@@ -252,6 +261,8 @@ final class NativeShell {
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
     /// reviewPages are the bridges of the review pages local sessions show, by session (NativeShell+Review).
     var reviewPages: [Foundation.UUID: ReviewWebBridge] = [:]
+    /// reviewHosts names the server that keeps each review this window showed, where `agtermctl review` about it goes.
+    var reviewHosts: [Foundation.UUID: String] = [:]
     /// HudPanel is a session's HUD, local or on a catalog session: a disabled terminal running no program, fed
     /// `HudPainter`'s frames, so the terminal under it keeps the keyboard and the clicks.
     private struct HudPanel {
@@ -3016,7 +3027,8 @@ final class NativeShell {
             let floating = (page.sizePercent ?? 100) < 100
             if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(sessionID) }
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
-                             strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
+                             strip: reviewStrip(sessionID, page: page.page, width: NativeOverlay.panel(in: area, sizePercent: page.sizePercent).width
+                                 - 2 * (floating ? scaled(1) : 0)) ?? pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
             let overlay = serverPageOverlays[sessionID]?.page ?? page.page
             page.frame.showFailure(overlay, keysOff: overlay.loadState == .failed)
             if shown { remoteEnabled = false }
@@ -3241,6 +3253,15 @@ final class NativeShell {
     }
 
     var reviews: HostReviews { NativeApp.reviews }
+
+    var remoteReviews: Set<Foundation.UUID> { Set(NativeApp.shells.flatMap(\.reviewHosts.keys)) }
+
+    func runRemoteReview(_ request: ControlRequest, id: Foundation.UUID) async -> ControlResponse {
+        guard let host = NativeApp.shells.lazy.compactMap({ $0.reviewHosts[id] }).first, let command = request.remoteReview(id) else {
+            return ControlResponse(ok: false, error: "\(request.cmd.rawValue): the host that keeps the review cannot be addressed")
+        }
+        return await originCommand(host, command.arguments, operands: command.operands)
+    }
 
     func reviewChanged(_ id: Foundation.UUID?, opened: Bool) {
         if opened, let id, let session = localStore.session(withID: id), !localStore.snoozeHoldsDelivery(session),
@@ -3493,7 +3514,8 @@ final class NativeShell {
         guard let slot = server.remote.store.replicaPage(page.page, forSession: sessionID),
               slot.page.replicaOf != nil else { return "page not shown" }
         var channel: ReplicaPageServeClient?
-        if page.source.usesChannel {
+        let reviewID = slot.page.source.reviewID
+        if page.source.usesChannel, reviewID == nil {
             do {
                 channel = try ReplicaPageServeClient.start(host: server.remote.host, token: page.token)
             } catch {
@@ -3521,7 +3543,16 @@ final class NativeShell {
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
                                                           frame: frame, channel: channel, offer: page.offer, presentation: page)
-        loadServerPageContent(on: server, sessionID: sessionID, presentation: page, frame: frame, channel: channel)
+        if let reviewID {
+            if let reason = showServerReview(reviewID, on: server, sessionID: sessionID, token: page.token, frame: frame) {
+                serverPageOverlays.removeValue(forKey: sessionID)
+                frame.destroy()
+                server.remote.store.closeReplicaPage(page.page, forSession: sessionID)
+                return reason
+            }
+        } else {
+            loadServerPageContent(on: server, sessionID: sessionID, presentation: page, frame: frame, channel: channel)
+        }
         if page.follow { followSession(sessionID) }
         placeOverlays()
         rebuild()
@@ -3792,9 +3823,7 @@ final class NativeShell {
         guard let (sessionID, slot) = serverPageOverlays.first(where: { $0.value.page.id == local }) else { return }
         let focused = slot.frame.hasFocus
         serverPageOverlays.removeValue(forKey: sessionID)
-        slot.textPage?.stop()
-        slot.channel?.close()
-        slot.frame.destroy()
+        release(slot)
         placeOverlays()
         rebuild()
         if focused { focus() }
@@ -3804,9 +3833,7 @@ final class NativeShell {
 
     private func clearServerPageOverlay(_ id: Foundation.UUID, notifyOrigin _: Bool) {
         if let slot = serverPageOverlays.removeValue(forKey: id) {
-            slot.textPage?.stop()
-            slot.channel?.close()
-            slot.frame.destroy()
+            release(slot)
             if slot.page.replicaOf == nil { server(of: id)?.remote.store.closeOverlay(id) }
         }
         if let session = server(of: id)?.remote.session(id) {
@@ -6825,9 +6852,8 @@ extension NativeShell: NativeControlHost {
         guard let slot = serverPageOverlays[id], slot.frame === frame else { return }
         let focused = frame.hasFocus || hasFocus(id)
         serverPageOverlays.removeValue(forKey: id)
-        slot.textPage?.stop()
         server(of: id)?.remote.store.closeOverlay(id)
-        frame.destroy()
+        release(slot)
         placeOverlays()
         rebuild()
         if focused { focus() }

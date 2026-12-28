@@ -307,6 +307,10 @@ public protocol NativeControlHost: AnyObject {
     /// reviewChanged shows session `session`'s review pages and status as its store now holds them; `opened` plays the
     /// blocked sound for a review that just blocked it.
     func reviewChanged(_ session: UUID?, opened: Bool)
+    /// remoteReviews are the reviews a window here showed that a server keeps.
+    var remoteReviews: Set<UUID> { get }
+    /// runRemoteReview runs `request` about review `id` on the server that keeps it.
+    func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse
 }
 
 /// NativeControl answers the control requests the native window serves, in agtermCore's wire shapes so agtermctl's
