@@ -376,7 +376,7 @@ $shellCases["review-step-back"] = {
     foreach ($key in [byte[]](0x4A, 0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
     [AgtermReviewKeys]::Text("a draft")
     Start-Sleep -Milliseconds 800
-    $open = { (Invoke-Ctl $state @("review", "show", $review, "--json")).ok }
+    $open = { (Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.state -eq "open" }
     [AgtermInput]::Chord([byte]0x57, $false, $false)
     Start-Sleep -Milliseconds 1000
     Save-Snapshot $Shell "step-back-editor-closed" | Out-Null
@@ -390,5 +390,68 @@ $shellCases["review-step-back"] = {
     $result = Invoke-Ctl $state @("review", "result", $review)
     Write-Host "review-step-back: outcome $($result.outcome) by $($result.by)"
     if ($result.outcome -ne "cancelled" -or $result.by -ne "user") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    $failures
+}
+
+# server-review: an agterm-server session's review shows in its window; a note typed there and review commands run here
+# reach the server, and the review outlives the window's connection, showing again with its notes when it reconnects
+$shellPreparations["server-review"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-review"] = $localServerLaunch
+$shellCaseLimits["server-review"] = 360
+$shellTeardowns["server-review"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-review"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    $state = $Shell.State
+    $backend = $localServerBackend
+    $open = Open-ServerWindow $Shell $backend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $backend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    $plan = & $backend.Write "plan.md" ([Text.Encoding]::UTF8.GetBytes("# Server plan`n`nStep one.`n`nStep two.`n`nStep three.`n"))
+    $shown = { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" }
+    $show = { param([string]$Review) $r = & $backend.Ctl @("review", "show", $Review, "--json"); try { $r.Out | ConvertFrom-Json } catch { $null } }
+    $failures = @()
+
+    $opened = & $backend.Ctl @("review", "open", $plan, "--target", $id, "--json")
+    $review = try { ($opened.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $review) { return @("review open on the server replied $($opened.Out)") }
+    if (-not (Wait-Until $shown 30)) { return @("the window never showed the server's review: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
+    Start-Sleep -Milliseconds 1500
+
+    $window = $open.Window
+    if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
+    Start-Sleep -Milliseconds 600
+    foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    [AgtermReviewKeys]::Text("typed on Windows")
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    if (-not (Wait-Until { (& $show $review).result.review.draft.notes | ? { $_.text -eq "typed on Windows" } } 15)) {
+        $failures += "a note typed on the page never reached the server: $((& $show $review) | ConvertTo-Json -Compress -Depth 8)"
+    }
+    $noted = Invoke-Ctl $state @("review", "note", $review, "--lines", "5", "sent from here")
+    if (-not $noted.ok) { $failures += "review note here replied $($noted | ConvertTo-Json -Compress)" }
+    Start-Sleep -Milliseconds 1500
+    Save-Snapshot $Shell "server-review" | Out-Null
+
+    Note "connection"
+    Invoke-Ctl $state @("window", "close", (Get-RemoteWindow $state $backend.Name).id) | Out-Null
+    if (-not (Wait-Until { -not (Get-RemoteWindow $state $backend.Name) } 15)) { $failures += "the server window did not close" }
+    $kept = & $show $review
+    if (-not $kept.ok -or @($kept.result.review.draft.notes).Count -lt 2) { $failures += "the server lost the review or its notes with the window: $($kept | ConvertTo-Json -Compress -Depth 8)" }
+    $open = Open-ServerWindow $Shell $backend.Name
+    if ($open.Failure) { return $failures + @($open.Failure) }
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    if (-not (Wait-Until $shown 30)) { $failures += "the reconnected window never showed the review again" }
+    Start-Sleep -Milliseconds 1500
+    Save-Snapshot $Shell "server-review-again" | Out-Null
+
+    $submitted = Invoke-Ctl $state @("review", "submit", $review)
+    if (-not $submitted.ok) { $failures += "review submit here replied $($submitted | ConvertTo-Json -Compress)" }
+    $result = (& $show $review).result.review
+    Write-Host "server-review: $($result.state) with $(@($result.answer.notes).Count) notes"
+    if ($result.state -ne "submitted" -or @($result.answer.notes).Count -lt 2) { $failures += "the server's review reads $($result | ConvertTo-Json -Compress -Depth 8)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the submitted review's page stayed in the window" }
     $failures
 }
