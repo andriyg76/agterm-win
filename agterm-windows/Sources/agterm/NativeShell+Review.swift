@@ -120,10 +120,13 @@ extension NativeShell {
         guard let review = slot.review else { return slot.frame.destroy() }
         if let window = slot.frame.window { ShowWindow(window, SW_HIDE) }
         review.channel.onClose = nil
-        review.bridge.close { [frame = slot.frame] in frame.destroy() }
-        Task { @MainActor in
-            await review.replica.finish()
-            review.channel.close("page closed")
+        // the replica's last edits are the page's handover, so its channel closes only after both
+        review.bridge.close { [frame = slot.frame] in
+            frame.destroy()
+            Task { @MainActor in
+                await review.replica.finish()
+                review.channel.close("page closed")
+            }
         }
     }
 
