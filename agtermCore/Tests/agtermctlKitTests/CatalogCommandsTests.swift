@@ -12,6 +12,7 @@ struct CatalogCommandsTests {
         (["session", "duplicate", "--companion"], .sessionCompanionDuplicate),
         (["session", "scratch", "on", "--command", "top"], .sessionScratch),
         (["session", "restart", "--pane", "left"], .sessionRestart),
+        (["session", "split", "on"], .sessionSplit),
     ]
 
     private func request(_ argv: [String]) throws -> ControlRequest {
@@ -31,9 +32,8 @@ struct CatalogCommandsTests {
         #expect(plain.args?.attachPending == nil)
     }
 
-    @Test(arguments: [["session", "split", "on"], ["session", "convert", "--companion"]])
-    func aCommandThatStartsOnlyAPlainShellRefusesTheIntent(argv: [String]) {
-        #expect(throws: (any Error).self) { try request(argv + ["--attach-pending"]) }
+    @Test func aCommandThatStartsOnlyAPlainShellRefusesTheIntent() {
+        #expect(throws: (any Error).self) { try request(["session", "convert", "--companion", "--attach-pending"]) }
     }
 
     @Test func theIntentTravelsBesideAnOperationID() throws {

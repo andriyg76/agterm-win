@@ -25,6 +25,8 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     public let reconnect: ControlReconnect?
     /// attachEnded is true while this remote pane's attach ended and it shows the ended notice, omitted otherwise.
     public let attachEnded: Bool?
+    /// attachWaiting is true while this remote pane waits for its origin to start it, omitted otherwise.
+    public let attachWaiting: Bool?
     /// paneID is the token `--pane-id` resolves, omitted for a slot whose surface carries none.
     public let paneID: String?
     /// pendingMessages counts the pane's unacked bus messages, omitted at zero.
@@ -40,7 +42,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     }
 
     public init(id: String, kind: String, active: Bool, visible: Bool, backedByZmx: Bool?,
-                lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil,
+                lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil, attachWaiting: Bool? = nil,
                 paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil, originPaneID: String? = nil) {
         self.id = id
         self.kind = kind
@@ -51,6 +53,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
         self.device = device
         self.reconnect = reconnect
         self.attachEnded = attachEnded
+        self.attachWaiting = attachWaiting
         self.paneID = paneID
         self.pendingMessages = pendingMessages
         self.remote = remote
@@ -446,6 +449,11 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     public let snoozeWake: String?
     /// snoozeShowing is whether the session shows for its episode under `while-blocked`; omitted when not snoozed.
     public let snoozeShowing: Bool?
+    /// reviews are the session's open reviews, oldest first; omitted with none.
+    public let reviews: [ControlReviewNode]?
+    /// reportedStatus and its pane are the status under the `blocked` of an open review, idle included; omitted with none.
+    public let reportedStatus: String?
+    public let reportedStatusPane: String?
 
     public init(id: String, name: String, cwd: String, title: String? = nil, active: Bool, split: Bool,
                 hasSplit: Bool? = nil, backedByZmx: Bool?, splitAxis: String? = nil,
@@ -473,10 +481,14 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 tint: String? = nil, tintOn: [String]? = nil, parent: String? = nil, collapsed: Bool? = nil,
                 content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil,
                 progress: [ControlPaneProgress]? = nil, snoozedUntil: Double? = nil, snoozeEffectiveUntil: Double? = nil,
-                snoozeWake: String? = nil, snoozeShowing: Bool? = nil, relayed: RelayedChain? = nil) {
+                snoozeWake: String? = nil, snoozeShowing: Bool? = nil, reviews: [ControlReviewNode]? = nil,
+                reportedStatus: String? = nil, reportedStatusPane: String? = nil, relayed: RelayedChain? = nil) {
         self.kind = relayed == nil ? nil : "relayed"
         self.host = relayed?.host
         self.via = relayed?.via
+        self.reviews = reviews
+        self.reportedStatus = reportedStatus
+        self.reportedStatusPane = reportedStatusPane
         self.progress = progress
         self.snoozedUntil = snoozedUntil
         self.snoozeEffectiveUntil = snoozeEffectiveUntil
@@ -566,7 +578,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
 public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// pane is the pane role, omitted for the session-wide slot.
     public let pane: String?
-    /// file, url, image, markdown, document, pdf and text name the source; exactly one is set.
+    /// file, url, image, markdown, document, pdf, text and review name the source; exactly one is set, but a review of
+    /// text or a diff has `text` too.
     public let file: String?
     /// cwd is a file page's read grant, omitted when it has none.
     public let cwd: String?
@@ -578,7 +591,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// pdf is a PDF file shown by WebKit's PDF view, with no file grant or bridge.
     public let pdf: String?
     public let text: ControlTextOverlayNode?
-    /// markdownView is a markdown page's search and headings, omitted when it has neither.
+    /// markdownView is a markdown page's or review's search and headings, omitted when it has neither.
     public let markdownView: ControlMarkdownViewNode?
     /// state is `loading`, `loaded` or `failed`.
     public let state: String
@@ -623,6 +636,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// `AppStore.releaseHiddenClickedPage` decides whether a click replaces the page, and `hidden` here also
     /// covers states it leaves alone.
     public let clicked: Bool?
+    /// review is the id of the review the page is, omitted for any other page.
+    public let review: String?
 
     public init(pane: String?, file: String? = nil, cwd: String? = nil, url: String? = nil, image: String? = nil,
                 markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil,
@@ -631,8 +646,9 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
                 fileDrops: Bool = false, chromeless: Bool = false,
                 zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
-                hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil) {
+                hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil, review: String? = nil) {
         self.id = id
+        self.review = review
         self.clicked = clicked
         self.hidden = hidden
         self.remote = remote
@@ -666,7 +682,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
+        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked, review
     }
 
     public init(from decoder: Decoder) throws {
@@ -701,6 +717,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         remote = try c.decodeIfPresent(Bool.self, forKey: .remote)
         replica = try c.decodeIfPresent(Bool.self, forKey: .replica)
         clicked = try c.decodeIfPresent(Bool.self, forKey: .clicked)
+        review = try c.decodeIfPresent(String.self, forKey: .review)
     }
 }
 

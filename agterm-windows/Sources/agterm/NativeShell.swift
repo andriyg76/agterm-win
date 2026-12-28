@@ -1155,7 +1155,7 @@ final class NativeShell {
             return (server(of: id)?.remote.session(id) ?? local(id)?.stored)?.relayWindow
         }
         terminal.pasteHud = { [unowned self, unowned terminal] in
-            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
+            NativeRemoteAttachHud.paste(host: self, session: paneOrigin(terminal)?.session) { [weak self] in
                 self?.present(.notice($0))
             }
         }
@@ -3624,6 +3624,9 @@ final class NativeShell {
                     frame.web?.load(file: file)
                 case .forwarded:
                     return
+                case .review:
+                    // agterm-win lists no page.review kind, so an origin never sends one
+                    throw PageLoadFailure.unreadable
                 }
             } catch {
                 store.failHtmlOverlay(pageID, error: String(describing: error))
@@ -6546,7 +6549,7 @@ extension NativeShell: NativeControlHost {
             Task { @MainActor in _ = await frame?.web?.execute(script) }
         }, refuse: { [weak self] reason in
             guard let self else { return }
-            NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
+            NativeRemoteAttachHud.paste(host: self, session: id) { [weak self] in self?.present(.notice($0)) }.fail(reason)
         })
     }
 
@@ -6674,7 +6677,7 @@ extension NativeShell: NativeControlHost {
             }
         case .pdf(let path):
             loadPdfPage(frame, store: store, pageID: page.id, path: path)
-        case .text, .markdown, .replica, .unreadable: break
+        case .text, .markdown, .replica, .unreadable, .review: break
         }
     }
 

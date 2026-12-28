@@ -48,6 +48,7 @@ extension AppStore {
                 let idle = session.agentIndicator.status == .idle
                 let status = idle ? nil : session.agentIndicator.status.rawValue
                 let statusPane = idle ? nil : session.agentIndicator.statusPane?.rawValue
+                let beneath = session.openReviews.isEmpty ? nil : session.reportedIndicator
                 let attached = AttachedOrigin(session) != nil
                 let surfaces = TerminalZoomSurface.allCases.compactMap { surface -> ControlSurfaceNode? in
                     guard surface.isAvailable(in: session) else { return nil }
@@ -55,12 +56,14 @@ extension AppStore {
                     let pane = session.paneIdentity(for: surface)
                     let token = surface.surface(in: session)?.paneToken
                         ?? pane.flatMap { session.daemonBackedPanes.contains($0) || mailPanes.contains($0) ? $0.uuidString : nil }
+                    let reconnect = RemoteReconnectBook.shared.readback(pane: pane)
                     return ControlSurfaceNode(id: id, kind: surface.rawValue, active: surface.isActive(in: session),
                                               visible: surface.isVisible(in: session),
                                               backedByZmx: session.zmxBacking(for: surface),
                                               lead: ZmxLeadBook.shared.role(pane: pane),
                                               device: session.leadDevice(ofPane: pane)?.rawValue,
-                                              reconnect: RemoteReconnectBook.shared.readback(pane: pane), attachEnded: attachEnded(pane),
+                                              reconnect: reconnect, attachEnded: attachEnded(pane),
+                                              attachWaiting: reconnect == nil && ZmxLeadBook.shared.awaitsDaemon(pane: pane) ? true : nil,
                                               paneID: token?.isEmpty == false ? token : nil,
                                               pendingMessages: pendingMessages(session, pane: pane, token: token),
                                               remote: remotelyPresented(session, pane: pane),
@@ -141,7 +144,8 @@ extension AppStore {
                                           snoozedUntil: activeSnooze(session)?.until.timeIntervalSince1970,
                                           snoozeEffectiveUntil: snoozeReturn(of: session)?.timeIntervalSince1970,
                                           snoozeWake: snoozeMode(of: session)?.rawValue,
-                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil,
+                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil, reviews: reviewNodes(session),
+                                          reportedStatus: beneath?.status.rawValue, reportedStatusPane: beneath?.statusPane?.rawValue,
                                           relayed: relayedChain(of: session))
             }
             return ControlWorkspaceNode(id: workspace.id.uuidString, name: workspace.name,
@@ -173,7 +177,9 @@ extension AppStore {
                            canGoBack: headless ? nil : canNavigateHistory(.back),
                            canGoForward: headless ? nil : canNavigateHistory(.forward),
                            sidebarPanel: sidebarPanelNode(), snoozeWakeMode: snoozeWakeDefault.rawValue,
-                           activeProjection: activeProjection, projections: projectionNodes())
+                           activeProjection: activeProjection, projections: projectionNodes(),
+                           // not `sidebarSelectionIDs`, which is empty after a control `session.new` until a row is selected
+                           sidebarSelection: headless ? nil : sidebarSelectionTargets(forContextSession: nil).map(\.uuidString))
     }
 
     private func projectionNodes() -> [ControlSidebarProjectionNode]? {

@@ -341,6 +341,29 @@ function Invoke-ServerPanes($Shell, $Backend) {
         $failures += "the server's sounds played as: $($played -join ' | ')"
     }
 
+    # a review the server opens marks its session blocked here, though agterm-win does not show reviews yet, and a cancel
+    # through the CLI clears that (upstream #1468)
+    Note "server review blocks the row until it is cancelled"
+    & $serverCtl @("session", "status", "idle", "--target", $id) | Out-Null
+    $doc = & $put "review.md" "# plan`n`none line`n"
+    # a review names a POSIX path, so only a Linux agterm-server (the docker backend) takes one
+    if (-not $doc.StartsWith("/")) { Write-Host "server-panes: a Windows agterm-server opens no review; the review step is skipped" }
+    else {
+        $opened = & $serverCtl @("review", "open", $doc, "--target", $id)
+        $review = "$($opened.Out)".Trim()
+        if ($opened.Code -ne 0 -or -not $review) { $failures += "the server's review open: $($opened.Out)" }
+        elseif (-not (Wait-Until { (Get-Node $state $id).status -eq "blocked" } 15)) {
+            $failures += "a review open on the server left the row $((Get-Node $state $id).status)"
+        } else {
+            Save-Snapshot $Shell "server-review-blocked" $window
+            $cancel = & $serverCtl @("review", "cancel", $review)
+            if ($cancel.Code -ne 0) { $failures += "review cancel failed: $($cancel.Out)" }
+            elseif (-not (Wait-Until { -not (Get-Node $state $id).status } 15)) {
+                $failures += "a cancelled review left the row $((Get-Node $state $id).status)"
+            }
+        }
+    }
+
     # a server pane's OSC 9;4 report, parsed by the Windows terminal attached to it, reads back and draws the bar (#400)
     Note "server progress"
     # the row shows the focused terminal's report, and the mail step left the split focused

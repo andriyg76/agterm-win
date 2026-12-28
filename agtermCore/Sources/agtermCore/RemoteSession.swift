@@ -200,8 +200,13 @@ public enum RemoteSession {
     ///
     /// `lead` opts the far zmx client into explicit leadership; an origin whose zmx predates it ignores
     /// the two variables and the pane behaves as it did before.
+    ///
+    /// `awaitsDaemon` is for a pane the origin lists, which it publishes before starting: attaching first would create
+    /// the daemon with the guard and could end the origin's own new pane. It waits for the daemon's socket without a
+    /// limit, reporting under `RemoteLinkNotice` once that takes 2 s, and ends with the pane's pty.
     public static func attachCommand(host: String, endpoint: ControlZmxEndpoint, daemon: String,
-                                     lead: ZmxLeadAttachment? = nil, connectTimeout: Int = 5, controlPath: String? = nil,
+                                     lead: ZmxLeadAttachment? = nil, awaitsDaemon: Bool = false,
+                                     connectTimeout: Int = 5, controlPath: String? = nil,
                                      remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host, endpoint: endpoint, daemon: daemon)
         // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
@@ -210,13 +215,26 @@ public enum RemoteSession {
         let assignments = ["ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1", "ZMX_DIR=" + endpoint.socketDirectory]
             + (lead?.assignments ?? [])
         let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
-        let command = ["/usr/bin/env"] + assignments + [endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript]
+        // a defined remote (wsl, docker) runs zmx in a POSIX shell too, so the wait goes into the line it carries
+        let wait = awaitsDaemon
+            ? ["/bin/sh", "-c", daemonWait(nonce: lead?.nonce), endpoint.socketDirectory + "/" + daemon] : []
+        let command = wait + ["/usr/bin/env"] + assignments + [endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript]
         if let carried = remotes.invocation(for: host, command, interactive: true) { return carried }
         var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath)
             + [CommandRestore.shellQuotedLine(command)]
         // why ERROR: control-api.md, Remote sessions
         argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
         return argv
+    }
+
+    /// daemonWait is shell that waits for the socket `$0` and then runs its arguments.
+    private static func daemonWait(nonce: String?) -> String {
+        func report(_ event: RemoteLinkNotice.Event) -> String {
+            guard let nonce else { return ":" }
+            return "printf '\\033]2;%s\\007' " + CommandRestore.shellQuotedLine([RemoteLinkNotice.title(nonce: nonce, event: event)])
+        }
+        return "n=0; until [ -e \"$0\" ]; do if [ $n -lt 20 ]; then sleep 0.1; else [ $n -gt 20 ] || \(report(.waiting)); sleep 0.5; fi; "
+            + "n=$((n+1)); done; [ $n -le 20 ] || \(report(.started)); exec \"$@\""
     }
 
     /// screenCommand reads `daemon`'s screen without attaching; its first line carries the pty's columns and rows.
@@ -246,10 +264,10 @@ public enum RemoteSession {
     /// Ghostty draws its password lock in place of the cursor while echo is off.
     public static func attachPaneCommand(host: String, endpoint: ControlZmxEndpoint, daemon: String,
                                          session: String, pane: ZmxPaneRole,
-                                         lead: ZmxLeadAttachment? = nil, linkNonce: String? = nil,
+                                         lead: ZmxLeadAttachment? = nil, linkNonce: String? = nil, awaitsDaemon: Bool = false,
                                          connectTimeout: Int = 5, controlPath: String? = nil,
                                          remotes: RemoteCommands = .current) throws -> String {
-        let argv = try attachCommand(host: host, endpoint: endpoint, daemon: daemon, lead: lead,
+        let argv = try attachCommand(host: host, endpoint: endpoint, daemon: daemon, lead: lead, awaitsDaemon: awaitsDaemon,
                                      connectTimeout: connectTimeout, controlPath: controlPath, remotes: remotes)
         let defined = remotes.command(for: host) != nil
         // a defined remote has no master to wait for and no ssh keepalive; $ka is unquoted on purpose: four words or none

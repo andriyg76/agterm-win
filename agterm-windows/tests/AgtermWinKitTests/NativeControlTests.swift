@@ -1361,6 +1361,15 @@ struct NativeControlTests {
         #expect(await overlay(.sessionHudUpdate, host, target: a.uuidString, ControlArgs(message: "late")).error == OverlayHudError.noHud)
     }
 
+    // regression (upstream 82f4ca2b6): a paste's panel closed after Attach Remote's 30 s while its copy went on
+    @Test func aPastePanelOutlastsAnAttachPanel() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        NativeRemoteAttachHud.paste(host: host, session: a) { _ in }.progress("copying to box")
+        #expect(await hudNode(host)?.hideAfter == NativeRemoteAttach.pasteSeconds)
+        #expect(NativeRemoteAttach.pasteSeconds > NativeRemoteAttach.progressSeconds)
+    }
+
     @Test func aHudReplacesAHudAndAnOverlayReplacesAHud() async {
         let host = FakeHost()
         let a = host.add("a")

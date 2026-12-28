@@ -338,7 +338,7 @@ extension AppStore {
                                          snapshot: snapshot,
                                          companions: companionSnapshots.isEmpty ? nil : companionSnapshots,
                                          root: root ? true : nil),
-            window: recentClosedWindow
+            window: windowID
         ))
         recentClosedDidChange?()
         return id
@@ -370,7 +370,7 @@ extension AppStore {
             workspace: RecentClosedWorkspace(snapshot: snapshot,
                                              selectedSessionID: restorable,
                                              focusMember: focusMember),
-            window: recentClosedWindow
+            window: windowID
         ))
         recentClosedDidChange?()
         return id

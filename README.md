@@ -14,6 +14,7 @@
 [![Commit activity](https://img.shields.io/github/commit-activity/m/andriyg76/agterm-win/windows-port)](https://github.com/andriyg76/agterm-win/commits/windows-port)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/andriyg76/agterm-win/badge)](https://scorecard.dev/viewer/?uri=github.com/andriyg76/agterm-win)
 
+- **Reviews.** An agent asks you to read a plan, a diff or an HTML page. You write notes on its lines, answer the questions it pinned there, and it gets everything back when you press Submit.
 agterm-win is a native Windows terminal with a workspace and session sidebar and a scripting API. Run PowerShell, Command Prompt, and WSL side by side, and control sessions from scripts or coding agents with the bundled `agtermctl`. The Windows port of [agterm](https://github.com/umputun/agterm) shares the `agtermCore` session model with the upstream macOS app.
 
 - **Wire-compatible with agterm.** The same control protocol and `agtermctl` as upstream, from the shared `agtermCore`, so scripts and agent integrations target one API on every platform.

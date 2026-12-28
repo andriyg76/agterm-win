@@ -15,6 +15,12 @@ struct StreamBridge: Sendable {
     let output: Int32
 
     func open(_ request: ControlRequest) throws {
+        let response = try handshake(request).response
+        if let command = response.result?.relay { throw RelayRedirect(command: command) }
+        guard response.ok else { throw SocketClientError(response.error ?? "the app refused the stream") }
+    }
+
+    func handshake(_ request: ControlRequest) throws -> SocketReply {
         var line = try JSONEncoder().encode(request.wirePaths)
         line.append(UInt8(ascii: "\n"))
         guard Self.sendAll(socket, line) else { throw SocketClientError("could not send the request") }
@@ -25,8 +31,7 @@ struct StreamBridge: Sendable {
         } catch {
             throw SocketClientError("could not decode the reply: \(error.localizedDescription)")
         }
-        if let command = response.result?.relay { throw RelayRedirect(command: command) }
-        guard response.ok else { throw SocketClientError(response.error ?? "the app refused the stream") }
+        return SocketReply(response: response, raw: reply)
     }
 
     func pump() {
@@ -75,6 +80,12 @@ struct StreamBridge: Sendable {
             }
             return true
         }
+    }
+
+    /// writeAll writes to this process's stdout, the one descriptor `pump` writes, which callers name as STDOUT_FILENO.
+    static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+        precondition(fd == STDOUT_FILENO, "the Windows bridge writes only to stdout")
+        return writeAll(GetStdHandle(STD_OUTPUT_HANDLE), ArraySlice([UInt8](data)))
     }
 
     private static func writeAll(_ handle: HANDLE?, _ bytes: ArraySlice<UInt8>) -> Bool {

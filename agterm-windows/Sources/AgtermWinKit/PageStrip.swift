@@ -74,7 +74,7 @@ public enum PageStrip {
             switch page.source {
             case .file: trailing = [.browser, .reveal]
             case .url: trailing = [.browser, .copyLink]
-            case .replica, .image, .markdown, .text, .document, .pdf, .unreadable: break
+            case .replica, .image, .markdown, .text, .document, .pdf, .unreadable, .review: break
             }
         }
         if hideShown { trailing.append(.hide) }

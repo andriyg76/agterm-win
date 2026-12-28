@@ -2,7 +2,7 @@ import Foundation
 import agtermCore
 
 /// ServerControlSocket serves agterm-server's control socket: one newline-delimited request and one reply per
-/// connection, handled inline on a single accept thread, as the Mac app serves its own. A streaming command's
+/// connection, handled inline on a single accept thread but for the waiting commands, as the Mac app serves its own. A streaming command's
 /// connection goes on to the adopter once its reply is written.
 public final class ServerControlSocket: @unchecked Sendable {
     public typealias Handler = @Sendable (ControlRequest) async -> ControlResponse
@@ -13,6 +13,8 @@ public final class ServerControlSocket: @unchecked Sendable {
 
     static let streamingCommands: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun,
                                                    .sessionOverlayPageServe]
+    /// waitingCommands read files or wait for a viewer, so each is answered from a thread of its own.
+    static let waitingCommands: Set<Command> = [.reviewOpen, .reviewShow, .reviewSubmit, .reviewMove, .reviewLater, .sessionOverlayClose]
 
     static let readTimeoutSeconds = 5
     static let writeTimeoutSeconds = 5
@@ -95,13 +97,22 @@ public final class ServerControlSocket: @unchecked Sendable {
         #endif
         PerfCounters.tally(.controlRequests)
         let read = PerfCounters.now()
-        let response = runBlocking {
+        let run: @Sendable () async -> ControlResponse = {
             PerfCounters.record(.controlQueued, since: read)
             let began = PerfCounters.now()
             let response = await handler(request)
             PerfCounters.record(.controlRun, since: began)
             return response
         }
+        if waitingCommands.contains(request.cmd) {
+            handedOff = true
+            let answer: @Sendable () -> Void = {
+                defer { UnixSocket.closeSocket(conn) }
+                _ = write(conn, runBlocking(run))
+            }
+            return Thread(block: answer).start()
+        }
+        let response = runBlocking(run)
         let replying = PerfCounters.now()
         let written = write(conn, response)
         PerfCounters.record(.controlReply, since: replying)

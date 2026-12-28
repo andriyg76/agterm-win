@@ -106,7 +106,7 @@ struct ConfigPathsTests {
         #expect(starter.contains("#   new_session"))
         #expect(starter.contains("cmd+n"))
         #expect(starter.contains("#   increase_font_size"))
-        #expect(starter.contains("(not expressible)"))
+        #expect(!starter.contains("(not expressible)"))
         #expect(starter.contains("#   rename_session"))
         #expect(starter.contains("(no default)"))
         // the six arrow-bound actions must print their real chords, not "(no default)".
@@ -152,7 +152,7 @@ struct ConfigPathsTests {
                   !text.contains("<") else { return nil }
             return String(text)
         }
-        #expect(examples.count == 13)
+        #expect(examples.count == 14)
         var bound = 0
         for example in examples {
             let (keymap, diagnostics) = parseKeymap(example)
@@ -162,7 +162,7 @@ struct ConfigPathsTests {
                 + keymap.builtinSequences.values.reduce(0) { $0 + $1.count }
                 + (keymap.globalHotkey == nil ? 0 : 1) + keymap.openers.count
         }
-        #expect(bound == 13)
+        #expect(bound == 14)
     }
 
     @Test func ghosttyConfigPathIsGhosttyConfInDir() {

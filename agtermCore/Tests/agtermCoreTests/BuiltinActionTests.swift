@@ -78,19 +78,13 @@ struct ForkActionTests {
         }
     }
 
-    @Test func everyShippedDefaultRoundTripsExceptTheDocumentedPlusKey() {
-        // a default that can't round-trip renders as "(not expressible)" in the starter file. ⌘+ is the
-        // ONE documented exception (`+` is the chord joiner); anything else here is a bug in that default.
+    @Test func everyShippedDefaultRoundTrips() {
+        // a default that can't round-trip renders as "(not expressible)" in the starter file
         let notExpressible = Action.bindable.filter { action in
             guard let chord = action.defaultChord else { return false }
             return parseKeybind(chord.displayString) != [chord]
         }
-        // agterm-win's font-size default is ctrl+shift+=, which round-trips
-        #if os(Windows)
         #expect(notExpressible.isEmpty)
-        #else
-        #expect(notExpressible == [.increaseFontSize])
-        #endif
     }
 
     @Test func shippedDefaultsAreAllDistinct() {
