@@ -17,14 +17,14 @@ struct WindowsKeymapRepeatTests {
         #expect(keymap.press(held) == .command(.newSession))
     }
 
-    @Test func aHeldStepRepeatsAndAFunctionKeyStepDoesNot() {
+    @Test func aHeldStepRepeatsAFunctionKeyStepToo() {
         var keymap = WindowsKeymap(text: "map ctrl+alt+right next_session\nmap ctrl+shift+= increase_font_size\nmap f6 previous_session\nmap ctrl+0 reset_font_size")
         for (held, command) in [(chord("right", [.control, .option]), NativeMenu.Command.nextSession), (chord("=", [.control, .shift]), .fontBigger)] {
             #expect(keymap.press(held) == .command(command))
             #expect(keymap.press(held, repeating: true) == .command(command))
         }
         #expect(keymap.press(chord("f6")) == .command(.previousSession))
-        #expect(keymap.press(chord("f6"), repeating: true) == .consumed)
+        #expect(keymap.press(chord("f6"), repeating: true) == .command(.previousSession))
         #expect(keymap.press(chord("0", [.control])) == .command(.fontReset))
         #expect(keymap.press(chord("0", [.control]), repeating: true) == .consumed)
     }
