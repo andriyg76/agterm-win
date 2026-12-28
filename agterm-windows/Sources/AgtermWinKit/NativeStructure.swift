@@ -188,10 +188,12 @@ public struct NativeStructure: ControlActions {
     }
 
     public func createWorkspace(window: String?, name: String?, collapsed: Bool, tint: SidebarTint?) -> ControlResponse {
-        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let workspace = store.addWorkspace(name: trimmed?.isEmpty == false ? trimmed! : store.defaultWorkspaceName, collapsed: collapsed,
-                                           revealNewWorkspace: !collapsed, tint: tint)
-        return ok(workspace.id)
+        createWorkspace(ControlWorkspaceCreateOptions(window: window, name: name, collapsed: collapsed, tint: tint))
+    }
+
+    /// `--after`/`--before` place it next to an anchor workspace (upstream bef8e8175).
+    public func createWorkspace(_ options: ControlWorkspaceCreateOptions) -> ControlResponse {
+        store.createWorkspace(options, revealNewWorkspace: !options.collapsed)
     }
 
     public func selectWorkspace(_ target: String?, window: String?) -> ControlResponse {

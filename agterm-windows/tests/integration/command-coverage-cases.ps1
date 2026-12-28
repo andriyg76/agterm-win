@@ -21,7 +21,7 @@ function Get-CoverPaneId([string]$State, [string]$Id) {
     Wait-Until { if (Test-Path $file) { "$(Get-Content $file -Raw)".Trim() } } 15
 }
 
-# workspace rename, select, go, move, flag, collapse, expand and delete
+# workspace rename, select, go, new --after/--before, move, flag, collapse, expand and delete
 $shellCases["cover-workspace"] = {
     param($Shell)
     $state = $Shell.State
@@ -42,6 +42,16 @@ $shellCases["cover-workspace"] = {
     if (-not (Get-CoverWorkspace $state $first).active) { $failures += "select: the workspace is not active" }
     Invoke-Ctl $state @("workspace", "go", "--to", "next") | Out-Null
     if ((Get-CoverWorkspace $state $first).active) { $failures += "go --to next: the selection stayed on the first workspace" }
+
+    Note "new --after and --before"
+    $between = (Invoke-Ctl $state @("workspace", "new", "cover-between", "--after", $first)).result.id
+    $ahead = (Invoke-Ctl $state @("workspace", "new", "cover-ahead", "--before", $first)).result.id
+    $placed = @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { -not $_.root } | % { $_.id })
+    $at = [array]::IndexOf($placed, $first)
+    if (-not $between -or -not $ahead -or $at -lt 1 -or $placed[$at - 1] -ne $ahead -or $placed[$at + 1] -ne $between) {
+        $failures += "new --after/--before: the order around $first is $($placed -join ', ')"
+    }
+    foreach ($made in @($between, $ahead)) { if ($made) { Invoke-Ctl $state @("workspace", "delete", "--target", $made) | Out-Null } }
 
     Note "move"
     Invoke-Ctl $state @("workspace", "move", "--to", "top", "--target", $second) | Out-Null
