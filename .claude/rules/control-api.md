@@ -1516,6 +1516,7 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   `session.companion.page.attach` and `sidebar.panel.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
   `insert` and `insert.submit` are refused as well: a page must not type into another editor.
+  So is `action.run`: it acts on the Mac's current selection, which can be another session than the page's.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;
