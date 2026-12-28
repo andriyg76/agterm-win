@@ -73,7 +73,7 @@ extension NativeShell {
     func reviewStrip(_ id: Foundation.UUID, page: HtmlOverlay, width: Int32) -> PageStrip.Content? {
         guard let bridge = reviewPages[id] else { return nil }
         let dpi = window.map { GetDpiForWindow($0) } ?? 96
-        return ReviewStrip.content(identity: page.identity, status: bridge.status, width: width, dpi: dpi) { label in
+        return ReviewStrip.content(identity: page.identity, status: bridge.status, diff: bridge.diff, width: width, dpi: dpi) { label in
             (Array(label.utf16) + [0]).withUnsafeBufferPointer { nt_page_strip_text_width(dpi, $0.baseAddress) }
         }
     }
@@ -85,7 +85,7 @@ extension NativeShell {
         case .review(let button): press(button, on: bridge)
         case .more:
             guard let page = local(id)?.pageOverlay, let strip = reviewStrip(id, page: page.page, width: page.frame.stripWidth) else { return }
-            let left = ReviewStrip.overflow(strip, status: bridge.status)
+            let left = ReviewStrip.overflow(strip, status: bridge.status, diff: bridge.diff)
             let entries = left.enumerated().map { index, item in
                 var entry = NativeMenu.Entry(title: item.label, shortcut: Self.reviewKey(item.button), pick: .reviewButton(index),
                                              enabled: item.enabled, children: [])
@@ -111,7 +111,7 @@ extension NativeShell {
         case .again: bridge.saveAgain()
         case .cancel: bridge.cancel()
         case .submit: bridge.submit()
-        case .changes: break
+        case .changes: bridge.toggleWhole()
         }
     }
 

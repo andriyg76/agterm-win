@@ -193,6 +193,7 @@ public enum PageStrip {
         case .main: return (ChromePalette.mix(colors.background, accent, disabled ? 0.4 : 1), contrasting(accent))
         case .held: return (ChromePalette.mix(colors.background, accent, 0.3), text)
         case .plain: return (ChromePalette.mix(colors.background, colors.text, disabled ? 0.05 : 0.09), text)
+        case .on: return (ChromePalette.mix(colors.background, accent, 0.4), text)
         }
     }
 

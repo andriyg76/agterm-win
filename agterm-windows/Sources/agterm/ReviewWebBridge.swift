@@ -287,6 +287,15 @@ final class ReviewWebBridge {
 
     func saveAgain() { model?.saveAgain(ReviewAnchor()) }
 
+    /// diff is a diff review's layout for the strip's Changes, nil for any other review.
+    var diff: ReviewStrip.Diff? {
+        guard let page, page.model.review.kind == .diff else { return nil }
+        return ReviewStrip.Diff(whole: page.whole, fits: page.wholeFits)
+    }
+
+    /// toggleWhole switches a diff between its changed parts and whole files, as the page's `v` does.
+    func toggleWhole() { perform(.whole) }
+
     func toggleNotes() { tell("toggleNotes") }
 
     func writeFileNote() { tell("fileNote") }
