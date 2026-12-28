@@ -345,7 +345,7 @@ struct GitDiff: CustomStringConvertible {
     /// that looks like an option is refused, since `--output` or `--ext-diff` would undo that.
     func arguments() throws -> [String] {
         if let option = revisions.first(where: { $0.hasPrefix("-") }) { throw ValidationError("not a revision: \(option)") }
-        return ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+        return ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
                 "-U1000000", "--src-prefix=a/", "--dst-prefix=b/"] + (staged ? ["--cached"] : []) + revisions + ["--"] + paths
     }
 
@@ -362,7 +362,8 @@ struct GitDiff: CustomStringConvertible {
             let errors = Pipe(), git = Process()
             #if os(Windows)
                 // Windows has no env to find git on PATH
-                guard let tool = Self.windowsGit(ProcessInfo.processInfo.environment["Path"] ?? ProcessInfo.processInfo.environment["PATH"] ?? "") else {
+                let environment = ProcessInfo.processInfo.environment
+                guard let tool = Self.windowsGit(path: environment["Path"] ?? environment["PATH"] ?? "", exists: FileManager.default.isExecutableFile) else {
                     throw SocketClientError("git is not on PATH")
                 }
                 git.executableURL = URL(fileURLWithPath: tool)
@@ -387,11 +388,15 @@ struct GitDiff: CustomStringConvertible {
         return file
     }
 
-    #if os(Windows)
-        private static func windowsGit(_ path: String) -> String? {
-            path.split(separator: ";").map { "\($0)\\git.exe" }.first { FileManager.default.isExecutableFile(atPath: $0) }
-        }
-    #endif
+    /// windowsGit is git.exe in the first absolute folder of a Windows PATH that has one: a relative entry would find a
+    /// git.exe planted in the repository under review.
+    static func windowsGit(path: String, exists: (String) -> Bool) -> String? {
+        path.split(separator: ";")
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) }
+            .filter { (WirePath.isDrive($0) && $0.count > 2) || $0.hasPrefix("\\\\") }
+            .map { "\($0.hasSuffix("\\") ? String($0.dropLast()) : $0)\\git.exe" }
+            .first(where: exists)
+    }
 
     private static func quoted(_ word: String) -> String {
         guard word.isEmpty || word.contains(where: { !($0.isASCII && ($0.isLetter || $0.isNumber)) && !"@%+=:,./-_".contains($0) }) else { return word }
