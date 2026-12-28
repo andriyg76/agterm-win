@@ -101,7 +101,7 @@ extension NativeShell {
             }))
         bridge.wear(pageTheme(sessionID, store: store))
         serverPageOverlays[sessionID]?.review = ServerReview(bridge: bridge, replica: replica, channel: channel)
-        reviewHosts[review] = server.name
+        NativeApp.reviewHosts[review] = server.name
         channel.onClose = { [weak self] in
             // a lost connection leaves the review open on the server, which shows it again on the next screen
             guard let origin = self?.serverPageOverlays[sessionID]?.page.replicaOf else { return }

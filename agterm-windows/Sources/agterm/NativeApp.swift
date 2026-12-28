@@ -10,6 +10,9 @@ import agtermCore
 @MainActor
 enum NativeApp {
     static private(set) var shells: [NativeShell] = []
+    /// reviewHosts names the server that keeps each review a window showed, where `agtermctl review` about it goes until
+    /// agterm quits, after the window closes and after the review ends.
+    static var reviewHosts: [Foundation.UUID: String] = [:]
     /// creating is the shell whose window CreateWindowExW is making; its first messages arrive before it has the handle.
     static var creating: NativeShell?
     /// active is the window last activated, which a request naming no window and the quick terminal act on.

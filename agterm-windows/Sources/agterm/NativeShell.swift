@@ -261,8 +261,6 @@ final class NativeShell {
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
     /// reviewPages are the bridges of the review pages local sessions show, by session (NativeShell+Review).
     var reviewPages: [Foundation.UUID: ReviewWebBridge] = [:]
-    /// reviewHosts names the server that keeps each review this window showed, where `agtermctl review` about it goes.
-    var reviewHosts: [Foundation.UUID: String] = [:]
     /// HudPanel is a session's HUD, local or on a catalog session: a disabled terminal running no program, fed
     /// `HudPainter`'s frames, so the terminal under it keeps the keyboard and the clicks.
     private struct HudPanel {
@@ -3254,10 +3252,10 @@ final class NativeShell {
 
     var reviews: HostReviews { NativeApp.reviews }
 
-    var remoteReviews: Set<Foundation.UUID> { Set(NativeApp.shells.flatMap(\.reviewHosts.keys)) }
+    var remoteReviews: Set<Foundation.UUID> { Set(NativeApp.reviewHosts.keys) }
 
     func runRemoteReview(_ request: ControlRequest, id: Foundation.UUID) async -> ControlResponse {
-        guard let host = NativeApp.shells.lazy.compactMap({ $0.reviewHosts[id] }).first, let command = request.remoteReview(id) else {
+        guard let host = NativeApp.reviewHosts[id], let command = request.remoteReview(id) else {
             return ControlResponse(ok: false, error: "\(request.cmd.rawValue): the host that keeps the review cannot be addressed")
         }
         return await originCommand(host, command.arguments, operands: command.operands)
