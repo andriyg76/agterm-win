@@ -510,7 +510,7 @@ $shellPreparations["docker-older-server-review"] = {
         Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/andriyg76/agterm-win/releases/download/$tag/$name" -OutFile $tarball
         $copied = Invoke-Docker @("cp", $tarball, "$($dockerRemote.Container):/tmp/server.tar.gz")
         if ($copied.Code -ne 0) { throw "docker cp failed: $($copied.Out)" }
-        $installed = Invoke-InContainer 'lib=$HOME/.local/lib/agterm-server && mkdir -p $lib && tar -xzf /tmp/server.tar.gz -C $lib && sh $lib/install.sh'
+        $installed = Invoke-InContainer 'lib=$HOME/.local/lib/agterm-server && mkdir -p $lib && tar -xzf /tmp/server.tar.gz -C $lib && bash $lib/install.sh'
         if ($installed.Code -ne 0) { throw "the $olderServerRelease installer exited $($installed.Code): $($installed.Out)" }
         # a server with another suffix is kept, so no update question stands in the way
         Set-Content (Join-Path $state "native.json") '{"general": {"serverUpdates": "older"}}'
