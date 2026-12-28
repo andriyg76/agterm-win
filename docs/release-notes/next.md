@@ -6,10 +6,13 @@
   agterm-server on the ones you tick. Nothing is ticked in advance, no ssh host is contacted before that, and Skip
   changes nothing. An existing profile without an agterm-server sees the places step once.
 
-- **Text and log pages open at once, without a browser** (#862). A source file, a config or a log (`--text`, a clicked
-  file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead of
-  several seconds, and code is colored as you look at it. The bar, keys, Find, Wrap, Follow and Columns stay as they
-  were. A patch and a markdown file still open as before.
+- **Text, log and markdown pages open at once, without a browser** (#862). A source file, a config or a log (`--text`,
+  a clicked file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead
+  of several seconds, and code is colored as you look at it. The bar, keys, Find, Wrap, Follow and Columns stay as they
+  were. A markdown file draws natively too, with its headings list, links, tables, pictures and code; an animated GIF
+  shows its first frame, a long line in a code block wraps, and a table too wide for the page wraps its cells instead of
+  scrolling on its own. While a screen reader runs, a markdown file opens in the browser page as before, which a screen
+  reader can move through by heading. A patch still opens as before.
 
 ## Fixes
 

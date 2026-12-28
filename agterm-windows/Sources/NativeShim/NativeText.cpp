@@ -14,6 +14,8 @@
 #include <uiautomation.h>
 #include <textserv.h>
 #include <tom.h>
+#include <wincodec.h>
+#include <shlwapi.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,15 +140,95 @@ const double kSlice = 20;
 // kStyleTimer and kAppendTimer carry the next slice when input waits: a posted message goes before keys and clicks, so slices posted
 // back to back kept Ctrl+plus and Ctrl+0 out until a long text was colored (text-page-zoom), and a timer comes after them
 const UINT_PTR kStyleTimer = 0x5A17, kAppendTimer = 0x5A18;
+
+// barLayout lays `text` out for the bar in `font`'s face, which GDI interop resolves as GDI does, aligned in `width` x
+// `height` as DrawText's `format` would: null without DirectWrite
+IDWriteTextLayout *barLayout(HFONT font, const wchar_t *text, float width, float height, UINT format) {
+    IDWriteFactory *dwrite = draw::writer();
+    LOGFONTW logical{};
+    if (!dwrite || !font || !text || !GetObjectW(font, sizeof logical, &logical)) return nullptr;
+    IDWriteGdiInterop *interop = nullptr;
+    if (FAILED(dwrite->GetGdiInterop(&interop))) return nullptr;
+    IDWriteFont *resolved = nullptr;
+    HRESULT found = interop->CreateFontFromLOGFONT(&logical, &resolved);
+    interop->Release();
+    if (FAILED(found)) return nullptr;
+    wchar_t family[LF_FACESIZE * 2] = L"";
+    IDWriteFontFamily *group = nullptr;
+    if (SUCCEEDED(resolved->GetFontFamily(&group))) {
+        IDWriteLocalizedStrings *names = nullptr;
+        if (SUCCEEDED(group->GetFamilyNames(&names))) {
+            UINT32 index = 0;
+            BOOL exists = FALSE;
+            if (FAILED(names->FindLocaleName(L"en-us", &index, &exists)) || !exists) index = 0;
+            if (FAILED(names->GetString(index, family, LF_FACESIZE * 2))) family[0] = 0;
+            names->Release();
+        }
+        group->Release();
+    }
+    // GDI's negative height is the em size, and the painter draws at 96 DPI, so its pixels are DirectWrite's DIPs
+    float size = static_cast<float>(logical.lfHeight < 0 ? -logical.lfHeight : logical.lfHeight);
+    IDWriteTextFormat *shape = nullptr;
+    HRESULT formed = family[0] ? dwrite->CreateTextFormat(family, nullptr, resolved->GetWeight(), resolved->GetStyle(),
+                                                         resolved->GetStretch(), size, L"", &shape)
+                               : E_FAIL;
+    resolved->Release();
+    if (FAILED(formed)) return nullptr;
+    shape->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    shape->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    shape->SetTextAlignment((format & DT_CENTER) ? DWRITE_TEXT_ALIGNMENT_CENTER
+                            : (format & DT_RIGHT) ? DWRITE_TEXT_ALIGNMENT_TRAILING
+                                                  : DWRITE_TEXT_ALIGNMENT_LEADING);
+    if (format & DT_END_ELLIPSIS) {
+        IDWriteInlineObject *sign = nullptr;
+        if (SUCCEEDED(dwrite->CreateEllipsisTrimmingSign(shape, &sign))) {
+            DWRITE_TRIMMING trimming = {DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+            shape->SetTrimming(&trimming, sign);
+            sign->Release();
+        }
+    }
+    IDWriteTextLayout *layout = nullptr;
+    if (FAILED(dwrite->CreateTextLayout(text, static_cast<UINT32>(wcslen(text)), shape, greater(width, 0.0f), greater(height, 0.0f),
+                                        &layout))) {
+        layout = nullptr;
+    }
+    shape->Release();
+    return layout;
+}
+
+// barExtent is how wide `text` draws in the bar: DirectWrite's width when it draws there, GDI's through `dc` otherwise
+SIZE barExtent(HDC dc, HFONT font, const wchar_t *text) {
+    SIZE size{};
+    if (IDWriteTextLayout *layout = barLayout(font, text, 1e6f, 1e4f, DT_LEFT)) {
+        DWRITE_TEXT_METRICS metrics{};
+        if (SUCCEEDED(layout->GetMetrics(&metrics))) {
+            size.cx = static_cast<LONG>(metrics.widthIncludingTrailingWhitespace + 0.999f);
+            size.cy = static_cast<LONG>(metrics.height + 0.999f);
+        }
+        layout->Release();
+        if (size.cx > 0) return size;
+    }
+    HGDIOBJ old = SelectObject(dc, font);
+    GetTextExtentPoint32W(dc, text, static_cast<int>(wcslen(text)), &size);
+    SelectObject(dc, old);
+    return size;
+}
 // kField is the Find field's subclass id: the page's chords and Ctrl+F reach the page from it
 const UINT_PTR kField = 0x7E57;
+#ifndef SES_HIDEGRIDLINES
+#define SES_HIDEGRIDLINES 0x00020000
+#endif
 inline int GET_X_LPARAM_(LPARAM l) { return static_cast<int>(static_cast<short>(LOWORD(l))); }
 inline int GET_Y_LPARAM_(LPARAM l) { return static_cast<int>(static_cast<short>(HIWORD(l))); }
 // the bar's buttons, for hit testing and hover
-enum Button { kNone = -1, kWrap, kPrevious, kNext, kClose, kFollow, kExpand };
+enum Button { kNone = -1, kWrap, kPrevious, kNext, kClose, kFollow, kExpand, kHeadings };
 
 // kChunk is how many UTF-16 units one part holds: a part costs RichEdit ~15 ms, short enough to keep the window answering
 const size_t kChunk = 64 * 1024;
+// MarkdownRTF.unit: a markdown page's RTF is written this many times page.css's size, and zoomed back
+const int kMarkdownUnit = 2;
+// page.css's inline code padding, 0.35em of its 0.87em, in CSS pixels
+const double kCodePad = 0.35 * 15 * 0.87;
 
 int CALLBACK fontFound(const LOGFONTW *, const TEXTMETRICW *, DWORD, LPARAM found) {
     *reinterpret_cast<bool *>(found) = true;
@@ -217,6 +299,8 @@ public:
     RECT buttons[6] = {};
     // a JSON Lines, CSV or TSV page's Expand after Wrap: its caption, empty on any other page
     wchar_t expandCaption[24] = L"";
+    // a markdown page's Headings button: the current heading and its place, "3/8"; no button while empty
+    wchar_t headingName[160] = L"", headingPlace[16] = L"";
     // the file line each shown line starts, 0 for a line that continues one: an expanded page's gutter
     Buffer<int32_t> numbers;
     // a log's bar: Follow before Wrap, and its notes (clipped, waiting, unreadable) between them
@@ -248,6 +332,27 @@ public:
     Buffer<Run> runs;
     size_t styled = 0;
     COLORREF matchColor = RGB(90, 80, 40), currentColor = RGB(217, 180, 90), currentText = RGB(0, 0, 0);
+    // a markdown page (#862 step 2): RTF in a centred column, zoomed by EM_SETZOOM, its own colors kept under the
+    // current match in savedColors
+    bool markdown = false;
+    Buffer<long> savedColors;
+    LONG headingNameWidth = 0, headingPlaceWidth = 0;
+    // the markdown column's width in pixels when NT_TEXT_COLUMN last went out
+    LONG columnWidth = -1;
+    // a markdown page's links (HYPERLINK fields) and inline code (MarkdownRTF spaces it by one twip), as start and end
+    // pairs in document order: RichEdit fills a highlight to the whole line, so the page draws code's tint itself
+    Buffer<LONG> linkRanges, codeRanges;
+    // the paragraphs MarkdownRTF marks: a heading (its style for UI Automation, an h1 or h2's rule), and what page.css
+    // draws round a paragraph and RichEdit does not, a quote's bar, an hr, a code block's tint
+    enum class Decor { heading, quote, line, code };
+    struct Block {
+        LONG start, end;  // the first character and the last paragraph's end
+        Decor kind;
+        int level;        // a heading's, 1 to 6
+    };
+    Buffer<Block> blocks;
+    COLORREF decorRule = 0, accentColor = 0, tintColor = 0;
+    POINT pressedAt = {-1, -1};
 
     UINT dpi() const { return window ? GetDpiForWindow(window) : 96; }
     int scaled(int length) const { return MulDiv(length, static_cast<int>(dpi()), 96); }
@@ -276,12 +381,22 @@ public:
         charFormat.crTextColor = foreground;
         charFormat.bCharSet = DEFAULT_CHARSET;
         wcscpy_s(charFormat.szFaceName, face);
+        if (markdown) {
+            // the RTF carries every format, written at kMarkdownUnit times page.css's size; a new default format would
+            // replace them, so a zoom or a move to another scale is EM_SETZOOM alone
+            charFormat.yHeight = 225 * kMarkdownUnit;
+            wcscpy_s(charFormat.szFaceName, L"Arial");
+            formattedDpi = dpi();
+            double scale = points / 9.75 * dpi() / greater(logical, 1) / kMarkdownUnit;
+            send(EM_SETZOOM, static_cast<WPARAM>(scale * 10000 + 0.5), 10000);
+            layoutGutter();
+        }
         paraFormat.cbSize = sizeof paraFormat;
         paraFormat.dwMask = PFM_ALIGNMENT | PFM_LINESPACING;
         paraFormat.wAlignment = PFA_LEFT;
         paraFormat.bLineSpacingRule = 4;  // exactly dyLineSpacing twips: text.css's 20px line is 15pt, 300 twips at 13px text
         paraFormat.dyLineSpacing = static_cast<LONG>(points * 20 / 13 * 20 * dpi() / greater(logical, 1) + 0.5);
-        if (text) {
+        if (text && !markdown) {
             text->OnTxPropertyBitsChange(TXTBIT_CHARFORMATCHANGE | TXTBIT_PARAFORMATCHANGE,
                                          TXTBIT_CHARFORMATCHANGE | TXTBIT_PARAFORMATCHANGE);
             padTop();
@@ -317,26 +432,21 @@ public:
         SIZE label{};
         if (barFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            GetTextExtentPoint32W(dc, L"Wrap: off", 9, &label);
-            SelectObject(dc, old);
+            label = barExtent(dc, barFont, L"Wrap: off");
             ReleaseDC(window, dc);
         }
         int buttonHeight = css(22), buttonTop = (height - 1 - buttonHeight) / 2;
         int left = css(6);
         // text.js prepends Wrap after the log's controls, so Wrap comes first, then Follow and the notes
         buttons[kWrap] = {left, buttonTop, left + label.cx + css(18), buttonTop + buttonHeight};
+        if (markdown) buttons[kWrap] = {left, buttonTop, left, buttonTop + buttonHeight};
         left = buttons[kWrap].right + css(8);
         buttons[kFollow] = {};
         notesRect = {};
         if (log && barFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            SIZE follow{}, note{};
-            const wchar_t *caption = followCaption();
-            GetTextExtentPoint32W(dc, caption, static_cast<int>(wcslen(caption)), &follow);
-            if (notes[0]) GetTextExtentPoint32W(dc, notes, static_cast<int>(wcslen(notes)), &note);
-            SelectObject(dc, old);
+            SIZE follow = barExtent(dc, barFont, followCaption()), note{};
+            if (notes[0]) note = barExtent(dc, barFont, notes);
             ReleaseDC(window, dc);
             buttons[kFollow] = {left, buttonTop, left + follow.cx + css(18), buttonTop + buttonHeight};
             left = buttons[kFollow].right + css(8);
@@ -348,17 +458,27 @@ public:
         buttons[kExpand] = {};
         if (expandCaption[0] && barFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            SIZE size{};
-            GetTextExtentPoint32W(dc, expandCaption, static_cast<int>(wcslen(expandCaption)), &size);
-            SelectObject(dc, old);
+            SIZE size = barExtent(dc, barFont, expandCaption);
             ReleaseDC(window, dc);
             int at = buttons[kWrap].right + css(8);
             buttons[kExpand] = {at, buttonTop, at + size.cx + css(18), buttonTop + buttonHeight};
         }
+        buttons[kHeadings] = {};
+        if (markdown && headingName[0] && barFont && countFont) {
+            HDC dc = GetDC(window);
+            SIZE name = barExtent(dc, barFont, headingName), place = barExtent(dc, countFont, headingPlace);
+            ReleaseDC(window, dc);
+            // text.css caps the name at 320px and ends it with an ellipsis
+            headingNameWidth = lesser<LONG>(name.cx, css(320));
+            headingPlaceWidth = place.cx;
+            int at = css(6);
+            buttons[kHeadings] = {at, buttonTop, at + css(9) + headingNameWidth + css(6) + headingPlaceWidth + css(6) + css(10) + css(9),
+                                  buttonTop + buttonHeight};
+        }
         int boxHeight = css(26), boxWidth = css(302), boxTop = (height - 1 - boxHeight) / 2;
         int right = client.right - css(6);
-        box = {greater<LONG>(right - boxWidth, greater(greater(buttons[kWrap].right, buttons[kExpand].right), greater(buttons[kFollow].right, notesRect.right)) + css(12)), boxTop, right,
+        box = {greater<LONG>(right - boxWidth, greater(greater(greater(buttons[kWrap].right, buttons[kExpand].right), buttons[kHeadings].right),
+                                                   greater(buttons[kFollow].right, notesRect.right)) + css(12)), boxTop, right,
                boxTop + boxHeight};
         int icon = css(12), middle = (box.top + box.bottom) / 2;
         int x = box.right - css(7) - icon;
@@ -378,7 +498,7 @@ public:
     const wchar_t *followCaption() const { return following ? L"Follow: on" : L"Follow: paused - Resume"; }
 
     int buttonAt(int x, int y) const {
-        for (int button = kWrap; button <= kExpand; button++) {
+        for (int button = kWrap; button <= kHeadings; button++) {
             const RECT &rect = buttons[button];
             if (x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) return button;
         }
@@ -390,7 +510,8 @@ public:
         if (button == kClose) return hasQuery;
         if (button == kFollow) return log;
         if (button == kExpand) return expandCaption[0] != 0;
-        return button == kWrap;
+        if (button == kHeadings) return markdown && headingName[0] != 0;
+        return button == kWrap && !markdown;
     }
 
     void press(int button) {
@@ -402,6 +523,7 @@ public:
         case kClose: report(NT_TEXT_CLEAR); break;
         case kFollow: report(NT_TEXT_FOLLOW); break;
         case kExpand: report(NT_TEXT_EXPAND); break;
+        case kHeadings: report(NT_TEXT_HEADINGS); break;
         default: break;
         }
     }
@@ -410,48 +532,97 @@ public:
         RECT bar = {0, 0, client.right, barHeight()};
         COLORREF rule = ruleColor, tint = draw::mix(background, foreground, 0.05);
         COLORREF boxBorder = draw::mix(background, foreground, 0.18);
-        {
-            draw::Painter painter(dc, bar);
-            painter.fill(bar, background);
-            painter.fill({0, bar.bottom - 1, bar.right, bar.bottom}, rule);
-            painter.round(buttons[kWrap], static_cast<float>(css(4)), tint, rule, 1);
-            if (log) painter.round(buttons[kFollow], static_cast<float>(css(4)), tint, rule, 1);
-            if (expandCaption[0]) painter.round(buttons[kExpand], static_cast<float>(css(4)), tint, rule, 1);
-            painter.round(box, static_cast<float>(css(8)), background, boxBorder, 1);
-            painter.end();
-        }
-        draw::label(dc, barFont, foreground, wrapped ? L"Wrap: on" : L"Wrap: off", buttons[kWrap],
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        if (expandCaption[0]) {
-            draw::label(dc, barFont, foreground, expandCaption, buttons[kExpand], DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        // the labels go through the painter's DirectWrite: GDI text here drew a stray box at 100% after a heading change,
+        // whatever the string, flags or font object (#862), and GDI only draws where Direct2D is missing
+        struct Label {
+            HFONT font;
+            COLORREF color;
+            const wchar_t *text;
+            RECT rect;
+            UINT format;
+        };
+        Label labels[12];
+        int count = 0;
+        auto add = [&](HFONT font, COLORREF color, const wchar_t *text, const RECT &rect, UINT format) {
+            if (count < 12 && font && text && text[0]) {
+                labels[count++] = {font, color, text, rect, format | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX};
+            }
+        };
+        if (!markdown) add(barFont, foreground, wrapped ? L"Wrap: on" : L"Wrap: off", buttons[kWrap], DT_CENTER);
+        if (expandCaption[0]) add(barFont, foreground, expandCaption, buttons[kExpand], DT_CENTER);
+        if (enabled(kHeadings)) {
+            const RECT &button = buttons[kHeadings];
+            RECT name = {button.left + css(9), button.top, button.left + css(9) + headingNameWidth, button.bottom};
+            add(barFont, foreground, headingName, name, DT_LEFT | DT_END_ELLIPSIS);
+            RECT place = {name.right + css(6), button.top, name.right + css(6) + headingPlaceWidth, button.bottom};
+            add(countFont, gutterColor, headingPlace, place, DT_LEFT);
+            int chevron = css(10);
+            RECT down = {place.right + css(6), (button.top + button.bottom - chevron) / 2, place.right + css(6) + chevron,
+                         (button.top + button.bottom + chevron) / 2 + 1};
+            add(draw::glyphs(window, chevron), foreground, L"\xE70D", down, DT_CENTER);
         }
         if (log) {
             // text.css: a paused log's button takes color 11
-            draw::label(dc, barFont, following ? foreground : amber, followCaption(), buttons[kFollow],
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            if (notes[0]) {
-                draw::label(dc, barFont, gutterColor, notes, notesRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            }
+            add(barFont, following ? foreground : amber, followCaption(), buttons[kFollow], DT_CENTER);
+            if (notes[0]) add(barFont, gutterColor, notes, notesRect, DT_LEFT);
         }
         int icon = css(12), middle = (box.top + box.bottom) / 2;
         HFONT glyphs = draw::glyphs(window, icon);
         RECT magnifier = {box.left + css(11), middle - icon / 2, box.left + css(11) + icon, middle + icon / 2 + 1};
-        draw::label(dc, glyphs, draw::mix(background, foreground, 0.7), L"\xE721", magnifier, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        RECT count = {box.left + css(11) + icon + css(8) + css(120) + css(8), box.top, 0, box.bottom};
-        count.right = count.left + css(76);
-        draw::label(dc, countFont, draw::mix(background, foreground, 0.7), counter, count,
-                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        add(glyphs, draw::mix(background, foreground, 0.7), L"\xE721", magnifier, DT_CENTER);
+        RECT tally = {box.left + css(11) + icon + css(8) + css(120) + css(8), box.top, 0, box.bottom};
+        tally.right = tally.left + css(76);
+        add(countFont, draw::mix(background, foreground, 0.7), counter, tally, DT_RIGHT | DT_END_ELLIPSIS);
         const wchar_t *codes[] = {nullptr, L"\xE70E", L"\xE70D", L"\xE711"};
         const int searchButtons[] = {kPrevious, kNext, kClose};
         for (int button : searchButtons) {
             double share = enabled(button) ? (hot == button ? 1.0 : 0.8) : 0.32;
-            draw::label(dc, glyphs, draw::mix(background, foreground, share), codes[button], buttons[button],
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            add(glyphs, draw::mix(background, foreground, share), codes[button], buttons[button], DT_CENTER);
+        }
+        bool drawn[12] = {};
+        {
+            draw::Painter painter(dc, bar);
+            painter.fill(bar, background);
+            painter.fill({0, bar.bottom - 1, bar.right, bar.bottom}, rule);
+            if (!markdown) painter.round(buttons[kWrap], static_cast<float>(css(4)), tint, rule, 1);
+            if (log) painter.round(buttons[kFollow], static_cast<float>(css(4)), tint, rule, 1);
+            if (expandCaption[0]) painter.round(buttons[kExpand], static_cast<float>(css(4)), tint, rule, 1);
+            if (enabled(kHeadings)) painter.round(buttons[kHeadings], static_cast<float>(css(4)), tint, rule, 1);
+            painter.round(box, static_cast<float>(css(8)), background, boxBorder, 1);
+            for (int at = 0; at < count; at++) {
+                const Label &label = labels[at];
+                IDWriteTextLayout *layout = barLayout(label.font, label.text, static_cast<float>(label.rect.right - label.rect.left),
+                                                      static_cast<float>(label.rect.bottom - label.rect.top), label.format);
+                if (!layout) continue;
+                drawn[at] = painter.text(layout, static_cast<float>(label.rect.left), static_cast<float>(label.rect.top), label.color);
+                layout->Release();
+            }
+            painter.end();
+        }
+        for (int at = 0; at < count; at++) {
+            if (!drawn[at]) draw::label(dc, labels[at].font, labels[at].color, labels[at].text, labels[at].rect, labels[at].format);
         }
     }
 
     // layoutGutter sizes the gutter for the text's last line number, in the gutter's font
     void layoutGutter() {
+        if (markdown) {
+            RECT client;
+            GetClientRect(window, &client);
+            RECT area = column(client);
+            int left = area.left;
+            // the RTF's tables are as wide as the column it was laid out for: another width wants another layout
+            if (area.right - area.left != columnWidth) {
+                columnWidth = area.right - area.left;
+                report(NT_TEXT_COLUMN);
+            }
+            if (left == gutterWidth && ruleX == 0) return;
+            ruleX = 0;
+            gutterWidth = left;
+            placeAccess();
+            if (text) text->OnTxPropertyBitsChange(TXTBIT_CLIENTRECTCHANGE, TXTBIT_CLIENTRECTCHANGE);
+            return;
+        }
         int rule = 0;
         if (gutter && gutterFont) {
             HDC dc = GetDC(window);
@@ -482,10 +653,28 @@ public:
         POINTL point{};
         send(EM_POSFROMCHAR, reinterpret_cast<WPARAM>(&point), offset);
         // EM_POSFROMCHAR reports the first line from the top of padTop's space before it, which is not the line's
-        if (offset >= 0 && appended > 0 && (lineStarts.size() < 2 || offset < lineStarts[1]) && send(EM_EXLINEFROMCHAR, 0, offset) == 0) {
+        if (!markdown && offset >= 0 && appended > 0 && (lineStarts.size() < 2 || offset < lineStarts[1]) && send(EM_EXLINEFROMCHAR, 0, offset) == 0) {
             point.y += css(12);
         }
         return {point.x, point.y};
+    }
+
+    // glyphSpan is the top and bottom of the character at `offset` in client pixels, for a markdown page whose lines
+    // differ in height; false when TOM cannot tell
+    bool glyphSpan(LONG offset, LONG &top, LONG &bottom) {
+        if (!document) return false;
+        ITextRange2 *range = nullptr;
+        if (FAILED(document->Range2(offset, offset + 1, &range)) || !range) return false;
+        POINT high{}, low{};
+        bool known = SUCCEEDED(range->GetPoint(tomStart | TA_TOP | TA_LEFT, &high.x, &high.y)) &&
+                     SUCCEEDED(range->GetPoint(tomStart | TA_BOTTOM | TA_LEFT, &low.x, &low.y));
+        range->Release();
+        if (!known || low.y <= high.y) return false;
+        ScreenToClient(window, &high);
+        ScreenToClient(window, &low);
+        top = high.y;
+        bottom = low.y;
+        return true;
     }
 
     LONG offsetAt(int x, int y) {
@@ -527,7 +716,18 @@ public:
         }
         range->Release();
     }
-    int lineHeight() const { return greater(1, static_cast<int>(points * 20 / 13 * dpi() / 72 + 0.5)); }
+    int lineHeight() const {
+        // a markdown paragraph's line is page.css's 24px
+        return greater(1, static_cast<int>(points * (markdown ? 24.0 / 13 : 20.0 / 13) * dpi() / 72 + 0.5));
+    }
+
+    // column is a markdown page's text column in `client`: page.css's 980px at most, centred, less 32px each side
+    RECT column(const RECT &client) const {
+        LONG room = greater<LONG>(client.right - barSize(), 0);
+        LONG width = lesser<LONG>(css(980), room);
+        LONG left = (room - width) / 2 + css(32);
+        return {lesser(left, room), client.top, greater<LONG>(lesser(left, room), left + width - css(64)), client.bottom};
+    }
 
     // editable lifts the page's read-only bit for the length of one change the page makes itself
     template <typename Change> void editable(Change change) {
@@ -632,6 +832,9 @@ public:
 
     // scrolled tells Swift a log's view left its end, or came back to it, after a scroll the user made
     void scrolled() {
+        if (markdown && text && appended > 0) {
+            report(NT_TEXT_MOVED, nt_text_first_in_view(window));
+        }
         if (!log) return;
         bool bottom = atBottom();
         if (bottom != following) report(NT_TEXT_SCROLLED, bottom ? 1 : 0);
@@ -771,6 +974,233 @@ public:
     }
 
     // paintMatches fills the visible matches' backgrounds under the text, which RichEdit draws over a transparent page
+    // markRanges finds the links and the runs MarkdownRTF marked as inline code, and takes the links' underline off:
+    // page.css draws a link in its color alone
+    void markRanges() {
+        linkRanges.clear();
+        codeRanges.clear();
+        blocks.clear();
+        ITextRange2 *range = nullptr;
+        if (!document || FAILED(document->Range2(0, 0, &range)) || !range) return;
+        LONG end = static_cast<LONG>(content.size());
+        for (LONG at = 0; at < end;) {
+            range->SetRange(at, at);
+            long moved = 0;
+            if (FAILED(range->MoveEnd(tomCharFormat, 1, &moved)) || moved == 0) break;
+            long first = 0, last = 0;
+            range->GetStart(&first);
+            range->GetEnd(&last);
+            if (last <= at) break;
+            ITextFont2 *font = nullptr;
+            if (SUCCEEDED(range->GetFont2(&font)) && font) {
+                long kind = tomNoLink;
+                float spacing = 0;
+                font->GetLinkType(&kind);
+                font->GetSpacing(&spacing);
+                font->Release();
+                bool locked = kind != tomNoLink;
+                auto add = [&](Buffer<LONG> &ranges) {
+                    // a link whose text changes format inside it is one link
+                    if (ranges.size() >= 2 && ranges[ranges.size() - 1] == first) ranges[ranges.size() - 1] = last;
+                    else { ranges.push_back(first); ranges.push_back(last); }
+                };
+                if (locked) add(linkRanges);
+                if (spacing > 0.02f && spacing < 0.08f) add(codeRanges);
+            }
+            at = last;
+        }
+        range->Release();
+        markBlocks();
+        padCode();
+    }
+
+    // markBlocks finds the paragraphs page.css decorates by MarkdownRTF's mark; a quote or a code block's paragraphs that
+    // follow one another are one block
+    void markBlocks() {
+        if (!document) return;
+        // paragraphs by the text's own breaks: TOM's paragraph moves stopped at once on a page with links (md6 run)
+        LONG end = static_cast<LONG>(content.size());
+        for (LONG first = 0; first < end;) {
+            LONG last = first;
+            while (last < end && content[last] != L'\r') last++;
+            if (last < end) last++;
+            // MarkdownRTF's mark: the paragraph mark's spacing, 3 to 11 twips; RichEdit keeps neither outline levels nor
+            // paragraph borders (md6 run)
+            int kind = -1;
+            ITextRange *mark = nullptr;
+            if (content[last - 1] == L'\r' && SUCCEEDED(document->Range(last - 1, last, &mark)) && mark) {
+                ITextFont *font = nullptr;
+                float spacing = 0;
+                if (SUCCEEDED(mark->GetFont(&font)) && font) {
+                    font->GetSpacing(&spacing);
+                    font->Release();
+                }
+                mark->Release();
+                int twips = static_cast<int>(spacing * 20 + 0.5f);
+                if (twips >= 3 && twips <= 11) kind = twips;
+            }
+            if (kind >= 0) {
+                Decor decor = kind == 3 ? Decor::quote : kind == 4 ? Decor::line : kind == 5 ? Decor::code : Decor::heading;
+                Block *previous = blocks.empty() ? nullptr : &blocks[blocks.size() - 1];
+                bool joins = (decor == Decor::quote || decor == Decor::code) && previous && previous->kind == decor && previous->end == first;
+                if (joins) previous->end = last;
+                else blocks.push_back({first, last, decor, kind - 5});
+            }
+            first = last;
+        }
+    }
+
+    // padCode spaces inline code from its neighbours by page.css's 0.2em padding: the character before it and its own
+    // last character take the space after them, inside the tint paintCode draws
+    void padCode() {
+        if (codeRanges.empty() || !document) return;
+        float pad = static_cast<float>(kCodePad * 72 / 96 * kMarkdownUnit);
+        editable([&] {
+            for (size_t index = 0; index + 1 < codeRanges.size(); index += 2) {
+                LONG start = codeRanges[index], end = codeRanges[index + 1];
+                LONG sides[] = {start - 1, end - 1};
+                for (LONG at : sides) {
+                    if (at < 0 || at >= static_cast<LONG>(content.size()) || content[at] == L'\r') continue;
+                    ITextRange *one = nullptr;
+                    if (SUCCEEDED(document->Range(at, at + 1, &one)) && one) {
+                        ITextFont *font = nullptr;
+                        if (SUCCEEDED(one->GetFont(&font)) && font) {
+                            font->SetSpacing(pad);
+                            font->Release();
+                        }
+                        one->Release();
+                    }
+                }
+            }
+        });
+    }
+
+    // pointAt is where `offset` stands in the client area, at its line's top, bottom or baseline (TA_*)
+    bool pointAt(LONG offset, long align, POINT &point) {
+        ITextRange *range = nullptr;
+        bool known = SUCCEEDED(document->Range(offset, offset, &range)) && range &&
+                     SUCCEEDED(range->GetPoint(tomStart | align | TA_LEFT, &point.x, &point.y));
+        if (range) range->Release();
+        if (known) ScreenToClient(window, &point);
+        return known;
+    }
+
+    // spacing is the space before or after the paragraph holding `offset`, in device pixels
+    int spacing(LONG offset, bool after) {
+        ITextRange *range = nullptr;
+        float points = 0;
+        if (SUCCEEDED(document->Range(offset, offset, &range)) && range) {
+            ITextPara *para = nullptr;
+            if (SUCCEEDED(range->GetPara(&para)) && para) {
+                if (after) para->GetSpaceAfter(&points);
+                else para->GetSpaceBefore(&points);
+                para->Release();
+            }
+            range->Release();
+        }
+        return css(points * 96 / 72 / kMarkdownUnit);
+    }
+
+    // paintBlocks draws the blocks' decoration under the text: page.css's h1/h2 rule a hairline below the heading's space
+    // after, a quote's 3px bar 18px left of its text, an hr's hairline, a code block's tint 14px round its text and 10px
+    // above and below it
+    void paintBlocks(HDC dc, const RECT &client) {
+        if (!markdown || blocks.empty() || !document) return;
+        LONG first = offsetAt(gutterWidth + 1, top() + 1), last = offsetAt(client.right - 1, client.bottom - 1);
+        RECT text = column(client);
+        RECT area = {gutterWidth, top(), client.right, client.bottom};
+        draw::Painter painter(dc, area);
+        for (size_t index = 0; index < blocks.size(); index++) {
+            const Block &block = blocks[index];
+            if (block.end < first || block.start > last + 1) continue;
+            POINT head{}, foot{};
+            LONG closing = greater<LONG>(block.end - 1, block.start);
+            if (!pointAt(block.start, TA_TOP, head) || !pointAt(closing, TA_BOTTOM, foot)) continue;
+            // a line's top is its paragraph's, above the space before: page.css starts a bar or a tint at the text
+            head.y += spacing(block.start, false);
+            switch (block.kind) {
+            case Decor::heading: {
+                if (block.level > 2) break;
+                int y = foot.y + spacing(closing, true);
+                painter.fill({text.left, y, text.right, y + greater(css(1), 1)}, decorRule);
+                break;
+            }
+            case Decor::quote:
+                painter.fill({head.x - css(18), head.y, head.x - css(15), foot.y}, accentColor);
+                break;
+            case Decor::line:
+                painter.fill({head.x, head.y, text.right, head.y + greater(css(1), 1)}, decorRule);
+                break;
+            case Decor::code:
+                // the last line's bottom is below its paragraph's space after, which the tint's 10px already stand for
+                painter.round({head.x - css(14), head.y - css(10), text.right, foot.y - spacing(closing, true) + css(10)},
+                              static_cast<float>(css(6)), tintColor, tintColor, 0);
+                break;
+            }
+        }
+        painter.end();
+    }
+
+    // linkAt is the ordinal of the link holding `offset`, or -1
+    int linkAt(LONG offset) const {
+        for (size_t index = 0; index + 1 < linkRanges.size(); index += 2) {
+            if (offset >= linkRanges[index] && offset < linkRanges[index + 1]) return static_cast<int>(index / 2);
+        }
+        return -1;
+    }
+
+    // stepLink selects the next or previous link after the caret, as Tab and Shift+Tab move through a page's links
+    void stepLink(bool forward) {
+        if (linkRanges.empty()) return;
+        CHARRANGE selection{};
+        send(EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&selection));
+        size_t count = linkRanges.size() / 2, pick = forward ? 0 : count - 1;
+        for (size_t step = 0; step < count; step++) {
+            size_t index = forward ? step : count - 1 - step;
+            if (forward ? linkRanges[index * 2] > selection.cpMin : linkRanges[index * 2] < selection.cpMin) {
+                pick = index;
+                break;
+            }
+        }
+        CHARRANGE link = {linkRanges[pick * 2], linkRanges[pick * 2 + 1]};
+        send(EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&link));
+        send(EM_SCROLLCARET, 0, 0);
+        scrolled();
+        InvalidateRect(window, nullptr, FALSE);
+    }
+
+    // paintCode fills inline code's tint under its text, page.css's rounded box around the glyphs rather than the line
+    void paintCode(HDC dc, const RECT &client) {
+        if (!markdown || codeRanges.empty() || !document) return;
+        LONG first = offsetAt(gutterWidth + 1, top() + 1), last = offsetAt(client.right - 1, client.bottom - 1);
+        COLORREF tint = draw::mix(background, foreground, 0.08);
+        int em = css(15 * 0.87), radius = css(4), pad = css(kCodePad);
+        RECT area = {gutterWidth, top(), client.right, client.bottom};
+        draw::Painter painter(dc, area);
+        for (size_t index = 0; index + 1 < codeRanges.size(); index += 2) {
+            LONG start = codeRanges[index], end = codeRanges[index + 1];
+            if (end < first || start > last) continue;
+            for (LONG from = start; from < end;) {
+                LONG lineEnd = static_cast<LONG>(send(EM_LINEINDEX, send(EM_EXLINEFROMCHAR, 0, from) + 1, 0));
+                LONG to = lineEnd > from && lineEnd < end ? lineEnd : end;
+                ITextRange2 *range = nullptr;
+                POINT base{};
+                bool known = SUCCEEDED(document->Range2(from, from, &range)) && range &&
+                             SUCCEEDED(range->GetPoint(tomStart | TA_BASELINE | TA_LEFT, &base.x, &base.y));
+                if (range) range->Release();
+                if (known) {
+                    ScreenToClient(window, &base);
+                    POINT a = position(from), b = position(to);
+                    if (b.y != a.y) b.x = position(to - 1).x + em / 2;
+                    // padCode put the padding inside: before the first character and after the last
+                    painter.round({a.x - pad, base.y - em, b.x, base.y + em * 3 / 10}, static_cast<float>(radius), tint, tint, 0);
+                }
+                from = to;
+            }
+        }
+        painter.end();
+    }
+
     void paintMatches(HDC dc, const RECT &client) {
         if (matchStarts.empty()) return;
         LONG first = offsetAt(gutterWidth + 1, top() + 1), last = offsetAt(client.right - 1, client.bottom - 1);
@@ -800,6 +1230,11 @@ public:
                     b = {c.x + size.cx, a.y};
                 }
                 RECT fill = {a.x, a.y, greater(b.x, a.x + 1), a.y + height};
+                LONG high = 0, low = 0;
+                if (markdown && glyphSpan(from, high, low)) {
+                    fill.top = high;
+                    fill.bottom = low;
+                }
                 FillRect(dc, &fill, brush);
                 from = to;
             }
@@ -934,6 +1369,7 @@ public:
     }
 
     void showCurrent() {
+        if (markdown) return showCurrentMarkdown();
         if (currentStart >= 0) {
             unstyle(currentStart, currentStart + currentLength);
             size_t was = styled;
@@ -947,6 +1383,94 @@ public:
         currentLength = matchLengths[current];
         recolor(currentStart, currentLength, currentText);
     }
+
+    // showCurrentMarkdown gives the current match its text color, and its old match back the colors the RTF gave it
+    void showCurrentMarkdown() {
+        if (currentStart >= 0 && document) {
+            editable([&] {
+                for (size_t at = 0; at < savedColors.size(); at++) {
+                    ITextRange2 *range = nullptr;
+                    if (FAILED(document->Range2(currentStart + static_cast<LONG>(at), currentStart + static_cast<LONG>(at) + 1, &range)) || !range) continue;
+                    ITextFont2 *font = nullptr;
+                    if (SUCCEEDED(range->GetFont2(&font)) && font) {
+                        font->SetForeColor(savedColors[at]);
+                        font->Release();
+                    }
+                    range->Release();
+                }
+            });
+        }
+        currentStart = -1;
+        savedColors.clear();
+        if (current < 0 || static_cast<size_t>(current) >= matchStarts.size() || !document) return;
+        currentStart = matchStarts[current];
+        currentLength = matchLengths[current];
+        for (LONG at = 0; at < currentLength; at++) {
+            long color = static_cast<long>(foreground);
+            ITextRange2 *range = nullptr;
+            if (SUCCEEDED(document->Range2(currentStart + at, currentStart + at + 1, &range)) && range) {
+                ITextFont2 *font = nullptr;
+                if (SUCCEEDED(range->GetFont2(&font)) && font) {
+                    font->GetForeColor(&color);
+                    font->Release();
+                }
+                range->Release();
+            }
+            savedColors.push_back(color);
+        }
+        recolor(currentStart, currentLength, currentText);
+    }
+
+    // setMarkdown shows a markdown page's RTF; its pictures follow in nt_text_image
+    void setMarkdown(const uint16_t *utf16, int32_t length, int stamp) {
+        markdown = true;
+        gutter = false;
+        numbers.clear();
+        wrap = true;
+        text->OnTxPropertyBitsChange(TXTBIT_WORDWRAP, TXTBIT_WORDWRAP);
+        targetLine = 0;
+        generation = stamp;
+        currentStart = -1;
+        savedColors.clear();
+        runs.clear();
+        styled = 0;
+        layoutBar();
+        applyFormat();
+        BSTR rtf = SysAllocStringLen(reinterpret_cast<const wchar_t *>(utf16), static_cast<UINT>(greater(length, 0)));
+        editable([&] {
+            ITextRange2 *range = nullptr;
+            if (!document || FAILED(document->Range2(0, tomForward, &range)) || !range) return;
+            range->SetText2(tomConvertRTF, rtf);
+            range->Release();
+        });
+        SysFreeString(rtf);
+        // what Swift searches and the page marks: the document's own text, tables' and pictures' marks included
+        content.clear();
+        ITextRange2 *all = nullptr;
+        if (document && SUCCEEDED(document->Range2(0, tomForward, &all)) && all) {
+            BSTR whole = nullptr;
+            if (SUCCEEDED(all->GetText(&whole)) && whole) {
+                content.assign(whole, SysStringLen(whole));
+                SysFreeString(whole);
+            }
+            all->Release();
+        }
+        appended = content.size();
+        lineStarts.clear();
+        lineStarts.push_back(0);
+        send(EM_SETEVENTMASK, 0, ENM_LINK);
+        // the one-cell rows that draw a heading's or quote's rule would otherwise show RichEdit's gridlines on every side
+        send(EM_SETEDITSTYLE, SES_HIDEGRIDLINES, SES_HIDEGRIDLINES);
+        markRanges();
+        send(EM_SETSEL, 0, 0);
+        send(WM_VSCROLL, SB_TOP, 0);
+        InvalidateRect(window, nullptr, FALSE);
+        report(NT_TEXT_LOADED, generation);
+    }
+
+    // image puts picture `ordinal` (the ordinal-th U+E000) in, decoded by WIC: turned as its EXIF says, a GIF's first
+    // frame, at most `widest` CSS pixels wide
+    bool image(int ordinal, const uint8_t *bytes, int32_t length, double widest, const wchar_t *alt);
 
     void reveal(LONG start, LONG length) {
         RECT client;
@@ -1127,11 +1651,14 @@ public:
         FillRect(memory, &client, brush);
         DeleteObject(brush);
         if (text) {
-            paintGutter(memory, client);
+            if (!markdown) paintGutter(memory, client);
+            paintBlocks(memory, client);
+            paintCode(memory, client);
             paintMatches(memory, client);
         }
         RECT area = client;
         area.left = gutterWidth;
+        if (markdown) area.right = column(client).right;
         area.top = lesser<LONG>(top(), area.bottom);
         if (text && area.right > area.left) {
             RECTL bounds = {area.left, area.top, area.right, area.bottom};
@@ -1155,6 +1682,12 @@ public:
     bool key(WPARAM key) {
         int32_t held = modifiers();
         bool control = held == 2;
+        if (markdown && !linkRanges.empty() && key == VK_TAB && (held == 0 || held == 1)) return stepLink(held == 0), true;
+        if (markdown && key == VK_RETURN && held == 0) {
+            CHARRANGE selection{};
+            send(EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&selection));
+            if (int link = linkAt(selection.cpMin); link >= 0) return report(NT_TEXT_LINK, link), true;
+        }
         if (key == VK_ESCAPE && held == 0) return report(NT_TEXT_ESCAPE), true;
         if (log && held == 0 && (key == VK_HOME || key == VK_END)) return report(NT_TEXT_CHAR, key == VK_HOME ? 'g' : 'G'), true;
         if (control && key == VK_OEM_PERIOD) return report(NT_TEXT_ESCAPE), true;
@@ -1185,7 +1718,13 @@ public:
     // the page owns its host's lifetime; RichEdit's references never free it
     ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
     ULONG STDMETHODCALLTYPE Release() override { return 1; }
-    HDC TxGetDC() override { return GetDC(window); }
+    // what RichEdit draws outside a paint (an object, a link under the mouse) stays out of the bar it does not know about
+    HDC TxGetDC() override {
+        HDC dc = GetDC(window);
+        RECT client;
+        if (dc && GetClientRect(window, &client)) IntersectClipRect(dc, 0, top(), client.right, client.bottom);
+        return dc;
+    }
     INT TxReleaseDC(HDC dc) override { return ReleaseDC(window, dc); }
     // the page draws its own scroll bars (bars below): RichEdit says when each is needed, and its range is read back
     BOOL TxShowScrollBar(INT bar, BOOL show) override {
@@ -1237,7 +1776,15 @@ public:
         // the vertical bar always has its room, so wrapped text never runs under it and appearing does not rewrap
         rect->right = greater<LONG>(rect->left, rect->right - barSize());
         if (bars[1]) rect->bottom = greater<LONG>(rect->top, rect->bottom - barSize());
-        rect->left = lesser<LONG>(rect->left + gutterWidth, rect->right);
+        if (markdown) {
+            RECT client;
+            GetClientRect(window, &client);
+            RECT area = column(client);
+            rect->left = area.left;
+            rect->right = greater<LONG>(area.left, lesser<LONG>(area.right, rect->right));
+        } else {
+            rect->left = lesser<LONG>(rect->left + gutterWidth, rect->right);
+        }
         rect->top = lesser<LONG>(rect->top + top(), rect->bottom);
         return S_OK;
     }
@@ -1283,7 +1830,25 @@ public:
         *bits = all & mask;
         return S_OK;
     }
-    HRESULT TxNotify(DWORD, void *) override { return S_OK; }
+    HRESULT TxNotify(DWORD code, void *data) override {
+        // a markdown link: a click, or UI Automation's Invoke; the mouse's other messages only pass over it
+        if (code == EN_LINK && markdown && data) {
+            const ENLINK *link = static_cast<const ENLINK *>(data);
+            UINT message = link->msg;
+            if (message != WM_MOUSEMOVE && message != WM_SETCURSOR && message != WM_LBUTTONDOWN && message != WM_LBUTTONDBLCLK &&
+                message != WM_RBUTTONDOWN && message != WM_RBUTTONUP && message != WM_MBUTTONDOWN && message != WM_MBUTTONUP) {
+                // the range starts at the field's hidden instruction: the link is the one the range reaches into
+                int ordinal = linkAt(greater<LONG>(link->chrg.cpMax - 1, link->chrg.cpMin));
+                // a press that dragged selected text instead; UI Automation's Invoke comes with no press
+                bool dragged = message == WM_LBUTTONUP && pressedAt.x >= 0 &&
+                               (abs(link->lParam ? GET_X_LPARAM_(link->lParam) - pressedAt.x : 0) > GetSystemMetrics(SM_CXDRAG) ||
+                                abs(link->lParam ? GET_Y_LPARAM_(link->lParam) - pressedAt.y : 0) > GetSystemMetrics(SM_CYDRAG));
+                pressedAt = {-1, -1};
+                if (ordinal >= 0 && !dragged) report(NT_TEXT_LINK, ordinal);
+            }
+        }
+        return S_OK;
+    }
     HIMC TxImmGetContext() override { return nullptr; }
     void TxImmReleaseContext(HIMC) override {}
     HRESULT TxGetSelectionBarWidth(LONG *width) override {
@@ -1634,6 +2199,7 @@ LRESULT CALLBACK pageProcedure(HWND window, UINT message, WPARAM wParam, LPARAM 
     }
     case WM_SIZE:
         page->layoutBar();
+        page->layoutGutter();
         page->text->OnTxPropertyBitsChange(TXTBIT_CLIENTRECTCHANGE, TXTBIT_CLIENTRECTCHANGE);
         InvalidateRect(window, nullptr, FALSE);
         return 0;
@@ -1694,6 +2260,7 @@ LRESULT CALLBACK pageProcedure(HWND window, UINT message, WPARAM wParam, LPARAM 
             return 0;
         }
         SetFocus(window);
+        if (message == WM_LBUTTONDOWN) page->pressedAt = {GET_X_LPARAM_(lParam), GET_Y_LPARAM_(lParam)};
         return page->send(message, wParam, lParam);
     case WM_CHAR:
         // the page's own keys, as text.js reads them by character; a read-only page takes no other typing
@@ -1750,12 +2317,13 @@ LRESULT CALLBACK pageProcedure(HWND window, UINT message, WPARAM wParam, LPARAM 
         if (LOWORD(wParam) != SB_THUMBTRACK) page->scrolled();
         return result;
     }
-    case WM_LBUTTONUP:
+    case WM_LBUTTONUP: {
         if (page->grabbed >= 0) {
             page->release();
             return 0;
         }
         return page->send(message, wParam, lParam);
+    }
     case WM_CAPTURECHANGED:
         if (page->grabbed >= 0 && reinterpret_cast<HWND>(lParam) != window) {
             page->grabbed = -1;
@@ -1918,6 +2486,212 @@ extern "C" void nt_text_style(void *handle, const uint16_t *faces, double points
         page->scrollLineTo(start, page->top() + MulDiv(inside, page->lineHeight(), greater(before, 1)));
         InvalidateRect(page->window, nullptr, FALSE);
     }
+}
+
+bool Page::image(int ordinal, const uint8_t *bytes, int32_t length, double widest, const wchar_t *alt) {
+    LONG at = -1;
+    for (size_t index = 0, seen = 0; index < content.size(); index++) {
+        if (content[index] != 0xE000) continue;
+        if (seen++ == static_cast<size_t>(ordinal)) {
+            at = static_cast<LONG>(index);
+            break;
+        }
+    }
+    if (at < 0 || !document || !bytes || length <= 0) return false;
+    IWICImagingFactory *factory = nullptr;
+    IStream *source = nullptr, *png = nullptr;
+    IWICBitmapDecoder *decoder = nullptr;
+    IWICBitmapFrameDecode *frame = nullptr;
+    IWICBitmapFlipRotator *rotator = nullptr;
+    IWICFormatConverter *converter = nullptr;
+    IWICBitmapEncoder *encoder = nullptr;
+    IWICBitmapFrameEncode *target = nullptr;
+    bool done = false;
+    UINT width = 0, height = 0;
+    do {
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) break;
+        source = SHCreateMemStream(bytes, static_cast<UINT>(length));
+        if (!source || FAILED(factory->CreateDecoderFromStream(source, nullptr, WICDecodeMetadataCacheOnDemand, &decoder))) break;
+        if (FAILED(decoder->GetFrame(0, &frame))) break;
+        IWICBitmapSource *shown = frame;
+        // RichEdit draws a JPEG as stored; its EXIF orientation turns it here
+        IWICMetadataQueryReader *reader = nullptr;
+        UINT orientation = 1;
+        if (SUCCEEDED(frame->GetMetadataQueryReader(&reader)) && reader) {
+            PROPVARIANT value;
+            PropVariantInit(&value);
+            if (SUCCEEDED(reader->GetMetadataByName(L"/app1/ifd/{ushort=274}", &value)) && value.vt == VT_UI2) orientation = value.uiVal;
+            PropVariantClear(&value);
+            reader->Release();
+        }
+        WICBitmapTransformOptions turn = WICBitmapTransformRotate0;
+        switch (orientation) {
+        case 2: turn = WICBitmapTransformFlipHorizontal; break;
+        case 3: turn = WICBitmapTransformRotate180; break;
+        case 4: turn = WICBitmapTransformFlipVertical; break;
+        case 5: turn = static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 | WICBitmapTransformFlipHorizontal); break;
+        case 6: turn = WICBitmapTransformRotate90; break;
+        case 7: turn = static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 | WICBitmapTransformFlipHorizontal); break;
+        case 8: turn = WICBitmapTransformRotate270; break;
+        default: break;
+        }
+        if (turn != WICBitmapTransformRotate0 && SUCCEEDED(factory->CreateBitmapFlipRotator(&rotator)) &&
+            SUCCEEDED(rotator->Initialize(frame, turn))) {
+            shown = rotator;
+        }
+        if (FAILED(factory->CreateFormatConverter(&converter)) ||
+            FAILED(converter->Initialize(shown, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) {
+            break;
+        }
+        converter->GetSize(&width, &height);
+        png = SHCreateMemStream(nullptr, 0);
+        if (!png || FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
+            FAILED(encoder->Initialize(png, WICBitmapEncoderNoCache)) || FAILED(encoder->CreateNewFrame(&target, nullptr)) ||
+            FAILED(target->Initialize(nullptr)) || FAILED(target->SetSize(width, height))) {
+            break;
+        }
+        WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+        if (FAILED(target->SetPixelFormat(&format)) || FAILED(target->WriteSource(converter, nullptr)) || FAILED(target->Commit()) ||
+            FAILED(encoder->Commit())) {
+            break;
+        }
+        LARGE_INTEGER zero{};
+        png->Seek(zero, STREAM_SEEK_SET, nullptr);
+        done = true;
+    } while (false);
+    if (done && width > 0 && height > 0) {
+        // page.css's max-width: 100%, in CSS pixels as HIMETRIC, at the RTF's own scale
+        double cssWidth = width, cssHeight = height;
+        // the column less the paragraph's indent: a picture in a list item starts right of the bullet
+        ITextRange *line = nullptr;
+        if (widest > 0 && SUCCEEDED(document->Range(at, at, &line)) && line) {
+            ITextPara *para = nullptr;
+            float indent = 0, first = 0;
+            if (SUCCEEDED(line->GetPara(&para)) && para) {
+                para->GetLeftIndent(&indent);
+                para->GetFirstLineIndent(&first);
+                para->Release();
+            }
+            line->Release();
+            widest = greater(widest - greater(indent + first, 0.0f) * 96 / 72 / kMarkdownUnit, 60.0);
+        }
+        if (widest > 0 && cssWidth > widest) {
+            cssHeight = cssHeight * widest / cssWidth;
+            cssWidth = widest;
+        }
+        // the picture goes in after its U+E000, which then goes: the text keeps its length, so the offsets read at load
+        // still hold for the next picture, the links and the blocks. A link whose only text is the picture goes with its
+        // emptied field on either side, and SetURL on the picture did not bring it back (862y)
+        ITextRange2 *range = nullptr, *placeholder = nullptr;
+        if (SUCCEEDED(document->Range2(at + 1, at + 1, &range)) && range) {
+            BSTR name = SysAllocString(alt ? alt : L"");
+            BSTR gone = SysAllocString(L""), blank = SysAllocString(L"\u200B");
+            editable([&] {
+                HRESULT put = range->InsertImage(static_cast<long>(cssWidth * kMarkdownUnit * 2540 / 96 + 0.5),
+                                                 static_cast<long>(cssHeight * kMarkdownUnit * 2540 / 96 + 0.5), 0, TA_BASELINE, name, png);
+                done = SUCCEEDED(put);
+                if (SUCCEEDED(document->Range2(at, at + 1, &placeholder)) && placeholder) {
+                    placeholder->SetText(done ? gone : blank);
+                    placeholder->Release();
+                }
+            });
+            SysFreeString(blank);
+            SysFreeString(gone);
+            SysFreeString(name);
+            range->Release();
+            InvalidateRect(window, nullptr, FALSE);
+        } else {
+            done = false;
+        }
+    }
+    if (target) target->Release();
+    if (encoder) encoder->Release();
+    if (png) png->Release();
+    if (converter) converter->Release();
+    if (rotator) rotator->Release();
+    if (frame) frame->Release();
+    if (decoder) decoder->Release();
+    if (source) source->Release();
+    if (factory) factory->Release();
+    return done;
+}
+
+extern "C" void nt_text_markdown(void *handle, const uint16_t *rtf, int32_t length, int32_t generation, const uint32_t *decor) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page || !page->text) return;
+    if (decor) {
+        auto color = [](uint32_t rgb) { return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF); };
+        page->decorRule = color(decor[0]);
+        page->accentColor = color(decor[1]);
+        page->tintColor = color(decor[2]);
+    }
+    page->setMarkdown(rtf, length, generation);
+}
+
+extern "C" void nt_text_face(void *handle, uint16_t *buffer, int32_t capacity) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (buffer && capacity > 0) wcsncpy_s(reinterpret_cast<wchar_t *>(buffer), static_cast<size_t>(capacity), page ? page->face : L"Consolas", _TRUNCATE);
+}
+
+extern "C" double nt_text_column(void *handle) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page) return 0;
+    RECT client;
+    GetClientRect(page->window, &client);
+    RECT text = page->column(client);
+    return (text.right - text.left) * 96.0 / page->dpi() / (page->points / 9.75);
+}
+
+extern "C" int32_t nt_text_headings(void *handle, int32_t *starts, int32_t capacity) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page) return 0;
+    int32_t count = 0;
+    for (size_t index = 0; index < page->blocks.size(); index++) {
+        if (page->blocks[index].kind != Page::Decor::heading) continue;
+        if (starts && count < capacity) starts[count] = static_cast<int32_t>(page->blocks[index].start);
+        count++;
+    }
+    return count;
+}
+
+extern "C" int32_t nt_text_first_in_view(void *handle) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page || !page->text || page->appended == 0) return 0;
+    RECT client;
+    GetClientRect(page->window, &client);
+    return page->offsetAt(page->column(client).left + 1, page->top() + 1);
+}
+
+extern "C" void nt_text_headings_bar(void *handle, const uint16_t *name, const uint16_t *place) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page) return;
+    wcsncpy_s(page->headingName, name ? reinterpret_cast<const wchar_t *>(name) : L"", _TRUNCATE);
+    wcsncpy_s(page->headingPlace, place ? reinterpret_cast<const wchar_t *>(place) : L"", _TRUNCATE);
+    page->layoutBar();
+    RECT bar = {0, 0, 0, page->barHeight()};
+    GetClientRect(page->window, &bar);
+    bar.bottom = page->barHeight();
+    InvalidateRect(page->window, &bar, FALSE);
+}
+
+extern "C" void nt_text_scroll_to(void *handle, int32_t offset) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page || !page->text) return;
+    page->scrollLineTo(offset, page->top());
+    InvalidateRect(page->window, nullptr, FALSE);
+}
+
+extern "C" int32_t nt_text_document(void *handle, uint16_t *buffer, int32_t capacity) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    if (!page) return 0;
+    int32_t length = static_cast<int32_t>(page->content.size());
+    if (buffer && capacity >= length) memcpy(buffer, page->content.data(), static_cast<size_t>(length) * sizeof(uint16_t));
+    return length;
+}
+
+extern "C" int32_t nt_text_image(void *handle, int32_t ordinal, const uint8_t *bytes, int32_t length, double widest, const uint16_t *alt) {
+    Page *page = pageOf(static_cast<HWND>(handle));
+    return page && page->image(ordinal, bytes, length, widest, reinterpret_cast<const wchar_t *>(alt)) ? 1 : 0;
 }
 
 extern "C" void nt_text_set(void *handle, const uint16_t *text, int32_t length, int32_t gutter, int32_t line, int32_t generation) {

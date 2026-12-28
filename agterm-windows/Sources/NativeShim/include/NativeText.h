@@ -22,6 +22,10 @@ extern "C" {
 #define NT_TEXT_WRAP 10   // the bar's Wrap button or w
 #define NT_TEXT_CHAR 11   // a bare key the page has a use for, typed outside Find: a is the character (a log's Home and End: g, G)
 #define NT_TEXT_FOLLOW 12 // a log's Follow button
+#define NT_TEXT_HEADINGS 18 // a markdown page's Headings button
+#define NT_TEXT_MOVED 19    // a markdown page scrolled: a is the offset of the first character in view
+#define NT_TEXT_COLUMN 20   // a markdown page's column changed width (a resize, a zoom): nt_text_column reads it
+#define NT_TEXT_LINK 17    // a markdown page's link was clicked: a is its place among the document's links, from 0
 #define NT_TEXT_STYLED 16  // every run nt_text_runs gave is applied: a is the milliseconds since the call
 #define NT_TEXT_PAINTED 15 // the first paint with text after nt_text_set: a is its generation
 #define NT_TEXT_EXPAND 14 // the bar's Expand (Columns) button
@@ -91,6 +95,26 @@ void nt_text_header(void *page, int32_t on);
 void nt_text_name(void *page, const uint16_t *file);
 // nt_text_top is the offset of the first character in view, below the bar.
 int32_t nt_text_top(void *page);
+// a markdown page (#862 step 2): nt_text_markdown shows `rtf` (MarkdownRTF's) in a centred column; nt_text_column is that
+// column's width in CSS pixels at the page's zoom; nt_text_document copies the document's text as RichEdit holds it, what
+// Find searches, and answers its length; nt_text_image puts picture `ordinal` (the ordinal-th U+E000) in, 1 when it did
+// `decor` is the rule, accent and tint colors (0xRRGGBB) of what the page draws round paragraphs: rules, quote bars, code
+void nt_text_markdown(void *page, const uint16_t *rtf, int32_t length, int32_t generation, const uint32_t *decor);
+double nt_text_column(void *page);
+// nt_text_face copies the code face nt_text_style found installed
+void nt_text_face(void *page, uint16_t *buffer, int32_t capacity);
+int32_t nt_text_document(void *page, uint16_t *buffer, int32_t capacity);
+// nt_text_headings_bar shows a markdown page's Headings button with the current heading's `name` and `place` ("3/8"),
+// or none when `name` is empty
+void nt_text_headings_bar(void *page, const uint16_t *name, const uint16_t *place);
+// nt_text_headings writes where each heading paragraph of a markdown page starts, by MarkdownRTF's mark, and returns
+// how many there are
+int32_t nt_text_headings(void *page, int32_t *starts, int32_t capacity);
+// nt_text_first_in_view is the offset of a markdown page's first character in view, as NT_TEXT_MOVED reports it
+int32_t nt_text_first_in_view(void *page);
+// nt_text_scroll_to puts the line holding `offset` at the top of the view
+void nt_text_scroll_to(void *page, int32_t offset);
+int32_t nt_text_image(void *page, int32_t ordinal, const uint8_t *bytes, int32_t length, double widest, const uint16_t *alt);
 
 #ifdef __cplusplus
 }

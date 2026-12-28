@@ -150,12 +150,19 @@ function Test-TextFind($Shell, $id, $renderer) {
     if ($found.current -ne 3) { $failures += "a fresh search picked match $($found.current), not 3, the first whose line is wholly below the bar with line 40 centred as text.js centres it" }
     Start-Sleep -Milliseconds 300
     Save-Snapshot $Shell "text-$renderer-search"
+    $wrapBar = Get-BarPixels $Shell "text-$renderer-bar-wrap-off"
     $wrap = Invoke-Ctl $state @("session", "overlay", "wrap", "on", "--target", $id)
     if ($wrap.result.text -ne "wrapped" -or -not (& $text).wrap) { $failures += "wrap replied $($wrap | ConvertTo-Json -Compress)" }
     Start-Sleep -Milliseconds 300
     Save-Snapshot $Shell "text-$renderer-wrap"
     Write-Parity $state $id $renderer "wrap-on"
     Invoke-Ctl $state @("session", "overlay", "wrap", "off", "--target", $id) | Out-Null
+    if ($wrapBar) {
+        Start-Sleep -Milliseconds 300
+        $again = Get-BarPixels $Shell "text-$renderer-bar-wrap-off-again"
+        Write-Host "text-page-shot: $renderer Wrap: off after on and off the same as before: $($again -eq $wrapBar)"
+        if ($again -ne $wrapBar) { $failures += "the bar with Wrap: off drew differently after Wrap went on and off" }
+    }
 
     # Ctrl+F gives the page's Find the keys, and Esc there empties the search without closing the page
     $window = Get-ShellWindow $Shell
@@ -167,10 +174,36 @@ function Test-TextFind($Shell, $id, $renderer) {
     $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
     [AgtermInput]::Drag($x, $y, $x, $y)
     Start-Sleep -Milliseconds 300
-    [AgtermInput]::Chord([byte]0x46, $false, $false)
-    foreach ($key in [byte[]](0x50, 0x41, 0x47, 0x45)) { [AgtermInput]::Press($key) }
-    if (-not (Wait-Until { (& $text).search.query -eq "page" } 10)) {
-        $failures += "typing after Ctrl+F left the search $(& $text | ConvertTo-Json -Compress) (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
+    # keys typed while another window holds the foreground reach nothing, which would read as the page losing them
+    if (-not ('AgtermForeground' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class AgtermForeground {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+    public static string Describe() {
+        IntPtr window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return "no window";
+        var name = new StringBuilder(128); GetClassName(window, name, 128);
+        uint pid; GetWindowThreadProcessId(window, out pid);
+        string process; try { process = Process.GetProcessById((int)pid).ProcessName; } catch { process = "pid " + pid; }
+        return name + " of " + process;
+    }
+}
+"@
+    }
+    if ([AgtermForeground]::GetForegroundWindow() -ne $window) {
+        $failures += "after the click on the page the foreground is $([AgtermForeground]::Describe()), so Ctrl+F was not typed"
+    } else {
+        [AgtermInput]::Chord([byte]0x46, $false, $false)
+        foreach ($key in [byte[]](0x50, 0x41, 0x47, 0x45)) { [AgtermInput]::Press($key) }
+        if (-not (Wait-Until { (& $text).search.query -eq "page" } 10)) {
+            $failures += "typing after Ctrl+F left the search $(& $text | ConvertTo-Json -Compress) (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))', foreground $([AgtermForeground]::Describe()))"
+        }
     }
     Start-Sleep -Milliseconds 300
     Save-Snapshot $Shell "text-$renderer-ctrl-f"
@@ -230,11 +263,19 @@ function Test-TextFollow($Shell, $id, $renderer, $log) {
     Start-Sleep -Milliseconds 400
     Save-Snapshot $Shell "text-$renderer-follow"
     Write-Parity $state $id $renderer "log-followed"
+    $followBar = Get-BarPixels $Shell "text-$renderer-bar-follow"
     $pause = Invoke-Ctl $state @("session", "overlay", "follow", "off", "--target", $id)
     if ($pause.result.text -ne "paused" -or (& $text).following) { $failures += "follow off replied $($pause | ConvertTo-Json -Compress)" }
     Start-Sleep -Milliseconds 300
     Save-Snapshot $Shell "text-$renderer-paused"
     Write-Parity $state $id $renderer "log-paused"
+    if ($followBar) {
+        Invoke-Ctl $state @("session", "overlay", "follow", "on", "--target", $id) | Out-Null
+        Start-Sleep -Milliseconds 300
+        $again = Get-BarPixels $Shell "text-$renderer-bar-follow-again"
+        Write-Host "text-page-shot: $renderer Follow: on after a pause the same as before: $($again -eq $followBar)"
+        if ($again -ne $followBar) { $failures += "the bar with Follow: on drew differently after a pause and a resume" }
+    }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
     $failures

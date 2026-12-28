@@ -6,6 +6,8 @@ import agtermCore
 public enum Palette {
     public enum Mode: Equatable, Sendable {
         case sessions, commands, attention, flagEditor, focusEditor, customCommands
+        /// headings lists a markdown page's headings, as text.js's Headings menu does
+        case headings
 
         public var cue: String {
             switch self {
@@ -15,6 +17,7 @@ public enum Palette {
             case .flagEditor: "Flag or unflag sessions"
             case .focusEditor: "Focus or unfocus workspaces"
             case .customCommands: "Run a custom command…"
+            case .headings: "Filter headings"
             }
         }
     }
@@ -32,6 +35,8 @@ public enum Palette {
         case pickCustom(String)
         /// customCommand is a keymap.conf command, by its name.
         case customCommand(String)
+        /// heading is a markdown page's heading, by its place from 0.
+        case heading(Int)
     }
 
     public struct Row: Equatable, Sendable {

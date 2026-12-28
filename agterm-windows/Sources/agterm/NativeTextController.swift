@@ -5,7 +5,7 @@ import agtermCore
 /// NativeTextController is `TextPageController` for the native page (#862): it reads the file, here or over the origin's
 /// page channel for a server page, and shows it in a `NativeTextPage`.
 @MainActor
-final class NativeTextController: TextPageDriver {
+final class NativeTextController: NativePageDriver {
     private let page: NativeTextPage
     private let store: AppStore
     private let sessionID: UUID

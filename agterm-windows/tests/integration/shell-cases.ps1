@@ -46,6 +46,34 @@ function Save-Snapshot($Shell, [string]$Label, [IntPtr]$Window = [IntPtr]::Zero)
     } catch { Write-Host "snapshot $Label failed: $_" }
 }
 
+# Get-BarPixels hashes the left half of the native text page's bar as PrintWindow draws it, saved as $Label: a label drawn
+# again must come back pixel for pixel, as GDI's stray box after a change did not (#862). Null without a native page.
+function Get-BarPixels($Shell, [string]$Label) {
+    $window = Get-ShellWindow $Shell
+    $page = [AgtermWin32]::VisibleChildren($window, "agterm-text") | Select-Object -First 1
+    if (-not $page) { return $null }
+    $outer = New-Object AgtermSnapshot+Rect; $inner = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($window, [ref]$outer) | Out-Null; [AgtermSnapshot]::GetWindowRect($page, [ref]$inner) | Out-Null
+    $scale = [AgtermWin32]::GetDpiForWindow($page) / 96.0
+    $whole = New-Object System.Drawing.Bitmap ($outer.Right - $outer.Left), ($outer.Bottom - $outer.Top)
+    $graphics = [System.Drawing.Graphics]::FromImage($whole)
+    $dc = $graphics.GetHdc()
+    [AgtermSnapshot]::PrintWindow($window, $dc, 2) | Out-Null
+    $graphics.ReleaseHdc($dc); $graphics.Dispose()
+    # off the page's 1 px edge, which its first paint can leave in the rule color
+    $inset = [int][Math]::Ceiling(2 * $scale)
+    $crop = [System.Drawing.Rectangle]::new($inner.Left - $outer.Left + $inset, $inner.Top - $outer.Top + $inset,
+        [int](($inner.Right - $inner.Left) / 2) - $inset, [int](34 * $scale) - $inset)
+    $bar = $whole.Clone($crop, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $whole.Dispose()
+    $data = $bar.LockBits([System.Drawing.Rectangle]::new(0, 0, $bar.Width, $bar.Height), [System.Drawing.Imaging.ImageLockMode]::ReadOnly, $bar.PixelFormat)
+    $bytes = New-Object byte[] ($data.Stride * $data.Height)
+    [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+    $bar.UnlockBits($data)
+    Save-Bitmap $bar (Join-Path $Shell.Dir "$Label.png")
+    [Convert]::ToBase64String([System.Security.Cryptography.SHA256]::Create().ComputeHash($bytes))
+}
+
 # Save-ScreenSnapshot takes the whole desktop, for what lies outside the window, a notification's banner.
 function Save-ScreenSnapshot($Shell, [string]$Label) {
     try {
@@ -352,6 +380,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
 . (Join-Path $PSScriptRoot "text-page-cases.ps1")
+. (Join-Path $PSScriptRoot "markdown-page-cases.ps1")
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "unreadable-settings-cases.ps1")
