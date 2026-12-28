@@ -216,7 +216,7 @@ $shellCases["review-document"] = {
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the page stayed after the submit" }
     if ((Get-Node $state $id).status -eq "blocked") { $failures += "the session stayed blocked after the submit" }
     $result = Invoke-Ctl $state @("review", "result", $review)
-    if ($result.result.review.answer.outcome -ne "submitted") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    if ($result.outcome -ne "submitted") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
     $failures
 }
 
@@ -234,7 +234,7 @@ $shellCases["review-render"] = {
     if (-not $cancel.ok) { $failures += "review cancel replied $($cancel | ConvertTo-Json -Compress)" }
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the page stayed after the cancel" }
     $result = Invoke-Ctl $state @("review", "result", $review)
-    if ($result.result.review.answer.outcome -ne "cancelled") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    if ($result.outcome -ne "cancelled") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
     $failures
 }
 
