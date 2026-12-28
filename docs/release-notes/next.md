@@ -6,7 +6,7 @@
   agterm-server on the ones you tick. Nothing is ticked in advance, no ssh host is contacted before that, and Skip
   changes nothing. An existing profile without an agterm-server sees the places step once.
 - **agterm-server on Windows has an icon in the notification area** (#948). It shows at a glance whether the server
-  runs, is stopped, failed to start or has an update. Its menu starts, stops and restarts the server, pairs a phone and
+  runs, is stopped or failed to start. Its menu starts, stops and restarts the server, pairs a phone and
   opens the log. A left click opens a small window with the state, who is connected now (a phone by its kind, address and
   time) and the paired phones. Stop asks first when someone is connected and says who loses the connection; the
   sessions keep running. Quitting the icon leaves the server running. Its switch, like `agterm-server autostart
