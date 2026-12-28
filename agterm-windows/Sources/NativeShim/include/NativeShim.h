@@ -571,6 +571,22 @@ void nt_page_late_release(const uint16_t *path);
 /// page host's UI Automation content, and with the page's keys off Tab puts the keys on its button, Enter or Space presses it.
 void nt_page_failure_card(void *page, const uint16_t *title, const uint16_t *detail, const uint16_t *button, uint32_t foreground,
                           uint32_t background);
+/// nt_page_card_create makes a hidden card window in `parent` for a page host that draws no failure card of its own (the
+/// native text page): nt_page_card_show puts up nt_page_failure_card's card in it (a null `title` hides it), and while
+/// shown it holds the keyboard as a failed page's host does. `events` hears NT_PAGE_CARD_RELOAD (a click, Invoke, or
+/// Enter or Space on the button Tab focused) and NT_PAGE_CARD_ESCAPE (a bare Esc or Ctrl+.).
+#define NT_PAGE_CARD_RELOAD 1
+#define NT_PAGE_CARD_ESCAPE 2
+typedef void (*nt_page_card_event_fn)(void *context, int32_t event);
+void *nt_page_card_create(void *parent, nt_page_card_event_fn events, void *context);
+void nt_page_card_show(void *card, const uint16_t *title, const uint16_t *detail, const uint16_t *button, uint32_t foreground,
+                       uint32_t background);
+void nt_page_card_move(void *card, int32_t x, int32_t y, int32_t width, int32_t height);
+int32_t nt_page_card_shown(void *card);
+void nt_page_card_focus(void *card);
+/// nt_page_card_holds_keys is 1 for `window` a shown card window, whose session's chords the app's loop then runs.
+int32_t nt_page_card_holds_keys(void *window);
+void nt_page_card_destroy(void *card);
 /// nt_page_start_took is how long the page's browser took to start, in milliseconds; 0 until it has.
 uint32_t nt_page_start_took(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through

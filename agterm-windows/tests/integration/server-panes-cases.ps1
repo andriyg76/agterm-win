@@ -195,6 +195,32 @@ function Invoke-ServerPanes($Shell, $Backend) {
     & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
     # the panes under a shown page are disabled, and the HUD's anchors are measured from the enabled ones
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
+    # the origin refuses to open a missing file, so a server text page fails when its file goes after it opened: the
+    # Windows page shows the failure card on a Reload, and a Reload once the file is back shows it; a backend whose
+    # files are not on this disk (Docker) skips it
+    Note "server text page whose file goes"
+    $later = & $put "later.txt" "here first`n"
+    if (-not (Test-Path $later)) { Write-Host "server-panes: the server's files are not on this disk; the gone-file step is skipped" }
+    else {
+        $page = & $serverCtl @("session", "overlay", "open", "--text", $later, "--target", $id)
+        if ($page.Code -ne 0) { $failures += "the origin did not take later.txt: $($page.Out)" }
+        elseif (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
+            $failures += "Windows never showed later.txt: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+        } else {
+            Remove-Item $later
+            Invoke-Ctl $state @("session", "overlay", "reload", "--target", $id) | Out-Null
+            if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "failed" -and (Get-FailureCard $window) } 30)) {
+                $failures += "a Reload after the server's file went did not fail with the card: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+            } else { Start-Sleep -Milliseconds 500; Save-Snapshot $Shell "server-text-gone" $window }
+            & $put "later.txt" "back again`n" | Out-Null
+            Invoke-Ctl $state @("session", "overlay", "reload", "--target", $id) | Out-Null
+            if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" -and -not (Get-FailureCard $window) } 30)) {
+                $failures += "a Reload after the server's file came back did not show it: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+            } else { Start-Sleep -Milliseconds 500; Save-Snapshot $Shell "server-text-back" $window }
+        }
+        & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing later.txt left it on Windows" }
+    }
     # a server image page is fetched over the page channel and shown (#50)
     Note "server image page"
     $page = & $serverCtl @("session", "overlay", "open", "--image", $png, "--target", $id)

@@ -918,8 +918,26 @@ $shellCases["overlay-escape"] = {
     $failures
 }
 
-# a page that failed to load (upstream #1176): its host keeps the keyboard, so Ctrl+P still opens the palette over it,
-# and a bare Esc closes it
+# a page that failed to load (upstream #1176) shows the failure card, whichever renderer draws the page: the card holds
+# the keyboard, so Ctrl+P still opens the palette over it, Tab and Enter press its Reload, which shows the file once it is
+# there, and a bare Esc closes the page; a log waits for its file instead of failing
+# Get-FailureCard is the failure card the page in `window` shows to UI Automation, with its Reload, or null
+function Get-FailureCard([IntPtr]$Window) {
+    $frame = [AgtermWin32]::VisibleChildren($Window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return $null }
+    foreach ($class in "agterm-page-card", "agterm-page") {
+        foreach ($handle in @([AgtermWin32]::VisibleChildren($frame, $class))) {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+            if ($root.Current.Name -ne "The page could not be loaded") { continue }
+            $condition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty, "Reload")
+            return [pscustomobject]@{ Root = $root; Class = $class; Reload = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+                Texts = @($root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name }) }
+        }
+    }
+    $null
+}
+
+$shellCaseLimits["overlay-failed-page-keys"] = 240
 $shellCases["overlay-failed-page-keys"] = {
     param($Shell)
     $state = $Shell.State
@@ -927,26 +945,75 @@ $shellCases["overlay-failed-page-keys"] = {
     if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
     $window = Get-ShellWindow $Shell
     $focus = { "(focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')" }
-    $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", (Join-Path $Shell.Dir "absent.md"), "--target", $id)
-    $failed = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "failed") { $n.htmlOverlays[0] } } 20
-    if (-not $failed) { return @("the missing file did not fail its page: open $($open | ConvertTo-Json -Compress)") }
-    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real key input") }
-    Start-Sleep -Milliseconds 500
+    $page = { @((Get-Node $state $id).htmlOverlays)[0] }
     $failures = @()
-    if ([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)) -ne "agterm-page") { $failures += "the failed page's host does not hold the keyboard $(& $focus)" }
-    [AgtermInput]::Chord([byte]0x50, $false, $false)
-    $palette = Wait-Until { Get-Palette $window } 5
-    if (-not $palette) { return $failures + @("Ctrl+P over the failed page opened no palette $(& $focus)") }
-    Save-Snapshot $Shell "failed-page-palette"
-    [AgtermInput]::Stroke(0x1B, $false)
-    if (-not (Wait-Until { -not (Get-Palette $window) } 5)) { return $failures + @("Esc left the palette open") }
-    Start-Sleep -Milliseconds 300
-    if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("the palette's Esc also closed the failed page") }
-    [AgtermInput]::Stroke(0x1B, $false)
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) {
-        $failures += "Esc left the failed page open $(& $focus)"
-        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    foreach ($kind in "markdown", "text") {
+        $file = Join-Path $Shell.Dir "absent-$kind.$(if ($kind -eq 'markdown') { 'md' } else { 'txt' })"
+        Remove-Item $file -ErrorAction SilentlyContinue
+        $open = Invoke-Ctl $state @("session", "overlay", "open", "--$kind", $file, "--target", $id)
+        $failed = Wait-Until { $p = & $page; if ($p.state -eq "failed") { $p } } 20
+        if (-not $failed) { $failures += "${kind}: the missing file did not fail its page: open $($open | ConvertTo-Json -Compress)"; continue }
+        $card = Wait-Until { Get-FailureCard $window } 5
+        if (-not $card) { $failures += "${kind}: the failed page shows no failure card to UI Automation $(& $focus)" }
+        elseif (-not $card.Reload) { $failures += "${kind}: the failure card has no Reload: $($card.Texts -join ' | ')" }
+        elseif (-not ($card.Texts -match [regex]::Escape((Split-Path $file -Leaf)))) { $failures += "${kind}: the card does not name the file: $($card.Texts -join ' | ')" }
+        Write-Host "overlay-failed-page-keys: $kind card on '$($card.Class)': $($card.Texts -join ' | ')"
+        if (-not (Bring-Front $window)) { return $failures + @("could not bring the window forward for real key input") }
+        Start-Sleep -Milliseconds 500
+        Save-Snapshot $Shell "failed-$kind-card"
+        [AgtermInput]::Chord([byte]0x50, $false, $false)
+        $palette = Wait-Until { Get-Palette $window } 5
+        if (-not $palette) { $failures += "${kind}: Ctrl+P over the failed page opened no palette $(& $focus)" }
+        else {
+            Save-Snapshot $Shell "failed-$kind-palette"
+            [AgtermInput]::Stroke(0x1B, $false)
+            if (-not (Wait-Until { -not (Get-Palette $window) } 5)) { return $failures + @("${kind}: Esc left the palette open") }
+            Start-Sleep -Milliseconds 300
+            if (-not (& $page)) { return $failures + @("${kind}: the palette's Esc also closed the failed page") }
+        }
+        # the file arrives: Tab puts the keys on Reload and Enter shows it
+        Set-Content -Path $file -Value "# Here now`n`nthe file came back" -Encoding utf8
+        [AgtermInput]::Stroke(0x09, $false)
+        Start-Sleep -Milliseconds 200
+        [AgtermInput]::Stroke(0x0D, $false)
+        if (-not (Wait-Until { (& $page).state -eq "loaded" -and -not (Get-FailureCard $window) } 15)) {
+            $failures += "${kind}: Tab and Enter on Reload did not show the file that came: $(& $page | ConvertTo-Json -Compress) $(& $focus)"
+        } else { Start-Sleep -Milliseconds 500; Save-Snapshot $Shell "failed-$kind-reloaded" }
+        # the file goes: a Reload fails the page again, with the card
+        Remove-Item $file -ErrorAction SilentlyContinue
+        Invoke-Ctl $state @("session", "overlay", "reload", "--target", $id) | Out-Null
+        if (-not (Wait-Until { (& $page).state -eq "failed" -and (Get-FailureCard $window) } 15)) {
+            $failures += "${kind}: a Reload after the file went did not fail the page with the card: $(& $page | ConvertTo-Json -Compress)"
+        }
+        if ($kind -eq "text") {
+            # a file this user may not read fails the page the same way
+            Set-Content -Path $file -Value "secret" -Encoding utf8
+            & icacls $file /deny "$($env:USERNAME):(R)" | Out-Null
+            Invoke-Ctl $state @("session", "overlay", "reload", "--target", $id) | Out-Null
+            $denied = Wait-Until { $p = & $page; if ($p.state -eq "failed" -and (Get-FailureCard $window)) { $p } } 15
+            if (-not $denied) { $failures += "text: a file this user may not read did not fail the page with the card: $(& $page | ConvertTo-Json -Compress)" }
+            else { Write-Host "overlay-failed-page-keys: unreadable file gives '$($denied.error)'"; Save-Snapshot $Shell "failed-text-unreadable" }
+            & icacls $file /remove:d "$($env:USERNAME)" | Out-Null
+            Remove-Item $file -ErrorAction SilentlyContinue
+        }
+        if (-not (Bring-Front $window)) { return $failures + @("could not bring the window forward for real key input") }
+        [AgtermInput]::Stroke(0x1B, $false)
+        if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) {
+            $failures += "${kind}: Esc left the failed page open $(& $focus)"
+            Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+            Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+        }
     }
+    # a log page waits for its file rather than failing
+    $log = Join-Path $Shell.Dir "absent.log"
+    Remove-Item $log -ErrorAction SilentlyContinue
+    Invoke-Ctl $state @("session", "overlay", "open", "--text", $log, "--tail", "50", "--follow-file", "--target", $id) | Out-Null
+    $waiting = Wait-Until { $p = & $page; if ($p -and ($p | ConvertTo-Json -Compress -Depth 6) -match '"waiting":true') { $p } } 15
+    if (-not $waiting) { $failures += "a log page with no file did not wait for it: $(& $page | ConvertTo-Json -Compress -Depth 6)" }
+    elseif ($waiting.state -eq "failed" -or (Get-FailureCard $window)) { $failures += "a log page waiting for its file reads failed" }
+    else { Start-Sleep -Milliseconds 500; Save-Snapshot $Shell "absent-log-waiting" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
     $failures
 }
 

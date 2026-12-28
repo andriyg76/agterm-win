@@ -103,11 +103,12 @@ final class NativeTextController: NativePageDriver {
                 switch await readText() {
                 case .failure(let failure):
                     guard mine == generation, !stopped else { return }
-                    store.failHtmlOverlay(pageID, error: failure.description)
+                    page.fail(failure.description)
                     onChange()
                     return
                 case .success(let read):
                     guard mine == generation, !stopped else { return }
+                    page.fail(nil)
                     raw = read
                 }
             }
