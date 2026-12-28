@@ -393,6 +393,72 @@ $shellCases["review-step-back"] = {
     $failures
 }
 
+# review-theme-change: a theme change under an open review re-themes the page in place, a markdown one with a note's
+# editor open and text typed in it, which stays and saves after, and a rendered one
+$shellCases["review-theme-change"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"))
+    if (-not $review) { return @("the review never showed") }
+    if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
+    Start-Sleep -Milliseconds 600
+    foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    [AgtermReviewKeys]::Text("typed before the theme changed")
+    Start-Sleep -Milliseconds 800
+    $failures += Test-ThemeChange $Shell $id "review-theme-markdown"
+    if (-not (Bring-Front $window)) { $failures += "the window could not come to the front again" }
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    $saved = { @((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.draft.notes | % { $_.text }) -contains "typed before the theme changed" }
+    if (-not (Wait-Until $saved 10)) {
+        $failures += "the text typed before the theme change did not save: $((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review | ConvertTo-Json -Compress -Depth 6)"
+    }
+    Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    $render = Open-Review $state $id @((Join-Path $paths.Docs "page.html"), "--render")
+    if (-not $render) { return $failures + @("the rendered review never showed") }
+    $failures += Test-ThemeChange $Shell $id "review-theme-render"
+    Invoke-Ctl $state @("review", "cancel", $render) | Out-Null
+    $failures
+}
+
+# Get-PageTheme reads the scheme and text colour a page's theme element gives it, the element whose `:where(html)` rule sets
+# the colour every text of the review page inherits: the review page takes no case script, so this is what the case reads
+function Get-PageTheme($state, $id) {
+    $html = (Invoke-Ctl $state @("session", "overlay", "page", "--target", $id)).result.document.html
+    if ("$html" -notmatch '<style id="agterm-theme"[^>]*>([^<]*)</style>') { return $null }
+    $css = $Matches[1]
+    @{
+        Scheme = if ($css -match 'color-scheme:\s*(\w+)') { $Matches[1] } else { "" }
+        Foreground = if ($css -match 'color:\s*(#[0-9a-fA-F]{3,8})') { $Matches[1].ToLower() } else { "" }
+    }
+}
+
+# Test-ThemeChange switches the theme dark then light under an open review page and fails unless the page wears each
+# scheme with its own text colour, as a page opened under it would
+function Test-ThemeChange($Shell, $id, [string]$Tag) {
+    $state = $Shell.State
+    $failures = @(); $worn = @{}
+    foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
+        Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off") | Out-Null
+        Wait-Until { $r = Get-PageTheme $state $id; $r -and $r.Scheme -eq $theme.Tag } 10 | Out-Null
+        $read = Get-PageTheme $state $id
+        Write-Host "$($Tag): under $($theme.Name) the page wears $($read.Scheme) $($read.Foreground)"
+        if (-not $read -or $read.Scheme -ne $theme.Tag -or -not $read.Foreground) {
+            $failures += "$($Tag): under $($theme.Name) the review page wears $($read | ConvertTo-Json -Compress)"
+        }
+        $worn[$theme.Tag] = $read.Foreground
+        Start-Sleep -Milliseconds 1200
+        Save-Snapshot $Shell "$Tag-$($theme.Tag)" | Out-Null
+    }
+    if ($worn.dark -and $worn.dark -eq $worn.light) { $failures += "$($Tag): the review page kept text colour $($worn.dark) across the theme change" }
+    $failures
+}
+
 # Stop-PageChannel ends the helpers carrying this window's page channels, the transport of a dropped connection: only the
 # app's own children, so no other program's page-serve goes with them
 function Get-PageChannels($Shell) {
@@ -443,11 +509,12 @@ function Invoke-ServerReview($Shell, $Backend) {
     }
     $noted = Invoke-Ctl $state @("review", "note", $review, "--lines", "5", "sent from here")
     if (-not $noted.ok) { $failures += "review note here replied $($noted | ConvertTo-Json -Compress)" }
-    foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
-        Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off") | Out-Null
-        Start-Sleep -Milliseconds 1500
-        Save-Snapshot $Shell "server-review-$($theme.Tag)" | Out-Null
-    }
+    if (-not (& $type "kept across themes")) { $failures += "the page could not take the keyboard before the theme change" }
+    Start-Sleep -Milliseconds 600
+    $failures += Test-ThemeChange $Shell $id "server-review"
+    if (-not (Bring-Front $open.Window)) { $failures += "the window could not come to the front after the theme change" }
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    if (-not (Wait-Until { (& $notes $review) -contains "kept across themes" } 15)) { $failures += "the text typed before the theme change never reached the server" }
 
     Note "dropped connection"
     $saved = & $notes $review
