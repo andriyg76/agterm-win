@@ -138,6 +138,13 @@ $shellCases["cover-visibility"] = {
     if ((Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -ne $false) { $failures += "sidebar visibility hide: sidebarVisible is not false" }
     Invoke-Ctl $state @("sidebar", "visibility", "show") | Out-Null
     if ((Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -ne $true) { $failures += "sidebar visibility show: sidebarVisible is not true" }
+    # act runs a menu action by name, as a key press would (upstream action.run)
+    if (-not (Invoke-Ctl $state @("act", "toggle_sidebar")).ok) { $failures += "act toggle_sidebar was refused" }
+    elseif (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -eq $false } 5)) { $failures += "act toggle_sidebar did not hide the sidebar" }
+    Invoke-Ctl $state @("act", "toggle_sidebar") | Out-Null
+    if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -eq $true } 5)) { $failures += "a second act toggle_sidebar did not show the sidebar" }
+    $unmapped = Invoke-Ctl $state @("act", "select_theme")
+    if ($unmapped.ok -or $unmapped.error -notmatch "select_theme") { $failures += "act select_theme replied $($unmapped | ConvertTo-Json -Compress)" }
     Invoke-Ctl $state @("quick", "visibility", "show") | Out-Null
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.quickVisible } 10)) { $failures += "quick visibility show: quickVisible is not true" }
     Invoke-Ctl $state @("quick", "visibility", "hide") | Out-Null

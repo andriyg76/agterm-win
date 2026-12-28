@@ -29,9 +29,11 @@
   scrolling on its own. While a screen reader runs, a markdown file opens in the browser page as before, which a screen
   reader can move through by heading. A patch still opens as before.
 
-- **`agtermctl call` runs a control command by name** (upstream 0.50). `agtermctl call session.split --args '{"mode":"on"}'`
-  sends any control command with JSON arguments and prints the JSON reply; `call --list` shows the names. Give Windows
-  paths in the arguments as `/C:/…`, since agtermctl does not know which strings in free JSON are paths.
+- **`agtermctl act` and `call` run an action or a control command by name** (upstream 0.50). `agtermctl act toggle_split`
+  runs a keymap action in the frontmost window, with the menu's availability checks; `act --list` shows the names.
+  `agtermctl call session.split --args '{"mode":"on"}'` sends any control command with JSON arguments and prints the
+  JSON reply; `call --list` shows the names. Give Windows paths in the arguments as `/C:/…`, since agtermctl does not
+  know which strings in free JSON are paths.
 
 - **agterm-server takes reviews** (upstream 0.50). `agtermctl review open plan.md` in a pane of an agterm-server
   session shows the review on the Mac, iPhone or Windows PC that shows the session, and the session reads blocked until

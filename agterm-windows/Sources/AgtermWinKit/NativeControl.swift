@@ -41,6 +41,8 @@ public protocol NativeControlHost: AnyObject {
     func reconnectRemoteWindow(_ window: UUID) -> String?
     /// reconnectSession launches row `id`'s stream to its origin now when it has no link; nil while it runs, else why not.
     func reconnectSession(_ id: UUID) -> String?
+    /// runAction runs `command` as the command palette would, after the reply; nil once accepted, else why not.
+    func runAction(_ command: NativeMenu.Command, named name: String) -> String?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
     func structureChanged(_ store: AppStore, selectionMoved: Bool)
@@ -428,6 +430,8 @@ public enum NativeControl {
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
         if sidebarPanelCommands.contains(request.cmd) { return sidebarPanel(request, host: host) }
         switch request.cmd {
+        case .actionRun:
+            return runAction(request, host: host)
         case .sessionLead:
             return takeLead(request, host: host)
         case .tree:
@@ -809,6 +813,19 @@ public enum NativeControl {
     }
 
     static func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, error: message) }
+
+    /// runAction answers `action.run` (upstream 5679f91d7) with the dispatcher's checks, then the window's: an action
+    /// with no Windows command is refused, never run as something else.
+    static func runAction(_ request: ControlRequest, host: NativeControlHost) -> ControlResponse {
+        guard let name = request.args?.name, let action = Action(rawValue: name) else {
+            return failure("unknown action: \(request.args?.name ?? "")")
+        }
+        guard request.target == nil, request.args == ControlArgs(name: name) else {
+            return failure("action.run takes only a name and acts on the current UI")
+        }
+        guard let command = WindowsKeymap.command(for: action) else { return failure("agterm for Windows has no \(name)") }
+        return host.runAction(command, named: name).map(failure) ?? ControlResponse(ok: true)
+    }
 
     /// themeResult is `theme.list` and `theme.set`'s read-back, the macOS app's shape: the theme on screen, the light and
     /// dark slots, and whether they follow the system; plus Windows' Always dark terminal and title bar.

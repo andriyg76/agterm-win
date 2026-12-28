@@ -1,4 +1,5 @@
 import AgtermWinKit
+import AgtermWinUI
 import Foundation
 import Observation
 import NativeShim
@@ -5893,6 +5894,24 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
 
 extension NativeShell: NativeControlHost {
     var agentHooks: AgentHookEngine? { NativeApp.agentHooks }
+
+    /// runAction refuses what the command palette would not run: anything under an app dialog, and a menu item that
+    /// is disabled now. It runs on the next turn, so a dialog the command opens never holds the reply.
+    func runAction(_ command: NativeMenu.Command, named name: String) -> String? {
+        guard appDialogs.isEmpty, IsWindowEnabled(window) else { return "modal dialog is open" }
+        func find(in entries: [NativeMenu.Entry]) -> NativeMenu.Entry? {
+            for entry in entries {
+                if entry.pick == .command(command) { return entry }
+                if let found = find(in: entry.children) { return found }
+            }
+            return nil
+        }
+        if let found = find(in: windowEntries), !found.enabled { return "action disabled: \(name)" }
+        DispatchQueue.main.async { [weak self] in
+            MainQueue.modal { MainActor.assumeIsolated { self?.windowCommand(command) } }
+        }
+        return nil
+    }
 
     func holdCompanionFollow(_ host: String) { NativeCompanionFollower.shared.hold(host) }
 

@@ -100,6 +100,8 @@ private final class FakeHost: NativeControlHost {
     }
     var sessionReconnectRefusal: String?
     func reconnectSession(_ id: UUID) -> String? { sessionReconnectRefusal }
+    var ranActions: [NativeMenu.Command] = []
+    func runAction(_ command: NativeMenu.Command, named name: String) -> String? { ranActions.append(command); return nil }
 
     var structureChanges = 0
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -523,6 +525,15 @@ private final class FakeHost: NativeControlHost {
 struct NativeControlTests {
     private func handle(_ request: ControlRequest, _ host: FakeHost) async -> ControlResponse {
         await NativeControl.handle(request, host: host, version: "1.2.3")
+    }
+
+    @Test func actionRunReachesOnlyTheActionsOwnCommand() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .actionRun, args: ControlArgs(name: "focus_right_pane")), host).ok)
+        #expect(await handle(ControlRequest(cmd: .actionRun, args: ControlArgs(name: "select_theme")), host).error
+            == "agterm for Windows has no select_theme")
+        #expect(await handle(ControlRequest(cmd: .actionRun, target: "active", args: ControlArgs(name: "focus_left_pane")), host).ok == false)
+        #expect(host.ranActions == [.focusRightPane])
     }
 
     @Test func eventsReadIsServedFromTheHostsRing() async {
