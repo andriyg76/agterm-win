@@ -35,7 +35,9 @@ function Invoke-ServerDetach($Shell, $Backend) {
     $remote = Get-RemoteWindow $state $Backend.Name
     if (@($remote.remote.detachedSessions) -notcontains $id) { $failures += "window list reads detachedSessions $($remote.remote.detachedSessions | ConvertTo-Json -Compress)" }
     $saved = Join-Path $state "windows\remote-$($remote.id)-view.json"
-    if (-not (Wait-Until { (Test-Path $saved) -and (Get-Content $saved -Raw) -match $id } 10)) {
+    # only the detached list: the file also names a listed session, by the leads its panes had (#851)
+    $savedDetached = { if (Test-Path $saved) { @((Get-Content $saved -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json).detachedSessions) } }
+    if (-not (Wait-Until { @(& $savedDetached) -contains $id } 10)) {
         $failures += "the window did not save the detach to $saved"
     }
     Save-Snapshot $Shell "server-detached" $window
@@ -47,7 +49,8 @@ function Invoke-ServerDetach($Shell, $Backend) {
     if (-not $reattached.ok -or $reattached.result.id -ne $id) { return $failures + "session reattach replied $($reattached | ConvertTo-Json -Compress)" }
     if (-not (Wait-Until { Get-Node $state $id } 15)) { $failures += "the reattached session never came back to the tree" }
     elseif (-not (Wait-SessionText $state $id "detach-73-marker" 30)) { $failures += "the reattached session lost its screen" }
-    if ((Get-Content $saved -Raw -ErrorAction SilentlyContinue) -match $id) { $failures += "the saved view state still lists the reattached session" }
+    # the window writes the file off its main thread, so it can follow the reply
+    if (-not (Wait-Until { (Test-Path $saved) -and @(& $savedDetached) -notcontains $id } 10)) { $failures += "the saved view state still lists the reattached session" }
     $missing = Invoke-Ctl $state @("session", "reattach", "--target", $id)
     if ($missing.error -ne "no such detached session") { $failures += "reattaching a shown session replied $($missing | ConvertTo-Json -Compress)" }
     Save-Snapshot $Shell "server-reattached" $window
