@@ -201,10 +201,11 @@ final class WebOverlayPage: OverlayPage {
         Self.nullTerminatedUTF16("https://\(host)/").withUnsafeBufferPointer { nt_page_navigate_url(page, $0.baseAddress) }
     }
 
-    /// post sends `json` to the document as a `chrome.webview` message.
-    func post(_ json: String) {
-        guard let page else { return }
-        Self.nullTerminatedUTF16(json).withUnsafeBufferPointer { nt_page_post(page, $0.baseAddress) }
+    /// post sends `json` to the document as a `chrome.webview` message; false when it could not be sent.
+    @discardableResult
+    func post(_ json: String) -> Bool {
+        guard let page else { return false }
+        return Self.nullTerminatedUTF16(json).withUnsafeBufferPointer { nt_page_post(page, $0.baseAddress) } != 0
     }
 
     private func serveOrigin(_ host: String?) {

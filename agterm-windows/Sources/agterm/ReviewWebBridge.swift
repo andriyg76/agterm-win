@@ -166,15 +166,25 @@ final class ReviewWebBridge {
 
     // MARK: To the page
 
-    /// call runs adapter call `name` once the ones before it are over, and answers nil when it ran or why it failed.
+    /// call runs adapter call `name` once the ones before it are over, and answers nil when it ran or why it failed. A
+    /// page that never answers fails after `callLimit`, longer than the largest text takes to lay out.
     private func call(_ name: String, argument: String? = nil) async -> String? {
         let request = nextRequest
         nextRequest += 1
         return await withCheckedContinuation { continuation in
             calls[request] = continuation
-            web.post(ReviewPageShell.call(name, argument: argument, request: request))
+            guard web.post(ReviewPageShell.call(name, argument: argument, request: request)) else {
+                calls.removeValue(forKey: request)
+                return continuation.resume(returning: "The page could not be given the review")
+            }
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.callLimit)
+                self?.calls.removeValue(forKey: request)?.resume(returning: "The page did not answer")
+            }
         }
     }
+
+    private static let callLimit = Duration.seconds(60)
 
     private func tell(_ name: String, argument: String? = nil) {
         guard isFilled else { return }

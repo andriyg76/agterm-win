@@ -1081,11 +1081,17 @@ private struct NativeWindowActions: NativeWindowLibrary {
         return ControlResponse(ok: true, result: ControlResult(id: target.windowID.uuidString))
     }
 
-    func windowClose(_ target: String?) -> ControlResponse {
+    func windowClose(_ target: String?) async -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let id):
             guard let shell = NativeApp.shells.first(where: { $0.windowID == id }) else { return ControlResponse(ok: false, error: "window is not open") }
+            // an open review's last change is saved first, as on a Mac; a window that cannot save it stays open
+            let reviews = ReviewClosing(windows: shell.serverName == nil ? [id] : [])
+            if reviews.isNeeded, let problem = await reviews.save() {
+                reviews.keepOpen()
+                return ControlResponse(ok: false, error: "window.close: \(problem)")
+            }
             NativeApp.closeWindow(shell, asking: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

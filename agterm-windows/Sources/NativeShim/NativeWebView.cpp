@@ -1462,9 +1462,10 @@ extern "C" void nt_page_lock(void *page, int32_t on) {
   if (view) view->locked = on != 0;
 }
 
-extern "C" void nt_page_post(void *page, const uint16_t *json) {
+extern "C" int32_t nt_page_post(void *page, const uint16_t *json) {
   PageView *view = pageOf(static_cast<HWND>(page));
-  if (view && view->web && json) view->web->PostWebMessageAsJson(reinterpret_cast<const wchar_t *>(json));
+  if (!view || !view->web || !json) return 0;
+  return SUCCEEDED(view->web->PostWebMessageAsJson(reinterpret_cast<const wchar_t *>(json))) ? 1 : 0;
 }
 
 extern "C" void nt_page_serve_host(void *page, const uint16_t *host) {

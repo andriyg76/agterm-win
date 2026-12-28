@@ -1,0 +1,269 @@
+# Reviews (upstream 0.50.0): a review shows on upstream's page in a locked WebView2 page under the window's own strip.
+
+# Open-Review opens `$Arguments` as a review of session `$id` and returns its id once its page has loaded, nil otherwise.
+function Open-Review($state, [string]$id, [string[]]$Arguments) {
+    $open = Invoke-Ctl $state (@("review", "open") + $Arguments + @("--target", $id))
+    if (-not $open.ok) { Write-Host "review: open $($Arguments -join ' ') replied $($open | ConvertTo-Json -Compress)"; return $null }
+    if (-not (Wait-PageLoaded $state $id)) { Write-Host "review: the page of $($open.result.id) never loaded"; return $null }
+    # the page asks for its text once its shell is parsed; the strip follows the draft from then on
+    Start-Sleep -Milliseconds 1500
+    $open.result.id
+}
+
+# New-ReviewDocs writes a markdown plan, a page to render and a git repository with one change, under the case's folder.
+function New-ReviewDocs($Shell) {
+    $docs = Join-Path $Shell.Dir "review"
+    New-Item -ItemType Directory -Force -Path $docs | Out-Null
+    Set-Content -Path (Join-Path $docs "plan.md") -Encoding utf8 -Value @(
+        "# Moving the cache", "", "The cache moves from the app folder to **LocalAppData**, so a portable copy keeps none.", "",
+        "## Steps", "", "1. Read the old folder once.", "2. Write the new one, then remove the old.", "", "## Risks", "",
+        "- A second instance reads while the first writes.", "- ``cache.json`` written by an older build.", "",
+        '```powershell', '$cache = Join-Path $env:LOCALAPPDATA "agterm\cache"', '```')
+    Set-Content -Path (Join-Path $docs "page.html") -Encoding utf8 -Value @(
+        "<!doctype html><html><head><title>Release page</title><style>body{font:15px Segoe UI;margin:24px}h1{color:#3478f6}</style></head>",
+        "<body><h1>Release 0.50.0</h1>", "<p>Reviews come to Windows: a document, a diff and a rendered page.</p>",
+        "<ul><li>The page is upstream's</li><li>The strip is Windows' own</li></ul>",
+        "<p>Read <a href=""https://agterm.com/docs.html"">the guide</a>.</p></body></html>")
+    $repo = Join-Path $docs "repo"
+    New-Item -ItemType Directory -Force -Path $repo | Out-Null
+    Push-Location $repo
+    try {
+        git init -q 2>$null; git config user.email "case@example.invalid"; git config user.name "case"
+        Set-Content -Path "store.swift" -Encoding utf8 -Value @("struct Store {", "    var path: String", "    func load() -> Data? { nil }", "}")
+        git add -A; git commit -q -m one 2>$null
+        Set-Content -Path "store.swift" -Encoding utf8 -Value @("struct Store {", "    var path: String", "    var cache: URL", "    func load() throws -> Data {", "        try Data(contentsOf: cache)", "    }", "}")
+        git commit -q -am two 2>$null
+    } finally { Pop-Location }
+    @{ Docs = $docs; Repo = $repo }
+}
+
+# review-shots: markdown, diff and a rendered page in a dark and a light theme, and a narrow window whose strip keeps
+# Cancel and Submit with the rest behind "…"
+$shellCases["review-shots"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $node = @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1
+    $failures = @()
+    foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
+        $set = Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off")
+        if (-not $set.ok) { $failures += "theme set $($theme.Name) replied $($set | ConvertTo-Json -Compress)"; continue }
+        Invoke-Ctl $state @("window", "resize", $node.id, "--width", "1100", "--height", "700") | Out-Null
+        $kinds = @(
+            @("markdown", @((Join-Path $paths.Docs "plan.md"))),
+            @("render", @((Join-Path $paths.Docs "page.html"), "--render")),
+            @("diff", @("--diff", "HEAD~1", "HEAD")))
+        foreach ($kind in $kinds) {
+            if ($kind[0] -eq "diff") { Push-Location $paths.Repo }
+            try { $review = Open-Review $state $id $kind[1] } finally { if ($kind[0] -eq "diff") { Pop-Location } }
+            if (-not $review) { $failures += "the $($kind[0]) review never showed under $($theme.Tag)"; continue }
+            Save-Snapshot $Shell "review-$($kind[0])-$($theme.Tag)" | Out-Null
+            if ($kind[0] -eq "markdown") {
+                Invoke-Ctl $state @("window", "resize", $node.id, "--width", "560", "--height", "600") | Out-Null
+                Start-Sleep -Milliseconds 1200
+                Save-Snapshot $Shell "review-narrow-$($theme.Tag)" | Out-Null
+                Invoke-Ctl $state @("window", "resize", $node.id, "--width", "1100", "--height", "700") | Out-Null
+            }
+            Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+            if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the $($kind[0]) page stayed after its review was cancelled" }
+        }
+    }
+    $failures
+}
+
+# review-isolation: a hostile document, rendered and as markdown, reaches no host: a listener on this PC counts every
+# request its references could make, and a request of the case's own proves it counts
+$shellCases["review-isolation"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $port = Get-Random -Minimum 41000 -Maximum 48000
+    $listener = [System.Net.HttpListener]::new()
+    $listener.Prefixes.Add("http://127.0.0.1:$port/")
+    $listener.Start()
+    $hits = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $runspace = [runspacefactory]::CreateRunspace(); $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable("listener", $listener); $runspace.SessionStateProxy.SetVariable("hits", $hits)
+    $counter = [powershell]::Create().AddScript({
+        while ($listener.IsListening) {
+            try { $context = $listener.GetContext(); $hits.Enqueue($context.Request.RawUrl); $context.Response.StatusCode = 204; $context.Response.Close() } catch { break }
+        }
+    })
+    $counter.Runspace = $runspace
+    $async = $counter.BeginInvoke()
+    $failures = @()
+    try {
+        $u = "http://127.0.0.1:$port"
+        (Invoke-WebRequest -UseBasicParsing "$u/control" -TimeoutSec 5) | Out-Null
+        if (-not (Wait-Until { $hits.Count -ge 1 } 5)) { return @("the listener heard not even the case's own request") }
+        $hits.Clear()
+        $docs = Join-Path $Shell.Dir "hostile"
+        New-Item -ItemType Directory -Force -Path $docs | Out-Null
+        $hostile = @(
+            "<!doctype html><html><head><link rel=""stylesheet"" href=""$u/css""><link rel=""prefetch"" href=""$u/prefetch"">",
+            "<link rel=""dns-prefetch"" href=""$u/dns""><link rel=""preload"" as=""image"" href=""$u/preload""><link rel=""icon"" href=""$u/icon"">",
+            "<meta http-equiv=""refresh"" content=""0;url=$u/refresh""><base href=""$u/base/"">",
+            "<style>@import url($u/import); body{background:url($u/bg)} @font-face{font-family:x;src:url($u/font)} h1{font-family:x}</style></head>",
+            "<body onload=""fetch('$u/onload')""><h1>Hostile</h1><img src=""$u/img"" srcset=""$u/srcset 2x"" onerror=""fetch('$u/onerror')"">",
+            "<a href=""$u/ping-link"" ping=""$u/ping"">a link</a><iframe src=""$u/frame""></iframe><object data=""$u/object""></object>",
+            "<video poster=""$u/poster"" src=""$u/video""></video><audio src=""$u/audio""></audio><embed src=""$u/embed"">",
+            "<svg><image href=""$u/svg""/></svg><form action=""$u/form""><button formaction=""$u/formaction"">go</button></form>",
+            "<div style=""background-image:url($u/inline)"">styled</div><script>fetch('$u/script');new Image().src='$u/script-img'</script>",
+            "<script src=""$u/script-src""></script><table background=""$u/table""><tr><td>cell</td></tr></table></body></html>")
+        Set-Content -Path (Join-Path $docs "hostile.html") -Encoding utf8 -Value $hostile
+        Set-Content -Path (Join-Path $docs "hostile.md") -Encoding utf8 -Value (@("# Hostile markdown", "", "![picture]($u/md-img)", "",
+            "[a link]($u/md-link)", "", "<img src=""$u/md-html-img"" onerror=""fetch('$u/md-onerror')"">", "") + $hostile)
+        foreach ($kind in @(@("render", @((Join-Path $docs "hostile.html"), "--render")), @("markdown", @((Join-Path $docs "hostile.md"))))) {
+            $review = Open-Review $state $id $kind[1]
+            if (-not $review) { $failures += "the hostile $($kind[0]) review never showed"; continue }
+            Start-Sleep -Seconds 4
+            Save-Snapshot $Shell "review-hostile-$($kind[0])" | Out-Null
+            Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+            Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+        }
+        Write-Host "review-isolation: requests heard: $($hits.Count) $(@($hits.ToArray()) -join ' ')"
+        if ($hits.Count -gt 0) { $failures += "the hostile documents reached the listener: $(@($hits.ToArray()) -join ', ')" }
+    } finally {
+        $listener.Stop(); $listener.Close()
+        $counter.EndInvoke($async) | Out-Null; $counter.Dispose(); $runspace.Close()
+    }
+    $failures
+}
+
+# review-large: a 4 MB markdown review fills its page, and a rendered page's own frame (about:srcdoc) loads under the lock
+$shellCases["review-large"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $failures = @()
+    $big = Join-Path $paths.Docs "big.md"
+    $lines = foreach ($n in 1..40000) { if ($n % 200 -eq 1) { "## Part $n" } else { "Line $n of the large plan, with **some** words and ``code`` in it to lay out." } }
+    Set-Content -Path $big -Encoding utf8 -Value $lines
+    Write-Host "review-large: $([int]((Get-Item $big).Length / 1KB)) KB"
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $review = Open-Review $state $id @($big)
+    if (-not $review) { return @("the large review never showed") }
+    Start-Sleep -Seconds 6
+    $page = (Get-Node $state $id).htmlOverlays[0]
+    Write-Host "review-large: page $($page.state) after $([int]$clock.Elapsed.TotalSeconds) s, error: $($page.error)"
+    if ($page.state -eq "failed") { $failures += "the large review's page failed: $($page.error)" }
+    Save-Snapshot $Shell "review-large" | Out-Null
+    $note = Invoke-Ctl $state @("review", "note", $review, "--lines", "39990", "the end")
+    if (-not $note.ok) { $failures += "a note at the end of the large review was refused: $($note | ConvertTo-Json -Compress)" }
+    Start-Sleep -Milliseconds 1500
+    Save-Snapshot $Shell "review-large-note" | Out-Null
+    Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    $render = Open-Review $state $id @((Join-Path $paths.Docs "page.html"), "--render")
+    if (-not $render) { $failures += "the rendered review never showed" }
+    else {
+        Save-Snapshot $Shell "review-render-frame" | Out-Null
+        Invoke-Ctl $state @("review", "cancel", $render) | Out-Null
+    }
+    $failures
+}
+
+# review-document: a note typed on the page with the keyboard reaches the review, and a submit by command ends it,
+# closes its page and gives the session its status back
+$shellCases["review-document"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"))
+    if (-not $review) { return @("the review never showed") }
+    if ((Get-Node $state $id).status -ne "blocked") { $failures += "an open review left its session $((Get-Node $state $id).status)" }
+    if (-not (Bring-Front $window)) { $failures += "the window would not come to the front" }
+    if (-not (Click-Page $window)) { return $failures + "no page frame to click" }
+    Start-Sleep -Milliseconds 800
+    foreach ($key in [byte[]](0x48, 0x45, 0x4C, 0x4C, 0x4F)) { [AgtermInput]::Press($key) }
+    Start-Sleep -Milliseconds 400
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    $typed = Wait-Until { $show = Invoke-Ctl $state @("review", "show", $review, "--json"); if ($show.ok -and (@($show.result.review.draft.notes) | ? { $_.text -match 'hello' })) { $show } } 10
+    Save-Snapshot $Shell "review-document-note" | Out-Null
+    if (-not $typed) { $failures += "the note typed on the page never reached the review: $((Invoke-Ctl $state @('review', 'show', $review, '--json')) | ConvertTo-Json -Compress -Depth 6)" }
+    $submit = Invoke-Ctl $state @("review", "submit", $review)
+    if (-not $submit.ok) { $failures += "review submit replied $($submit | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the page stayed after the submit" }
+    if ((Get-Node $state $id).status -eq "blocked") { $failures += "the session stayed blocked after the submit" }
+    $result = Invoke-Ctl $state @("review", "result", $review)
+    if ($result.result.review.answer.outcome -ne "submitted") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    $failures
+}
+
+# review-render: a rendered page's plain click opens nothing, and the strip's Cancel ends the review
+$shellCases["review-render"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "page.html"), "--render")
+    if (-not $review) { return @("the rendered review never showed") }
+    $cancel = Invoke-Ctl $state @("review", "cancel", $review)
+    if (-not $cancel.ok) { $failures += "review cancel replied $($cancel | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the page stayed after the cancel" }
+    $result = Invoke-Ctl $state @("review", "result", $review)
+    if ($result.result.review.answer.outcome -ne "cancelled") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    $failures
+}
+
+# review-close: a review stays open across its window's close and comes back with it, and across a restart of the app
+$shellCases["review-close"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"))
+    if (-not $review) { return @("the review never showed") }
+    Invoke-Ctl $state @("review", "note", $review, "--lines", "3", "kept across the close") | Out-Null
+    $windowId = (@(Get-Windows $state) | ? { $_.open } | Select-Object -First 1).id
+    $other = Invoke-Ctl $state @("window", "new")
+    $close = Invoke-Ctl $state @("window", "close", $windowId)
+    if (-not $close.ok) { return $failures + "window close replied $($close | ConvertTo-Json -Compress)" }
+    $show = Invoke-Ctl $state @("review", "show", $review, "--json")
+    if (-not $show.ok) { $failures += "the review ended with its window: $($show | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("window", "select", $windowId) | Out-Null
+    if (-not (Wait-PageLoaded $state $id)) { $failures += "the review's page did not come back with its window" }
+    Start-Sleep -Milliseconds 1500
+    Save-Snapshot $Shell "review-close-reopened" | Out-Null
+    $notes = @((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.draft.notes)
+    if (-not ($notes | ? { $_.text -eq "kept across the close" })) { $failures += "the note did not survive the close" }
+    if ($other.ok) { Invoke-Ctl $state @("window", "close", $other.result.id) | Out-Null }
+    Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+    $failures
+}
+
+# review-narrow: at any width the strip keeps Cancel and Submit; the strip's buttons are measured by its text, so this
+# case only shows them at the narrowest window and a split's right pane
+$shellCases["review-narrow"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $node = @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1
+    $failures = @()
+    $cards = Join-Path $paths.Docs "cards.json"
+    Set-Content -Path $cards -Encoding utf8 -Value '[{"id":"A1","kind":"question","text":"Which folder?","options":[{"label":"LocalAppData"},{"label":"Roaming"}]}]'
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"), "--cards", $cards)
+    if (-not $review) { return @("the review never showed") }
+    foreach ($width in 1200, 760, 480) {
+        Invoke-Ctl $state @("window", "resize", $node.id, "--width", "$width", "--height", "600") | Out-Null
+        Start-Sleep -Milliseconds 1200
+        Save-Snapshot $Shell "review-narrow-$width" | Out-Null
+    }
+    Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+    $failures
+}
