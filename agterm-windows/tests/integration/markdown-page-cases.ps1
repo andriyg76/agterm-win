@@ -258,6 +258,7 @@ $shellCases["markdown-show-shot"] = {
                     if ($left -ne 0) { $failures += "show.md has $left picture places left in its text" }
                 }
                 $failures += & $shot "code-table-$($theme.Tag)"
+                $firstBar = Get-BarPixels $Shell "bar-first-$($theme.Tag)-$renderer"
                 foreach ($heading in @(@(2, "wide-table"), @(3, "picture-gif"))) {
                     $go = Invoke-Ctl $state @("session", "overlay", "files", "--go", "$($heading[0])", "--target", $id)
                     Write-Host "markdown-show-shot: $renderer files --go $($heading[0]): $($go.result.text)"
@@ -271,6 +272,14 @@ $shellCases["markdown-show-shot"] = {
                             [AgtermWin32]::SendMessageW($text, 0x0114, [IntPtr]6, [IntPtr]::Zero) | Out-Null
                         } else { $failures += "no native page window for the sideways scroll" }
                     }
+                }
+                if ($firstBar) {
+                    # the first heading's button, drawn again after two changes, matches its first drawing
+                    Invoke-Ctl $state @("session", "overlay", "files", "--go", "1", "--target", $id) | Out-Null
+                    Start-Sleep -Milliseconds 800
+                    $againBar = Get-BarPixels $Shell "bar-again-$($theme.Tag)-$renderer"
+                    Write-Host "markdown-show-shot: $renderer headings button after two changes the same as first: $($againBar -eq $firstBar)"
+                    if ($againBar -ne $firstBar) { $failures += "the headings button for the first heading drew differently after two heading changes ($($theme.Tag))" }
                 }
             }
             Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null

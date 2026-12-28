@@ -140,6 +140,79 @@ const double kSlice = 20;
 // kStyleTimer and kAppendTimer carry the next slice when input waits: a posted message goes before keys and clicks, so slices posted
 // back to back kept Ctrl+plus and Ctrl+0 out until a long text was colored (text-page-zoom), and a timer comes after them
 const UINT_PTR kStyleTimer = 0x5A17, kAppendTimer = 0x5A18;
+
+// barLayout lays `text` out for the bar in `font`'s face, which GDI interop resolves as GDI does, aligned in `width` x
+// `height` as DrawText's `format` would: null without DirectWrite
+IDWriteTextLayout *barLayout(HFONT font, const wchar_t *text, float width, float height, UINT format) {
+    IDWriteFactory *dwrite = draw::writer();
+    LOGFONTW logical{};
+    if (!dwrite || !font || !text || !GetObjectW(font, sizeof logical, &logical)) return nullptr;
+    IDWriteGdiInterop *interop = nullptr;
+    if (FAILED(dwrite->GetGdiInterop(&interop))) return nullptr;
+    IDWriteFont *resolved = nullptr;
+    HRESULT found = interop->CreateFontFromLOGFONT(&logical, &resolved);
+    interop->Release();
+    if (FAILED(found)) return nullptr;
+    wchar_t family[LF_FACESIZE * 2] = L"";
+    IDWriteFontFamily *group = nullptr;
+    if (SUCCEEDED(resolved->GetFontFamily(&group))) {
+        IDWriteLocalizedStrings *names = nullptr;
+        if (SUCCEEDED(group->GetFamilyNames(&names))) {
+            UINT32 index = 0;
+            BOOL exists = FALSE;
+            if (FAILED(names->FindLocaleName(L"en-us", &index, &exists)) || !exists) index = 0;
+            if (FAILED(names->GetString(index, family, LF_FACESIZE * 2))) family[0] = 0;
+            names->Release();
+        }
+        group->Release();
+    }
+    // GDI's negative height is the em size, and the painter draws at 96 DPI, so its pixels are DirectWrite's DIPs
+    float size = static_cast<float>(logical.lfHeight < 0 ? -logical.lfHeight : logical.lfHeight);
+    IDWriteTextFormat *shape = nullptr;
+    HRESULT formed = family[0] ? dwrite->CreateTextFormat(family, nullptr, resolved->GetWeight(), resolved->GetStyle(),
+                                                         resolved->GetStretch(), size, L"", &shape)
+                               : E_FAIL;
+    resolved->Release();
+    if (FAILED(formed)) return nullptr;
+    shape->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    shape->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    shape->SetTextAlignment((format & DT_CENTER) ? DWRITE_TEXT_ALIGNMENT_CENTER
+                            : (format & DT_RIGHT) ? DWRITE_TEXT_ALIGNMENT_TRAILING
+                                                  : DWRITE_TEXT_ALIGNMENT_LEADING);
+    if (format & DT_END_ELLIPSIS) {
+        IDWriteInlineObject *sign = nullptr;
+        if (SUCCEEDED(dwrite->CreateEllipsisTrimmingSign(shape, &sign))) {
+            DWRITE_TRIMMING trimming = {DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+            shape->SetTrimming(&trimming, sign);
+            sign->Release();
+        }
+    }
+    IDWriteTextLayout *layout = nullptr;
+    if (FAILED(dwrite->CreateTextLayout(text, static_cast<UINT32>(wcslen(text)), shape, greater(width, 0.0f), greater(height, 0.0f),
+                                        &layout))) {
+        layout = nullptr;
+    }
+    shape->Release();
+    return layout;
+}
+
+// barExtent is how wide `text` draws in the bar: DirectWrite's width when it draws there, GDI's through `dc` otherwise
+SIZE barExtent(HDC dc, HFONT font, const wchar_t *text) {
+    SIZE size{};
+    if (IDWriteTextLayout *layout = barLayout(font, text, 1e6f, 1e4f, DT_LEFT)) {
+        DWRITE_TEXT_METRICS metrics{};
+        if (SUCCEEDED(layout->GetMetrics(&metrics))) {
+            size.cx = static_cast<LONG>(metrics.widthIncludingTrailingWhitespace + 0.999f);
+            size.cy = static_cast<LONG>(metrics.height + 0.999f);
+        }
+        layout->Release();
+        if (size.cx > 0) return size;
+    }
+    HGDIOBJ old = SelectObject(dc, font);
+    GetTextExtentPoint32W(dc, text, static_cast<int>(wcslen(text)), &size);
+    SelectObject(dc, old);
+    return size;
+}
 // kField is the Find field's subclass id: the page's chords and Ctrl+F reach the page from it
 const UINT_PTR kField = 0x7E57;
 #ifndef SES_HIDEGRIDLINES
@@ -359,9 +432,7 @@ public:
         SIZE label{};
         if (barFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            GetTextExtentPoint32W(dc, L"Wrap: off", 9, &label);
-            SelectObject(dc, old);
+            label = barExtent(dc, barFont, L"Wrap: off");
             ReleaseDC(window, dc);
         }
         int buttonHeight = css(22), buttonTop = (height - 1 - buttonHeight) / 2;
@@ -374,12 +445,8 @@ public:
         notesRect = {};
         if (log && barFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            SIZE follow{}, note{};
-            const wchar_t *caption = followCaption();
-            GetTextExtentPoint32W(dc, caption, static_cast<int>(wcslen(caption)), &follow);
-            if (notes[0]) GetTextExtentPoint32W(dc, notes, static_cast<int>(wcslen(notes)), &note);
-            SelectObject(dc, old);
+            SIZE follow = barExtent(dc, barFont, followCaption()), note{};
+            if (notes[0]) note = barExtent(dc, barFont, notes);
             ReleaseDC(window, dc);
             buttons[kFollow] = {left, buttonTop, left + follow.cx + css(18), buttonTop + buttonHeight};
             left = buttons[kFollow].right + css(8);
@@ -391,10 +458,7 @@ public:
         buttons[kExpand] = {};
         if (expandCaption[0] && barFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            SIZE size{};
-            GetTextExtentPoint32W(dc, expandCaption, static_cast<int>(wcslen(expandCaption)), &size);
-            SelectObject(dc, old);
+            SIZE size = barExtent(dc, barFont, expandCaption);
             ReleaseDC(window, dc);
             int at = buttons[kWrap].right + css(8);
             buttons[kExpand] = {at, buttonTop, at + size.cx + css(18), buttonTop + buttonHeight};
@@ -402,12 +466,7 @@ public:
         buttons[kHeadings] = {};
         if (markdown && headingName[0] && barFont && countFont) {
             HDC dc = GetDC(window);
-            HGDIOBJ old = SelectObject(dc, barFont);
-            SIZE name{}, place{};
-            GetTextExtentPoint32W(dc, headingName, static_cast<int>(wcslen(headingName)), &name);
-            SelectObject(dc, countFont);
-            GetTextExtentPoint32W(dc, headingPlace, static_cast<int>(wcslen(headingPlace)), &place);
-            SelectObject(dc, old);
+            SIZE name = barExtent(dc, barFont, headingName), place = barExtent(dc, countFont, headingPlace);
             ReleaseDC(window, dc);
             // text.css caps the name at 320px and ends it with an ellipsis
             headingNameWidth = lesser<LONG>(name.cx, css(320));
@@ -473,6 +532,54 @@ public:
         RECT bar = {0, 0, client.right, barHeight()};
         COLORREF rule = ruleColor, tint = draw::mix(background, foreground, 0.05);
         COLORREF boxBorder = draw::mix(background, foreground, 0.18);
+        // the labels go through the painter's DirectWrite: GDI text here drew a stray box at 100% after a heading change,
+        // whatever the string, flags or font object (#862), and GDI only draws where Direct2D is missing
+        struct Label {
+            HFONT font;
+            COLORREF color;
+            const wchar_t *text;
+            RECT rect;
+            UINT format;
+        };
+        Label labels[12];
+        int count = 0;
+        auto add = [&](HFONT font, COLORREF color, const wchar_t *text, const RECT &rect, UINT format) {
+            if (count < 12 && font && text && text[0]) {
+                labels[count++] = {font, color, text, rect, format | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX};
+            }
+        };
+        if (!markdown) add(barFont, foreground, wrapped ? L"Wrap: on" : L"Wrap: off", buttons[kWrap], DT_CENTER);
+        if (expandCaption[0]) add(barFont, foreground, expandCaption, buttons[kExpand], DT_CENTER);
+        if (enabled(kHeadings)) {
+            const RECT &button = buttons[kHeadings];
+            RECT name = {button.left + css(9), button.top, button.left + css(9) + headingNameWidth, button.bottom};
+            add(barFont, foreground, headingName, name, DT_LEFT | DT_END_ELLIPSIS);
+            RECT place = {name.right + css(6), button.top, name.right + css(6) + headingPlaceWidth, button.bottom};
+            add(countFont, gutterColor, headingPlace, place, DT_LEFT);
+            int chevron = css(10);
+            RECT down = {place.right + css(6), (button.top + button.bottom - chevron) / 2, place.right + css(6) + chevron,
+                         (button.top + button.bottom + chevron) / 2 + 1};
+            add(draw::glyphs(window, chevron), foreground, L"\xE70D", down, DT_CENTER);
+        }
+        if (log) {
+            // text.css: a paused log's button takes color 11
+            add(barFont, following ? foreground : amber, followCaption(), buttons[kFollow], DT_CENTER);
+            if (notes[0]) add(barFont, gutterColor, notes, notesRect, DT_LEFT);
+        }
+        int icon = css(12), middle = (box.top + box.bottom) / 2;
+        HFONT glyphs = draw::glyphs(window, icon);
+        RECT magnifier = {box.left + css(11), middle - icon / 2, box.left + css(11) + icon, middle + icon / 2 + 1};
+        add(glyphs, draw::mix(background, foreground, 0.7), L"\xE721", magnifier, DT_CENTER);
+        RECT tally = {box.left + css(11) + icon + css(8) + css(120) + css(8), box.top, 0, box.bottom};
+        tally.right = tally.left + css(76);
+        add(countFont, draw::mix(background, foreground, 0.7), counter, tally, DT_RIGHT | DT_END_ELLIPSIS);
+        const wchar_t *codes[] = {nullptr, L"\xE70E", L"\xE70D", L"\xE711"};
+        const int searchButtons[] = {kPrevious, kNext, kClose};
+        for (int button : searchButtons) {
+            double share = enabled(button) ? (hot == button ? 1.0 : 0.8) : 0.32;
+            add(glyphs, draw::mix(background, foreground, share), codes[button], buttons[button], DT_CENTER);
+        }
+        bool drawn[12] = {};
         {
             draw::Painter painter(dc, bar);
             painter.fill(bar, background);
@@ -482,48 +589,18 @@ public:
             if (expandCaption[0]) painter.round(buttons[kExpand], static_cast<float>(css(4)), tint, rule, 1);
             if (enabled(kHeadings)) painter.round(buttons[kHeadings], static_cast<float>(css(4)), tint, rule, 1);
             painter.round(box, static_cast<float>(css(8)), background, boxBorder, 1);
+            for (int at = 0; at < count; at++) {
+                const Label &label = labels[at];
+                IDWriteTextLayout *layout = barLayout(label.font, label.text, static_cast<float>(label.rect.right - label.rect.left),
+                                                      static_cast<float>(label.rect.bottom - label.rect.top), label.format);
+                if (!layout) continue;
+                drawn[at] = painter.text(layout, static_cast<float>(label.rect.left), static_cast<float>(label.rect.top), label.color);
+                layout->Release();
+            }
             painter.end();
         }
-        if (!markdown) {
-            draw::label(dc, barFont, foreground, wrapped ? L"Wrap: on" : L"Wrap: off", buttons[kWrap],
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        }
-        if (expandCaption[0]) {
-            draw::label(dc, barFont, foreground, expandCaption, buttons[kExpand], DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        }
-        if (enabled(kHeadings)) {
-            const RECT &button = buttons[kHeadings];
-            RECT name = {button.left + css(9), button.top, button.left + css(9) + headingNameWidth, button.bottom};
-            draw::label(dc, barFont, foreground, headingName, name, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-            RECT place = {name.right + css(6), button.top, name.right + css(6) + headingPlaceWidth, button.bottom};
-            draw::label(dc, countFont, gutterColor, headingPlace, place, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            int chevron = css(10);
-            RECT down = {place.right + css(6), (button.top + button.bottom - chevron) / 2, place.right + css(6) + chevron,
-                         (button.top + button.bottom + chevron) / 2 + 1};
-            draw::label(dc, draw::glyphs(window, chevron), foreground, L"\xE70D", down, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        }
-        if (log) {
-            // text.css: a paused log's button takes color 11
-            draw::label(dc, barFont, following ? foreground : amber, followCaption(), buttons[kFollow],
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            if (notes[0]) {
-                draw::label(dc, barFont, gutterColor, notes, notesRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-            }
-        }
-        int icon = css(12), middle = (box.top + box.bottom) / 2;
-        HFONT glyphs = draw::glyphs(window, icon);
-        RECT magnifier = {box.left + css(11), middle - icon / 2, box.left + css(11) + icon, middle + icon / 2 + 1};
-        draw::label(dc, glyphs, draw::mix(background, foreground, 0.7), L"\xE721", magnifier, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        RECT count = {box.left + css(11) + icon + css(8) + css(120) + css(8), box.top, 0, box.bottom};
-        count.right = count.left + css(76);
-        draw::label(dc, countFont, draw::mix(background, foreground, 0.7), counter, count,
-                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-        const wchar_t *codes[] = {nullptr, L"\xE70E", L"\xE70D", L"\xE711"};
-        const int searchButtons[] = {kPrevious, kNext, kClose};
-        for (int button : searchButtons) {
-            double share = enabled(button) ? (hot == button ? 1.0 : 0.8) : 0.32;
-            draw::label(dc, glyphs, draw::mix(background, foreground, share), codes[button], buttons[button],
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        for (int at = 0; at < count; at++) {
+            if (!drawn[at]) draw::label(dc, labels[at].font, labels[at].color, labels[at].text, labels[at].rect, labels[at].format);
         }
     }
 
