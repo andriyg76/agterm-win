@@ -73,8 +73,9 @@ public struct ControlDispatcher {
         case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen,
              .zmxRelay:
             return await dispatchZmxCommand(request)
-        case .logLevel:
-            // agterm-win and agterm-server answer it before dispatch, for their own logs
+        case .logLevel, .serverClients, .serverStop:
+            // agterm-win and agterm-server answer log.level before dispatch, for their own logs; agterm-server alone
+            // answers server.clients and server.stop
             return ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue))
         case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelHeight,
                 .sidebarPanelAttach:

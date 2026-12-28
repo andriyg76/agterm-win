@@ -104,7 +104,12 @@ applies.
 
 **A Windows host or container.** Install agterm-server there by hand from the release's
 `agterm-server-<version>-agw-windows-<arch>.zip`: unpack it into `%USERPROFILE%\.local\lib\agterm-server.new` and run
-its `agterm-server.exe install`, which moves it into `.local\lib\agterm-server` and starts it. agterm reaches it only
+its `agterm-server.exe install`, which moves it into `.local\lib\agterm-server` and starts it. On a PC someone signs
+in to, install also starts the server's notification-area icon (`agterm-server-tray.exe`), which shows its state, starts,
+stops and restarts it, lists who is connected and pairs phones; `install --no-icon` leaves it out, and an install over ssh
+leaves it to the next sign-in. `agterm-server.exe autostart --off` (or `--on`) turns its start at sign-in off or on,
+as the icon's switch does. `agterm-server.exe uninstall` removes it again, keeping its state, its sessions'
+programs and the phones. agterm reaches it only
 through its `agterm-sh.exe -c {cmd}`. On a PC over ssh, that PC's sshd takes `agterm-sh.exe` as its DefaultShell (the
 iPhone setup on the site shows the two registry values) and an `ssh` record works as it is. A Windows container needs a
 `cmd` record, with the profile of the account `docker exec` runs as (`ContainerAdministrator` by default):

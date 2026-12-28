@@ -47,7 +47,7 @@ struct CatalogCommandsTests {
     @Test func catalogSubscribeSendsItsCommandAlone() throws {
         let subscribe = try Catalog.Subscribe.parse(["--socket", "/tmp/x.sock"])
 
-        #expect(subscribe.makeRequest() == ControlRequest(cmd: .catalogSubscribe))
+        #expect(subscribe.makeRequest(environment: [:]) == ControlRequest(cmd: .catalogSubscribe))
         #expect(subscribe.options.socketPath() == "/tmp/x.sock")
     }
 

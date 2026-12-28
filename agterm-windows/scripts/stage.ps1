@@ -56,7 +56,11 @@ if ($current -and $env:GITHUB_ACTIONS -ne "true") {
     # the commit names the server only when the files it is built from are committed: an edit to them builds it again
     $inputs = @(":/agtermCore", ":/scripts", ":/agterm/Resources/agent-status", ":/plugins/agterm/skills", ":/agterm-windows/agterm-sh",
         ":/agterm-windows/Resources/agent-status", ":/agterm-windows/scripts/package-server.ps1",
-        ":/agterm-windows/scripts/swift-build-static.ps1", ":/agterm-windows/scripts/build-agterm-sh.ps1", ":/agterm-windows/scripts/fetch-zmx.ps1")
+        ":/agterm-windows/scripts/swift-build-static.ps1", ":/agterm-windows/scripts/build-agterm-sh.ps1", ":/agterm-windows/scripts/fetch-zmx.ps1",
+        # agterm-server-tray (#948) and what it is built from
+        ":/agterm-windows/scripts/fetch-ghostty-vt.ps1", ":/agterm-windows/scripts/fetch-webview2.ps1", ":/agterm-windows/Package.swift",
+        ":/agterm-windows/Resources/server-tray", ":/agterm-windows/Resources/agterm.res", ":/agterm-windows/Sources/agterm-server-tray",
+        ":/agterm-windows/Sources/AgtermWinUI", ":/agterm-windows/Sources/AgtermWinKit", ":/agterm-windows/Sources/NativeShim")
     if (git -C $root status --porcelain -- @inputs 2>$null) {
         # the version format has no mark for an uncommitted tree: a host already running this version keeps its server
         Write-Warning ("the agterm-server sources have uncommitted changes; building the server again, still named after $commit, " +

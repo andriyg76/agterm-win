@@ -22,7 +22,7 @@ public enum ServerCommandPolicy {
         .sessionFlag, .sessionSnooze, .sessionUnsnooze, .sessionTint, .workspaceFlag, .workspaceTint, .sessionDuplicate,
         .sessionRestart, .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .zmxKill, .zmxKillPane, .zmxPrune,
         .recentList, .recentOpen, .recentClear, .questionAnswer, .questionPresence, .sessionRestore, .restoreCapture, .restoreClear,
-        .debugCounters, .logLevel, .agentHook,
+        .debugCounters, .logLevel, .agentHook, .serverClients, .serverStop,
         .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater,
     ]
 

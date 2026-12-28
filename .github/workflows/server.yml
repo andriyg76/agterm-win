@@ -202,7 +202,10 @@ jobs:
             scripts/fetch-zmx-linux.sh scripts/terminfo .github/workflows/server.yml agterm-windows/VERSION \
             agterm-windows/Resources/agent-status agterm-windows/agterm-sh agterm-windows/scripts/package-server.ps1 \
             agterm-windows/scripts/swift-build-static.ps1 agterm-windows/scripts/build-agterm-sh.ps1 \
-            agterm-windows/scripts/fetch-zmx.ps1 | sha256sum | cut -c1-32)
+            agterm-windows/scripts/fetch-zmx.ps1 agterm-windows/scripts/fetch-ghostty-vt.ps1 agterm-windows/scripts/fetch-webview2.ps1 \
+            agterm-windows/Package.swift agterm-windows/Resources/server-tray agterm-windows/Resources/agterm.res \
+            agterm-windows/Sources/agterm-server-tray agterm-windows/Sources/AgtermWinUI agterm-windows/Sources/AgtermWinKit \
+            agterm-windows/Sources/NativeShim | sha256sum | cut -c1-32)
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - name: Reuse a package of the same inputs
         id: reuse

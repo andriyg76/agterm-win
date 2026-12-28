@@ -1,4 +1,5 @@
 import AgtermWinKit
+import AgtermWinUI
 import Foundation
 import NativeShim
 import WinSDK
@@ -976,21 +977,7 @@ final class NativeTerminal {
     /// writeClipboard puts NUL-terminated UTF-16 `text` on the clipboard as its only content. A `concealed` text, such
     /// as a pairing code's key, is kept out of Windows' clipboard history and cloud sync.
     static func writeClipboard(_ text: [UInt16], owner: HWND?, concealed: Bool = false) {
-        guard OpenClipboard(owner) else { return }
-        defer { CloseClipboard() }
-        EmptyClipboard()
-        guard let memory = GlobalAlloc(UINT(GMEM_MOVEABLE), SIZE_T(text.count * 2)), let pointer = GlobalLock(memory) else { return }
-        text.withUnsafeBytes { pointer.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
-        GlobalUnlock(memory)
-        SetClipboardData(UINT(CF_UNICODETEXT), memory)
-        guard concealed else { return }
-        for format in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
-            guard let flag = GlobalAlloc(UINT(GMEM_MOVEABLE), SIZE_T(MemoryLayout<DWORD>.size)), let value = GlobalLock(flag) else { continue }
-            value.storeBytes(of: DWORD(0), as: DWORD.self)
-            GlobalUnlock(flag)
-            SetClipboardData(RegisterClipboardFormatW(Array(format.utf16) + [0]), flag)
-        }
-        SetClipboardData(RegisterClipboardFormatW(Array("ExcludeClipboardContentFromMonitorProcessing".utf16) + [0]), GlobalAlloc(UINT(GMEM_MOVEABLE), 1))
+        Clipboard.write(text, owner: owner, concealed: concealed)
     }
 
     private enum Shortcut {

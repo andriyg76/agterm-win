@@ -69,6 +69,23 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
 
     func catalogViewersChanged() { activityPublisher.publish() }
 
+    /// clients is `server.clients`' list: the catalog and presentation streams viewers hold now, past their hello, by ssh
+    /// connection, then by address and device. A viewer gone silent goes with its streams, within the hubs' 30 s stale timeout
+    /// after a 10 s heartbeat's unanswered ping.
+    func clients() -> [ControlServerClient] {
+        let catalogs = catalogStreams.filter(\.subscribed).map {
+            ControlServerClient.Stream(peer: $0.peer, device: nil, session: nil, since: $0.openedAt)
+        }
+        let presentations = presentationStreams.filter(\.subscribed).map {
+            ControlServerClient.Stream(peer: $0.peer, device: $0.device?.rawValue, session: $0.session, since: $0.openedAt)
+        }
+        return ControlServerClient.group(connectionKinds.apply(catalogs + presentations))
+    }
+
+    /// connectionKinds keeps a phone's device for its ssh connection between `clients` calls (the icon's window asks
+    /// every 2 s), so the phone stays an iPhone after it leaves its session.
+    private var connectionKinds = ControlServerClient.ConnectionKinds()
+
     /// refreshCatalogs publishes what a served command or an observed pane changed.
     func refreshCatalogs() {
         catalogHub.refresh()
@@ -284,18 +301,19 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         switch request.cmd {
         case .zmxPresent:
             guard written, response.ok, let session = response.result?.id.flatMap(UUID.init(uuidString:)) else { return false }
-            adoptPresentationStream(descriptor: conn, session: session)
+            adoptPresentationStream(descriptor: conn, session: session, peer: request.args?.peer)
         case .catalogSubscribe:
             guard written, response.ok else { return false }
+            let peer = request.args?.peer
             guard let freshListing else {
-                adoptCatalogStream(descriptor: conn)
+                adoptCatalogStream(descriptor: conn, peer: peer)
                 break
             }
             let limit = freshListingLimit
             Task(priority: .high) { [weak self] in
                 await Self.within(limit, freshListing)
                 guard let self, !self.stopped else { return UnixSocket.closeSocket(conn) }
-                adoptCatalogStream(descriptor: conn)
+                adoptCatalogStream(descriptor: conn, peer: peer)
             }
         case .sessionOverlayJobRun:
             guard response.ok, let job = response.result?.id else { return false }

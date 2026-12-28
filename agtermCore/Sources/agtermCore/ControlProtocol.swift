@@ -170,6 +170,11 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// browserProfile says whether a page opened by `--url` keeps the saved store, as `--persistent` does; fork delta.
     case browserProfile = "browser.profile"
     case serverUpdates = "server.updates"
+    /// serverClients lists the viewers connected to the agterm-server that answers, grouped by where their ssh came from.
+    case serverClients = "server.clients"
+    /// serverStop stops the agterm-server that answers, as a console stop or SIGTERM does: it saves and lets go of the state
+    /// directory, and the panes' zmx daemons keep running for its next start.
+    case serverStop = "server.stop"
     case configReload = "config.reload"
     case themeSet = "theme.set"
     case themeList = "theme.list"
@@ -291,6 +296,10 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// hidden split and `session.split` leave the focus alone.
     public var attachPending: Bool?
     public var relay: ControlRelayRequest?
+    /// peer is the ssh connection that runs a stream's agtermctl (`SSH_CONNECTION`'s client address and port), set on the
+    /// opening request of `catalog.subscribe` and `zmx.present`; agterm-server groups and shows it in `server.clients` and
+    /// trusts it for nothing.
+    public var peer: String?
     /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it, and on
     /// agterm for Windows how long `window.remote.open` waits for the host before it gives up.
     public var timeout: Double?

@@ -6,7 +6,7 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, Recreate.self, ServerUpdates.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, Recreate.self, ServerUpdates.self, ServerClients.self, ServerStop.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(

@@ -100,6 +100,29 @@ public enum ServerWindowsInstall {
     }
 
     public static let deleteRunValueArguments = ["delete", runKey, "/v", runValueName, "/f"]
+    /// trayRunValueName is the tray icon's own logon start, the user's like the server's Run value (#948).
+    public static let trayRunValueName = "agterm-server-tray"
+    public static let deleteTrayRunValueArguments = ["delete", runKey, "/v", trayRunValueName, "/f"]
+    /// trayExecutable is the tray icon's program beside agterm-server.exe.
+    public static let trayExecutable = "agterm-server-tray.exe"
+
+    public static func addTrayRunValueArguments(_ layout: Layout) -> [String] {
+        ["add", runKey, "/v", trayRunValueName, "/t", "REG_SZ", "/d", "\"\(layout.lib)\\\(trayExecutable)\"", "/f"]
+    }
+
+    /// showsIcon is whether install starts the tray icon at logon: as `--icon` or `--no-icon` asks, else as before, so an
+    /// update keeps a choice the user made. A first install of a build with the icon shows it; an install that had the icon
+    /// keeps it while its Run value is there.
+    public static func showsIcon(asked: Bool?, hadIcon: Bool, runValue: Bool) -> Bool {
+        asked ?? (!hadIcon || runValue)
+    }
+
+    /// isInside is whether `path` is `folder` or under it, as Windows compares paths.
+    public static func isInside(_ path: String, _ folder: String) -> Bool {
+        let path = windowsPath(path).lowercased(), folder = windowsPath(folder).lowercased()
+        let trimmed = folder.hasSuffix("\\") ? String(folder.dropLast()) : folder
+        return path == trimmed || path.hasPrefix(trimmed + "\\")
+    }
 
     /// retiredName is where a file still in use goes: Windows renames a running exe but does not delete it.
     public static func retiredName(_ path: String, stamp: String) -> String { "\(path).old-\(stamp)" }

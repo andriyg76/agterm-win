@@ -24,13 +24,18 @@ public final class ServerControlSocket: @unchecked Sendable {
     private let path: String
     private let handler: Handler
     private let adopter: Adopter?
+    /// replied runs on the accept thread after each reply is written, before the next connection: `server.stop` stops
+    /// there, so its caller has the answer before the socket goes.
+    private let replied: (@Sendable (ControlRequest, ControlResponse) -> Void)?
     private let lock = NSLock()
     private var loop: ControlAcceptLoop?
 
-    public init(path: String, handler: @escaping Handler, adopter: Adopter? = nil) {
+    public init(path: String, handler: @escaping Handler, adopter: Adopter? = nil,
+                replied: (@Sendable (ControlRequest, ControlResponse) -> Void)? = nil) {
         self.path = path
         self.handler = handler
         self.adopter = adopter
+        self.replied = replied
     }
 
     /// start binds the socket, mode 0600, and starts accepting. The caller holds the state-directory lock, which
@@ -43,9 +48,9 @@ public final class ServerControlSocket: @unchecked Sendable {
             throw UnixSocket.Failure.system("accept loop setup failed")
         }
         lock.withLock { self.loop = loop }
-        let handler = handler, adopter = adopter
+        let handler = handler, adopter = adopter, replied = replied
         let thread = Thread {
-            while let conn = loop.next() { Self.serve(conn, handler: handler, adopter: adopter) }
+            while let conn = loop.next() { Self.serve(conn, handler: handler, adopter: adopter, replied: replied) }
             loop.finish()
         }
         thread.name = "agterm-server.control.accept"
@@ -63,7 +68,8 @@ public final class ServerControlSocket: @unchecked Sendable {
         try? FileManager.default.removeItem(atPath: path)
     }
 
-    static func serve(_ conn: Int32, handler: @escaping Handler, adopter: Adopter? = nil) {
+    static func serve(_ conn: Int32, handler: @escaping Handler, adopter: Adopter? = nil,
+                      replied: (@Sendable (ControlRequest, ControlResponse) -> Void)? = nil) {
         var handedOff = false
         defer { if !handedOff { UnixSocket.closeSocket(conn) } }
         #if canImport(Darwin)
@@ -111,6 +117,7 @@ public final class ServerControlSocket: @unchecked Sendable {
         let written = write(conn, response)
         PerfCounters.record(.controlReply, since: replying)
         if streamingCommands.contains(request.cmd), let adopter { handedOff = adopter(conn, request, response, written) }
+        replied?(request, response)
     }
 
     /// readLine reads up to the first newline; nil on EOF before any byte, a read error, the size cap or the

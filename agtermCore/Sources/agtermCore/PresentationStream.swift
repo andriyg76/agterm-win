@@ -47,13 +47,17 @@ public final class PresentationStream: PresentationSink {
     static let inboundLimit = 64
 
     public let session: UUID
+    /// peer is the `peer` the opening request named, for `server.clients`; openedAt is when the stream was adopted.
+    public let peer: String?
+    public let openedAt = Date()
     private let owner: ControlStreamOwner
     private weak var host: (any PresentationStreamHost)?
     private var subscriber: PresentationHub.SubscriberID?
     private var finishing = false
 
-    init(session: UUID, owner: ControlStreamOwner, host: any PresentationStreamHost) {
+    init(session: UUID, peer: String? = nil, owner: ControlStreamOwner, host: any PresentationStreamHost) {
         self.session = session
+        self.peer = peer
         self.owner = owner
         self.host = host
     }
@@ -70,6 +74,12 @@ public final class PresentationStream: PresentationSink {
     }
 
     public var subscribed: Bool { subscriber != nil }
+
+    /// device is what this viewer's hello said it is, nil for a Mac's viewer or before its hello.
+    public var device: PresentationDevice? {
+        guard let subscriber, let host else { return nil }
+        return host.presentationHub.device(owner: subscriber.generation)
+    }
 
     public func close(_ reason: PresentationHub.CloseReason) {
         presentationLog.notice("closing the presentation stream of \(session): \(reason)")
@@ -135,9 +145,9 @@ public final class PresentationStream: PresentationSink {
 extension PresentationStreamHost {
     /// adoptPresentationStream takes over a connection whose `zmx.present` was just answered ok. It returns at once;
     /// the owner's threads do the I/O from here.
-    public func adoptPresentationStream(descriptor: Int32, session: UUID) {
+    public func adoptPresentationStream(descriptor: Int32, session: UUID, peer: String? = nil) {
         let owner = ControlStreamOwner(descriptor: descriptor, limits: PresentationStream.limits)
-        let stream = PresentationStream(session: session, owner: owner, host: self)
+        let stream = PresentationStream(session: session, peer: peer, owner: owner, host: self)
         presentationStreams.append(stream)
         prepareForPresentationStream()
         startPresentationHeartbeat()

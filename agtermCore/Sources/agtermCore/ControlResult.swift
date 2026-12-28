@@ -146,6 +146,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     /// insert is `unconfirmed` on an `insert` refusal sent after `insertText:` when delivery could not be
     /// confirmed: the field may have changed. `unsubmitted`: the field holds the text and Return was not pressed.
     public var insert: String?
+    /// clients are the viewers `server.clients` lists, oldest first.
+    public var clients: [ControlServerClient]?
     /// review is the review a `review.*` command opened, changed or read.
     public var review: ControlReview?
 
