@@ -25,6 +25,9 @@ final class WebOverlayPage: OverlayPage {
     var onReload: (() -> Void)?
     /// onFailureReload takes the failure card's Reload (`showFailure`).
     var onFailureReload: (() -> Void)?
+    /// textFailure is why a text or markdown page's controller could not read its file, nil once it reads it: the page
+    /// reads failed meanwhile, and a Reload may still show the file (NativeTextPage.failure)
+    var textFailure: String?
     /// onFind takes Ctrl+F pressed in the page (`PageEscapeKeys.findMessage`).
     var onFind: (() -> Void)?
     private var findInPage = false
@@ -437,24 +440,28 @@ final class WebOverlayPage: OverlayPage {
     func showFailure(_ error: String?) {
         guard let page else { return }
         guard let error else { return nt_page_failure_card(page, nil, nil, nil, 0, 0) }
-        let theme = theme ?? PageTheme.theme(NativeTerminal.theme)
-        let color = { (hex: String, fallback: UInt32) in UInt32(hex.dropFirst(), radix: 16) ?? fallback }
-        let background = color(theme.background, theme.dark ? 0x1E1E1E : 0xFFFFFF)
-        let foreground = color(theme.foreground, theme.dark ? 0xFFFFFF : 0x1A1A1A)
-        let reason = error.prefix(1).uppercased() + error.dropFirst()
-        let title = Self.nullTerminatedUTF16("The page could not be loaded"), detail = Self.nullTerminatedUTF16(reason),
-            button = Self.nullTerminatedUTF16("Reload")
+        let look = Self.failureCard(error, theme: theme ?? PageTheme.theme(NativeTerminal.theme))
+        let title = Self.nullTerminatedUTF16(look.title), detail = Self.nullTerminatedUTF16(look.detail),
+            button = Self.nullTerminatedUTF16(look.button)
         title.withUnsafeBufferPointer { title in
             detail.withUnsafeBufferPointer { detail in
                 button.withUnsafeBufferPointer { button in
-                    nt_page_failure_card(page, title.baseAddress, detail.baseAddress, button.baseAddress, foreground, background)
+                    nt_page_failure_card(page, title.baseAddress, detail.baseAddress, button.baseAddress, look.foreground, look.background)
                 }
             }
         }
     }
 
+    /// failureCard is what the failure card says for `error`, and its colors in `theme`, whichever renderer shows it.
+    static func failureCard(_ error: String, theme: HtmlOverlayTheme)
+        -> (title: String, detail: String, button: String, foreground: UInt32, background: UInt32) {
+        let color = { (hex: String, fallback: UInt32) in UInt32(hex.dropFirst(), radix: 16) ?? fallback }
+        return ("The page could not be loaded", error.prefix(1).uppercased() + error.dropFirst(), "Reload",
+                color(theme.foreground, theme.dark ? 0xFFFFFF : 0x1A1A1A), color(theme.background, theme.dark ? 0x1E1E1E : 0xFFFFFF))
+    }
+
     func loadState() -> HtmlLoadState {
-        guard let page else { return .failed }
+        guard let page, textFailure == nil else { return .failed }
         switch nt_page_state(page) {
         case 1: return .loaded
         case 0: return .loading
@@ -484,6 +491,7 @@ final class WebOverlayPage: OverlayPage {
 
     func loadError() -> String? {
         guard let page else { return "the page view could not be created" }
+        if let textFailure { return textFailure }
         guard nt_page_state(page) == 2 else { return nil }
         return Self.text(page, nt_page_error)
     }

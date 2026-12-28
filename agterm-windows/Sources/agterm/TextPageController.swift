@@ -99,11 +99,12 @@ final class TextPageController: TextPageDriver {
                 switch await markdown() {
                 case .failure(let failure):
                     guard mine == generation, !stopped else { return }
-                    store.failHtmlOverlay(pageID, error: failure.description)
+                    page.textFailure = failure.description
                     onChange()
                     return
                 case .success(let content):
                     guard mine == generation, !stopped else { return }
+                    page.textFailure = nil
                     builtMarkdown = content
                     built = content
                 }
@@ -130,11 +131,12 @@ final class TextPageController: TextPageDriver {
             switch await readText() {
             case .failure(let failure):
                 guard mine == generation, !stopped else { return }
-                store.failHtmlOverlay(pageID, error: failure.description)
+                page.textFailure = failure.description
                 onChange()
                 return
             case .success(let read):
                 guard mine == generation, !stopped else { return }
+                page.textFailure = nil
                 staticText = read
                 text = read
                 log = nil

@@ -3485,6 +3485,7 @@ final class NativeShell {
         }
         frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
         frame.web?.onFailureReload = { [weak self] in _ = self?.reloadPage(sessionID, current: true) }
+        frame.text?.onFailureReload = { [weak self] in _ = self?.reloadPage(sessionID, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
         var overlay = slot.page
@@ -4447,6 +4448,7 @@ final class NativeShell {
         guard message.message == UINT(WM_KEYDOWN) || message.message == UINT(WM_SYSKEYDOWN) else { return false }
         // a failed page's host holds the keyboard for the page's session, whose chords it then runs
         let failedPage = nt_page_keys_are_off(UnsafeMutableRawPointer(message.hwnd)) != 0
+            || nt_page_card_holds_keys(UnsafeMutableRawPointer(message.hwnd)) != 0
         if message.message == UINT(WM_KEYDOWN), message.wParam == WPARAM(VK_F6), GetKeyState(VK_CONTROL) >= 0, GetKeyState(VK_SHIFT) >= 0,
            let shell = NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT))), shell.toggleOwnSidebarFocus() {
             return true
@@ -6560,6 +6562,7 @@ extension NativeShell: NativeControlHost {
         frame.page.onEscape = { [weak self, weak store] in self?.pageEscape(store?.escapeAction(pageID), page: pageID, session: id) }
         frame.page.onReload = { [weak self] in self?.windowCommand(.reloadPage) }
         frame.web?.onFailureReload = { [weak self] in _ = self?.reloadPage(id, current: true) }
+        frame.text?.onFailureReload = { [weak self] in _ = self?.reloadPage(id, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
         return frame

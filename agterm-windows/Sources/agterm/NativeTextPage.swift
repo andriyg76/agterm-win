@@ -22,6 +22,14 @@ final class NativeTextPage: OverlayPage {
     }
 
     private var handle: UnsafeMutableRawPointer?
+    /// card is the failure card's window, made the first time the page fails (`fail`)
+    private var card: UnsafeMutableRawPointer?
+    private var placed: (x: Int32, y: Int32, width: Int32, height: Int32) = (0, 0, 1, 1)
+    /// failure is why the controller could not show the page's file, nil while it shows one; the page reads failed and
+    /// shows the failure card meanwhile, and a Reload that reads the file takes both away
+    private(set) var failure: String?
+    /// onFailureReload runs the card's Reload
+    var onFailureReload: (() -> Void)?
     private let events = Events()
     let usesSavedStore = false
     /// controller reads the page's file and drives it.
@@ -166,6 +174,7 @@ final class NativeTextPage: OverlayPage {
     func applyTheme(_ theme: HtmlOverlayTheme) -> Bool {
         guard theme != self.theme else { return false }
         self.theme = theme
+        showCard()
         restyle()
         if markdown {
             onTheme?()
@@ -272,14 +281,53 @@ final class NativeTextPage: OverlayPage {
     }
 
     func move(x: Int32, y: Int32, width: Int32, height: Int32) {
+        placed = (x, y, width, height)
         if let handle { nt_text_move(handle, x, y, width, height) }
+        if let card { nt_page_card_move(card, x, y, width, height) }
     }
 
     func focus() {
+        if let card, nt_page_card_shown(card) != 0 { return nt_page_card_focus(card) }
         if let handle { nt_text_focus(handle) }
     }
 
-    var holdsFocus: Bool { handle.map { nt_text_focused($0) != 0 } ?? false }
+    var holdsFocus: Bool {
+        if let card, nt_page_card_shown(card) != 0 { return GetFocus() == HWND(card.assumingMemoryBound(to: HWND__.self)) }
+        return handle.map { nt_text_focused($0) != 0 } ?? false
+    }
+
+    /// fail puts the failure card up over the page with `reason`, or takes it down for nil; the card keeps the keys while
+    /// the page had them, as a failed WebView2 page's host does.
+    func fail(_ reason: String?) {
+        guard reason != failure else { return }
+        let had = holdsFocus
+        failure = reason
+        if reason != nil, card == nil, let owner {
+            let context = Unmanaged.passUnretained(events).toOpaque()
+            card = nt_page_card_create(UnsafeMutableRawPointer(owner), { context, event in
+                guard let context else { return }
+                let events = Unmanaged<Events>.fromOpaque(context).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    switch event {
+                    case NT_PAGE_CARD_RELOAD: events.page?.onFailureReload?()
+                    case NT_PAGE_CARD_ESCAPE: events.page?.onEscape?()
+                    default: break
+                    }
+                }
+            }, context)
+            if let card { nt_page_card_move(card, placed.x, placed.y, placed.width, placed.height) }
+        }
+        showCard()
+        if had { focus() }
+    }
+
+    private func showCard() {
+        guard let card else { return }
+        guard let failure else { return nt_page_card_show(card, nil, nil, nil, 0, 0) }
+        let look = WebOverlayPage.failureCard(failure, theme: currentTheme)
+        let title = Array(look.title.utf16) + [0], detail = Array(look.detail.utf16) + [0], button = Array(look.button.utf16) + [0]
+        nt_page_card_show(card, title, detail, button, look.foreground, look.background)
+    }
 
     func keysOff(_ off: Bool) { keysOff = off }
 
@@ -500,14 +548,17 @@ final class NativeTextPage: OverlayPage {
 
     /// topOffset is the UTF-16 offset of the first character in view.
     var topOffset: Int { handle.map { Int(nt_text_top($0)) } ?? 0 }
-    func loadState() -> HtmlLoadState { handle == nil ? .failed : shown ? .loaded : .loading }
+    func loadState() -> HtmlLoadState { handle == nil || failure != nil ? .failed : shown ? .loaded : .loading }
     func documentTitle() -> String? { nil }
-    func loadError() -> String? { handle == nil ? "the text view could not be created" : nil }
+    func loadError() -> String? { handle == nil ? "the text view could not be created" : failure }
     func address() -> URL? { nil }
     func go(back: Bool) -> Bool { false }
     func reload() {}
 
     func close() {
+        if let card { nt_page_card_destroy(card) }
+        card = nil
+        onFailureReload = nil
         highlighting?.cancel()
         highlighting = nil
         highlightingFor = nil
