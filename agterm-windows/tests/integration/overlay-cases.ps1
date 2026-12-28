@@ -384,7 +384,8 @@ $shellCases["overlay-local-markdown"] = {
     $png = [Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC")
     [IO.File]::WriteAllBytes((Join-Path $Shell.Dir "dot.png"), $png)
     Set-Content -Path $notes -Encoding utf8 -Value @(
-        "# Release notes", "", "- **tests:** 412 passed", "- ``code`` and a [link](https://agterm.com)", "",
+        "# Release notes", "", "## Tests", "", "- **tests:** 412 passed", "- ``code`` and a [link](https://agterm.com)", "",
+        "### Counts", "",
         "| kind | count |", "| --- | --- |", "| text | 3 |", "", '```swift', 'let answer = 42', '```', "", "![dot](dot.png)")
     $failures = @()
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $notes, "--target", $id)

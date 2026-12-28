@@ -342,7 +342,7 @@ public:
     // a markdown page's links (HYPERLINK fields) and inline code (MarkdownRTF spaces it by one twip), as start and end
     // pairs in document order: RichEdit fills a highlight to the whole line, so the page draws code's tint itself
     Buffer<LONG> linkRanges, codeRanges;
-    // the paragraphs MarkdownRTF marks: a heading (its style for UI Automation, an h1 or h2's rule), and what page.css
+    // the paragraphs MarkdownRTF marks: a heading (its style for UI Automation), and what page.css
     // draws round a paragraph and RichEdit does not, a quote's bar, an hr, a code block's tint
     enum class Decor { heading, quote, line, code };
     struct Block {
@@ -1101,9 +1101,8 @@ public:
         return css(points * 96 / 72 / kMarkdownUnit);
     }
 
-    // paintBlocks draws the blocks' decoration under the text: page.css's h1/h2 rule a hairline below the heading's space
-    // after, a quote's 3px bar 18px left of its text, an hr's hairline, a code block's tint 14px round its text and 10px
-    // above and below it
+    // paintBlocks draws the blocks' decoration under the text: a quote's 3px bar 18px left of its text, an hr's
+    // hairline, a code block's tint 14px round its text and 10px above and below it
     void paintBlocks(HDC dc, const RECT &client) {
         if (!markdown || blocks.empty() || !document) return;
         LONG first = offsetAt(gutterWidth + 1, top() + 1), last = offsetAt(client.right - 1, client.bottom - 1);
@@ -1119,12 +1118,8 @@ public:
             // a line's top is its paragraph's, above the space before: page.css starts a bar or a tint at the text
             head.y += spacing(block.start, false);
             switch (block.kind) {
-            case Decor::heading: {
-                if (block.level > 2) break;
-                int y = foot.y + spacing(closing, true);
-                painter.fill({text.left, y, text.right, y + greater(css(1), 1)}, decorRule);
+            case Decor::heading:
                 break;
-            }
             case Decor::quote:
                 painter.fill({head.x - css(18), head.y, head.x - css(15), foot.y}, accentColor);
                 break;
