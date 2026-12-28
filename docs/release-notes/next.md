@@ -14,6 +14,12 @@
   --no-icon` leaves it out, and `agterm-server uninstall` now removes the server for this user, keeping its state and
   the phones.
 
+- **Reviews on Windows.** `agtermctl review open` shows a document, a diff or a rendered HTML page to comment on, in a
+  session on this PC, as on a Mac: notes on lines, the agent's question cards, Contents, Later, Submit and Cancel, with
+  the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note.
+  Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A
+  session of an agterm-server or another host refuses `review open` for now.
+
 - **Text, log and markdown pages open at once, without a browser** (#862). A source file, a config or a log (`--text`,
   a clicked file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead
   of several seconds, and code is colored as you look at it. The bar, keys, Find, Wrap, Follow and Columns stay as they
