@@ -360,8 +360,17 @@ struct GitDiff: CustomStringConvertible {
             let output = try FileHandle(forWritingTo: file)
             defer { try? output.close() }
             let errors = Pipe(), git = Process()
-            git.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            git.arguments = ["git"] + arguments
+            #if os(Windows)
+                // Windows has no env to find git on PATH
+                guard let tool = Self.windowsGit(ProcessInfo.processInfo.environment["Path"] ?? ProcessInfo.processInfo.environment["PATH"] ?? "") else {
+                    throw SocketClientError("git is not on PATH")
+                }
+                git.executableURL = URL(fileURLWithPath: tool)
+                git.arguments = arguments
+            #else
+                git.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                git.arguments = ["git"] + arguments
+            #endif
             git.standardInput = FileHandle.nullDevice
             git.standardOutput = output
             git.standardError = errors
@@ -377,6 +386,12 @@ struct GitDiff: CustomStringConvertible {
         }
         return file
     }
+
+    #if os(Windows)
+        private static func windowsGit(_ path: String) -> String? {
+            path.split(separator: ";").map { "\($0)\\git.exe" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        }
+    #endif
 
     private static func quoted(_ word: String) -> String {
         guard word.isEmpty || word.contains(where: { !($0.isASCII && ($0.isLetter || $0.isNumber)) && !"@%+=:,./-_".contains($0) }) else { return word }
