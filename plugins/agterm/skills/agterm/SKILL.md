@@ -755,7 +755,7 @@ with exit 2. `--no-block` returns an id for `ask result ID` or `ask cancel ID`; 
 match its owner. Tree exposes terminal asks on session nodes as `ask: {id, pane?}` and GUI asks as
 top-level `askPending`. See [reference.md](reference.md#ask) for result formats and command details.
 
-**review** (agterm-win: local sessions only): `review open FILE [--render] | --diff [REV] [-- PATH...]` shows a document, a diff or a rendered page for
+**review**: `review open FILE [--render] | --diff [REV] [-- PATH...]` shows a document, a diff or a rendered page for
 notes and answers, see [Asking for a review](#asking-for-a-review) · `review show|result ID` · `review note|answer ID ...` ·
 `review submit|cancel ID` · `review move ID --target SESSION` (show it over another session) · `review later ID`.
 
@@ -977,8 +977,7 @@ agtermctl sidebar projection delete mine          # forget it; deleting the show
 ## Asking for a review
 
 When the user should read something and comment on it (a plan, a draft, a diff, an HTML report), or when a question needs
-the text around it, open a review instead of asking in the terminal. On agterm-win it works in a
-session on that PC; a session of an agterm-server or another host refuses `review open`, so ask in the terminal there:
+the text around it, open a review instead of asking in the terminal; run `review open` where the file is:
 
 ```bash
 agtermctl review open plan.md --cards cards.json --wait     # exit 0 submitted, 2 cancelled, 1 error

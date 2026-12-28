@@ -15,10 +15,10 @@
   the phones.
 
 - **Reviews on Windows.** `agtermctl review open` shows a document, a diff or a rendered HTML page to comment on, in a
-  session on this PC, as on a Mac: notes on lines, the agent's question cards, Contents, Later, Submit and Cancel, with
-  the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note.
-  Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A
-  session of an agterm-server or another host refuses `review open` for now.
+  session on this PC or of an agterm-server, as on a Mac: notes on lines, the agent's question cards, Contents, Later, Submit and Cancel, with
+  the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note,
+  Ctrl+W and Esc step back. Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A server
+  session's review is opened on the server and outlives a dropped connection.
 
 - **Text, log and markdown pages open at once, without a browser** (#862). A source file, a config or a log (`--text`,
   a clicked file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead

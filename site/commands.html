@@ -4164,7 +4164,7 @@ agtermctl call keymap.run --args '{"name":"my-command"}'</pre>
               <a href="/docs#reviews" style="color: #b4cdf2">guide</a> shows what the user sees, and
               <a href="/docs#agtermctl-review" style="color: #b4cdf2">its reference part</a> the format of a cards file. An id may be a unique
               prefix. On a Mac that shows another host's review, a command naming that review goes to that host, until
-              agterm on this Mac quits. agterm for Windows shows reviews in its own sessions; on a session of an agterm-server or another host it refuses <code>review open</code> for now.
+              agterm on this Mac quits. agterm for Windows does the same for a session of an agterm-server; <code>review open</code> runs on the server, where the file is.
             </p>
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">

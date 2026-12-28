@@ -835,7 +835,7 @@ agtermctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-siz
           <!-- REVIEWS -->
           <section id="reviews">
 <h2>Reviews</h2>
-<p>A review shows you a document or a diff to read and comment on. You write notes on its lines, answer the questions pinned to them, and press Submit; your notes and answers go back to the agent or script that opened it. While it waits, the session is marked blocked, as for any question. On Windows a session on this PC shows reviews, with Ctrl for ⌘: Ctrl+Enter submits and saves a note, Ctrl-click opens a link; a session of an agterm-server or another host refuses <code>agtermctl review open</code> for now.</p>
+<p>A review shows you a document or a diff to read and comment on. You write notes on its lines, answer the questions pinned to them, and press Submit; your notes and answers go back to the agent or script that opened it. While it waits, the session is marked blocked, as for any question. On Windows a session on this PC shows reviews, with Ctrl for ⌘: Ctrl+Enter submits and saves a note, Ctrl-click opens a link. A session of an agterm-server shows the reviews its server opens; run <code>agtermctl review open</code> on the server, where the file is.</p>
 <p>An agent opens one with <code>agtermctl review open</code> (<a href="#agtermctl-review">agtermctl reference</a>). You can open one yourself the same way:</p>
 <pre class="bash"><code>agtermctl review open plan.md
 agtermctl review open --diff HEAD~1</code></pre>
