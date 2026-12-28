@@ -1461,6 +1461,18 @@ final class NativeShell {
     /// close box. It runs `then` with the answer. "Don't ask again" turns it off only on Quit or Close: Cancel confirmed
     /// nothing. A second request while the question is up waits for the same answer.
     func confirmClose(quitting: Bool = false, then: @escaping (Bool) -> Void) {
+        let reviews = ReviewClosing(windows: serverName == nil ? [windowID] : [])
+        guard !reviews.isNeeded else {
+            Task { [self] in
+                guard await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else { return then(false) }
+                confirmSessionsClose(quitting: quitting, then: then)
+            }
+            return
+        }
+        confirmSessionsClose(quitting: quitting, then: then)
+    }
+
+    private func confirmSessionsClose(quitting: Bool, then: @escaping (Bool) -> Void) {
         guard settings.general.asksBeforeQuit, zmx.decision.active != .live else { return then(true) }
         let ending = locals.filter { !$0.exited && !$0.allPanesBackedByZmx }.count
         let question = quitting ? NativeMenu.quitQuestion(runningLocalSessions: ending)
@@ -5832,6 +5844,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.reconnectTimer:
             shell.tickServerReconnects()
+            return 0
+        case UINT(WM_ENDSESSION) where wParam != 0:
+            // Windows ends the app without waiting, so the reviews are asked to save and nothing waits for them
+            if shell.serverName == nil { ReviewClosing(windows: [shell.windowID]).saveNow() }
             return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()
