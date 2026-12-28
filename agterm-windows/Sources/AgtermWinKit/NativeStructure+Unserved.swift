@@ -61,7 +61,7 @@ extension NativeStructure {
     public func windowList() -> ControlResponse { windows?.windowList() ?? unserved("windowList") }
     public func windowSelect(_ target: String?) async -> ControlResponse { windows?.windowSelect(target) ?? unserved("windowSelect") }
     public func windowGo(direction: WorkspaceNavigation) -> ControlResponse { windows?.windowGo(direction: direction) ?? unserved("windowGo") }
-    public func windowClose(_ target: String?) async -> ControlResponse { windows?.windowClose(target) ?? unserved("windowClose") }
+    public func windowClose(_ target: String?) async -> ControlResponse { await windows?.windowClose(target) ?? unserved("windowClose") }
     public func windowRename(_ target: String?, name: String) -> ControlResponse { windows?.windowRename(target, name: name) ?? unserved("windowRename") }
     public func windowDelete(_ target: String?) -> ControlResponse { windows?.windowDelete(target) ?? unserved("windowDelete") }
     public func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse {

@@ -60,12 +60,16 @@ public struct NativeStructure: ControlActions {
     let restarts: NativeControlHost?
     /// checkedClose is the window whose local sessions `session.close.checked` closes.
     let checkedClose: NativeControlHost?
+    /// reviewHost is the window whose local sessions the `review.*` commands reach.
+    let reviewHost: NativeControlHost?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
                 interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
                 recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil, detach: NativeControlHost? = nil,
-                attach: NativeControlHost? = nil, restarts: NativeControlHost? = nil, checkedClose: NativeControlHost? = nil) {
+                attach: NativeControlHost? = nil, restarts: NativeControlHost? = nil, checkedClose: NativeControlHost? = nil,
+                reviews: NativeControlHost? = nil) {
         self.store = store
+        reviewHost = reviews
         self.restarts = restarts
         self.checkedClose = checkedClose
         self.attach = attach

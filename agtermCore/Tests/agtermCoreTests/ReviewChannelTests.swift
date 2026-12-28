@@ -1,4 +1,3 @@
-#if !os(Windows) // TODO(windows): socketpair fixture; part C (reviews on Windows) rebuilds it on a listening AF_UNIX pair
 import Foundation
 import Testing
 @testable import agtermCore
@@ -56,12 +55,11 @@ struct ReviewChannelTests {
     }
 
     private func attach() throws -> ReviewReplica {
-        var ends: [Int32] = [0, 0]
-        try #require(socketpair(AF_UNIX, UnixSocket.streamType, 0, &ends) == 0)
-        host.pageServeStreams[page] = PageServeStream.adopt(descriptor: ends[0], page: page, source: review.page, attachment: nil, host: host)
+        let ends = try connectedSockets()
+        host.pageServeStreams[page] = PageServeStream.adopt(descriptor: ends.0, page: page, source: review.page, attachment: nil, host: host)
         let client = PageServeClient()
         let replica = ReviewReplica(client)
-        client.start(Wire(ends[1]))
+        client.start(Wire(ends.1))
         return replica
     }
 
@@ -406,4 +404,3 @@ struct ReviewChannelTests {
         #expect(registry.answer(review.id)?.notes.map(\.text) == ["last words"])
     }
 }
-#endif

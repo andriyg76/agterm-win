@@ -250,6 +250,8 @@ final class NativeShell {
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
     var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
+    /// reviewPages are the bridges of the review pages local sessions show, by session (NativeShell+Review).
+    var reviewPages: [Foundation.UUID: ReviewWebBridge] = [:]
     /// HudPanel is a session's HUD, local or on a catalog session: a disabled terminal running no program, fed
     /// `HudPainter`'s frames, so the terminal under it keeps the keyboard and the clicks.
     private struct HudPanel {
@@ -503,6 +505,7 @@ final class NativeShell {
     /// started runs once the window is listed: a local window starts its saved sessions.
     func started() {
         restoreLocals()
+        syncReviewPages()
         startForegroundAutosave()
         catalogChanged()
         showIdleNotice()
@@ -1458,6 +1461,18 @@ final class NativeShell {
     /// close box. It runs `then` with the answer. "Don't ask again" turns it off only on Quit or Close: Cancel confirmed
     /// nothing. A second request while the question is up waits for the same answer.
     func confirmClose(quitting: Bool = false, then: @escaping (Bool) -> Void) {
+        let reviews = ReviewClosing(windows: serverName == nil ? [windowID] : [])
+        guard !reviews.isNeeded else {
+            Task { [self] in
+                guard await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else { return then(false) }
+                confirmSessionsClose(quitting: quitting, then: then)
+            }
+            return
+        }
+        confirmSessionsClose(quitting: quitting, then: then)
+    }
+
+    private func confirmSessionsClose(quitting: Bool, then: @escaping (Bool) -> Void) {
         guard settings.general.asksBeforeQuit, zmx.decision.active != .live else { return then(true) }
         let ending = locals.filter { !$0.exited && !$0.allPanesBackedByZmx }.count
         let question = quitting ? NativeMenu.quitQuestion(runningLocalSessions: ending)
@@ -2956,6 +2971,8 @@ final class NativeShell {
     /// A shown overlay disables the terminal under it, so a click beside a floating panel never reaches the session.
     func placeOverlays() {
         guard window != nil else { return }
+        // the store places a waiting review on its own once a slot frees
+        syncReviewPages()
         let area = sessionArea
         let stripColors = pageStripColors
         var remoteEnabled = true
@@ -2966,8 +2983,9 @@ final class NativeShell {
                 let shown = session.id == selected && !page.hidden && dashboard == nil && zoomSurface(of: session.id) == nil
                 let floating = (page.sizePercent ?? 100) < 100
                 if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(session.id) }
-                page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
-                                 strip: pageStrip(page.page), colors: stripColors)
+                let panel = NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border = floating ? scaled(1) : 0
+                let strip = reviewStrip(session.id, page: page.page, width: panel.width - 2 * border) ?? pageStrip(page.page)
+                page.frame.place(panel, border: border, shown: shown, strip: strip, colors: stripColors)
                 page.frame.showFailure(page.page, keysOff: page.page.loadState == .failed)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue
@@ -3220,6 +3238,17 @@ final class NativeShell {
             guard let row = serverRow(id)?.row else { continue }
             for (pane, status) in panes { serverPane(pane, of: id)?.watermark = row.effectiveBackground(for: status) }
         }
+    }
+
+    var reviews: HostReviews { NativeApp.reviews }
+
+    func reviewChanged(_ id: Foundation.UUID?, opened: Bool) {
+        if opened, let id, let session = localStore.session(withID: id), !localStore.snoozeHoldsDelivery(session),
+           let sound = settings.blockedStatusSound {
+            StatusSoundPlayer.shared.play(sound, source: "review.open")
+        }
+        placeOverlays()
+        rebuild()
     }
 
     func hudStore(_ id: Foundation.UUID) -> AppStore? {
@@ -5816,6 +5845,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(WM_TIMER) where wParam == NativeShell.reconnectTimer:
             shell.tickServerReconnects()
             return 0
+        case UINT(WM_ENDSESSION) where wParam != 0:
+            // Windows ends the app without waiting, so the reviews are asked to save and nothing waits for them
+            if shell.serverName == nil { ReviewClosing(windows: [shell.windowID]).saveNow() }
+            return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()
             shell.closing()
@@ -6851,6 +6884,11 @@ extension NativeShell: NativeControlHost {
             } else {
                 removeServerViewerPage(id, frame: slot.frame)
             }
+            return
+        }
+        if let review = reviewPages[id] {
+            // a review page closes as its review ends, which asks first when it holds anything
+            review.cancel()
             return
         }
         if let page = locals.first(where: { $0.id == id })?.pageOverlay {

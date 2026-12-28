@@ -461,12 +461,17 @@ int32_t nt_notice_bar_text_width(uint32_t dpi, const uint16_t *text);
 
 // A page overlay's frame, laid out by PageStrip.Layout: the `border` color around the panel and, unless `strip` is null,
 // the strip `inset` pixels in from the frame's edges, `height` tall with its rule as the last row. Colors are COLORREFs;
-// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is an icon font (draw::iconFace) code point drawn in `color`.
+// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is an icon font (draw::iconFace) code point drawn in `color`,
+// unless `text` names a label in the strip's font instead; `fill` is the rounded face a button has at rest, NT_STRIP_NO_FILL
+// for none, and its hover and pressed tints are drawn over it.
+#define NT_STRIP_NO_FILL 0xFFFFFFFFu
 typedef struct {
     int32_t left, right;
     uint16_t glyph;
     int32_t state;
     uint32_t color;
+    const uint16_t *text;
+    uint32_t fill;
 } nt_page_strip_button;
 typedef struct {
     int32_t height, label_left, label_right, button_top, button_bottom;
@@ -477,6 +482,8 @@ typedef struct {
     uint32_t background, text, title_color, separator, rule, hover, pressed;
 } nt_page_strip;
 void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, uint32_t border, const nt_page_strip *strip);
+// nt_page_strip_text_width is `text`'s width in the strip's font at `dpi`, in pixels.
+int32_t nt_page_strip_text_width(uint32_t dpi, const uint16_t *text);
 
 // A HUD panel's terminal in UI Automation (#863): a group named by the text it shows, its links hyperlinks whose Invoke
 // posts NT_HUD_INVOKE (wParam the link's index, lParam its content's generation) to the panel. `rect` is the link's
@@ -623,6 +630,12 @@ void nt_page_serve_host(void *page, const uint16_t *host);
 /// nt_page_served_scripts set to 0 answers every later served document with `script-src 'none'`: a page opened without
 /// --js runs none of its own scripts, as on a Mac, while agterm's injected ones still run.
 void nt_page_served_scripts(void *page, int32_t on);
+/// nt_page_lock set to 1 lets the page load only https://HOST/ of nt_page_serve_host and data:, navigate only there, load one
+/// about:srcdoc frame per document, open no window and download nothing, and drops a message from any other source.
+void nt_page_lock(void *page, int32_t on);
+/// nt_page_post sends `json` to the page's document as a chrome.webview message event; 0 when the page has no browser yet
+/// or WebView2 refused the message.
+int32_t nt_page_post(void *page, const uint16_t *json);
 /// nt_page_respond answers held request `resource`: `data` as `mime` for status 200, else an empty refusal with `status`.
 void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_t *mime, const uint8_t *data, int32_t length);
 

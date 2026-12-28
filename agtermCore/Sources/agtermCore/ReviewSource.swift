@@ -119,7 +119,7 @@ public struct ReviewSource: Sendable {
     private static func folder(of path: String) -> String { URL(fileURLWithPath: path).deletingLastPathComponent().path }
 
     private static func file(_ path: String, maxBytes: Int, what: String) throws -> Data {
-        guard path.hasPrefix("/") else { throw ReviewOpenError(message: "\(what) must be named by an absolute path") }
+        guard WirePath.isAbsolute(path) else { throw ReviewOpenError(message: "\(what) must be named by an absolute path") }
         switch BoundedFile.read(path: path, maxBytes: maxBytes) {
         case .success(let data): return data
         case .failure(.tooLarge):

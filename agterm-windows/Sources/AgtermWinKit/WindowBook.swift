@@ -200,7 +200,7 @@ public protocol NativeWindowLibrary {
     func windowList() -> ControlResponse
     func windowSelect(_ target: String?) -> ControlResponse
     func windowGo(direction: WorkspaceNavigation) -> ControlResponse
-    func windowClose(_ target: String?) -> ControlResponse
+    func windowClose(_ target: String?) async -> ControlResponse
     func windowRename(_ target: String?, name: String) -> ControlResponse
     func windowDelete(_ target: String?) -> ControlResponse
     func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse

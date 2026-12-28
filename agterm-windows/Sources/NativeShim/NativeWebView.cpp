@@ -5,6 +5,7 @@
 
 #include "NativeBuffer.h"
 #include "NativePageCard.h"
+#include "NativePageLock.h"
 
 #include <shlwapi.h>
 #include <windowsx.h>
@@ -95,6 +96,10 @@ struct PageView {
   // servedScriptsOff answers served documents with a policy that runs none of their own scripts, while agterm's injected
   // ones (the bridge, data-agterm buttons, Esc) still run, which turning scripts off would stop too
   bool servedScriptsOff = false;
+  // a locked page (nt_page_lock) loads and opens only its served origin and one srcdoc frame, and only its own document
+  // may send the app a message; srcdocs counts that frame's loads for the current document
+  bool locked = false;
+  int srcdocs = 0;
   PageMessage *messages = nullptr;
   wchar_t servedHost[128]{};
   PageResource *resources = nullptr;
@@ -658,6 +663,12 @@ void createEnvironment(PageView *view, unsigned attempt) {
                   web->add_WebMessageReceived(
                       Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                           [view](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
+                            if (view->locked) {
+                              LPWSTR source = nullptr;
+                              bool own = SUCCEEDED(args->get_Source(&source)) && pagelock::message(source, view->servedHost);
+                              CoTaskMemFree(source);
+                              if (!own) return S_OK;
+                            }
                             PWSTR json = nullptr;
                             if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
                               WideText wrapped;
@@ -682,6 +693,8 @@ void createEnvironment(PageView *view, unsigned attempt) {
                       Callback<ICoreWebView2NewWindowRequestedEventHandler>(
                           [view](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
                             args->put_Handled(TRUE);
+                            // a locked page opens a link through its own message, which the app checks
+                            if (view->locked) return S_OK;
                             LPWSTR uri = nullptr;
                             BOOL user = FALSE;
                             args->get_IsUserInitiated(&user);
@@ -717,6 +730,18 @@ void createEnvironment(PageView *view, unsigned attempt) {
                       Callback<ICoreWebView2WebResourceRequestedEventHandler>(
                           [view, requestEnv](ICoreWebView2 *, ICoreWebView2WebResourceRequestedEventArgs *args) -> HRESULT {
                             if (view->servedHost[0] && holdServed(view, args)) return S_OK;
+                            if (view->locked) {
+                              ComPtr<ICoreWebView2WebResourceRequest> request;
+                              LPWSTR uri = nullptr;
+                              bool allowed = SUCCEEDED(args->get_Request(&request)) && SUCCEEDED(request->get_Uri(&uri)) &&
+                                             pagelock::request(uri, view->servedHost);
+                              CoTaskMemFree(uri);
+                              if (allowed) return S_OK;
+                              ComPtr<ICoreWebView2WebResourceResponse> refusal;
+                              requestEnv->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &refusal);
+                              args->put_Response(refusal.Get());
+                              return S_OK;
+                            }
                             if (!view->blockNetwork) return S_OK;
                             COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
                             args->get_ResourceContext(&context);
@@ -728,6 +753,46 @@ void createEnvironment(PageView *view, unsigned attempt) {
                           })
                           .Get(),
                       &requestToken);
+                  EventRegistrationToken lockNavToken{}, lockFrameToken{};
+                  web->add_NavigationStarting(
+                      Callback<ICoreWebView2NavigationStartingEventHandler>(
+                          [view](ICoreWebView2 *, ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
+                            if (!view->locked) return S_OK;
+                            LPWSTR uri = nullptr;
+                            bool allowed = SUCCEEDED(args->get_Uri(&uri)) && pagelock::navigation(uri, view->servedHost);
+                            CoTaskMemFree(uri);
+                            if (allowed) {
+                              view->srcdocs = 0;
+                            } else {
+                              args->put_Cancel(TRUE);
+                            }
+                            return S_OK;
+                          })
+                          .Get(),
+                      &lockNavToken);
+                  web->add_FrameNavigationStarting(
+                      Callback<ICoreWebView2NavigationStartingEventHandler>(
+                          [view](ICoreWebView2 *, ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
+                            if (!view->locked) return S_OK;
+                            LPWSTR uri = nullptr;
+                            if (!SUCCEEDED(args->get_Uri(&uri)) || !pagelock::frame(uri, &view->srcdocs)) args->put_Cancel(TRUE);
+                            CoTaskMemFree(uri);
+                            return S_OK;
+                          })
+                          .Get(),
+                      &lockFrameToken);
+                  ComPtr<ICoreWebView2_4> web4;
+                  if (SUCCEEDED(web.As(&web4))) {
+                    EventRegistrationToken downloadToken{};
+                    web4->add_DownloadStarting(
+                        Callback<ICoreWebView2DownloadStartingEventHandler>(
+                            [view](ICoreWebView2 *, ICoreWebView2DownloadStartingEventArgs *args) -> HRESULT {
+                              if (view->locked) args->put_Cancel(TRUE);
+                              return S_OK;
+                            })
+                            .Get(),
+                        &downloadToken);
+                  }
                   EventRegistrationToken navToken{};
                   web->add_NavigationCompleted(
                       Callback<ICoreWebView2NavigationCompletedEventHandler>(
@@ -1390,6 +1455,17 @@ extern "C" void nt_browser_clear(const uint16_t *dataFolder, nt_browser_cleared_
 
 extern "C" void nt_page_served_scripts(void *page, int32_t on) {
   if (PageView *view = pageOf(static_cast<HWND>(page))) view->servedScriptsOff = on == 0;
+}
+
+extern "C" void nt_page_lock(void *page, int32_t on) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (view) view->locked = on != 0;
+}
+
+extern "C" int32_t nt_page_post(void *page, const uint16_t *json) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view || !view->web || !json) return 0;
+  return SUCCEEDED(view->web->PostWebMessageAsJson(reinterpret_cast<const wchar_t *>(json))) ? 1 : 0;
 }
 
 extern "C" void nt_page_serve_host(void *page, const uint16_t *host) {

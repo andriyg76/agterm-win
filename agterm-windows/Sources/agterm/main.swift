@@ -66,6 +66,9 @@ private func bundled(_ name: String, source: String) -> URL {
 /// pageAssets are the markdown and text renderers, the Mac's own files.
 let pageAssets = PageAssets(root: bundled("markdown", source: "../agterm/Resources/markdown"))
 
+/// reviewAssets are the review page's files, the Mac's own, beside the markdown renderers they use.
+let reviewAssets = ReviewPageShell.Assets(root: bundled("review", source: "../agterm/Resources/review").deletingLastPathComponent())
+
 /// Packaged identity comes from stage.ps1; source builds use the executable's actual modification date.
 func appBuildInfo(serverVersion: String) -> AppBuildInfo {
     let metadata = executableFolder.appendingPathComponent("build-info.json")

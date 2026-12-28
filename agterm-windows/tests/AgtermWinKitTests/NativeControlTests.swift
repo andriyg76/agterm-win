@@ -513,6 +513,8 @@ private final class FakeHost: NativeControlHost {
     var backgroundChanges: [UUID] = []
     func hasScratch(_ id: UUID) -> Bool { scratches.contains(id) }
     func backgroundChanged(_ id: UUID) { backgroundChanges.append(id) }
+    lazy var reviews = HostReviews(registry: ReviewRegistry()) { [:] }
+    func reviewChanged(_ id: UUID?, opened: Bool) {}
 }
 
 @MainActor

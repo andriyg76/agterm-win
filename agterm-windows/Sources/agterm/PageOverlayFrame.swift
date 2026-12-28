@@ -30,9 +30,15 @@ final class PageOverlayFrame {
     private var strip: PageStrip.Content?
     private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
     private var inset: Int32 = 0
+    /// accent is the theme's main button color, Submit's face on a review's strip.
+    private var accent: UInt32 = 0x3478F6
     private var hovered: Int?
     private var pressed: Int?
     private static let borderColor: UInt32 = 0x808080
+    /// alarmColor is a problem's text in the title's place.
+    private static let alarmColor: UInt32 = 0xE5484D
+    /// tooltipSlots covers the most buttons a strip has: a review's eight and "…".
+    private static let tooltipSlots = 12
 
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {
         var wide = Array(text.utf16)
@@ -100,7 +106,17 @@ final class PageOverlayFrame {
 
     /// applyTheme gives later documents `theme`; true when the page should show its document again (OverlayPage.applyTheme).
     @discardableResult
-    func applyTheme(_ theme: HtmlOverlayTheme) -> Bool { page.applyTheme(theme) }
+    func applyTheme(_ theme: HtmlOverlayTheme) -> Bool {
+        accent = PageStrip.accent(theme) ?? accent
+        return page.applyTheme(theme)
+    }
+
+    /// stripWidth is the strip's width in pixels, which a review's strip is laid out to.
+    var stripWidth: Int32 {
+        var client = RECT()
+        GetClientRect(window, &client)
+        return client.right - 2 * inset
+    }
 
     /// place puts the frame at `rect`, `border` pixels around the strip and the page; a nil `strip` gives the page it all.
     func place(_ rect: NativeOverlay.Rect, border: Int32, shown: Bool, strip: PageStrip.Content?, colors: PageStrip.Colors) {
@@ -155,8 +171,10 @@ final class PageOverlayFrame {
     private var layout: PageStrip.Layout {
         var client = RECT()
         GetClientRect(window, &client)
+        var labels: [Int: Int32] = [:]
+        for (index, button) in (strip?.trailing ?? []).enumerated() { if let face = strip?.faces[button] { labels[index] = face.width } }
         return PageStrip.Layout(width: client.right - 2 * inset, dpi: dpi, leading: strip?.leading.count ?? 0,
-                                trailing: strip?.trailing.count ?? 0)
+                                trailing: strip?.trailing.count ?? 0, labels: labels)
     }
 
     /// button is the strip button under the frame's client point (`x`, `y`).
@@ -169,8 +187,8 @@ final class PageOverlayFrame {
     private func updateTooltips() {
         let layout = self.layout
         let buttons = strip?.buttons ?? []
-        for slot in 0..<8 {
-            let tip = slot < buttons.count ? Self.nullTerminatedUTF16(buttons[slot].label) : [0]
+        for slot in 0..<Self.tooltipSlots {
+            let tip = slot < buttons.count ? Self.nullTerminatedUTF16(strip?.tip(buttons[slot]) ?? "") : [0]
             let span = slot < layout.buttons.count ? layout.buttons[slot] : .init(left: 0, right: 0)
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(slot + 1), inset + span.left, inset + layout.buttonTop,
                            inset + span.right, inset + layout.buttonBottom, tip)
@@ -184,16 +202,32 @@ final class PageOverlayFrame {
         }
         let layout = self.layout
         let ref = ChromePalette.colorref
-        let buttons = strip.buttons.indices.map { index in
-            let state: Int32 = pressed == index ? (hovered == index ? 2 : 1) : (pressed == nil && hovered == index ? 1 : 0)
-            let disabled = strip.disabled.contains(strip.buttons[index])
-            return nt_page_strip_button(left: layout.buttons[index].left, right: layout.buttons[index].right,
-                                        glyph: strip.buttons[index].glyph, state: disabled ? 0 : state,
-                                        color: ref(disabled ? colors.disabled : colors.text))
+        // every text button's label, null-terminated, in one buffer the buttons point into while the strip paints
+        var labels: [UInt16] = []
+        var offsets: [Int: Int] = [:]
+        for (index, button) in strip.buttons.enumerated() {
+            guard let face = strip.faces[button] else { continue }
+            offsets[index] = labels.count
+            labels += Array(face.label.utf16) + [0]
         }
         let dpi = self.dpi
         let identity = Self.nullTerminatedUTF16(strip.identity)
         let title = Self.nullTerminatedUTF16(strip.title ?? "")
+        let titleColor = strip.alarm ? Self.alarmColor : colors.title
+        labels.withUnsafeBufferPointer { labels in
+        let buttons = strip.buttons.indices.map { index in
+            let state: Int32 = pressed == index ? (hovered == index ? 2 : 1) : (pressed == nil && hovered == index ? 1 : 0)
+            let button = strip.buttons[index]
+            let disabled = strip.disabled.contains(button)
+            guard let face = strip.faces[button], let offset = offsets[index], let base = labels.baseAddress else {
+                return nt_page_strip_button(left: layout.buttons[index].left, right: layout.buttons[index].right,
+                                            glyph: button.glyph, state: disabled ? 0 : state,
+                                            color: ref(disabled ? colors.disabled : colors.text), text: nil, fill: NT_STRIP_NO_FILL)
+            }
+            let look = PageStrip.face(face.style, colors: colors, accent: accent, disabled: disabled)
+            return nt_page_strip_button(left: layout.buttons[index].left, right: layout.buttons[index].right, glyph: 0,
+                                        state: disabled ? 0 : state, color: ref(look.text), text: base + offset, fill: ref(look.fill))
+        }
         identity.withUnsafeBufferPointer { identity in
             title.withUnsafeBufferPointer { title in
                 buttons.withUnsafeBufferPointer { buttons in
@@ -202,11 +236,12 @@ final class PageOverlayFrame {
                         button_top: layout.buttonTop, button_bottom: layout.buttonBottom, identity: identity.baseAddress,
                         title: strip.title == nil ? nil : title.baseAddress, buttons: buttons.baseAddress,
                         button_count: Int32(buttons.count), background: ref(colors.background), text: ref(colors.text),
-                        title_color: ref(colors.title), separator: ref(colors.separator), rule: ref(colors.rule),
+                        title_color: ref(titleColor), separator: ref(colors.separator), rule: ref(colors.rule),
                         hover: ref(colors.hover), pressed: ref(colors.pressed))
                     nt_page_frame_paint(UnsafeMutableRawPointer(window), dpi, inset, ref(Self.borderColor), &painted)
                 }
             }
+        }
         }
     }
 

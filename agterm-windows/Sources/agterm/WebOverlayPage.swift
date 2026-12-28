@@ -189,6 +189,25 @@ final class WebOverlayPage: OverlayPage {
         Self.nullTerminatedUTF16(url.absoluteString).withUnsafeBufferPointer { nt_page_navigate_url(page, $0.baseAddress) }
     }
 
+    /// loadLocked shows the document `serve` answers at https://`host`/ in a locked page (`nt_page_lock`): nothing loads
+    /// but that origin and data:, the page goes nowhere else, and only its own messages arrive. The document's own scripts
+    /// never run; `configure`'s do.
+    func loadLocked(host: String, serve: @escaping (String) async -> (mime: String, data: Data)?) {
+        guard let page else { return }
+        nt_page_served_scripts(page, 0)
+        nt_page_lock(page, 1)
+        serveOrigin(host)
+        self.serve = serve
+        Self.nullTerminatedUTF16("https://\(host)/").withUnsafeBufferPointer { nt_page_navigate_url(page, $0.baseAddress) }
+    }
+
+    /// post sends `json` to the document as a `chrome.webview` message; false when it could not be sent.
+    @discardableResult
+    func post(_ json: String) -> Bool {
+        guard let page else { return false }
+        return Self.nullTerminatedUTF16(json).withUnsafeBufferPointer { nt_page_post(page, $0.baseAddress) } != 0
+    }
+
     private func serveOrigin(_ host: String?) {
         guard let page else { return }
         serve = nil

@@ -70,6 +70,9 @@ enum NativeApp {
 
     static var localShells: [NativeShell] { shells.filter { $0.serverName == nil } }
 
+    /// reviews routes the reviews of the local windows, open or closed.
+    static let reviews = HostReviews { Dictionary(localShells.map { ($0.windowID, $0.localStore) }) { first, _ in first } }
+
     /// frontLocal is the local window last in front.
     static var frontLocal: NativeShell? {
         localShells.first { $0.windowID == book.frontmost } ?? localShells.last
@@ -137,11 +140,15 @@ enum NativeApp {
         // every window's panes are known daemons, a closed window's included, so a Live launch reaps only orphans
         var known: Set<Foundation.UUID>? = []
         var stores: [Foundation.UUID: AppStore] = [:]
+        ReviewRegistry.shared.load(from: directory.appendingPathComponent("reviews", isDirectory: true))
+        var held: [Foundation.UUID: Set<Foundation.UUID>?] = [:]
         for entry in book.entries {
             let loaded = loadWindow(entry.id)
             if let identities = loaded.paneIdentities { known?.formUnion(identities) } else { known = nil }
             if opening.contains(entry.id) { stores[entry.id] = loaded.store }
+            held[entry.id] = loaded.paneIdentities == nil ? .some(nil) : Set(loaded.store.workspaces.flatMap(\.sessions).map(\.id))
         }
+        reviews.adopt(held: held)
         if !settings.localSessions.isEmpty || settings.selectedLocal != nil {
             settings.localSessions = []
             settings.selectedLocal = nil
@@ -327,6 +334,7 @@ enum NativeApp {
             return loaded
         }()
         NativeOrigin.shared.attachHeldQuestions(to: store)
+        store.takeReviews(window: id)
         let shell = NativeShell(windowID: id, serverName: nil, store: store)
         open(shell, starting: starting)
         return shell
@@ -544,6 +552,8 @@ enum NativeApp {
         shells.removeAll { $0 === shell }
         shells.forEach { $0.keepReconnectTimer() }
         NativeOrigin.shared.windowClosed(shell.windowID)
+        // a closed window's reviews stay open and come back when it opens again
+        if shell.serverName == nil { shell.localStore.keepReviews() }
         if let key = shell.serverName {
             let name = NativeControl.serverParts(key).name
             if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
@@ -597,6 +607,7 @@ enum NativeApp {
         let claims = NativeZmx.claims(loadWindow(id).store, window: id).claims.map(\.paneIdentity)
         if !claims.isEmpty { _ = zmxClient.kill(paneIdentities: claims) }
         try? FileManager.default.removeItem(at: LocalWindow.file(stateDirectory: stateDirectory, window: id))
+        reviews.cancelReviews(ofWindow: id)
         _ = book.remove(id)
         events.localWindows.remove(id)
         saveBook()
@@ -1070,11 +1081,17 @@ private struct NativeWindowActions: NativeWindowLibrary {
         return ControlResponse(ok: true, result: ControlResult(id: target.windowID.uuidString))
     }
 
-    func windowClose(_ target: String?) -> ControlResponse {
+    func windowClose(_ target: String?) async -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let id):
             guard let shell = NativeApp.shells.first(where: { $0.windowID == id }) else { return ControlResponse(ok: false, error: "window is not open") }
+            // an open review's last change is saved first, as on a Mac; a window that cannot save it stays open
+            let reviews = ReviewClosing(windows: shell.serverName == nil ? [id] : [])
+            if reviews.isNeeded, let problem = await reviews.save() {
+                reviews.keepOpen()
+                return ControlResponse(ok: false, error: "window.close: \(problem)")
+            }
             NativeApp.closeWindow(shell, asking: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

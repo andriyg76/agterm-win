@@ -25,6 +25,11 @@ extension NativeControl {
             slot = OverlaySlot(program: state.overlay, exitCode: state.exitCode, page: page?.page,
                                pageHidden: page?.hidden ?? false)
         } else if let session = host.localStore.session(withID: id) {
+            // a review over another session goes home rather than closing, as on a Mac
+            if request.cmd == .sessionOverlayClose, let closed = await host.localStore.closeVisit(over: id) {
+                host.reviewChanged(id, opened: false)
+                return closed
+            }
             var program = session.programOverlayActive ? NativeOverlay(sizePercent: session.overlaySizePercent, wait: session.overlayWait) : nil
             program?.hidden = session.overlayHidden
             let page = session.htmlOverlayActive ? session.htmlOverlay : nil

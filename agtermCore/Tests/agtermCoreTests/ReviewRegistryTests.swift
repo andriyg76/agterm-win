@@ -106,4 +106,18 @@ struct ReviewRegistryTests {
         reloaded.load(from: directory)
         #expect(reloaded.entry(id)?.draft.note(at: ReviewAnchor()) == "keep me")
     }
+
+    @Test func aRestartOfAHostWithoutALibraryKeepsOnlyTheReviewsAWindowStillHolds() throws {
+        let registry = ReviewRegistry()
+        let (window, unread, session) = (UUID(), UUID(), UUID())
+        let places = [ReviewPlace(session: session, pane: nil, window: window), ReviewPlace(session: UUID(), pane: nil, window: unread),
+                      ReviewPlace(session: UUID(), pane: nil, window: window), ReviewPlace(session: session, pane: nil, window: UUID())]
+        let ids = try places.map { place in
+            let source = source()
+            try registry.create(source, place: place)
+            return source.review.id
+        }
+        HostReviews(registry: registry) { [:] }.adopt(held: [window: [session], unread: nil])
+        #expect(ids.map { registry.entry($0) != nil } == [true, true, false, false])
+    }
 }

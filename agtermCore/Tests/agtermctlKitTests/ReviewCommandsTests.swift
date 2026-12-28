@@ -12,6 +12,12 @@ struct ReviewCommandsTests {
     }
 
     // the parser refused the command's own argument lists, so no form of it ran
+    @Test func aDiffOnWindowsNeverRunsAGitFromTheReviewedRepository() {
+        let path = #".;tools;C:;"C:\Program Files\Git\cmd\";C:\other"#
+        #expect(GitDiff.windowsGit(path: path) { _ in true } == #"C:\Program Files\Git\cmd\git.exe"#)
+        #expect(GitDiff.windowsGit(path: ".;tools") { _ in true } == nil)
+    }
+
     @Test func openSplitsRevisionsFromPaths() throws {
         let diff = try #require(try Agtermctl.parseAsRoot(["review", "open", "--diff", "HEAD~2", "HEAD", "--fit", "--", "src", "-odd"]) as? ReviewCommand.Open)
         #expect(diff.arguments == ["HEAD~2", "HEAD"])

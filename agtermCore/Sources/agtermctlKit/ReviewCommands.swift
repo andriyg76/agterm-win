@@ -345,7 +345,7 @@ struct GitDiff: CustomStringConvertible {
     /// that looks like an option is refused, since `--output` or `--ext-diff` would undo that.
     func arguments() throws -> [String] {
         if let option = revisions.first(where: { $0.hasPrefix("-") }) { throw ValidationError("not a revision: \(option)") }
-        return ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+        return ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
                 "-U1000000", "--src-prefix=a/", "--dst-prefix=b/"] + (staged ? ["--cached"] : []) + revisions + ["--"] + paths
     }
 
@@ -360,8 +360,18 @@ struct GitDiff: CustomStringConvertible {
             let output = try FileHandle(forWritingTo: file)
             defer { try? output.close() }
             let errors = Pipe(), git = Process()
-            git.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            git.arguments = ["git"] + arguments
+            #if os(Windows)
+                // Windows has no env to find git on PATH
+                let environment = ProcessInfo.processInfo.environment
+                guard let tool = Self.windowsGit(path: environment["Path"] ?? environment["PATH"] ?? "", exists: FileManager.default.isExecutableFile) else {
+                    throw SocketClientError("git is not on PATH")
+                }
+                git.executableURL = URL(fileURLWithPath: tool)
+                git.arguments = arguments
+            #else
+                git.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                git.arguments = ["git"] + arguments
+            #endif
             git.standardInput = FileHandle.nullDevice
             git.standardOutput = output
             git.standardError = errors
@@ -376,6 +386,16 @@ struct GitDiff: CustomStringConvertible {
             throw error
         }
         return file
+    }
+
+    /// windowsGit is git.exe in the first absolute folder of a Windows PATH that has one: a relative entry would find a
+    /// git.exe planted in the repository under review.
+    static func windowsGit(path: String, exists: (String) -> Bool) -> String? {
+        path.split(separator: ";")
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) }
+            .filter { (WirePath.isDrive($0) && $0.count > 2) || $0.hasPrefix("\\\\") }
+            .map { "\($0.hasSuffix("\\") ? String($0.dropLast()) : $0)\\git.exe" }
+            .first(where: exists)
     }
 
     private static func quoted(_ word: String) -> String {
