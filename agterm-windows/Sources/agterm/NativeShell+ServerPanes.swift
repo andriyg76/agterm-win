@@ -248,6 +248,9 @@ extension NativeShell {
         if !placed { placeSessions() }
         for (id, found) in rows {
             guard let entry = serverDeck[id] else { continue }
+            // the server promoted the split: the primary now attaches to what the split did
+            if !found.row.hasSplit, let split = entry.panes.split,
+               case .command(split) = SessionSidebar.launch(for: found.row, hostLabel: found.label) { dashboardSplitPromoted(id) }
             syncServerPanes(of: found.row, hostLabel: found.label, in: entry)
         }
         // a card whose session or split went away leaves the grid

@@ -457,6 +457,7 @@ extension NativeShell {
             closeSplit(id)
         } else if terminal === locals[index].terminal, locals[index].splitTerminal != nil {
             let hadFocus = hasFocus(id)
+            dashboardSplitPromoted(id)
             localStore.closePrimaryPane(id)
             panesLeft(id, hadFocus: hadFocus)
         } else if terminal === locals[index].terminal {

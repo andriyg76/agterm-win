@@ -341,6 +341,18 @@ $shellCases["dashboard-cards"] = {
         Invoke-Ctl $state @("dashboard", "--close") | Out-Null
     }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $c) | Out-Null
+
+    Note "a grid of a's split alone keeps its card when a's left pane exits and the split takes its place"
+    Invoke-Ctl $state @("dashboard", "$($a):right") | Out-Null
+    if (-not (Wait-Until { "$((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers)" -eq "$($a):right" } 5)) { $failures += "dashboard $($a):right did not open" }
+    else {
+        Invoke-Ctl $state @("session", "type", "--target", $a, "--pane", "left", "exit`r") | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $a).hasSplit } 15)) { $failures += "a's split did not take the left pane's place" }
+        elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers)" -eq "$($a):left" } 5)) {
+            $failures += "the promoted split's card left the grid: members '$((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers)'"
+        }
+        Invoke-Ctl $state @("dashboard", "--close") | Out-Null
+    }
     $failures
 }
 

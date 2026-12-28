@@ -33,6 +33,9 @@
   and its file or address dimmed after it; a long title is cut before the address. A titled page on this PC or the local
   network shows only its title. A dashboard card covered by a page shows the title, then the address under it.
 
+- **A dashboard card follows a split that takes the left pane's place** (upstream 0.50). When the left pane's program
+  exits and the split moves into its place, a dashboard showing that split keeps its card.
+
 - **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
   first two levels, as on the Mac.
 
