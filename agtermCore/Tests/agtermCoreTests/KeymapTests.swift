@@ -765,11 +765,11 @@ struct KeymapTests {
     }
 
     @Test func mapReservedAlternativeDropsAloneAndLeavesTheSiblingLive() {
-        let (keymap, diagnostics) = parseKeymap("map ctrl+1|ctrl+a>s toggle_split")
+        let (keymap, diagnostics) = parseKeymap("map ctrl+tab|ctrl+a>s toggle_split")
         #expect(keymap.equivalent(for: .toggleSplit) == nil)
         #expect(keymap.sequences(for: .toggleSplit) == [[Chord(mods: [.control], key: "a"), Chord(mods: [], key: "s")]])
         #expect(diagnostics.count == 1)
-        #expect(diagnostics[0].message == "chord 'ctrl+1' is a reserved shortcut; alternative skipped")
+        #expect(diagnostics[0].message == "chord 'ctrl+tab' is a reserved shortcut; alternative skipped")
     }
 
     @Test func mapReservedChordInsideASequenceAlternativeIsRejected() {
@@ -973,15 +973,6 @@ struct KeymapTests {
     #endif
 
     #if !os(Windows) // pins macOS's shipped chords; agterm-win ships Action.windowsDefaultChord
-    @Test func mapBuiltinToReservedMonitorChordIsRejected() {
-        // ctrl+1 is owned by the Ctrl-1/2 pane monitor, so a built-in mapped to it would dead-race it.
-        let (keymap, diagnostics) = parseKeymap("map ctrl+1 new_session")
-        #expect(keymap.builtinOverrides.isEmpty)
-        #expect(keymap.equivalent(for: .newSession) == Chord(mods: [.command], key: "n"))
-        #expect(diagnostics.count == 1)
-        #expect(diagnostics[0].line == 1)
-        #expect(diagnostics[0].message == "chord 'ctrl+1' is a reserved shortcut; map skipped")
-    }
     #endif
 
     @Test func mapBuiltinToReservedCtrlTabIsRejected() {
@@ -1098,17 +1089,6 @@ struct KeymapTests {
     }
     #endif
 
-    @Test func customBoundToReservedMonitorChordIsDropped() {
-        // ctrl+1 is owned by the Ctrl-1/2 pane monitor.
-        let (keymap, diagnostics) = parseKeymap("command \"Boom\" ctrl+1 echo boom")
-        #expect(keymap.commands.count == 1)
-        #expect(keymap.commands[0].name == "Boom")
-        #expect(keymap.commands[0].command == "echo boom")
-        #expect(keymap.commands[0].shortcut.isEmpty)
-        #expect(diagnostics.count == 1)
-        #expect(diagnostics[0].line == 0)
-        #expect(diagnostics[0].message.contains("reserved"))
-    }
 
     @Test func customLeaderStartingWithReservedMonitorChordIsDropped() {
         // ctrl+tab is the Ctrl-Tab switcher's chord.
@@ -1119,10 +1099,10 @@ struct KeymapTests {
         #expect(diagnostics[0].message.contains("reserved"))
     }
 
-    @Test func customLeaderWhoseLaterChordIsReservedMonitorChordIsDropped() {
-        // the FIRST chord is free, but the pane monitor consumes ctrl+1 wherever it lands in the
+    @Test func customLeaderWhoseLaterChordIsReservedIsDropped() {
+        // the FIRST chord is free, but the switcher consumes ctrl+tab wherever it lands in the
         // leader, so the sequence can never complete.
-        let (keymap, diagnostics) = parseKeymap("command \"Boom\" ctrl+a>ctrl+1 echo boom")
+        let (keymap, diagnostics) = parseKeymap("command \"Boom\" ctrl+a>ctrl+tab echo boom")
         #expect(keymap.commands.count == 1)
         #expect(keymap.commands[0].name == "Boom")
         #expect(keymap.commands[0].command == "echo boom")
@@ -1387,9 +1367,9 @@ struct KeymapTests {
         #expect(builtin.map(\.message)
             == ["custom command 'Boom' shortcut 'cmd+d' conflicts with a built-in; keybind dropped"])
 
-        let reserved = parseKeymap(#"command "Boom" ctrl+1 echo boom"#).diagnostics
+        let reserved = parseKeymap(#"command "Boom" ctrl+tab echo boom"#).diagnostics
         #expect(reserved.map(\.message)
-            == ["custom command 'Boom' shortcut 'ctrl+1' conflicts with a reserved shortcut; keybind dropped"])
+            == ["custom command 'Boom' shortcut 'ctrl+tab' conflicts with a reserved shortcut; keybind dropped"])
 
         let text = """
         command "First" cmd+shift+e echo one

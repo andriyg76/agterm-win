@@ -28,7 +28,7 @@ enum OriginCatalogScope {
                                 delete: (String) -> String?) -> String? {
         guard !unscoped.contains(request.cmd) else { return nil }
         let args = request.args ?? ControlArgs()
-        if request.cmd == .workspaceNew { return (args.after ?? args.before).flatMap { workspaceRefusal($0, in: store) } }
+        if request.cmd == .workspaceNew { return (args.after ?? args.before).flatMap(workspace) }
         // an omitted target resolves the origin's own selection, which can be a row the catalog does not show
         let rowless = request.cmd == .sessionNew || (request.cmd == .sessionFlag && args.mode == "clear")
         if request.target == nil, !rowless { return "\(request.cmd.rawValue) from a remote window names its target" }

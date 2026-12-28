@@ -3624,6 +3624,9 @@ final class NativeShell {
                     frame.web?.load(file: file)
                 case .forwarded:
                     return
+                case .review:
+                    // agterm-win lists no page.review kind, so an origin never sends one
+                    throw PageLoadFailure.unreadable
                 }
             } catch {
                 store.failHtmlOverlay(pageID, error: String(describing: error))
@@ -6674,7 +6677,7 @@ extension NativeShell: NativeControlHost {
             }
         case .pdf(let path):
             loadPdfPage(frame, store: store, pageID: page.id, path: path)
-        case .text, .markdown, .replica, .unreadable: break
+        case .text, .markdown, .replica, .unreadable, .review: break
         }
     }
 

@@ -197,7 +197,12 @@ extension NativeControl {
             plan = planned(.promoteCompanion(session: session))
             plan.promotion = promotion
         case .sessionSplit: plan = planned(.split(session: session, mode: args?.mode ?? "toggle", axis: args?.axis))
-        case .sessionSplitClose: plan = planned(.closeSplit(session: session))
+        case .sessionSplitClose:
+            // the origin ends the pane this row shows on the right, which a reconnect can have reordered (upstream #1445)
+            switch originPane(ControlArgs(pane: "right"), row: row, origin: origin, policy: .strict) {
+            case .failure(let refusal): return .failure(refusal)
+            case .success(let pane): plan = planned(.closeSplit(session: session, paneID: pane.token))
+            }
         case .sessionCompanionMove:
             guard let target = args?.parent, case .success(let id) = resolve(target, host: host),
                   let parentRow = store.session(withID: id), let other = AttachedOrigin(parentRow), other.shares(origin) else {

@@ -13,7 +13,7 @@ extension HtmlOverlay {
     case .markdown(let path), .replica(let path, .markdown): markdown = path
     case .document(let path), .replica(let path, .document): document = path
     case .pdf(let path), .replica(let path, .pdf): pdf = path
-    case .unreadable: break
+    case .unreadable, .review: break
     case .text(let path, let line), .replica(let path, .text(let line)):
       let log = logState
       text = ControlTextOverlayNode(file: path, language: TextPage.language(forFile: path), line: line,

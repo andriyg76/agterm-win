@@ -608,6 +608,8 @@ final class RemoteCatalogActionsTests {
         _ = await send(.setScratch(sessionID, shown: true, command: "htop"))
 
         #expect(script.commandCalls.first?.contains("--expect-scratch none --op-id") == true)
+    }
+
     @Test(arguments: [false, true])
     func aNewWorkspaceIsCurrentUnlessTheUserMovedOnBeforeItArrived(movedOn: Bool) async {
         let created = UUID(), other = UUID()

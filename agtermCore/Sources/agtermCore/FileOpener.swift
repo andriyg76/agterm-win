@@ -55,6 +55,13 @@ public struct FileOpener: Equatable, Sendable {
     /// path that cannot be examined or resolved is not taken: a link without read permission still opens. It reads the
     /// filesystem, so the caller runs it off the main actor.
     public func takesTarget(ofPath path: String) -> Bool {
+        #if os(Windows)
+        // no lstat or realpath in the CRT: Foundation reads the reparse point and follows it
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return false }
+        guard attributes[.type] as? FileAttributeType == .typeSymbolicLink else { return true }
+        let name = URL(fileURLWithPath: path).resolvingSymlinksInPath().lastPathComponent
+        return selectors.contains { $0.matches(name) }
+        #else
         var info = stat()
         guard lstat(path, &info) == 0 else { return false }
         guard info.st_mode & S_IFMT == S_IFLNK else { return true }
@@ -62,6 +69,7 @@ public struct FileOpener: Equatable, Sendable {
         defer { free(resolved) }
         let name = (String(cString: resolved) as NSString).lastPathComponent
         return selectors.contains { $0.matches(name) }
+        #endif
     }
 }
 

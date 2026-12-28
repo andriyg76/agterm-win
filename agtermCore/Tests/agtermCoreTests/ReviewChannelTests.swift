@@ -1,3 +1,4 @@
+#if !os(Windows) // TODO(windows): socketpair fixture; part C (reviews on Windows) rebuilds it on a listening AF_UNIX pair
 import Foundation
 import Testing
 @testable import agtermCore
@@ -405,3 +406,4 @@ struct ReviewChannelTests {
         #expect(registry.answer(review.id)?.notes.map(\.text) == ["last words"])
     }
 }
+#endif

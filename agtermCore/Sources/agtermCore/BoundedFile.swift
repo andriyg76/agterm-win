@@ -68,7 +68,11 @@ public enum BoundedFile {
     /// hold judges `path` as `check` does and keeps the file open.
     public static func hold(path: String, maxBytes: Int) -> Result<OpenFile, Failure> {
         withDescriptor(path: path, maxBytes: maxBytes) { fd, info in
+            #if os(Windows)
+            let held = _dup(fd)
+            #else
             let held = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+            #endif
             return held < 0 ? .failure(.unreadable) : .success(OpenFile(fd: held, size: Int(info.st_size)))
         }
     }
