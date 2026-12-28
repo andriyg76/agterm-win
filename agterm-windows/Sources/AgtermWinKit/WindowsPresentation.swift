@@ -25,12 +25,14 @@ public enum WindowsPresentation {
     /// and a page on the origin's own loopback (ports in #398). The session's manual name with `rename` back to the
     /// origin (upstream #1196, #623) comes to an attached row only: a server window's rows rename through the server.
     /// A restored completion (upstream 5456282e, #800) arrives as idle, as to an older viewer.
+    /// A review (upstream #1468) is not offered to a viewer without `page.review`, and a save of a file from another host
+    /// (upstream #1472) is answered only to one with `link.save`.
     public static let unhandled: Set<String> = [
         "layout",
         PresentationHub.companionsKind,
         PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
-        PresentationHub.statusRestoredKind,
+        PresentationHub.statusRestoredKind, PresentationHub.pageReviewKind, PresentationHub.linkSaveKind,
     ]
 
     /// kinds is the hello's list, in core's order.
