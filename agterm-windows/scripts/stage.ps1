@@ -112,6 +112,8 @@ New-Item -ItemType Directory (Join-Path $Output "agent-status\shell") | Out-Null
 Copy-Item (Join-Path $root "..\agterm\Resources\agent-status\shell\integration.sh") (Join-Path $Output "agent-status\shell")
 # the markdown and text page renderers, the Mac's own files with their licenses
 Copy-Item -Recurse (Join-Path $root "..\agterm\Resources\markdown") (Join-Path $Output "markdown")
+# the review page, the Mac's own, which runs on the markdown renderers above
+Copy-Item -Recurse (Join-Path $root "..\agterm\Resources\review") (Join-Path $Output "review")
 # the agent skill Settings > Agent Status installs, from the one source every installed copy comes from
 Copy-Item -Recurse (Join-Path $root "..\plugins\agterm\skills\agterm") (Join-Path $Output "skill")
 # the icon an installation outside the Store registers for its notifications

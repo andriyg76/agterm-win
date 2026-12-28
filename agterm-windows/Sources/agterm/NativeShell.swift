@@ -250,6 +250,8 @@ final class NativeShell {
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
     var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
+    /// reviewPages are the bridges of the review pages local sessions show, by session (NativeShell+Review).
+    var reviewPages: [Foundation.UUID: ReviewWebBridge] = [:]
     /// HudPanel is a session's HUD, local or on a catalog session: a disabled terminal running no program, fed
     /// `HudPainter`'s frames, so the terminal under it keeps the keyboard and the clicks.
     private struct HudPanel {
@@ -503,6 +505,7 @@ final class NativeShell {
     /// started runs once the window is listed: a local window starts its saved sessions.
     func started() {
         restoreLocals()
+        syncReviewPages()
         startForegroundAutosave()
         catalogChanged()
         showIdleNotice()
@@ -2956,6 +2959,8 @@ final class NativeShell {
     /// A shown overlay disables the terminal under it, so a click beside a floating panel never reaches the session.
     func placeOverlays() {
         guard window != nil else { return }
+        // the store places a waiting review on its own once a slot frees
+        syncReviewPages()
         let area = sessionArea
         let stripColors = pageStripColors
         var remoteEnabled = true
@@ -6862,6 +6867,11 @@ extension NativeShell: NativeControlHost {
             } else {
                 removeServerViewerPage(id, frame: slot.frame)
             }
+            return
+        }
+        if let review = reviewPages[id] {
+            // a review page closes as its review ends, which asks first when it holds anything
+            review.cancel()
             return
         }
         if let page = locals.first(where: { $0.id == id })?.pageOverlay {

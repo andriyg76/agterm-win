@@ -30,6 +30,19 @@ public enum ReviewPageShell {
                                      "review/document.js", "review/diff.js", "review/render.js"]
     public static let styleFiles = ["markdown/page.css", "review/review.css"]
 
+    /// Assets are the bundle's files under `root`, which holds `markdown` and `review`, read once; a missing script leaves
+    /// `script` nil, which fails the page rather than showing an empty one.
+    public struct Assets: Sendable {
+        public let script: String?
+        public let style: String
+
+        public init(root: URL) {
+            func read(_ name: String) -> String { (try? String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)) ?? "" }
+            script = ReviewPageShell.script(bundle: bundleFiles.map(read))
+            style = styleFiles.map(read).joined(separator: "\n")
+        }
+    }
+
     /// call is a message for the adapter: `load`, `state`, `unanswered`, `list`, `theme` take `argument`; `last` takes a
     /// flush number and a request id; `back`, `toggleNotes` and `fileNote` take nothing.
     public static func call(_ name: String, argument: String? = nil, flush: Int? = nil, request: Int? = nil) -> String {
@@ -41,9 +54,9 @@ public enum ReviewPageShell {
     }
 
     /// adapter carries the bundle's `webkit.messageHandlers.agtermReview` over `chrome.webview` inside an `agtermReview`
-    /// envelope, runs the app's calls in order (a `state` never meets a `load` still laying out), answers `last` with a
-    /// message, and turns Ctrl+Enter and Ctrl+click into the ⌘ forms the bundle reads, since Windows has no ⌘ and
-    /// Win+Enter is the system's.
+    /// envelope, runs the app's calls in order (a `state` never meets a `load` still laying out), answers `last` at once
+    /// and a call with an id with `done` or `failed` once it is over, and turns Ctrl+Enter and Ctrl+click into the ⌘
+    /// forms the bundle reads, since Windows has no ⌘ and Win+Enter is the system's.
     static let adapter = #"""
     (() => {
       const webview = window.chrome && window.chrome.webview;
@@ -78,7 +91,9 @@ public enum ReviewPageShell {
         }
         const run = ordered[m.agtermReview];
         if (!run) return;
-        chain = chain.then(() => run(m)).catch((e) => post({do: 'failed', call: m.agtermReview, error: String(e && e.message)}));
+        // a call with an id is answered once it is over, as an awaited callAsyncJavaScript returns
+        chain = chain.then(() => run(m)).then(() => { if (m.id !== undefined) post({do: 'done', id: m.id}); })
+          .catch((e) => post({do: 'failed', id: m.id, call: m.agtermReview, error: String(e && e.message)}));
       });
       const plain = (e) => !e.metaKey && !e.altKey && !e.shiftKey;
       window.addEventListener('keydown', (e) => {
