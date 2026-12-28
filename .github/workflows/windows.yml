@@ -199,6 +199,13 @@ jobs:
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()
           ./scripts/package-ci.ps1 -Version $version -Arch ${{ matrix.arch }} -Output "$env:RUNNER_TEMP\ci-packages"
+      # a release signs only the exes windows-release.yml's SignPath configuration lists: a new one is listed there first
+      - name: Every exe is listed for signing
+        env:
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
+        run: |
+          $zip = Get-Item "$env:RUNNER_TEMP/ci-server/agterm-server-$env:SERVER_VERSION-windows-*.zip"
+          ./scripts/check-signing.ps1 -Stage "$env:TEMP\agterm-release-stage-${{ matrix.arch }}" -ServerZip $zip.FullName
       - if: always()
         uses: actions/upload-artifact@v7
         with:
