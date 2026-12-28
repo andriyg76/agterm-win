@@ -85,6 +85,20 @@ public struct OpenerStaging: Sendable {
     /// save writes the copy at `path` to `destination`, replacing a file there. The new file is written and quarantined
     /// beside it first, so a failure leaves `destination` as it was.
     public func save(_ path: String, to destination: URL) throws {
+        #if os(Windows)
+        // rename refuses an existing destination here; MoveFileEx would refuse a folder only after its retries
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: destination.path, isDirectory: &isFolder), isFolder.boolValue {
+            throw Failure.system("cannot write \(destination.path): it is a folder")
+        }
+        do {
+            try WindowsFileReplace.replace(destination, with: Data(contentsOf: URL(fileURLWithPath: path)))
+        } catch let failure as WindowsFileReplace.Failure {
+            throw Failure.system(failure.message)
+        } catch {
+            throw Failure.system(error.localizedDescription)
+        }
+        #else
         let files = FileManager.default
         do {
             let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
@@ -101,6 +115,7 @@ public struct OpenerStaging: Sendable {
         } catch {
             throw Failure.system(error.localizedDescription)
         }
+        #endif
     }
 
     private func quarantine(_ path: String) throws {

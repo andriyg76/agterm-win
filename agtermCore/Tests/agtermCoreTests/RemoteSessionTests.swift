@@ -456,6 +456,7 @@ struct RemoteSessionTests {
     }
     #endif
 
+    #if !os(Windows) // runs POSIX ssh, zmx and sleep stubs
     // attaching first created the daemon with the guard, which could end the origin's new pane too
     @Test func attachWaitsForADaemonThatShowsUpLateAndSaysSo() throws {
         let fake = try FakeRemote()
@@ -473,6 +474,7 @@ struct RemoteSessionTests {
         #expect(run.stdout == "\u{1B}]2;agterm-remote;n1:waiting\u{07}\u{1B}]2;agterm-remote;n1:started\u{07}")
         #expect(try fake.calls().map { Array($0.prefix(2)) } == [["attach", daemon]])
     }
+    #endif
 
     // an inherited ZMX_SESSION made attach switch session instead of attaching, past the create-only guard
     #if !os(Windows) // runs POSIX ssh and zmx stubs

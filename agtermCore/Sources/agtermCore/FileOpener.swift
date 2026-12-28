@@ -1,4 +1,7 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 
 /// OpenerSelector names the files an `open` rule takes: `*.ext` matches an extension case-insensitively, any other
 /// name matches a file's basename exactly.
@@ -56,10 +59,12 @@ public struct FileOpener: Equatable, Sendable {
     /// filesystem, so the caller runs it off the main actor.
     public func takesTarget(ofPath path: String) -> Bool {
         #if os(Windows)
-        // no lstat or realpath in the CRT: Foundation reads the reparse point and follows it
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return false }
-        guard attributes[.type] as? FileAttributeType == .typeSymbolicLink else { return true }
-        let name = URL(fileURLWithPath: path).resolvingSymlinksInPath().lastPathComponent
+        // Foundation's attributes and resolvingSymlinksInPath follow or keep a link, so read the reparse point and the
+        // final path from Win32: a symlink or a junction is opened through to the file it ends at, chains included
+        let attributes = path.withCString(encodedAs: UTF16.self) { GetFileAttributesW($0) }
+        guard attributes != DWORD.max else { return false }  // INVALID_FILE_ATTRIBUTES
+        guard attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 else { return true }
+        guard let name = Self.finalName(ofPath: path) else { return false }
         return selectors.contains { $0.matches(name) }
         #else
         var info = stat()
@@ -72,6 +77,25 @@ public struct FileOpener: Equatable, Sendable {
         #endif
     }
 }
+
+#if os(Windows)
+extension FileOpener {
+    /// finalName is the last component of the path a link at `path` ends at, nil when it ends at nothing.
+    static func finalName(ofPath path: String) -> String? {
+        let handle = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, 0, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING),
+                        DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var buffer = [WCHAR](repeating: 0, count: 32768)
+        let length = GetFinalPathNameByHandleW(handle, &buffer, DWORD(buffer.count), DWORD(FILE_NAME_NORMALIZED))
+        guard length > 0, Int(length) < buffer.count else { return nil }
+        let final = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
+        return final.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map(String.init)
+    }
+}
+#endif
 
 public extension Keymap {
     /// opener returns the rule for a file named `name` (a basename); see `[FileOpener].opener(forFile:)`.

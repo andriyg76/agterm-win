@@ -86,8 +86,13 @@ struct KeymapTests {
         #expect(!errors.isEmpty)
         var engine = KeybindEngine(keymap: map)
         let key = Chord(mods: .control, key: "1")
+        #if os(Windows)
+        // agterm-win ships the pane keys as focus_left_pane's own chord, where a Mac falls back to them unmatched
+        #expect(engine.advance(key) == .firedBuiltin(.focusLeftPane, viaLeader: false))
+        #else
         #expect(!engine.hasBinding(startingWith: key))
         #expect(engine.advance(key) == .unmatched)
+        #endif
     }
 
     // agterm-linux refuses keymap lines by this answer
