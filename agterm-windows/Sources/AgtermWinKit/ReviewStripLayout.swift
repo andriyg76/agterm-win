@@ -3,7 +3,7 @@
 /// review can always be ended; the title shrinks first, then the other buttons leave from the right of their group.
 /// Widths are the caller's measured pixels at the window's scale.
 public enum ReviewStripLayout {
-    public enum Button: Equatable, Sendable {
+    public enum Button: Equatable, Hashable, Sendable {
         case parts, inbox, notes, hide, fileNote, changes, later, again, cancel, submit
 
         var pinned: Bool { [.later, .again, .cancel, .submit].contains(self) }

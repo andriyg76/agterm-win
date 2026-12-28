@@ -2971,8 +2971,9 @@ final class NativeShell {
                 let shown = session.id == selected && !page.hidden && dashboard == nil && zoomSurface(of: session.id) == nil
                 let floating = (page.sizePercent ?? 100) < 100
                 if PaneMute.backdrop(shown: shown, sizePercent: page.sizePercent) { backdrops.insert(session.id) }
-                page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
-                                 strip: pageStrip(page.page), colors: stripColors)
+                let panel = NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border = floating ? scaled(1) : 0
+                let strip = reviewStrip(session.id, page: page.page, width: panel.width - 2 * border) ?? pageStrip(page.page)
+                page.frame.place(panel, border: border, shown: shown, strip: strip, colors: stripColors)
                 page.frame.showFailure(page.page, keysOff: page.page.loadState == .failed)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue

@@ -208,6 +208,8 @@ public enum NativeMenu {
         case localProfile(Int)
         /// snoozed is an action on a row of the Snoozed list, by the row's index among those the menu was given.
         case snoozed(Int, SnoozedAction)
+        /// reviewButton is a review strip button behind "…", by its index among those the menu was given.
+        case reviewButton(Int)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -226,6 +228,8 @@ public enum NativeMenu {
         static let recentRemoteBase = 14000
         static let localProfileBase = 15000
         static let snoozedBase = 16000
+        // above the snoozed rows, below 0x10000, where a Win32 menu id ends
+        static let reviewButtonBase = 60000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -248,12 +252,15 @@ public enum NativeMenu {
             case .recentRemote(let index): Self.recentRemoteBase + index
             case .localProfile(let index): Self.localProfileBase + index
             case .snoozed(let row, let action): Self.snoozedBase + row * SnoozedAction.stride + action.offset
+            case .reviewButton(let index): Self.reviewButtonBase + index
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.reviewButtonBase {
+                self = .reviewButton(id - Self.reviewButtonBase)
             } else if id >= Self.snoozedBase {
                 let offset = id - Self.snoozedBase
                 guard let action = SnoozedAction(offset: offset % SnoozedAction.stride) else { return nil }

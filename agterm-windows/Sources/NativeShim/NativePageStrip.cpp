@@ -75,9 +75,9 @@ extern "C" void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, u
                 const float radius = static_cast<float>(MulDiv(5, static_cast<int>(dpi), 96));
                 for (int32_t i = 0; i < strip->button_count; ++i) {
                     const nt_page_strip_button &button = strip->buttons[i];
-                    if (!button.state) continue;
-                    painter.round(RECT{inset + button.left, inset + strip->button_top, inset + button.right, inset + strip->button_bottom},
-                                  radius, button.state == 2 ? strip->pressed : strip->hover, 0, 0);
+                    const RECT face{inset + button.left, inset + strip->button_top, inset + button.right, inset + strip->button_bottom};
+                    if (button.fill != NT_STRIP_NO_FILL) painter.round(face, radius, button.fill, 0, 0);
+                    if (button.state) painter.round(face, radius, button.state == 2 ? strip->pressed : strip->hover, 0, 0);
                 }
             }
         }
@@ -88,10 +88,14 @@ extern "C" void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, u
             HFONT glyphs = draw::glyphs(hwnd, 10);
             for (int32_t i = 0; i < strip->button_count; ++i) {
                 const nt_page_strip_button &button = strip->buttons[i];
+                const RECT face{inset + button.left, inset + strip->button_top, inset + button.right, inset + strip->button_bottom};
+                if (button.text) {
+                    draw::label(memory, textFont(dpi), button.color, reinterpret_cast<const wchar_t *>(button.text), face,
+                                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    continue;
+                }
                 const wchar_t character[2] = {static_cast<wchar_t>(button.glyph), 0};
-                draw::label(memory, glyphs, button.color, character,
-                            RECT{inset + button.left, inset + strip->button_top, inset + button.right, inset + strip->button_bottom},
-                            DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                draw::label(memory, glyphs, button.color, character, face, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             }
             SelectObject(memory, previousFont);
         }
@@ -101,4 +105,14 @@ extern "C" void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, u
         DeleteDC(memory);
     }
     EndPaint(hwnd, &paint);
+}
+
+extern "C" int32_t nt_page_strip_text_width(uint32_t dpi, const uint16_t *text) {
+    if (!text) return 0;
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ previous = SelectObject(dc, textFont(dpi));
+    const int width = textWidth(dc, reinterpret_cast<const wchar_t *>(text));
+    SelectObject(dc, previous);
+    ReleaseDC(nullptr, dc);
+    return width;
 }

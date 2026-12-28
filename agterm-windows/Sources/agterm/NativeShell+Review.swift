@@ -1,5 +1,6 @@
 import AgtermWinKit
 import Foundation
+import NativeShim
 import WinSDK
 import agtermCore
 
@@ -33,7 +34,10 @@ extension NativeShell {
                 },
                 openLink: { [weak self] url in self?.askToOpen(url) },
                 leave: { [weak self] in self?.leaveReviewPage(id, review: review) },
-                changed: { [weak self] in self?.rebuild() }))
+                changed: { [weak self] in
+                    self?.placeOverlays()
+                    self?.rebuild()
+                }))
             bridge.end = { [weak self] exit, done in
                 done(NativeApp.reviews.closeReview(review, exit))
                 self?.reviewChanged(id, opened: false)
@@ -62,6 +66,68 @@ extension NativeShell {
                                defaultID: "cancel", cancelID: "cancel")
         AppDialogs.present(prompt, owner: window) { answer in
             if answer.buttonID == "open" { NativeTerminal.openInBrowser(url.absoluteString) }
+        }
+    }
+
+    /// reviewStrip is session `id`'s strip while it shows a review page, laid out to `width` pixels.
+    func reviewStrip(_ id: Foundation.UUID, page: HtmlOverlay, width: Int32) -> PageStrip.Content? {
+        guard let bridge = reviewPages[id] else { return nil }
+        let dpi = window.map { GetDpiForWindow($0) } ?? 96
+        return ReviewStrip.content(identity: page.identity, status: bridge.status, width: width, dpi: dpi) { label in
+            (Array(label.utf16) + [0]).withUnsafeBufferPointer { nt_page_strip_text_width(dpi, $0.baseAddress) }
+        }
+    }
+
+    /// reviewButton runs a press of session `id`'s review strip button; "…" opens the buttons a narrow strip leaves out.
+    func reviewButton(_ id: Foundation.UUID, _ button: PageStrip.Button) {
+        guard let bridge = reviewPages[id] else { return }
+        switch button {
+        case .review(let button): press(button, on: bridge)
+        case .more:
+            guard let page = local(id)?.pageOverlay, let strip = reviewStrip(id, page: page.page, width: page.frame.stripWidth) else { return }
+            let left = ReviewStrip.overflow(strip, status: bridge.status)
+            let entries = left.enumerated().map { index, item in
+                var entry = NativeMenu.Entry(title: item.label, shortcut: Self.reviewKey(item.button), pick: .reviewButton(index),
+                                             enabled: item.enabled, children: [])
+                entry.help = item.tip
+                return entry
+            }
+            var point = POINT()
+            GetCursorPos(&point)
+            guard case .reviewButton(let index)? = showMenu(entries, owner: window, at: point), left.indices.contains(index) else { return }
+            press(left[index].button, on: bridge)
+        default: break
+        }
+    }
+
+    private func press(_ button: ReviewStripLayout.Button, on bridge: ReviewWebBridge) {
+        switch button {
+        case .parts: bridge.showList("parts")
+        case .inbox: bridge.showList("questions")
+        case .notes: bridge.showList("notes")
+        case .hide: bridge.toggleNotes()
+        case .fileNote: bridge.writeFileNote()
+        case .later: bridge.later()
+        case .again: bridge.saveAgain()
+        case .cancel: bridge.cancel()
+        case .submit: bridge.submit()
+        case .changes: break
+        }
+    }
+
+    /// reviewKey is the page's own key for a button, which "…" lists beside it.
+    private static func reviewKey(_ button: ReviewStripLayout.Button) -> String {
+        switch button {
+        case .parts: "T"
+        case .inbox: "I"
+        case .notes: "M"
+        case .hide: "S"
+        case .fileNote: "Shift+A"
+        case .later: "Shift+L"
+        case .submit: "Ctrl+Enter"
+        case .cancel: "Esc"
+        case .changes: "V"
+        case .again: ""
         }
     }
 }
