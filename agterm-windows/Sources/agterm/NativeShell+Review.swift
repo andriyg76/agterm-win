@@ -86,12 +86,7 @@ extension NativeShell {
         case .more:
             guard let page = local(id)?.pageOverlay, let strip = reviewStrip(id, page: page.page, width: page.frame.stripWidth) else { return }
             let left = ReviewStrip.overflow(strip, status: bridge.status, diff: bridge.diff)
-            let entries = left.enumerated().map { index, item in
-                var entry = NativeMenu.Entry(title: item.label, shortcut: Self.reviewKey(item.button), pick: .reviewButton(index),
-                                             enabled: item.enabled, children: [])
-                entry.help = item.tip
-                return entry
-            }
+            let entries = NativeMenu.reviewButtons(left.map { ($0.label, Self.reviewKey($0.button), $0.enabled, $0.tip) })
             var point = POINT()
             GetCursorPos(&point)
             guard case .reviewButton(let index)? = showMenu(entries, owner: window, at: point), left.indices.contains(index) else { return }

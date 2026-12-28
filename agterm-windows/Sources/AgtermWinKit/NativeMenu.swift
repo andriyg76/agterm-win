@@ -747,6 +747,16 @@ public enum NativeMenu {
         return top.isEmpty ? rest : top + [.separator] + rest
     }
 
+    /// reviewButtons are the review strip buttons behind "…": each label with its key, dimmed when it cannot act, and its
+    /// tip, which a Win32 menu item cannot show, for the palette.
+    public static func reviewButtons(_ rows: [(label: String, key: String, enabled: Bool, tip: String)]) -> [Entry] {
+        rows.enumerated().map { index, row in
+            var entry = Entry(title: row.label, shortcut: row.key, pick: .reviewButton(index), enabled: row.enabled, children: [])
+            entry.help = row.tip
+            return entry
+        }
+    }
+
     /// recentSessions are the recent-sessions button's rows, most recent first: the session's name, with its place and
     /// status in the trailing column.
     public static func recentSessions(_ rows: [(title: String, detail: String)]) -> [Entry] {
