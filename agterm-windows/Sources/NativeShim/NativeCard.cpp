@@ -23,6 +23,18 @@ constexpr int instructionId = 0xFFFE;
 constexpr int verificationId = 0xFFFD;
 // out of the buttons' range: nt_ask_dialog numbers them from 100
 constexpr int fieldId = 0xFFFC;
+
+// secretMode makes the next card's field a masked one whose text is sealed, never copied out (#588); see
+// nt_ask_dialog_secret. The cards are modal on the main thread, so one pending request is all there is.
+struct SecretMode {
+    bool on = false;
+    void **sealed = nullptr;
+    uint32_t *bytes = nullptr;
+    uint32_t *capacity = nullptr;
+    const uint16_t *name = nullptr;
+    const uint16_t *footnote = nullptr;
+};
+SecretMode secretMode;
 constexpr int firstChoiceId = 0xFF00;
 constexpr UINT clickButton = WM_USER + 102;
 constexpr UINT_PTR cardSubclass = 4;  // above the skin's (3)
@@ -95,6 +107,7 @@ struct Card {
     COLORREF contentBg = 0, footerBg = 0, text = 0, fieldBg = 0, border = 0;
     HBRUSH contentBrush = nullptr, fieldBrush = nullptr;
     HWND instruction = nullptr, content = nullptr, verification = nullptr, field = nullptr;
+    bool secret = false;  // the field is masked and its text sealed (#588)
     HWND buttons[maxButtons]{};
     Control states[maxButtons]{};
     Control checkState;
@@ -759,6 +772,8 @@ HWND add(Card &card, const wchar_t *className, const wchar_t *text, DWORD style,
 // gives them back
 void restale(Card &card) {
     const Spec &spec = *card.spec;
+    // a masked field's default button (Connect) answers only once something is typed, read by length alone
+    if (card.secret && card.field && spec.initial >= 0) EnableWindow(card.buttons[spec.initial], GetWindowTextLengthW(card.field) > 0);
     if (!card.field || !spec.qr || !spec.qrText) return;
     wchar_t text[1024];
     GetWindowTextW(card.field, text, 1024);
@@ -857,8 +872,10 @@ void build(Card &card) {
         if (text) SetWindowSubclass(text, textProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card));
     }
     if (spec.field) {
-        card.field = add(card, L"Edit", spec.field, WS_TABSTOP | ES_AUTOHSCROLL, fieldId);
+        card.secret = secretMode.on;
+        card.field = add(card, L"Edit", card.secret ? L"" : spec.field, WS_TABSTOP | ES_AUTOHSCROLL | (card.secret ? ES_PASSWORD : 0), fieldId);
         SendMessageW(card.field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
+        if (card.secret && secretMode.name) nt_access_name(card.field, secretMode.name);
         SendMessageW(card.field, EM_SETSEL, 0, -1);
     }
     for (int index = 0; index < spec.choiceCount; ++index) {
@@ -908,7 +925,21 @@ void finish(Card &card, int index) {
         ShellExecuteW(card.dialog, L"open", spec.targets[index], nullptr, nullptr, SW_SHOWNORMAL);
         return;
     }
-    if (card.field && index != spec.cancel) GetWindowTextW(card.field, spec.answer, spec.capacity);
+    if (card.field && card.secret && index == spec.initial && GetWindowTextLengthW(card.field) == 0) return;
+    if (card.field && card.secret) {
+        // picked or cancelled, the typed text leaves the control: sealed for an answer, wiped for Cancel
+        uint32_t bytes = 0, capacity = 0;
+        void *sealed = nt_secret_take(card.field, &bytes, &capacity);
+        if (index == spec.cancel) {
+            nt_secret_free(sealed, capacity);
+        } else {
+            *secretMode.sealed = sealed;
+            *secretMode.bytes = bytes;
+            *secretMode.capacity = capacity;
+        }
+    } else if (card.field && index != spec.cancel) {
+        GetWindowTextW(card.field, spec.answer, spec.capacity);
+    }
     if (card.verification) spec.verified = SendMessageW(card.verification, BM_GETCHECK, 0, 0) == BST_CHECKED;
     for (int choice = 0; choice < spec.choiceCount; ++choice) {
         if (SendMessageW(card.radios[choice], BM_GETCHECK, 0, 0) == BST_CHECKED) spec.choice = choice;
@@ -1025,6 +1056,11 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
         place(*card, reinterpret_cast<const RECT *>(lParam));
         return TRUE;
     case WM_DESTROY:
+        // a masked field taken down unanswered still leaves no text behind
+        if (card->secret && card->field) {
+            uint32_t bytes = 0, capacity = 0;
+            nt_secret_free(nt_secret_take(card->field, &bytes, &capacity), capacity);
+        }
         releaseFonts(*card);
         if (card->contentBrush) DeleteObject(card->contentBrush);
         if (card->fieldBrush) DeleteObject(card->fieldBrush);
@@ -1135,6 +1171,7 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
         spec.staleButtons = staleButtons;
     }
     spec.token = token;
+    if (secretMode.on && secretMode.footnote && *secretMode.footnote) spec.footnote = wide(secretMode.footnote);
     if (field && text && capacity > 0) {
         spec.field = wide(field);
         spec.answer = reinterpret_cast<wchar_t *>(text);
@@ -1236,6 +1273,24 @@ extern "C" void nt_ask_dialog_close(int32_t token) {
     }
 }
 
+extern "C" void nt_ask_dialog_footnote(int32_t token, const uint16_t *text) {
+    if (token == 0) return;
+    for (int index = 0; index < openCount; ++index) {
+        Card *card = openCards[index];
+        if (card->spec->token != token || !card->dialog) continue;
+        const wchar_t *wideText = text ? reinterpret_cast<const wchar_t *>(text) : L"";
+        if (card->footnote) {
+            SetWindowTextW(card->footnote, wideText);
+        } else if (*wideText) {
+            card->footnote = add(*card, L"Static", wideText, SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, -1);
+            SendMessageW(card->footnote, WM_SETFONT, reinterpret_cast<WPARAM>(card->body), FALSE);
+        }
+        place(*card, nullptr);
+        InvalidateRect(card->dialog, nullptr, TRUE);
+        return;
+    }
+}
+
 extern "C" void nt_dialog_row_update(int32_t row, const uint16_t *label, int32_t value, int32_t hidden) {
     Card *card = changing;
     if (!card || row < 0 || row >= card->spec->rowCount) return;
@@ -1311,3 +1366,13 @@ extern "C" void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int
         return;
     }
 }
+
+extern "C" void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name,
+                                     const uint16_t *footnote) {
+    *sealed = nullptr;
+    *bytes = 0;
+    *capacity = 0;
+    secretMode = SecretMode{true, sealed, bytes, capacity, name, footnote};
+}
+
+extern "C" void nt_ask_dialog_secret_end(void) { secretMode = SecretMode{}; }

@@ -8,7 +8,8 @@ public final class AppDialogRun {
     public static let idPrefix = "app-"
 
     public let id: String
-    public let dialog: AppDialog
+    /// dialog is the dialog shown; only its footnote changes while it is up (`AppDialogQueue`'s callers redraw).
+    public var dialog: AppDialog
     let controller: PickController
     let open: (String) -> Void
     private var completion: ((AppDialog.Answer) -> Void)?
@@ -18,6 +19,8 @@ public final class AppDialogRun {
     /// changed runs after a row's value changes in the panel, with the row as it is now, and answers the rows as they
     /// read after the change, nil when only that value changed.
     public var changed: ((AppDialog.Row) -> [AppDialog.Row]?)?
+    /// secret is a secret dialog's sealed answer, which the panel puts here just before it answers; the app owns its type.
+    public var secret: AnyObject?
 
     init(dialog: AppDialog, controller: PickController, open: @escaping (String) -> Void, then: @escaping (AppDialog.Answer) -> Void) {
         id = Self.idPrefix + UUID().uuidString

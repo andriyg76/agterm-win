@@ -78,6 +78,8 @@ public enum NativeZmx {
                 if let split = site.session.splitPaneIdentity { claims.append(claim(.right, split)) } else { complete = false }
             }
         }
+        // a window whose saved file did not read has panes no store lists, so its walk is never a complete inventory
+        if LocalWindow.problems[window] != nil { complete = false }
         return ZmxClaimWalk(claims: claims, complete: complete)
     }
 }

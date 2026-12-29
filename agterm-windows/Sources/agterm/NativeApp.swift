@@ -315,10 +315,12 @@ enum NativeApp {
     private static func loadWindow(_ id: Foundation.UUID) -> (store: AppStore, paneIdentities: Set<Foundation.UUID>?) {
         let client = zmxClient!
         let directory = client.socketDirectory
-        return LocalWindow.load(stateDirectory: stateDirectory, window: id, legacy: settings.localSessions, legacySelected: settings.selectedLocal,
-                                controlEventSink: events.sink(window: id),
-                                paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } },
-                                daemonProbe: zmx.decision.active == .live ? { ZmxDaemonProbe.probe(directory: directory, pane: $0) } : nil)
+        let loaded = LocalWindow.load(stateDirectory: stateDirectory, window: id, legacy: settings.localSessions, legacySelected: settings.selectedLocal,
+                                      controlEventSink: events.sink(window: id),
+                                      paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } },
+                                      daemonProbe: zmx.decision.active == .live ? { ZmxDaemonProbe.probe(directory: directory, pane: $0) } : nil)
+        if let problem = LocalWindow.problems[id] { log(.error, "native shell: local window \(id): \(problem.logLine)") }
+        return loaded
     }
 
     /// settleRestoredCompletions keeps each open local window's saved completions only where the daemon that wrote them
@@ -601,6 +603,11 @@ enum NativeApp {
         for shell in shells { DestroyWindow(shell.window) }
     }
 
+    /// heldFile is window `id`'s file problem when this run keeps that file as it is.
+    private static func heldFile(_ id: Foundation.UUID) -> LocalWindow.LoadProblem? {
+        LocalWindow.problems[id].flatMap { $0.keepsFile ? $0 : nil }
+    }
+
     /// deleteWindow removes a local window from the library with its sessions, ending their Live sessions daemons; never
     /// the last window.
     static func deleteWindow(_ id: Foundation.UUID) -> Bool {
@@ -610,9 +617,17 @@ enum NativeApp {
             DestroyWindow(open.window)
             quitting = false
         }
-        let claims = NativeZmx.claims(loadWindow(id).store, window: id).claims.map(\.paneIdentity)
-        if !claims.isEmpty { _ = zmxClient.kill(paneIdentities: claims) }
-        try? FileManager.default.removeItem(at: LocalWindow.file(stateDirectory: stateDirectory, window: id))
+        // a file this run could not read stays with its sessions, as its notice promised: they were never shown here to
+        // delete. One that held is not read again, since a read that works now would hand them to the delete.
+        let held = heldFile(id)
+        let loaded = held == nil ? loadWindow(id).store : nil
+        if let kept = held ?? heldFile(id) {
+            log(.warn, "native shell: deleting window \(id) leaves \(kept.path) and its sessions, which this run did not read")
+        } else if let loaded {
+            let claims = NativeZmx.claims(loaded, window: id).claims.map(\.paneIdentity)
+            if !claims.isEmpty { _ = zmxClient.kill(paneIdentities: claims) }
+            try? FileManager.default.removeItem(at: LocalWindow.file(stateDirectory: stateDirectory, window: id))
+        }
         reviews.cancelReviews(ofWindow: id)
         _ = book.remove(id)
         events.localWindows.remove(id)
@@ -623,6 +638,23 @@ enum NativeApp {
     }
 
     // MARK: server windows
+
+    /// catalogBindings are the catalogs the open server windows show, so a second name for one server is refused.
+    static let catalogBindings = ServerCatalogBindings()
+
+    /// catalogDuplicate replaces server window `key`, whose server turned out to be `existing`'s, with `existing`, as a
+    /// Mac's `remoteCatalogDuplicate` does: that window opens or comes forward, and `key`'s closes and is not kept for the
+    /// next launch. Deferred one turn: the mirror is still inside the snapshot that found it.
+    static func catalogDuplicate(_ key: String, of existing: String) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let open = serverShell(existing) { raise(open) } else { openServerWindow(existing) }
+                if let duplicate = serverShell(key) { close(duplicate) }
+                book.forgetServer(key)
+                saveBook()
+            }
+        }
+    }
 
     /// openServerWindow opens `name`'s server window and connects it, installing the server first when `installing`, or
     /// raises an open one and probes it again while it is not connected; nil once open, else why not. While nothing is
@@ -638,6 +670,7 @@ enum NativeApp {
             if raising { raise(open) }
             return nil
         }
+        catalogBindings.opening(name)
         let shell = NativeShell(windowID: NativeControl.remoteWindowID(name), serverName: name, store: serverWindowStore(name))
         open(shell)
         book.setServerOpen(name, true)

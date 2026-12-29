@@ -28,6 +28,13 @@ public struct AppDialog: Equatable, Sendable {
     public var check: String?
     /// field is a one-line text field above the buttons, starting with its value; the answer's `text` is its content.
     public var field: AskInputForm?
+    /// secret masks `field` (#588): it starts empty, nothing can be copied out of it, and its text is sealed by the app
+    /// as the dialog is answered, never put in the answer's `text`, a draft or the log.
+    public var secret = false
+    /// fieldName is the field's accessible name when the title does not say what it holds (ssh's prompt).
+    public var fieldName: String?
+    /// secretTyped is what a secret field's draft holds while something is typed in it.
+    public static let secretTyped = "\u{2022}"
     /// choices is a radio list above the buttons; the answer's `choice` is the selected id.
     public var choices: AskChoiceForm?
     /// hasDefault false leaves every button unhighlighted, so Enter answers nothing until one is chosen.
@@ -125,6 +132,8 @@ public struct AppDialog: Equatable, Sendable {
 
     /// enabled is whether the button at `index` of `buttons` can answer while the field holds `text`.
     public func enabled(_ index: Int, text: String?) -> Bool {
+        // a secret field's draft holds only whether something is typed, never the text
+        if secret, buttons.indices.contains(index), buttons[index].id == defaultID { return !(text ?? "").isEmpty }
         guard buttons.indices.contains(index), let staleQR, staleQR.disables.contains(buttons[index].id) else { return true }
         return !isStale(text)
     }

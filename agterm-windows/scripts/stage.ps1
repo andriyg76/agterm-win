@@ -32,7 +32,7 @@ if ($Configuration -eq "debug" -and -not $SwiftRuntime) {
 if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
 New-Item -ItemType Directory $Output | Out-Null
 Copy-Item (Join-Path $build "agterm.exe"), (Join-Path $build "agtermctl.exe") $Output
-& (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $Output -Arch $Arch
+& (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $Output -Arch $Arch -Askpass
 # the build carries the agterm-server of its own commit (#903). CI and the release put theirs in place before this runs; a
 # local build makes it here unless the one in place names this commit, or is the release's own and the stage was asked
 # for that release (release.ps1 passes -Version), or the stage was asked for other assets or a task

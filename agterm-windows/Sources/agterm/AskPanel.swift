@@ -76,10 +76,15 @@ final class AskPanel {
         applyLook()
         switch ask.form {
         case .input(let input):
-            editor = makeEditor(multiline: input.mode == .multiline, placeholder: input.placeholder, text: slot.draft?.text ?? "")
+            editor = makeEditor(multiline: input.mode == .multiline, placeholder: input.placeholder,
+                                text: secretRun == nil ? slot.draft?.text ?? "" : "", masked: secretRun != nil)
+            if let editor, let name = secretRun?.dialog.fieldName {
+                // UIA: an Edit with IsPassword, named after ssh's prompt
+                _ = withWide(name) { nt_access_name(UnsafeMutableRawPointer(editor), $0) }
+            }
         case .choices(let list):
             if let placeholder = list.other {
-                other = makeEditor(multiline: false, placeholder: placeholder, text: slot.draft?.text ?? "")
+                other = makeEditor(multiline: false, placeholder: placeholder, text: slot.draft?.text ?? "", masked: false)
             }
         case nil:
             break
@@ -207,6 +212,12 @@ final class AskPanel {
         }
     }
 
+    /// secretRun is the app dialog whose field is masked (#588): its text never reaches the draft, and it is sealed into
+    /// the run as the dialog answers and wiped as it goes.
+    private var secretRun: AppDialogRun? {
+        if case .app(let run) = slot, run.dialog.secret { run } else { nil }
+    }
+
     private var editorKind: NativeAsk.Editor? {
         guard case .input(let input) = slot.ask?.form else { return nil }
         return .input(input.mode)
@@ -225,6 +236,7 @@ final class AskPanel {
     }
 
     private func finish(_ resolve: () -> Void) {
+        if let run = secretRun, let editor { run.secret = SealedSecret.take(from: editor) }
         resolve()
         onFinished?()
     }
@@ -255,6 +267,13 @@ final class AskPanel {
 
     /// edited takes a field's new text into the draft, or puts the draft's back when the edit is not one a field holds.
     fileprivate func edited(_ field: HWND) {
+        if secretRun != nil, field == editor {
+            // the draft learns only whether the field is empty, which turns Connect on and off
+            let typed = GetWindowTextLengthW(field) > 0 ? AppDialog.secretTyped : ""
+            if typed != slot.draft?.text { slot.updateDraft { $0.text = typed } }
+            InvalidateRect(window, nil, false)
+            return
+        }
         let text = Self.text(of: field)
         let editor: NativeAsk.Editor = field == other ? .other : editorKind ?? .input(.line)
         guard NativeAsk.acceptsEdit(text, editor: editor) else {
@@ -744,12 +763,13 @@ final class AskPanel {
     }
 
     /// makeEditor creates a text field under the comctl32 6 activation context, whose EDIT shows a placeholder.
-    private func makeEditor(multiline: Bool, placeholder: String?, text: String) -> HWND? {
+    private func makeEditor(multiline: Bool, placeholder: String?, text: String, masked: Bool) -> HWND? {
         var cookie: UInt = 0
         let active = nt_common_controls_activate(&cookie)
         defer { if active { nt_common_controls_deactivate(cookie) } }
         var style = DWORD(WS_CHILD) | DWORD(WS_VISIBLE) | DWORD(WS_TABSTOP)
         style |= multiline ? 0x0004 | 0x0040 | 0x1000 | 0x0020_0000 : 0x0080 // ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN|WS_VSCROLL, ES_AUTOHSCROLL
+        if masked { style |= 0x0020 } // ES_PASSWORD: dots shown, no copy or cut, no UIA value
         let field = withWide("EDIT") { name in
             CreateWindowExW(0, name, nil, style, 0, 0, 1, 1, window, nil, GetModuleHandleW(nil), nil)
         }
@@ -764,6 +784,8 @@ final class AskPanel {
     }
 
     fileprivate func destroyed() {
+        // a masked field taken down unanswered leaves no text behind
+        if secretRun != nil, let editor { SealedSecret.take(from: editor)?.wipe() }
         for handle in [window, editor, other].compactMap({ $0 }) { panels[handle] = nil }
         for object in [font, boldFont].compactMap({ $0 }) { DeleteObject(object) }
         for brush in [background, fieldBrush].compactMap({ $0 }) { DeleteObject(brush) }

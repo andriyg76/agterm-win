@@ -1754,6 +1754,11 @@ final class NativeShell {
     /// sessionEnvironment is what a local session's programs inherit: agtermCore's `SurfaceEnvironment.session` set, the
     /// app's own AGTERM_STATE_DIR, so agtermctl finds this window's socket, and agtermctl's folder on PATH. `pane` is nil for
     /// an overlay.
+    /// serverPaneEnvironment lets a server window's pane ask the window what its ssh asks (#588); nil: the app's own.
+    var serverPaneEnvironment: [String: String]? {
+        serverName.flatMap { AskpassAccess.shared.environment(host: NativeControl.serverParts($0).name) }
+    }
+
     func sessionEnvironment(_ id: Foundation.UUID, pane: StatusPane? = .left) -> [String: String] {
         let stored = localStore.session(withID: id)
         let token: Foundation.UUID? = switch pane {
@@ -1768,6 +1773,10 @@ final class NativeShell {
         if let folder = Bundle.main.executableURL?.deletingLastPathComponent().path {
             let key = environment.keys.first { $0.uppercased() == "PATH" } ?? "Path"
             environment[key] = folder + ";" + (environment[key] ?? "")
+        }
+        // an attached pane's ssh asks its server window what it asks (#588), as RemoteHost.attachCommandLine allows
+        if let host = stored?.remoteHost, let asking = AskpassAccess.shared.environment(host: host, inherited: environment) {
+            environment = asking
         }
         return environment
     }
@@ -2358,8 +2367,11 @@ final class NativeShell {
     }
 
     /// connectedServerShell waits up to 30 s for `name`'s server window to connect, as a just-started server takes a while.
+    /// The 30 s are the clock's: while a question is up a sleep can take far longer than asked (#588).
     private static func connectedServerShell(_ name: String) async -> NativeShell? {
-        for _ in 0..<120 {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(30)
+        while clock.now < deadline {
             if let owner = NativeApp.serverShell(name), owner.server(name)?.remote.connected == true { return owner }
             if NativeApp.serverShell(name) == nil { return nil }
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -3470,7 +3482,7 @@ final class NativeShell {
         // the row's overlay slot names this terminal, so its reports count for the row as a Mac's remote window's do
         server(of: id)?.remote.store.session(withID: id)?.overlaySurface = terminal
         placeOverlays()
-        terminal.start(command)
+        terminal.start(command, environment: serverPaneEnvironment)
         // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
         if GetForegroundWindow() == window { focus() }
     }
@@ -3971,8 +3983,13 @@ final class NativeShell {
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
         [NativeApp.unreadableSettingsNotice, NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.agentHooksNotice, NativeApp.defaultShellNotice,
-         NativeUpdates.shared.notice,
+         NativeUpdates.shared.notice, windowFileNotice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
+            // a login the user cancelled or whose host key they refused is told as that, ahead of the failure it caused
+            if server.remote.logins.paused, let cancelled = server.remote.logins.cancelled {
+                return NoticeBar.Message(source: server.name, text: Askpass.heldNotice(host: server.label, reason: cancelled),
+                                         severity: .error, actions: [.retry, .editRemotes, .openLog])
+            }
             if let bootstrap = server.bootstrapNotice {
                 guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }
                 return NoticeBar.Message(source: bootstrap.source, text: bootstrap.text, severity: .progress, actions: bootstrap.actions + [.stop])
@@ -3987,6 +4004,12 @@ final class NativeShell {
             return NoticeBar.Message(source: server.name, text: text, severity: connecting ? .progress : .error,
                                      actions: connecting ? [] : [.openLog])
         }
+    }
+
+    /// windowFileNotice says what became of a local window's saved file that did not read at launch.
+    private var windowFileNotice: NoticeBar.Message? {
+        guard serverName == nil, let problem = LocalWindow.problems[windowID] else { return nil }
+        return NoticeBar.Message(source: "window-file", text: problem.notice, severity: .error, actions: [.showFile, .openLog])
     }
 
     private func makeNoticeBar() {
@@ -4008,6 +4031,10 @@ final class NativeShell {
         case .openLog: openLog()
         case .editRemotes: editRemotes()
         case .openSettings: showSettings(tab: .general)
+        case .showFile:
+            guard let path = LocalWindow.problems[windowID]?.path else { return }
+            let arguments = "/select,\"\(TerminalLink.native(path))\""
+            _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("explorer.exe".utf16) + [0], Array(arguments.utf16) + [0], nil, SW_SHOWNORMAL)
         case .stop: server(message.source)?.attempt?.end("stopped")
         case .keepWaiting:
             guard let server = server(message.source), let attempt = server.attempt else { return }
@@ -4480,7 +4507,7 @@ final class NativeShell {
             log("native shell: attaching \(session.displayName) [\(session.id)]")
             RemoteRespawnBook.shared.attachStarted(pane: session.paneIdentity, session: session.id)
             serverAttachStarted(session.paneIdentity, entry.primary)
-            entry.primary.start(command)
+            entry.primary.start(command, environment: serverPaneEnvironment)
             armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
             entry.primary.show(notice: text)
@@ -6271,8 +6298,11 @@ extension NativeShell: NativeControlHost {
         rebuild()
         var newPid = terminal.shellProcessID
         if let daemon {
-            // the new daemon's shell, bounded as macOS waits for the new leader
-            for _ in 0..<50 where newPid == nil || newPid == oldPid {
+            // the new daemon's shell, bounded as macOS waits for the new leader: 5 s by the clock, since a sleep under a
+            // question can take far longer than asked (#588)
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(5)
+            while clock.now < deadline, newPid == nil || newPid == oldPid {
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 newPid = zmxLeader(daemon)
             }
@@ -6500,6 +6530,15 @@ extension NativeShell: NativeControlHost {
 
     func startRemoteServer(_ name: String, timeout: Double?) -> String? {
         NativeApp.openServerWindow(name, asking: false, timeout: timeout)
+    }
+
+    func settledServerWindow(_ key: String) -> String? {
+        let bindings = NativeApp.catalogBindings
+        if let other = bindings.settled(key, connecting: true) { return other }
+        // a window that closed, or never had a connection to wait for, has nothing more to settle
+        guard let server = NativeApp.serverShell(key)?.server(key) else { return key }
+        let state = server.remote.store.catalogState
+        return bindings.settled(key, connecting: state == nil || state == .connecting)
     }
 
     func startOriginWindow(_ key: String, originName: String) -> String? {

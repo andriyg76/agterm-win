@@ -177,6 +177,9 @@ public protocol NativeControlHost: AnyObject {
     /// startRemoteServer starts `name`'s server without asking about launch, or probes a started one that is not
     /// connected again; nil once started, else why not. A `timeout` ends its probe after that many seconds without asking.
     func startRemoteServer(_ name: String, timeout: Double?) -> String?
+    /// settledServerWindow is the server window that shows `key`'s server once that is known: another window's key when
+    /// `key` is another name for its server, `key` once its window no longer connects, nil while it does.
+    func settledServerWindow(_ key: String) -> String?
     /// remoteOrigin asks `name` which window it serves: nil for agterm-server (or a host that does not answer, which the
     /// server path then probes and installs), a Mac's or agterm-linux's window chosen through `RemoteOriginWindow.choose`,
     /// else why none.
@@ -1003,7 +1006,19 @@ public enum NativeControl {
             case .failure(let refusal): return failure(refusal.message)
             case .success(nil):
                 if let refusal = host.startRemoteServer(name, timeout: timeout) { return failure(refusal) }
-                return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
+                // as a Mac's openRemote: up to 20 s for the window to know its server, so another name for an open
+                // server answers with that window, which came forward in its place. The 20 s are the clock's: while a
+                // question is up a wait can take far longer than asked, and a login waiting for the user's answer is no
+                // reason to hold the reply (#588)
+                var settled: String?
+                let clock = ContinuousClock()
+                let deadline = clock.now + .seconds(20)
+                while clock.now < deadline {
+                    settled = host.settledServerWindow(name)
+                    if settled != nil { break }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+                return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(settled ?? name).uuidString))
             case .success(let origin?):
                 let key = serverKey(name, origin: UUID(uuidString: origin.id))
                 if let refusal = host.startOriginWindow(key, originName: origin.name) { return failure(refusal) }
@@ -1119,6 +1134,8 @@ public enum NativeControl {
 }
 
 extension NativeControlHost {
+    /// a host with no server windows of its own knows at once: the remote's own window
+    public func settledServerWindow(_ key: String) -> String? { key }
     public var windowID: UUID { LocalWindow.id }
     public var agentHooks: AgentHookEngine? { nil }
     public func refreshForeground() async {}

@@ -372,6 +372,7 @@ $shellTeardowns = @{}
 
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
+. (Join-Path $PSScriptRoot "askpass-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-linux-cases.ps1")
 . (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
 . (Join-Path $PSScriptRoot "remotes-conf-cases.ps1")

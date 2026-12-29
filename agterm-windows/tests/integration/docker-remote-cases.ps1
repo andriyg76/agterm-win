@@ -348,24 +348,41 @@ $dockerPlinkName = "agterm-docker-plink"
 $dockerSshDestination = "agterm-docker-destination"
 # the destination's Host block in the user's ssh config, between these lines, which the teardown removes
 $sshConfigMarks = @("# agterm integration $dockerSshDestination begin", "# agterm integration $dockerSshDestination end")
-function Remove-SshDestination {
-    $config = Join-Path $env:USERPROFILE ".ssh\config"
-    if (-not (Test-Path $config)) { return }
-    $inside = $false
-    $kept = Get-Content $config | ? {
-        if ($_ -eq $sshConfigMarks[0]) { $inside = $true; return $false }
-        if ($_ -eq $sshConfigMarks[1]) { $inside = $false; return $false }
-        -not $inside
-    }
-    Set-Content $config $kept -Encoding ascii
+# Add-SshBlock and Remove-SshBlock add and remove one marked block in the user's ssh config, byte for byte: the rest of the
+# file is never rewritten (no encoding or newline change, no copy restored over it), and a config that did not exist
+# before is gone again after. A block left by a run that died is removed at the next run's start.
+$sshConfigFile = Join-Path $env:USERPROFILE ".ssh\config"
+$sshConfigCreated = @{}
+function Get-SshConfigHash { if (Test-Path $sshConfigFile) { (Get-FileHash $sshConfigFile -Algorithm SHA256).Hash } else { "(no file)" } }
+function Remove-SshBlock([string[]]$Marks) {
+    if (-not (Test-Path $sshConfigFile)) { return }
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $text = $latin.GetString([IO.File]::ReadAllBytes($sshConfigFile))
+    $start = $text.IndexOf($Marks[0])
+    if ($start -lt 0) { return }
+    $end = $text.IndexOf($Marks[1], $start)
+    if ($end -lt 0) { return }
+    $end += $Marks[1].Length
+    # the newline Add-SshBlock put before the block and the one after it go with it
+    if ($start -ge 2 -and $text.Substring($start - 2, 2) -eq "`r`n") { $start -= 2 }
+    if ($end + 2 -le $text.Length -and $text.Substring($end, 2) -eq "`r`n") { $end += 2 }
+    $kept = $text.Remove($start, $end - $start)
+    if ($kept.Length -eq 0 -and $sshConfigCreated[$Marks[0]] -ne $false) { Remove-Item -LiteralPath $sshConfigFile -Force; return }
+    [IO.File]::WriteAllBytes($sshConfigFile, $latin.GetBytes($kept))
 }
+function Add-SshBlock([string[]]$Marks, [string[]]$Lines) {
+    Remove-SshBlock $Marks
+    New-Item -ItemType Directory -Force (Split-Path $sshConfigFile) | Out-Null
+    $sshConfigCreated[$Marks[0]] = -not (Test-Path $sshConfigFile)
+    $block = "`r`n" + ((@($Marks[0]) + $Lines + @($Marks[1])) -join "`r`n") + "`r`n"
+    $stream = [IO.File]::Open($sshConfigFile, [IO.FileMode]::Append, [IO.FileAccess]::Write)
+    try { $bytes = [Text.Encoding]::ASCII.GetBytes($block); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Close() }
+}
+function Remove-SshDestination { Remove-SshBlock $sshConfigMarks }
 function Add-SshDestination([string]$port, [string]$key, [string]$known) {
-    Remove-SshDestination
-    $ssh = Join-Path $env:USERPROFILE ".ssh"
-    New-Item -ItemType Directory -Force $ssh | Out-Null
-    Add-Content (Join-Path $ssh "config") -Encoding ascii (@("", $sshConfigMarks[0], "Host $dockerSshDestination", "    HostName 127.0.0.1",
-        "    Port $port", "    User agterm", "    IdentityFile `"$key`"", "    IdentitiesOnly yes", "    BatchMode yes",
-        "    StrictHostKeyChecking accept-new", "    UserKnownHostsFile `"$known`"", $sshConfigMarks[1]) -join "`r`n")
+    Add-SshBlock $sshConfigMarks @("Host $dockerSshDestination", "    HostName 127.0.0.1", "    Port $port", "    User agterm",
+        "    IdentityFile `"$key`"", "    IdentitiesOnly yes", "    BatchMode yes", "    StrictHostKeyChecking accept-new",
+        "    UserKnownHostsFile `"$known`"")
 }
 # Start-DockerSshRemote starts the remote with its sshd published on loopback, authorizes a fresh key and adds
 # `$dockerSshName` to remote.properties; $dockerSsh keeps the port, the key and its public line for the cases.
@@ -643,6 +660,9 @@ function Measure-ServerOpen($Shell, [string]$Name) {
     $line = "${Name}: $loadLine; connected in $([math]::Round($connected, 1)) s; $($ids.Count) sessions' panes at their prompt in $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s$(if (-not $ready) { ' (not all)' })"
     Note $line
     Add-Content (Join-Path (Split-Path $state) "open-timing.txt") $line
+    # the next name for this server opens a window of its own only once this one is gone (docker-server-two-names)
+    Invoke-Ctl $state @("window", "close", $window) | Out-Null
+    Wait-Until { -not ((Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window -and $_.open }) } 15 | Out-Null
     @()
 }
 $shellCaseLimits["docker-open-timing"] = 600
@@ -660,6 +680,49 @@ $shellCases["docker-open-timing"] = {
     $failures + @(Measure-ServerOpen $Shell $dockerSshName)
 }
 
+# docker-server-two-names: agterm-docker (docker exec) and agterm-docker-ssh (ssh) are two names for one agterm-server. The second
+# name's window is refused, as a Mac refuses it: `window remote open` answers with the first window's id, no window of
+# the second name stays open or is kept, and the first window keeps its connection (before this, the second window's
+# subscription took over and the first answered "no connection").
+$shellPreparations["docker-server-two-names"] = { param($state) Start-DockerSshRemote $state }
+$shellCaseLimits["docker-server-two-names"] = 300
+$shellTeardowns["docker-server-two-names"] = { param($Shell) Remove-SshDestination; Stop-DockerRemote $Shell }
+$shellCases["docker-server-two-names"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $windows = { (Invoke-Ctl $state @("window", "list")).result.windows }
+    Note "the first name's window"
+    $first = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
+    if (-not $first.ok) { return @("window remote open $dockerRemoteName replied $($first | ConvertTo-Json -Compress)") }
+    if (-not (Wait-Until { (& $windows | ? { $_.id -eq $first.result.id }).remote.state -eq "connected" } 90)) { return @("$dockerRemoteName did not connect") }
+    $failures = @()
+
+    Note "the second name for the same server"
+    $second = Invoke-Ctl $state @("window", "remote", "open", $dockerSshName)
+    if (-not $second.ok) { return @("window remote open $dockerSshName replied $($second | ConvertTo-Json -Compress)") }
+    if ($second.result.id -ne $first.result.id) { $failures += "window remote open $dockerSshName answered $($second.result.id), not the first window $($first.result.id)" }
+    $gone = Wait-Until { -not (& $windows | ? { $_.remote.host -eq $dockerSshName -and $_.open }) } 15
+    if (-not $gone) { $failures += "a window of $dockerSshName is still open: $(& $windows | ? { $_.remote.host -eq $dockerSshName } | ConvertTo-Json -Compress -Depth 5)" }
+    $book = Get-Content (Join-Path $state "windows.json") -Raw -ErrorAction SilentlyContinue
+    if ($book -and $book.Contains("`"$dockerSshName`"")) { $failures += "windows.json keeps the refused $dockerSshName window" }
+
+    Note "the first window still has its connection"
+    Start-Sleep -Seconds 3
+    $state1 = (& $windows | ? { $_.id -eq $first.result.id }).remote.state
+    if ($state1 -ne "connected") { $failures += "the first window reads $state1 after the second name was refused" }
+    $made = New-DockerSession $state $dockerRemoteName
+    if ($made.Failure) { $failures += "a session through the first window: $($made.Failure)" }
+
+    Note "once the first window closes, the second name opens its own"
+    Invoke-Ctl $state @("window", "close", $first.result.id) | Out-Null
+    Wait-Until { -not (& $windows | ? { $_.id -eq $first.result.id -and $_.open }) } 15 | Out-Null
+    $third = Invoke-Ctl $state @("window", "remote", "open", $dockerSshName)
+    if (-not $third.ok -or $third.result.id -eq $first.result.id) { $failures += "with the first window closed, window remote open $dockerSshName replied $($third | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { (& $windows | ? { $_.id -eq $third.result.id }).remote.state -eq "connected" } 90)) { $failures += "$dockerSshName did not connect once the first window was closed" }
+    $failures
+}
+
 # docker-restart-lead (#851): agterm-win killed and started again leads its server panes again. Over docker exec the killed
 # PC's attach stays in the container holding the lead, so each pane takes it back with the attach nonce the window saved;
 # over ssh that attach is gone. A pane another client claimed and typed into meanwhile stays that client's.
@@ -670,7 +733,7 @@ $shellTeardowns["docker-restart-lead"] = { param($Shell) Remove-SshDestination; 
 $shellCases["docker-restart-lead"] = {
     param($Shell)
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    # one transport at a time: two windows of one server share its catalog, and the second one's connection ends the first's
+    # one transport at a time: a second name for an open server's window is refused (docker-server-two-names)
     $failures = @(Test-RestartLead $Shell $dockerRemoteName -Claimed)
     $next = Start-Shell (Split-Path $Shell.Dir -Leaf) $null @{ Minimized = $true }
     if (-not $next.Ready) { Stop-Shell $next; return $failures + @("the app did not answer for the $dockerSshName pass") }

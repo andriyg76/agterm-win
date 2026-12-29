@@ -231,6 +231,7 @@ jobs:
   #                   <include path="stage-*/agterm.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agtermctl.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agterm-sh.exe" min-matches="2" max-matches="2"/>
+  #                   <include path="stage-*/agterm-askpass.exe" min-matches="0" max-matches="2"/>
   #                   <include path="stage-*/zmx/*/zmx.exe" min-matches="2" max-matches="2"/>
   #                   <for-each><authenticode-sign/></for-each>
   #                 </pe-file-set>
@@ -239,6 +240,7 @@ jobs:
   #                   <for-each><pe-file-set>
   #                     <include path="agterm-server.exe"/><include path="agtermctl.exe"/><include path="zmx.exe"/>
   #                     <include path="agterm-sh.exe"/>
+  #                     <include path="agterm-server-tray.exe" min-matches="0"/>
   #                     <for-each><authenticode-sign/></for-each>
   #                   </pe-file-set></for-each>
   #                 </zip-file-set>
@@ -318,6 +320,11 @@ jobs:
             Copy-Item "$stages/server/$name" build/server-release
             "sha256-$asset=$sha" >> $env:GITHUB_OUTPUT
           }
+      # SignPath signs only the files its configuration lists and returns the rest unchanged: an exe of ours left out ships
+      # unsigned in a green release, so a signed release fails here on any (scripts/check-signing.ps1)
+      - name: Every exe of ours is signed
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: ./scripts/check-signing.ps1 -Signed build/stages-signed
       - uses: actions/upload-artifact@v7
         with:
           name: server-windows-release
