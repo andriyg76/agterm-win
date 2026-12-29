@@ -84,6 +84,17 @@ struct TitleBarTests {
         #expect(narrow.hit(x: 149, y: 20, topBorder: 0) == .button(.close))
     }
 
+    @Test func noTwoButtonsOverlapInANarrowWindow() {
+        for width: Int32 in stride(from: 300, through: 1300, by: 20) {
+            let bar = TitleBar(width: width * 3 / 2, sidebarWidth: 360, dpi: 144, attention: true, elements: [], update: true,
+                               windowMark: WindowMark(tint: nil, name: "work"))
+            let spans = TitleBar.Button.allCases.filter(bar.shows).map(bar.span(of:)).filter { !$0.isEmpty } + [bar.appIcon, bar.markSpan(WindowMark(tint: nil, name: "work"))]
+            for (index, one) in spans.enumerated() {
+                #expect(!spans[(index + 1)...].contains { $0.left < one.right && one.left < $0.right }, "width \(width)")
+            }
+        }
+    }
+
     @Test func tipsNameTheCommandAndTheKeymapsChord() {
         #expect(TitleBar.Button.scratch.tip([.toggleScratch: "Ctrl+Alt+J"]) == "Scratch (Ctrl+Alt+J)")
         #expect(TitleBar.Button.scratch.tip([.toggleScratch: ""]) == "Scratch")

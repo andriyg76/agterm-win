@@ -103,8 +103,8 @@ public struct TitleBar: Equatable, Sendable {
     public let captionWidth: Int32
     private let sidebarWidth: Int32
     public let dpi: UInt32
-    /// trailing are the bar's action buttons: `Button.trailing` less the hidden ones, after the attention indicator when it is shown.
-    public let trailing: [Button]
+    /// offered are the bar's action buttons: `Button.trailing` less the hidden ones, after the attention indicator when it is shown.
+    private let offered: [Button]
     private let sidebarToggle: Bool
     private let backForward: Bool
     private let windowMark: WindowMark?
@@ -134,7 +134,7 @@ public struct TitleBar: Equatable, Sendable {
         contentTop = height
         actionWidth = scaled(40)
         captionWidth = scaled(46)
-        trailing = bare ? [] : dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent])
+        offered = bare ? [] : dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent])
             + (elements.contains(.snoozed) ? [] : [.snoozed]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
             + (update && !elements.contains(.updates) ? [.update] : [])
         sidebarToggle = !dashboard && !bare && !elements.contains(.sidebarToggle)
@@ -144,30 +144,56 @@ public struct TitleBar: Equatable, Sendable {
     /// appIcon is the strip on the bar's left edge for the application icon and system menu.
     public var appIcon: Span { Span(left: 0, right: mode == .hidden ? 0 : actionWidth) }
 
+    /// trailing are the `offered` buttons that fit right of the sidebar toggle and Back/Forward pushed to the window mark;
+    /// a narrow window drops them from the left, as the menus fold, rather than draw two on top of each other.
+    public var trailing: [Button] {
+        let floor = chromeAnchor(windowMark) + (showsToggle ? actionWidth : 0) + (showsBackForward ? 2 * actionWidth : 0) + actionWidth / 4
+        var shown = offered[...]
+        while !shown.isEmpty, Self.left(of: shown, width: width, captionWidth: captionWidth, actionWidth: actionWidth) < floor {
+            shown = shown.dropFirst()
+        }
+        return Array(shown)
+    }
+
+    /// showsToggle and showsBackForward drop the leading buttons too once the window is too narrow for them beside the
+    /// caption buttons, the toggle last.
+    private var showsToggle: Bool { sidebarToggle && leadingRoom >= actionWidth }
+    private var showsBackForward: Bool { backForward && leadingRoom >= (showsToggle ? actionWidth : 0) + 2 * actionWidth }
+    private var leadingRoom: Int32 { width - 3 * captionWidth - chromeAnchor(windowMark) }
+
+    private static let windowWide: Set<Button> = [.dashboard, .quick, .customCommands, .settings, .update]
+
+    private static func left(of buttons: ArraySlice<Button>, width: Int32, captionWidth: Int32, actionWidth: Int32) -> Int32 {
+        let groupGap = buttons.first.map { !windowWide.contains($0) } == true && buttons.contains(where: windowWide.contains) ? actionWidth / 4 : 0
+        return width - 3 * captionWidth - Int32(buttons.count) * actionWidth - groupGap
+    }
+
     /// shows is whether the bar draws `button`.
     public func shows(_ button: Button) -> Bool {
         guard mode != .hidden else { return false }
-        return button.isCaption || trailing.contains(button) || (button == .sidebar && sidebarToggle) || ((button == .back || button == .forward) && backForward)
+        return button.isCaption || trailing.contains(button) || (button == .sidebar && showsToggle) || ((button == .back || button == .forward) && showsBackForward)
     }
 
     public func span(of button: Button) -> Span {
+        let trailing = trailing
         if let index = trailing.firstIndex(of: button) {
             // the window-wide dashboard and quick terminal stand apart from the session's buttons
-            let windowWide: Set<Button> = [.dashboard, .quick, .customCommands, .settings, .update]
-            let groupGap = !windowWide.contains(button) && trailing.contains(where: windowWide.contains) ? actionWidth / 4 : 0
+            let groupGap = !Self.windowWide.contains(button) && trailing.contains(where: Self.windowWide.contains) ? actionWidth / 4 : 0
             let right = width - 3 * captionWidth - Int32(trailing.count - 1 - index) * actionWidth - groupGap
             return Span(left: right - actionWidth, right: right)
         }
         switch button {
         case .sidebar:
             // agwinterm's layout: the toggle ends the sidebar column; with the sidebar hidden it sits after the window mark.
+            // In a window too narrow for that it slides left so as not to touch the action buttons.
             let anchor = chromeAnchor(windowMark)
-            let left = sidebarWidth > 0 ? max(anchor, sidebarWidth - actionWidth) : anchor
-            return Span(left: left, right: left + (sidebarToggle ? actionWidth : 0))
+            let room = actionsLeft - actionWidth / 4 - actionWidth - (showsBackForward ? 2 * actionWidth : 0)
+            let left = sidebarWidth > 0 ? max(anchor, min(sidebarWidth - actionWidth, room)) : anchor
+            return Span(left: left, right: left + (showsToggle ? actionWidth : 0))
         case .back, .forward:
             // macOS's pair right after the sidebar toggle, before the menu, over the terminal when the sidebar shows
-            let start = max(sidebarWidth, span(of: .sidebar).right)
-            let width = backForward ? actionWidth : 0
+            let width = showsBackForward ? actionWidth : 0
+            let start = max(span(of: .sidebar).right, min(sidebarWidth, actionsLeft - actionWidth / 4 - 2 * width))
             let left = start + (button == .forward ? width : 0)
             return Span(left: left, right: left + width)
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
