@@ -17,7 +17,25 @@ public static class AgtermReviewKeys {
         }
     }
 }
+public static class AgtermTextTone {
+    // Measure returns a BGRA buffer's median luminance and how many pixels sit at least `gap` below and above it
+    public static int[] Measure(byte[] px, int stride, int width, int height, int gap) {
+        var counts = new int[256];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) counts[Luma(px, y * stride + x * 4)]++;
+        int median = 0, seen = 0;
+        while (seen + counts[median] <= width * height / 2) seen += counts[median++];
+        int darker = 0, lighter = 0;
+        for (int l = 0; l < 256; l++) {
+            if (l <= median - gap) darker += counts[l];
+            if (l >= median + gap) lighter += counts[l];
+        }
+        return new[] { median, darker, lighter };
+    }
+    static int Luma(byte[] px, int i) { return (px[i + 2] * 2126 + px[i + 1] * 7152 + px[i] * 722) / 10000; }
+}
 '@ -ErrorAction SilentlyContinue
+Add-Type -AssemblyName System.Drawing
 
 # Open-Review opens `$Arguments` as a review of session `$id` and returns its id once its page has loaded, nil otherwise.
 function Open-Review($state, [string]$id, [string[]]$Arguments) {
@@ -408,6 +426,8 @@ $shellCases["review-theme-change"] = {
     if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
     Start-Sleep -Milliseconds 600
     foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    # the editor takes the keyboard once it opens: keys typed before that go to the page
+    Start-Sleep -Milliseconds 1000
     [AgtermReviewKeys]::Text("typed before the theme changed")
     Start-Sleep -Milliseconds 800
     $failures += Test-ThemeChange $Shell $id "review-theme-markdown"
@@ -426,36 +446,42 @@ $shellCases["review-theme-change"] = {
     $failures
 }
 
-# Get-PageTheme reads the scheme and text colour a page's theme element gives it, the element whose `:where(html)` rule sets
-# the colour every text of the review page inherits: the review page takes no case script, so this is what the case reads
-function Get-PageTheme($state, $id) {
-    $html = (Invoke-Ctl $state @("session", "overlay", "page", "--target", $id)).result.document.html
-    if ("$html" -notmatch '<style id="agterm-theme"[^>]*>([^<]*)</style>') { return $null }
-    $css = $Matches[1]
-    @{
-        Scheme = if ($css -match 'color-scheme:\s*(\w+)') { $Matches[1] } else { "" }
-        Foreground = if ($css -match 'color:\s*(#[0-9a-fA-F]{3,8})') { $Matches[1].ToLower() } else { "" }
-    }
+# Get-TextTone measures the page area of snapshot $Path: its ground's luminance and how many pixels stand far darker or
+# lighter than it. The review page takes no case script and a local one reads no HTML, so its pixels are what the case can
+# see.
+function Get-TextTone([string]$Path) {
+    $bitmap = [System.Drawing.Bitmap]::FromFile($Path)
+    try {
+        $area = New-Object System.Drawing.Rectangle ([int]($bitmap.Width * 0.2)), ([int]($bitmap.Height * 0.12)), ([int]($bitmap.Width * 0.77)), ([int]($bitmap.Height * 0.83))
+        $data = $bitmap.LockBits($area, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $bytes = New-Object byte[] ($data.Stride * $area.Height)
+            [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+            $tone = [AgtermTextTone]::Measure($bytes, $data.Stride, $area.Width, $area.Height, 120)
+        } finally { $bitmap.UnlockBits($data) }
+    } finally { $bitmap.Dispose() }
+    @{ Ground = $tone[0]; Darker = $tone[1]; Lighter = $tone[2]; Area = $area.Width * $area.Height }
 }
 
-# Test-ThemeChange switches the theme dark then light under an open review page and fails unless the page wears each
-# scheme with its own text colour, as a page opened under it would
+# Test-ThemeChange switches the theme dark then light under an open review page and fails unless each shows thin text that
+# stands out of its ground, dark on a light page and light on a dark one, as a page opened under that theme does. A page
+# left in the old theme fails both ways: its text stands too close to the new ground to count (#abb2bf on #fafafa), and
+# its note cards keep their old fill, too large to be text.
 function Test-ThemeChange($Shell, $id, [string]$Tag) {
     $state = $Shell.State
-    $failures = @(); $worn = @{}
+    $failures = @()
     foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
         Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off") | Out-Null
-        Wait-Until { $r = Get-PageTheme $state $id; $r -and $r.Scheme -eq $theme.Tag } 10 | Out-Null
-        $read = Get-PageTheme $state $id
-        Write-Host "$($Tag): under $($theme.Name) the page wears $($read.Scheme) $($read.Foreground)"
-        if (-not $read -or $read.Scheme -ne $theme.Tag -or -not $read.Foreground) {
-            $failures += "$($Tag): under $($theme.Name) the review page wears $($read | ConvertTo-Json -Compress)"
-        }
-        $worn[$theme.Tag] = $read.Foreground
-        Start-Sleep -Milliseconds 1200
+        Start-Sleep -Milliseconds 1500
         Save-Snapshot $Shell "$Tag-$($theme.Tag)" | Out-Null
+        $tone = Get-TextTone (Join-Path $Shell.Dir "$Tag-$($theme.Tag).png")
+        Write-Host "$($Tag): under $($theme.Name) ground $($tone.Ground), $($tone.Darker) darker and $($tone.Lighter) lighter pixels"
+        $light = $theme.Tag -eq "light"
+        $text = if ($light) { $tone.Darker } else { $tone.Lighter }
+        if (($tone.Ground -gt 128) -ne $light -or $text -lt 500 -or $text -gt $tone.Area * 0.05) {
+            $failures += "$($Tag): under $($theme.Name) the review page shows ground $($tone.Ground) with $text pixels of text in its colour"
+        }
     }
-    if ($worn.dark -and $worn.dark -eq $worn.light) { $failures += "$($Tag): the review page kept text colour $($worn.dark) across the theme change" }
     $failures
 }
 
@@ -491,6 +517,7 @@ function Invoke-ServerReview($Shell, $Backend) {
         if (-not (Bring-Front $open.Window) -or -not (Click-Page $open.Window)) { return $false }
         Start-Sleep -Milliseconds 600
         foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+        Start-Sleep -Milliseconds 1000
         [AgtermReviewKeys]::Text($Text)
         $true
     }
