@@ -3689,7 +3689,7 @@ final class NativeShell {
                 case .forwarded:
                     return
                 case .review:
-                    // agterm-win lists no page.review kind, so an origin never sends one
+                    // an attached row's hello (WindowsPresentation.attachedKinds) lists no page.review kind, so its origin never sends one
                     throw PageLoadFailure.unreadable
                 }
             } catch {
