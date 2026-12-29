@@ -5891,7 +5891,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_ENDSESSION) where wParam != 0:
             // Windows ends the app without waiting, so the reviews are asked to save and nothing waits for them
-            if shell.serverName == nil { ReviewClosing(windows: [shell.windowID]).saveNow() }
+            ReviewClosing(windows: [shell.windowID]).saveNow()
             return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()
