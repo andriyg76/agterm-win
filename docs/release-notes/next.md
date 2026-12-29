@@ -21,7 +21,8 @@ server's file need agterm-server 0.50 on that host too.
   passphrase or a password. One question serves every connection waiting on it. A passphrase or password is kept in
   memory, encrypted, for that window only until it closes, and is never saved; a host key is never answered from
   memory, and a server's own one-time code is asked every time. Cancel or Don't Connect ends that login, the window's
-  strip says why, and nothing asks again until Retry.
+  strip says why, and nothing asks again until Retry. A host open in two windows keeps its question while either is
+  open, a question in a window you close moves to the other one, and a Cancel holds the logins of both.
 
 - **Onboarding sets up the look and the places you work** (#531). A new profile first picks its look: light or dark
   mode, theme, text size, sidebar density and the dialog style, with the window behind showing each change. Then it
@@ -83,6 +84,9 @@ server's file need agterm-server 0.50 on that host too.
 - **A window file that could not be read at launch is never written over.** Quitting used to replace it with an empty
   window. Now a broken one is set aside as `<id>.unreadable-<time>.json` and the window starts empty, with a notice and
   Show File; a busy one, or one a newer agterm wrote, stays where it is, and nothing is saved over it in that run.
+- **An agent in a sandbox asks to run agterm's commands outside it.** The agterm skill now tells an agent whose sandbox
+  refuses agterm's socket (Codex) to ask you to run that one command outside the sandbox, instead of saying agterm is
+  stopped.
 - **Updating agterm no longer turns ssh:// links or the default terminal back on.** The installer ticked again what
   an earlier install chose, so an update, a silent one through winget too, made agterm the ssh:// handler or Windows'
   default terminal again after you had turned it off in Settings. Now both start ticked only while agterm holds them,
