@@ -70,6 +70,10 @@ public final class ServerActions: ControlActions {
         wireHeldQuestions(phonePush)
         panes.profileShell = { [weak self] session in MainActor.assumeIsolated { self?.sessionShell(session) } }
         streams.catalogVersions = catalogVersions
+        streams.paneShell = { [panes] identity in
+            let shells = panes.daemonShells() ?? [:]
+            return shells[ZmxSupport.daemonName(for: identity)] ?? shells[ZmxSupport.scratchDaemonName(for: identity)]
+        }
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
     }

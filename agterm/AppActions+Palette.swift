@@ -136,6 +136,7 @@ extension AppActions {
         case .swapPanes: swapActiveSessionPanes()
         case .toggleScratch: toggleScratch()
         case .toggleOverlay: toggleOverlays()
+        case .openFiles: openFiles()
         case .reloadPage: reloadPage()
         case .toggleTerminalZoom: toggleTerminalZoom()
         case .toggleSidebar: toggleSidebar()

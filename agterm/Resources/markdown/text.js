@@ -33,7 +33,15 @@
   };
   const parsed = ansi(text);
   text = markdown ? page.textContent : parsed.plain;
-  const rows = !log && !markdown && source.dataset.diff !== undefined ? diffRows(text.split('\n')) : null;
+  let rows = !log && !markdown && source.dataset.diff !== undefined ? diffRows(text.split('\n')) : null;
+  // the changes of one file start at the first hunk and are numbered as the file is, a removed line not at all
+  const single = rows && source.dataset.diff === 'file';
+  if (single) {
+    const start = Math.max(0, rows.findIndex((row) => row.hunk > 0));
+    text = text.split('\n').slice(start).join('\n');
+    rows = rows.slice(start);
+  }
+  const label = (line) => (single ? rows[line].line || '' : line + 1);
   // a patch with no unified hunk (context, normal or combined format) keeps the diff grammar; a colored patch
   // shows the diff renderer's bands and syntax, which say what git's colors do
   if (rows && rows.some((row) => row.kind !== '')) renderDiff(text.split('\n'), rows); else if (!markdown) render(parsed, language);
@@ -105,7 +113,7 @@
     const count = slotCount();
     const gutter = document.createElement('div');
     gutter.className = 'agterm-gutter';
-    gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+    gutter.textContent = Array.from({ length: count }, (_, i) => label(i)).join('\n');
     page.append(gutter, pre);
     if (header) {
       // the lines of a broken record go unnumbered, which could narrow the gutter under a header sized before that
@@ -123,7 +131,7 @@
       const numbers = [];
       for (let i = 0, next; i < count; i = next) {
         for (next = i + 1; next < count && slotStart(next) === slotStart(i); next += 1);
-        numbers.push(`${i + 1}${'\n'.repeat(slotStart(next) - slotStart(i) - 1)}`);
+        numbers.push(`${label(i)}${'\n'.repeat(slotStart(next) - slotStart(i) - 1)}`);
       }
       gutter.textContent = numbers.join('\n');
     };
@@ -687,7 +695,7 @@
   function diffRows(lines) {
     let files = new Map();
     try { files = new Map(Object.entries(JSON.parse(source.dataset.files || '{}'))); } catch (_) {}
-    let old = 0, added = 0, hunk = 0, from = '', lang = null;
+    let old = 0, added = 0, hunk = 0, from = '', lang = null, line = 0;
     return lines.map((row) => {
       if (old > 0 || added > 0) {
         // the no-newline marker belongs to the row before it and counts on neither side
@@ -696,7 +704,9 @@
         if (kind !== '+') old -= 1;
         if (kind !== '-') added -= 1;
         if (old <= 0 && added <= 0) old = added = 0;
-        return { kind, hunk, lang };
+        if (kind === '-') return { kind, hunk, lang };
+        line += 1;
+        return { kind, hunk, lang, line };
       }
       const path = row.slice(4).split('\t')[0];
       if (row.startsWith('--- ')) {
@@ -705,11 +715,12 @@
       } else if (row.startsWith('+++ ')) {
         lang = files.get(path) || files.get(from) || null;
       }
-      const counts = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(row);
+      const counts = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(row);
       if (counts) {
         hunk += 1;
         old = counts[1] === undefined ? 1 : Number(counts[1]);
-        added = counts[2] === undefined ? 1 : Number(counts[2]);
+        added = counts[3] === undefined ? 1 : Number(counts[3]);
+        line = Number(counts[2]) - 1;
       }
       return { kind: '', hunk, lang: null };
     });
