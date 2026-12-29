@@ -238,6 +238,9 @@ public protocol NativeControlHost: AnyObject {
     func closePrimaryPane(_ id: UUID)
     /// inputRefusal is why a session's pane takes no typed or pasted input, nil when it does.
     func inputRefusal(of id: UUID, pane: NativePane?) -> String?
+    /// hostlessSessionIDs are the rows of a server window whose host does not answer: still in its sidebar, out of
+    /// `serverWorkspaces`, so input sent to one is refused as not connected rather than as an unknown session.
+    var hostlessSessionIDs: [UUID] { get }
     /// swapPanes exchanges a split session's two terminals, focus following its terminal.
     func swapPanes(_ id: UUID)
     /// setScratch shows or hides a local session's scratch, starting its shell, or `command`, when it has none; a
@@ -551,7 +554,7 @@ public enum NativeControl {
         case .sessionType:
             guard let text = request.args?.text else { return failure("session.type requires text") }
             guard !text.contains("\0") else { return failure("text must not contain a NUL byte") }
-            return await withPane(request, host: host) { id, pane in
+            return await withInputPane(request, host: host) { id, pane in
                 if let refusal = host.inputRefusal(of: id, pane: pane) { return failure(refusal) }
                 return host.type(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
                     : failure(pane == nil ? "session not realized" : "no \(pane!.rawValue) pane")
@@ -815,6 +818,17 @@ public enum NativeControl {
             pane = parsed
         }
         return await withSession(request.target, host: host) { await body($0, pane) }
+    }
+
+    /// withInputPane is `withPane` for typed and pasted input: a row of a server whose host does not answer is refused as
+    /// a pane waiting for its host (upstream d1696328f), as the Mac's still-listed row is, not as an unknown session.
+    static func withInputPane(_ request: ControlRequest, host: NativeControlHost,
+                              _ body: (UUID, NativePane?) async -> ControlResponse) async -> ControlResponse {
+        if case .failure = resolve(request.target, host: host), let target = request.target,
+           case .resolved = ControlResolve.resolve(target, candidates: host.hostlessSessionIDs, active: nil) {
+            return failure("pane is not connected; it is waiting for its host to answer")
+        }
+        return await withPane(request, host: host, body)
     }
 
     static func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, error: message) }

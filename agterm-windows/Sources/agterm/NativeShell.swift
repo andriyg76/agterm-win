@@ -6041,6 +6041,10 @@ extension NativeShell: NativeControlHost {
         servers.filter { $0.remote.connected }.flatMap { $0.remote.store.controlTree(paneForeground: { _ in nil }).workspaces }
     }
 
+    var hostlessSessionIDs: [Foundation.UUID] {
+        servers.filter { !$0.remote.connected }.flatMap { $0.remote.store.workspaces.flatMap(\.sessions).map(\.id) }
+    }
+
     func isServerSession(_ id: Foundation.UUID) -> Bool { serverSession(id) != nil }
 
     func isConnectedServerSession(_ id: Foundation.UUID) -> Bool { serverConnected(id) }

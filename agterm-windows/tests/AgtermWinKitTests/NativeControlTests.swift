@@ -446,6 +446,7 @@ private final class FakeHost: NativeControlHost {
     func closeSplit(_ id: UUID) { localStore.closeSplit(id) }
     func closePrimaryPane(_ id: UUID) { primaryCloses.append(id) }
     func inputRefusal(of id: UUID, pane: NativePane?) -> String? { nil }
+    var hostlessSessionIDs: [UUID] = []
     var swaps = 0
     var primaryCloses: [UUID] = []
     func swapPanes(_ id: UUID) { swaps += 1 }
@@ -632,6 +633,18 @@ struct NativeControlTests {
         host.localStore.setSidebarSelection([a, b])
         let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
         #expect(tree.sidebarSelection == [a.uuidString, b.uuidString])
+    }
+
+    @Test func inputToARowWhoseHostDoesNotAnswerIsRefusedAsNotConnected() async {
+        let host = FakeHost()
+        let row = UUID()
+        host.hostlessSessionIDs = [row]
+        for request in [ControlRequest(cmd: .sessionType, target: row.uuidString, args: ControlArgs(text: "x")),
+                        ControlRequest(cmd: .sessionPasteText, target: String(row.uuidString.prefix(8)), args: ControlArgs(text: "x"))] {
+            #expect(await handle(request, host).error == "pane is not connected; it is waiting for its host to answer")
+        }
+        #expect(await handle(ControlRequest(cmd: .sessionType, target: UUID().uuidString, args: ControlArgs(text: "x")), host)
+            .error?.hasPrefix("no such session") == true)
     }
 
     @Test func anAttachedRowsSplitRunsOnItsOriginAndALocalRowsStaysHere() async {
