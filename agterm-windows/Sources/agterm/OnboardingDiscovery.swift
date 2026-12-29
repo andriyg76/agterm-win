@@ -53,10 +53,8 @@ enum OnboardingDiscovery {
     /// runningDistributions asks LxssManager, which starts nothing, for the distributions running now.
     nonisolated static func runningDistributions() -> Set<String> {
         guard let ran = bounded("wsl.exe --list --running --quiet", timeout: 5), ran.code == 0 else { return [] }
-        // wsl.exe writes UTF-16LE
-        let text = String(decoding: ran.output.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }, as: UTF16.self)
-        return Set(text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces.union(.controlCharacters)) }
-            .filter { !$0.isEmpty })
+        return Set(LaunchProfiles.wslListText(ran.output).split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces.union(.controlCharacters)) }.filter { !$0.isEmpty })
     }
 
     nonisolated static func docker() -> OnboardingPlaces.Docker {
