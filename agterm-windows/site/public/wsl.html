@@ -212,6 +212,14 @@ wsl = 'Ubuntu'
 wsl = 'Debian'</pre>
           <p>The name in <code>[remote.NAME]</code> is what menus, the window title and <code>--remote</code> use.
             For a distribution installed later, add a record of its own.</p>
+          <h3>Shells</h3>
+          <p>Session ▸ New Session in the server window lists the server's bash, zsh and fish (those in
+            <code>/etc/shells</code>), with the account's shell as the default on Ctrl+N; Default Profile picks another
+            for this server. Every pane of a session, its splits, duplicates and restarts, keeps the shell it started with.</p>
+          <p>Edit Profiles… opens the server's <code>~/.config/agterm/profiles.properties</code> in
+            <code>$VISUAL</code>, <code>$EDITOR</code>, nano, vim or vi, creating it with the shells listed as comments.
+            A line <code>name = command line</code> adds a profile, gives a listed one another command line, run through
+            the login shell, or hides it when empty (<code>Fish =</code>). An agterm-server older than 0.50.2 offers no profiles.</p>
           <h3>Lifetime</h3>
           <p>Each session lives in its own daemon inside the distribution, so closing agterm-win, or its server window,
             leaves the sessions running, and the next start attaches to them. A session whose shell exits stays in the

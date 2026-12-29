@@ -817,3 +817,77 @@ function Test-RestartLead($Shell, [string]$Remote, [switch]$Claimed) {
     }
     $failures
 }
+
+# docker-server-new-session: a Linux server's Session ▸ New Session lists its bash, zsh and fish, the account's bash as
+# the default; Zsh starts a zsh there, and Edit Profiles… creates the server's profiles.properties and opens it in nano.
+# The shells are installed and the server restarted before the window opens, since the server reads /etc/shells at start.
+$shellPreparations["docker-server-new-session"] = {
+    param($state)
+    Start-DockerRemote $state
+    if ($dockerRemote.Failure) { return }
+    $shells = Invoke-Docker @("exec", $dockerRemote.Container, "/bin/sh", "-c",
+        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends zsh fish nano >/dev/null")
+    if ($shells.Code -ne 0) { $dockerRemote.Failure = "preparation: installing zsh, fish and nano exited $($shells.Code): $($shells.Out)"; return }
+    $restart = Invoke-InContainer "systemctl --user restart agterm-server"
+    if ($restart.Code -ne 0) { $dockerRemote.Failure = "preparation: restarting agterm-server exited $($restart.Code): $($restart.Out)" }
+}
+$shellCaseLimits["docker-server-new-session"] = 480
+$shellTeardowns["docker-server-new-session"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-server-new-session"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $open = Open-ServerWindow $Shell $dockerRemoteName
+    if ($open.Failure) { return @($open.Failure) }
+    $window = $open.Window
+    $remote = (Get-RemoteWindow $state $dockerRemoteName).id
+    Invoke-Ctl $state @("window", "resize", $remote, "--width", "900", "--height", "560") | Out-Null
+    $sessions = { @((Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.workspaces | % { $_.sessions } | ? { $_ }) }
+    $failures = @()
+
+    function Open-NewSession {
+        $sidebarPts = (Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.sidebarWidth
+        $bar = Get-Bar $window $(if ($sidebarPts) { $sidebarPts } else { 220 })
+        Send-Click $window (Get-Centre $bar "session") $bar.MenuMiddle
+        $file = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
+        if (-not $file) { return $null }
+        Open-Submenu $Shell $file "New Session"
+    }
+
+    Note "Session > New Session lists the server's bash, zsh and fish"
+    $menu = Wait-Until { $m = Open-NewSession; if ($m -and ([AgtermWin32]::MenuTitles($m) -contains "Default Profile")) { $m } elseif ($m) { Send-Escape $m; Send-Escape $m; $null } } 30
+    if (-not $menu) { return @("the server window's Session > New Session never listed the server's profiles") }
+    $titles = @([AgtermWin32]::MenuTitles($menu) | ? { $_ })
+    Save-ScreenSnapshot $Shell "docker-server-new-session-menu"
+    if (($titles[0..2] -join ",") -ne "Bash,Zsh,Fish") { $failures += "New Session lists '$($titles -join ', ')', not Bash, Zsh, Fish first" }
+    if ($titles[-1] -ne "Edit Profiles…") { $failures += "New Session ends with '$($titles[-1])', not Edit Profiles…" }
+    $default = Open-Submenu $Shell $menu "Default Profile"
+    if ($default) { Start-Sleep -Milliseconds 300; Save-ScreenSnapshot $Shell "docker-server-default-profile" }
+    Send-Escape $menu; Send-Escape $menu; Send-Escape $menu
+
+    Note "Zsh starts a zsh on the server"
+    $menu = Open-NewSession
+    if (-not $menu) { return $failures + "Session > New Session did not open again" }
+    $before = @(& $sessions | % { $_.id })
+    if (-not (Choose-MenuItem $Shell $menu "Zsh")) { return $failures + "New Session has no Zsh" }
+    $zsh = Wait-Until { & $sessions | ? { $before -notcontains $_.id } | Select-Object -First 1 } 30
+    if (-not $zsh) { return $failures + "picking Zsh started no session" }
+    if (-not (Wait-SessionText $state $zsh.id '\S')) { $failures += "the Zsh session shows nothing" }
+    Invoke-Ctl $state @("session", "type", "--target", $zsh.id, ('echo shell=$ZSH_NAME' + "`r")) | Out-Null
+    if (-not (Wait-SessionText $state $zsh.id 'shell=zsh')) {
+        $failures += "the Zsh session runs no zsh: $((Invoke-Ctl $state @("session", "text", "--target", $zsh.id)).result.text)"
+    }
+
+    Note "Edit Profiles… opens the server's profiles.properties in nano"
+    $menu = Open-NewSession
+    if (-not $menu) { return $failures + "Session > New Session did not open a third time" }
+    if (-not (Choose-MenuItem $Shell $menu "Edit Profiles…")) { return $failures + "New Session has no Edit Profiles…" }
+    $editor = Wait-Until { & $sessions | ? { $_.name -eq "profiles.properties" } | Select-Object -First 1 } 30
+    if (-not $editor) { return $failures + "Edit Profiles… started no profiles.properties session on the server" }
+    if (-not (Wait-SessionText $state $editor.id "this agterm-server's launch profiles")) {
+        $failures += "the editor session shows: $((Invoke-Ctl $state @("session", "text", "--target", $editor.id)).result.text)"
+    }
+    Save-Snapshot $Shell "docker-server-edit-profiles" $window
+    $failures
+}

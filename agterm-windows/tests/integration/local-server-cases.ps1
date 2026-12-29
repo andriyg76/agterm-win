@@ -314,6 +314,7 @@ $shellCases["server-new-session"] = {
     $remote = (Get-RemoteWindow $state $localServerName).id
     $sessions = { @((Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.workspaces | % { $_.sessions } | ? { $_ }) }
     $failures = @()
+    Invoke-Ctl $state @("window", "resize", $remote, "--width", "900", "--height", "560") | Out-Null
 
     # Open-NewSession opens Session ▸ New Session in the server window and returns its submenu
     function Open-NewSession {
