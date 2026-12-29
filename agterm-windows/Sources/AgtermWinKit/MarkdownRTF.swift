@@ -189,22 +189,22 @@ public enum MarkdownRTF {
         /// Mark says what the page draws round a paragraph and RichEdit does not: the spacing in twips of its paragraph
         /// mark, which RichEdit keeps and shows nowhere (inline code's one twip is the same kind of mark). A table would
         /// draw them, but a screen reader announces every one as a table.
-        /// A heading's mark is 5 plus its level: the page gives it the heading style UI Automation reports, and rules h1 and h2.
+        /// A heading's mark is 5 plus its level: the page gives it the heading style UI Automation reports.
         enum Mark: Int { case quote = 3, line, code, h1, h2, h3, h4, h5, h6 }
 
         /// end closes a paragraph, its mark carrying `mark`
         func end(_ mark: Mark?) -> String { mark.map { "{\\expndtw\($0.rawValue)\\par}" } ?? "\\par" }
 
-        /// paragraphHead opens a paragraph, a heading's of `level`, `under` a ruled heading's gap to its rule.
-        mutating func paragraphHead(top: Double, bottom: Double, context: Context, lineHeight: Double?, under: Double? = nil,
-                                    level: Int? = nil, picture: Bool = false) {
+        /// paragraphHead opens a paragraph, a heading's of `level`.
+        mutating func paragraphHead(top: Double, bottom: Double, context: Context, lineHeight: Double?, level: Int? = nil,
+                                    picture: Bool = false) {
             var space = margin(top: context.tight ? 0 : top, bottom: context.tight ? 0 : bottom)
             // RichEdit draws a picture taller than the line over its paragraph's space before: the space goes before it
             if picture, space > 0 {
                 body += "\\pard\\sb0\\sa0\\sl-\(space)\\slmult0\\fs2\\par"
                 space = 0
             }
-            body += "\\pard\\li\(twips(context.indent))\\fi0\\sb\(space)\\sa\(twips(under ?? 0))"
+            body += "\\pard\\li\(twips(context.indent))\\fi0\\sb\(space)\\sa0"
             mark = level.flatMap { Mark(rawValue: 5 + $0) } ?? (context.quote > 0 ? .quote : nil)
             if let lineHeight { body += "\\sl\(twips(lineHeight))\\slmult0" }
         }
@@ -215,14 +215,12 @@ public enum MarkdownRTF {
         }
 
         mutating func heading(_ heading: Markdown.Heading, context: Context) {
-            let sizes: [Double] = [25.5, 20.25, 17.25, 15, 15, 15]
+            // page.css's 1.4, 1.2 and 1.08em, with no rule under any heading (upstream 5ca6eeb96)
+            let sizes: [Double] = [21, 18, 16.2, 15, 15, 15]
             let level = min(max(heading.level, 1), 6)
             let pixels = sizes[level - 1]
             let top = level == 1 ? 0.4 * pixels : 1.6 * pixels
-            let ruled = level <= 2
-            let pad = level == 1 ? 0.25 * pixels : 0.2 * pixels
-            paragraphHead(top: top, bottom: 0.6 * pixels, context: context, lineHeight: 1.3 * pixels, under: ruled ? pad : nil,
-                          level: level)
+            paragraphHead(top: top, bottom: 0.6 * pixels, context: context, lineHeight: 1.3 * pixels, level: level)
             body += "\\f0\\fs\(size(pixels))\\b\\cf\(color(colors.heading)) "
             headings.append((level, heading.plainText.trimmingCharacters(in: .whitespacesAndNewlines)))
             var style = Style(pixels: pixels, color: colors.heading, bold: true)

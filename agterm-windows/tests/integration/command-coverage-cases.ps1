@@ -21,7 +21,7 @@ function Get-CoverPaneId([string]$State, [string]$Id) {
     Wait-Until { if (Test-Path $file) { "$(Get-Content $file -Raw)".Trim() } } 15
 }
 
-# workspace rename, select, go, move, flag, collapse, expand and delete
+# workspace rename, select, go, new --after/--before, move, flag, collapse, expand and delete
 $shellCases["cover-workspace"] = {
     param($Shell)
     $state = $Shell.State
@@ -42,6 +42,16 @@ $shellCases["cover-workspace"] = {
     if (-not (Get-CoverWorkspace $state $first).active) { $failures += "select: the workspace is not active" }
     Invoke-Ctl $state @("workspace", "go", "--to", "next") | Out-Null
     if ((Get-CoverWorkspace $state $first).active) { $failures += "go --to next: the selection stayed on the first workspace" }
+
+    Note "new --after and --before"
+    $between = (Invoke-Ctl $state @("workspace", "new", "cover-between", "--after", $first)).result.id
+    $ahead = (Invoke-Ctl $state @("workspace", "new", "cover-ahead", "--before", $first)).result.id
+    $placed = @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { -not $_.root } | % { $_.id })
+    $at = [array]::IndexOf($placed, $first)
+    if (-not $between -or -not $ahead -or $at -lt 1 -or $placed[$at - 1] -ne $ahead -or $placed[$at + 1] -ne $between) {
+        $failures += "new --after/--before: the order around $first is $($placed -join ', ')"
+    }
+    foreach ($made in @($between, $ahead)) { if ($made) { Invoke-Ctl $state @("workspace", "delete", "--target", $made) | Out-Null } }
 
     Note "move"
     Invoke-Ctl $state @("workspace", "move", "--to", "top", "--target", $second) | Out-Null
@@ -128,6 +138,13 @@ $shellCases["cover-visibility"] = {
     if ((Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -ne $false) { $failures += "sidebar visibility hide: sidebarVisible is not false" }
     Invoke-Ctl $state @("sidebar", "visibility", "show") | Out-Null
     if ((Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -ne $true) { $failures += "sidebar visibility show: sidebarVisible is not true" }
+    # act runs a menu action by name, as a key press would (upstream action.run)
+    if (-not (Invoke-Ctl $state @("act", "toggle_sidebar")).ok) { $failures += "act toggle_sidebar was refused" }
+    elseif (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -eq $false } 5)) { $failures += "act toggle_sidebar did not hide the sidebar" }
+    Invoke-Ctl $state @("act", "toggle_sidebar") | Out-Null
+    if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -eq $true } 5)) { $failures += "a second act toggle_sidebar did not show the sidebar" }
+    $unmapped = Invoke-Ctl $state @("act", "select_theme")
+    if ($unmapped.ok -or $unmapped.error -notmatch "select_theme") { $failures += "act select_theme replied $($unmapped | ConvertTo-Json -Compress)" }
     Invoke-Ctl $state @("quick", "visibility", "show") | Out-Null
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.quickVisible } 10)) { $failures += "quick visibility show: quickVisible is not true" }
     Invoke-Ctl $state @("quick", "visibility", "hide") | Out-Null

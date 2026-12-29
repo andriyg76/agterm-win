@@ -428,6 +428,8 @@ $shellCases["sidebar-drag-several"] = {
     if (-not (Wait-Until { (Get-Node $state $ids.a).active } 5)) { return @("a click did not select a") }
     Click-Row $window 1 0x11
     if (-not (Get-Node $state $ids.a).active) { $failures += "Ctrl+click moved the selection off a" }
+    $selection = @((Invoke-Ctl $state @("tree")).result.tree.sidebarSelection) -join ","
+    if ($selection -ne "$($ids.a),$($ids.b)") { $failures += "tree's sidebarSelection is '$selection', not a and b" }
     Save-Snapshot $Shell "a-and-b-marked"
     Drag-Row $window 1 5 0.5
     if (-not (Wait-Until { (Get-Order $state) -eq "dev:c|ops:d,d>a,d>b" } 5)) { $failures += "a and b onto d left '$(Get-Order $state)'" }
@@ -446,6 +448,8 @@ $shellCases["sidebar-drag-several"] = {
     Click-Row $window 1
     Click-Row $window 2 0x11
     Click-Row $window 2
+    $selection = @((Invoke-Ctl $state @("tree")).result.tree.sidebarSelection) -join ","
+    if ($selection -ne "$($ids.b)") { $failures += "after a plain click tree's sidebarSelection is '$selection', not b alone" }
     Drag-Row $window 2 5 0.5
     if (-not (Wait-Until { (Get-Order $state) -eq "dev:a,c|ops:d,d>b" } 5)) { $failures += "b alone onto d left '$(Get-Order $state)'" }
     if (@(Get-SessionNodes $state | ? { @($ids.Values) -contains $_.id }).Count -ne 4) { $failures += "a dragged session is not the same session" }

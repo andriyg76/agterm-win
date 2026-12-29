@@ -237,7 +237,7 @@ final class PageOverlayFrame {
                         title: strip.title == nil ? nil : title.baseAddress, buttons: buttons.baseAddress,
                         button_count: Int32(buttons.count), background: ref(colors.background), text: ref(colors.text),
                         title_color: ref(titleColor), separator: ref(colors.separator), rule: ref(colors.rule),
-                        hover: ref(colors.hover), pressed: ref(colors.pressed))
+                        hover: ref(colors.hover), pressed: ref(colors.pressed), title_first: strip.titleFirst ? 1 : 0)
                     nt_page_frame_paint(UnsafeMutableRawPointer(window), dpi, inset, ref(Self.borderColor), &painted)
                 }
             }

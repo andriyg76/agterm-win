@@ -100,6 +100,8 @@ private final class FakeHost: NativeControlHost {
     }
     var sessionReconnectRefusal: String?
     func reconnectSession(_ id: UUID) -> String? { sessionReconnectRefusal }
+    var ranActions: [NativeMenu.Command] = []
+    func runAction(_ command: NativeMenu.Command, named name: String) -> String? { ranActions.append(command); return nil }
 
     var structureChanges = 0
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -442,7 +444,11 @@ private final class FakeHost: NativeControlHost {
     /// exitOverlay is the overlay's program ending without `--wait`, which closes it.
     func panesChanged(_ id: UUID) {}
     func closeSplit(_ id: UUID) { localStore.closeSplit(id) }
+    func closePrimaryPane(_ id: UUID) { primaryCloses.append(id) }
+    func inputRefusal(of id: UUID, pane: NativePane?) -> String? { nil }
+    var hostlessSessionIDs: [UUID] = []
     var swaps = 0
+    var primaryCloses: [UUID] = []
     func swapPanes(_ id: UUID) { swaps += 1 }
     var scratchCommands: [String?] = []
     func setScratch(_ id: UUID, shown: Bool, command: String?) {
@@ -524,6 +530,15 @@ private final class FakeHost: NativeControlHost {
 struct NativeControlTests {
     private func handle(_ request: ControlRequest, _ host: FakeHost) async -> ControlResponse {
         await NativeControl.handle(request, host: host, version: "1.2.3")
+    }
+
+    @Test func actionRunReachesOnlyTheActionsOwnCommand() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .actionRun, args: ControlArgs(name: "focus_right_pane")), host).ok)
+        #expect(await handle(ControlRequest(cmd: .actionRun, args: ControlArgs(name: "select_theme")), host).error
+            == "agterm for Windows has no select_theme")
+        #expect(await handle(ControlRequest(cmd: .actionRun, target: "active", args: ControlArgs(name: "focus_left_pane")), host).ok == false)
+        #expect(host.ranActions == [.focusRightPane])
     }
 
     @Test func eventsReadIsServedFromTheHostsRing() async {
@@ -612,6 +627,27 @@ struct NativeControlTests {
         #expect(node?.remoteHost == "box" && node?.presentation?.state == "connected")
     }
 
+    @Test func theTreeKeepsTheSidebarsMarkedSessions() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        _ = host.localStore.selectSession(a)
+        host.localStore.setSidebarSelection([a, b])
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.sidebarSelection == [a.uuidString, b.uuidString])
+    }
+
+    @Test func inputToARowWhoseHostDoesNotAnswerIsRefusedAsNotConnected() async {
+        let host = FakeHost()
+        let row = UUID()
+        host.hostlessSessionIDs = [row]
+        for request in [ControlRequest(cmd: .sessionType, target: row.uuidString, args: ControlArgs(text: "x")),
+                        ControlRequest(cmd: .sessionPasteText, target: String(row.uuidString.prefix(8)), args: ControlArgs(text: "x"))] {
+            #expect(await handle(request, host).error == "pane is not connected; it is waiting for its host to answer")
+        }
+        #expect(await handle(ControlRequest(cmd: .sessionType, target: UUID().uuidString, args: ControlArgs(text: "x")), host)
+            .error?.hasPrefix("no such session") == true)
+    }
+
     @Test func anAttachedRowsSplitRunsOnItsOriginAndALocalRowsStaysHere() async {
         let host = FakeHost()
         let attached = host.add("attached", remoteHost: "box")
@@ -625,8 +661,11 @@ struct NativeControlTests {
         #expect(host.localStore.session(withID: attached)?.hasSplit == false)
         // the origin's companions do not follow in while the forwarded action runs
         #expect(host.followHolds == ["hold box", "run", "release box"])
+        // a bare toggle on a row showing no split asks for one: the origin may have opened its own meanwhile
+        _ = await handle(ControlRequest(cmd: .sessionSplit, target: attached.uuidString), host)
+        #expect(host.forwarded.last == ["session", "split", "visibility", "on", "--target", "R1"])
         _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
-        #expect(host.forwarded.count == 1)
+        #expect(host.forwarded.count == 2)
     }
 
     @Test func anAttachedRowsRestartRunsOnItsOriginForTheNamedPane() async throws {
@@ -1778,6 +1817,21 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionSplitClose), host).ok)
         #expect(NativeControl.tree(host).workspaces[0].sessions[0].hasSplit == nil)
         #expect(await handle(ControlRequest(cmd: .sessionSplitClose), host).ok)
+    }
+
+    @Test func aPaneCloseByIdEndsOnlyThePaneItNames() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        let stranger = UUID().uuidString
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: stranger)), host).error == AppStore.closePaneRefusal(stranger))
+        #expect(await handle(ControlRequest(cmd: .sessionSplit), host).ok)
+        let session = host.localStore.session(withID: a)!
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: stranger)), host).error == AppStore.closePaneRefusal(stranger))
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: session.paneIdentity.uuidString)), host).ok)
+        #expect(host.primaryCloses == [a] && session.hasSplit)
+        #expect(await handle(ControlRequest(cmd: .sessionSplitClosePane, args: ControlArgs(paneID: session.splitPaneIdentity!.uuidString)), host).ok)
+        #expect(!session.hasSplit && host.primaryCloses == [a])
     }
 
     @Test func focusResizeAndSwapNeedASplit() async {

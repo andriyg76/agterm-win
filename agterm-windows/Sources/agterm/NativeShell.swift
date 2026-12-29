@@ -1,4 +1,5 @@
 import AgtermWinKit
+import AgtermWinUI
 import Foundation
 import Observation
 import NativeShim
@@ -756,6 +757,7 @@ final class NativeShell {
             guard let self, let started else { return }
             self.dismissReplicaPick(sessionID: id, ref: ref)
         }
+        started.remote.onFocusSplit = { [weak self] id in self?.serverSplitAdded(id) }
         started.remote.onReplicaHud = { [weak self, weak started] id, hud in
             guard let self, let started else { return }
             self.showReplicaHud(in: started.remote.store, sessionID: id, hud: hud)
@@ -1168,6 +1170,7 @@ final class NativeShell {
     /// wirePaste points `terminal`'s paste at the host its program runs on and at the panel over its row.
     func wirePaste(_ terminal: NativeTerminal) {
         terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
+        terminal.inputRefusal = { [unowned self, unowned terminal] in disconnectedRefusal(terminal) }
         terminal.pasteRelay = { [unowned self, unowned terminal] in
             guard let id = paneOrigin(terminal)?.session else { return nil }
             return (server(of: id)?.remote.session(id) ?? local(id)?.stored)?.relayWindow
@@ -4310,6 +4313,10 @@ final class NativeShell {
     /// showMarks paints `marks` as selected and every other row but the selection as not, dropping a row no longer shown.
     func showMarks(_ marks: [Foundation.UUID]) {
         sidebarMarks = marks.count > 1 ? marks.filter { items[$0] != nil } : []
+        // `tree`'s sidebarSelection (upstream 5dafc6929); the store keeps them in row order, and none reads as the selection
+        for store in [localStore] + servers.map(\.remote.store) {
+            store.setSidebarSelection(sidebarMarks.filter { store.session(withID: $0) != nil })
+        }
         if ownSidebar != nil { pushOwnSidebar() }
     }
 
@@ -4517,6 +4524,17 @@ final class NativeShell {
     }
 
     /// focus gives the keyboard to what is in view: the dashboard's grid takes it in the window itself.
+    /// serverSplitAdded gives the keyboard to the split this PC asked for in server row `id` (upstream dd2cbbd95), unless
+    /// something other than a terminal took it meanwhile, as a rename or Find does.
+    func serverSplitAdded(_ id: Foundation.UUID) {
+        guard id == running else { return }
+        let focused = GetFocus()
+        let inTerminal = focused == window || terminalsShown.contains { $0.window == focused }
+        placeSessions()
+        rebuild()
+        if inTerminal { focus() }
+    }
+
     func focus() {
         if focusAsk() { return }
         if let page = coveringPage { return page.focus() }
@@ -5912,6 +5930,24 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
 extension NativeShell: NativeControlHost {
     var agentHooks: AgentHookEngine? { NativeApp.agentHooks }
 
+    /// runAction refuses what the command palette would not run: anything under an app dialog, and a menu item that
+    /// is disabled now. It runs on the next turn, so a dialog the command opens never holds the reply.
+    func runAction(_ command: NativeMenu.Command, named name: String) -> String? {
+        guard appDialogs.isEmpty, IsWindowEnabled(window) else { return "modal dialog is open" }
+        func find(in entries: [NativeMenu.Entry]) -> NativeMenu.Entry? {
+            for entry in entries {
+                if entry.pick == .command(command) { return entry }
+                if let found = find(in: entry.children) { return found }
+            }
+            return nil
+        }
+        if let found = find(in: windowEntries), !found.enabled { return "action disabled: \(name)" }
+        DispatchQueue.main.async { [weak self] in
+            MainQueue.modal { MainActor.assumeIsolated { self?.windowCommand(command) } }
+        }
+        return nil
+    }
+
     func holdCompanionFollow(_ host: String) { NativeCompanionFollower.shared.hold(host) }
 
     func releaseCompanionFollow(_ host: String) { NativeCompanionFollower.shared.release(host) }
@@ -6021,6 +6057,10 @@ extension NativeShell: NativeControlHost {
 
     var serverWorkspaces: [ControlWorkspaceNode] {
         servers.filter { $0.remote.connected }.flatMap { $0.remote.store.controlTree(paneForeground: { _ in nil }).workspaces }
+    }
+
+    var hostlessSessionIDs: [Foundation.UUID] {
+        servers.filter { !$0.remote.connected }.flatMap { $0.remote.store.workspaces.flatMap(\.sessions).map(\.id) }
     }
 
     func isServerSession(_ id: Foundation.UUID) -> Bool { serverSession(id) != nil }
@@ -6279,6 +6319,10 @@ extension NativeShell: NativeControlHost {
 
     /// type defaults to the primary pane, as the control contract and agterm-linux do; only `session text` reads the pane in view.
     func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.type(text) ?? false }
+
+    func inputRefusal(of id: Foundation.UUID, pane: NativePane?) -> String? {
+        terminal(of: id, pane: pane ?? .primary).flatMap(disconnectedRefusal)
+    }
 
     func screen(of id: Foundation.UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { terminal(of: id, pane: pane)?.screen }
 

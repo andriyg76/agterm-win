@@ -480,6 +480,8 @@ typedef struct {
     const nt_page_strip_button *buttons;
     int32_t button_count;
     uint32_t background, text, title_color, separator, rule, hover, pressed;
+    // title_first draws the title in `text` and then the identity in `title_color`, the title giving up width first
+    int32_t title_first;
 } nt_page_strip;
 void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, uint32_t border, const nt_page_strip *strip);
 // nt_page_strip_text_width is `text`'s width in the strip's font at `dpi`, in pixels.

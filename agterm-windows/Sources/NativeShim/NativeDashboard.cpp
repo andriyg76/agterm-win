@@ -34,8 +34,8 @@ COLORREF ref(uint32_t rgb) { return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, r
 
 const wchar_t *wide(const uint16_t *text) { return reinterpret_cast<const wchar_t *>(text); }
 
-// cover draws upstream's DashboardOverlayCover centred in `card`: an icon, what covers the pane, its source and a page's
-// title, dimmed
+// cover draws upstream's DashboardOverlayCover centred in `card`: an icon, what covers the pane, a page's title and its
+// source
 void cover(HWND window, HDC dc, const RECT &card, uint32_t dpi, const nt_dashboard_card &entry, COLORREF foreground,
            COLORREF background) {
     auto px = [dpi](int value) { return MulDiv(value, static_cast<int>(dpi), 96); };
@@ -52,16 +52,17 @@ void cover(HWND window, HDC dc, const RECT &card, uint32_t dpi, const nt_dashboa
     row.top = row.bottom + gap;
     row.bottom = row.top + kind;
     draw::label(dc, fonts.kind, foreground, entry.cover == 1 ? L"HTML overlay" : L"Program overlay", row, line | DT_VCENTER);
-    if (sourced) {
-        row.top = row.bottom;
-        row.bottom = row.top + detail;
-        draw::label(dc, fonts.detail, foreground, wide(entry.cover_source), row, line | DT_VCENTER | DT_PATH_ELLIPSIS);
-    }
+    // a page's title first, then its source dimmed under it (upstream cc06e1871); untitled, the source alone in full
     if (titled) {
         row.top = row.bottom;
         row.bottom = row.top + detail;
-        draw::label(dc, fonts.detail, draw::mix(background, foreground, 0.55), wide(entry.cover_title), row,
-                    line | DT_VCENTER | DT_END_ELLIPSIS);
+        draw::label(dc, fonts.detail, foreground, wide(entry.cover_title), row, line | DT_VCENTER | DT_END_ELLIPSIS);
+    }
+    if (sourced) {
+        row.top = row.bottom;
+        row.bottom = row.top + detail;
+        draw::label(dc, fonts.detail, titled ? draw::mix(background, foreground, 0.55) : foreground, wide(entry.cover_source), row,
+                    line | DT_VCENTER | DT_PATH_ELLIPSIS);
     }
 }
 

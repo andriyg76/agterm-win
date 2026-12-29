@@ -41,6 +41,8 @@ public protocol NativeControlHost: AnyObject {
     func reconnectRemoteWindow(_ window: UUID) -> String?
     /// reconnectSession launches row `id`'s stream to its origin now when it has no link; nil while it runs, else why not.
     func reconnectSession(_ id: UUID) -> String?
+    /// runAction runs `command` as the command palette would, after the reply; nil once accepted, else why not.
+    func runAction(_ command: NativeMenu.Command, named name: String) -> String?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
     func structureChanged(_ store: AppStore, selectionMoved: Bool)
@@ -232,6 +234,13 @@ public protocol NativeControlHost: AnyObject {
     func panesChanged(_ id: UUID)
     /// closeSplit ends a local session's split pane and whatever it runs.
     func closeSplit(_ id: UUID)
+    /// closePrimaryPane ends a local split session's primary pane, the split taking its place.
+    func closePrimaryPane(_ id: UUID)
+    /// inputRefusal is why a session's pane takes no typed or pasted input, nil when it does.
+    func inputRefusal(of id: UUID, pane: NativePane?) -> String?
+    /// hostlessSessionIDs are the rows of a server window whose host does not answer: still in its sidebar, out of
+    /// `serverWorkspaces`, so input sent to one is refused as not connected rather than as an unknown session.
+    var hostlessSessionIDs: [UUID] { get }
     /// swapPanes exchanges a split session's two terminals, focus following its terminal.
     func swapPanes(_ id: UUID)
     /// setScratch shows or hides a local session's scratch, starting its shell, or `command`, when it has none; a
@@ -431,6 +440,8 @@ public enum NativeControl {
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
         if sidebarPanelCommands.contains(request.cmd) { return sidebarPanel(request, host: host) }
         switch request.cmd {
+        case .actionRun:
+            return runAction(request, host: host)
         case .sessionLead:
             return takeLead(request, host: host)
         case .tree:
@@ -546,8 +557,9 @@ public enum NativeControl {
         case .sessionType:
             guard let text = request.args?.text else { return failure("session.type requires text") }
             guard !text.contains("\0") else { return failure("text must not contain a NUL byte") }
-            return await withPane(request, host: host) { id, pane in
-                host.type(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            return await withInputPane(request, host: host) { id, pane in
+                if let refusal = host.inputRefusal(of: id, pane: pane) { return failure(refusal) }
+                return host.type(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
                     : failure(pane == nil ? "session not realized" : "no \(pane!.rawValue) pane")
             }
         case .sessionText:
@@ -727,7 +739,7 @@ public enum NativeControl {
             return await restore(request, host: host)
         case .sessionRemoteNew:
             return await newRemoteSession(request, host: host)
-        case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionFocus, .sessionResize, .sessionScratch:
+        case .sessionSplit, .sessionSplitClose, .sessionSplitClosePane, .sessionSwap, .sessionFocus, .sessionResize, .sessionScratch:
             return await panes(request, host: host)
         case .quick, .quickType, .quickText:
             return quick(request, host: host)
@@ -811,7 +823,31 @@ public enum NativeControl {
         return await withSession(request.target, host: host) { await body($0, pane) }
     }
 
+    /// withInputPane is `withPane` for typed and pasted input: a row of a server whose host does not answer is refused as
+    /// a pane waiting for its host (upstream d1696328f), as the Mac's still-listed row is, not as an unknown session.
+    static func withInputPane(_ request: ControlRequest, host: NativeControlHost,
+                              _ body: (UUID, NativePane?) async -> ControlResponse) async -> ControlResponse {
+        if case .failure = resolve(request.target, host: host), let target = request.target,
+           case .resolved = ControlResolve.resolve(target, candidates: host.hostlessSessionIDs, active: nil) {
+            return failure("pane is not connected; it is waiting for its host to answer")
+        }
+        return await withPane(request, host: host, body)
+    }
+
     static func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, error: message) }
+
+    /// runAction answers `action.run` (upstream 5679f91d7) with the dispatcher's checks, then the window's: an action
+    /// with no Windows command is refused, never run as something else.
+    static func runAction(_ request: ControlRequest, host: NativeControlHost) -> ControlResponse {
+        guard let name = request.args?.name, let action = Action(rawValue: name) else {
+            return failure("unknown action: \(request.args?.name ?? "")")
+        }
+        guard request.target == nil, request.args == ControlArgs(name: name) else {
+            return failure("action.run takes only a name and acts on the current UI")
+        }
+        guard let command = WindowsKeymap.command(for: action) else { return failure("agterm for Windows has no \(name)") }
+        return host.runAction(command, named: name).map(failure) ?? ControlResponse(ok: true)
+    }
 
     /// themeResult is `theme.list` and `theme.set`'s read-back, the macOS app's shape: the theme on screen, the light and
     /// dark slots, and whether they follow the system; plus Windows' Always dark terminal and title bar.
@@ -1027,7 +1063,8 @@ public enum NativeControl {
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
                            sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode,
-                           activeProjection: shape.activeProjection, projections: shape.projections)
+                           activeProjection: shape.activeProjection, projections: shape.projections,
+                           sidebarSelection: shape.sidebarSelection)
     }
 
     /// wirePanel reports the panel's file and cwd in wire form, as every path a reply carries.

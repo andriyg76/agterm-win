@@ -41,7 +41,7 @@ extension NativeControl {
                 host.selectAll(id) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)) : failure("session not realized")
             }
         case .sessionPaste:
-            return await withPane(request, host: host) { id, pane in
+            return await withInputPane(request, host: host) { id, pane in
                 switch await host.paste(into: id, pane: pane) {
                 case .pasted: ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
                 case .noPane: missingPane(pane)
@@ -51,7 +51,7 @@ extension NativeControl {
         case .sessionPasteText:
             guard let text = args?.text, !text.isEmpty else { return failure("session.paste.text requires text") }
             guard !text.contains("\0") else { return failure("text must not contain a NUL byte") }
-            return await withPane(request, host: host) { id, named in
+            return await withInputPane(request, host: host) { id, named in
                 var pane = named
                 if let session = host.interactionSession(id) {
                     switch session.paneAddress(token: args?.paneID, pane: named.flatMap { StatusPane(rawValue: $0.rawValue) }) {
@@ -59,6 +59,7 @@ extension NativeControl {
                     case .pane(let resolved): pane = resolved.flatMap { NativePane(rawValue: $0.rawValue) }
                     }
                 }
+                if let refusal = host.inputRefusal(of: id, pane: pane) { return failure(refusal) }
                 return host.pasteText(text, into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
                     : missingPane(pane)
             }

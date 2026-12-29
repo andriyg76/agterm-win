@@ -101,6 +101,18 @@ extension NativeShell {
         if !survivors.isEmpty { openDashboard(survivors, fontMode: open.fontMode) }
     }
 
+    /// dashboardSplitPromoted keeps the split pane's card once it becomes the session's primary pane, as a Mac's
+    /// `promoteSplitMember` does (upstream 0.50), so the prune that follows does not drop it.
+    func dashboardSplitPromoted(_ session: Foundation.UUID) {
+        guard var open = dashboard else { return }
+        let promoted = DashboardMember(session: session, surface: .split)
+        let destination = DashboardMember(session: session, surface: .primary)
+        guard let index = open.members.firstIndex(of: promoted) else { return }
+        if open.members.contains(destination) { open.members.remove(at: index) } else { open.members[index] = destination }
+        if open.highlighted == promoted { open.highlighted = destination }
+        dashboard = open
+    }
+
     private func memberTerminal(_ member: DashboardMember) -> NativeTerminal? {
         let pane: NativePane = member.surface == .split ? .split : .primary
         if let session = local(member.session) { return session.pane(pane) }

@@ -145,6 +145,8 @@ final class NativeTerminal {
     var pasteOrigin: (() -> String?)?
     /// pasteRelay names the relayed window (#763) this pane's program runs behind, which `pasteOrigin` hands the copy on to.
     var pasteRelay: (() -> Foundation.UUID?)?
+    /// inputRefusal is why a remote pane that waits for its host or stopped there takes no paste or drop: nothing reads it.
+    var inputRefusal: (() -> String?)?
     /// pasteHud is the panel over the pane's row a copy shows its progress and failure in.
     var pasteHud: (() -> NativeRemoteAttachHud)?
     /// pasteCopying is set while a paste's files or image are copied, so a second paste is refused until it answers.

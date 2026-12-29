@@ -30,9 +30,37 @@
   scrolling on its own. While a screen reader runs, a markdown file opens in the browser page as before, which a screen
   reader can move through by heading. A patch still opens as before.
 
-- **`agtermctl call` runs a control command by name** (upstream 0.50). `agtermctl call session.split --args '{"mode":"on"}'`
-  sends any control command with JSON arguments and prints the JSON reply; `call --list` shows the names. Give Windows
-  paths in the arguments as `/C:/…`, since agtermctl does not know which strings in free JSON are paths.
+- **A page's title comes before its address** (upstream 0.50). The strip over a page shows the page's own title first
+  and its file or address dimmed after it; a long title is cut before the address. A titled page on this PC or the local
+  network shows only its title. A dashboard card covered by a page shows the title, then the address under it.
+
+- **A dashboard card follows a split that takes the left pane's place** (upstream 0.50). When the left pane's program
+  exits and the split moves into its place, a dashboard showing that split keeps its card.
+
+- **`session split close --pane-id` closes either pane** (upstream 0.50). Naming the left pane ends it and the split
+  takes its place, in a local session and one attached from another host; a pane that is not one of two is refused.
+
+- **A disconnected remote pane refuses input** (upstream 0.50). While a server's or another host's pane waits for its
+  host to answer, or has stopped there, `session type`, `session paste`, Ctrl+V and a file drop are refused with the
+  reason instead of going nowhere.
+
+- **A split asked for in a server session takes the keyboard** (upstream 0.50). Ctrl+D or `session split` in an
+  agterm-server session moves the focus to the new pane once the server shows it, unless a rename or Find took the
+  keyboard meanwhile. A bare `session split` on a session attached from another host now asks for what the split shown
+  here needs, so a split the host opened meanwhile is not hidden.
+
+- **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
+  first two levels, as on the Mac.
+
+- **`tree` reports the sidebar's selected sessions** (upstream 0.50). `sidebarSelection` lists the sessions marked with
+  Ctrl or Shift clicks in row order, or the selected session alone, so a custom command can act on a multi-selection.
+  `workspace new --after` and `--before` place the new workspace next to another one.
+
+- **`agtermctl act` and `call` run an action or a control command by name** (upstream 0.50). `agtermctl act toggle_split`
+  runs a keymap action in the frontmost window, with the menu's availability checks; `act --list` shows the names.
+  `agtermctl call session.split --args '{"mode":"on"}'` sends any control command with JSON arguments and prints the
+  JSON reply; `call --list` shows the names. Give Windows paths in the arguments as `/C:/…`, since agtermctl does not
+  know which strings in free JSON are paths.
 
 - **agterm-server takes reviews** (upstream 0.50). `agtermctl review open plan.md` in a pane of an agterm-server
   session shows the review on the Mac, iPhone or Windows PC that shows the session, and the session reads blocked until

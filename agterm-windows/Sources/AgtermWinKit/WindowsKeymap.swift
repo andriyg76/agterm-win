@@ -147,7 +147,7 @@ public struct WindowsKeymap: Sendable {
 
     /// press feeds one chord; Esc abandons a pending leader. `repeating` is a key Windows repeats while it is held
     /// (bit 30 of a WM_KEYDOWN): as upstream e5e4db065's KeyboardMonitor, it repeats only a primary shortcut of an
-    /// `Action.isRepeatable` step (agtermCore's rule) that is not a function key; any other built-in, a custom command,
+    /// `Action.isRepeatable` step (agtermCore's rule), a function key too; any other built-in, a custom command,
     /// a leader and a sequence's tail run once per press, their repeats consumed. A repeat never advances the matcher,
     /// so holding a leader cannot arm it again; a key no binding takes repeats as typing.
     public mutating func press(_ chord: Chord, repeating: Bool = false) -> Press {
@@ -162,7 +162,7 @@ public struct WindowsKeymap: Sendable {
         switch matcher.advance(chord) {
         case .fired(.builtin(let action), _):
             press = Self.command(for: action).map(Press.command) ?? .consumed
-            repeats = !pending && action.isRepeatable && !bindableFunctionKeys.contains(chord.key) ? press : .consumed
+            repeats = !pending && action.isRepeatable ? press : .consumed
         case .fired(.command(let id), _):
             press = keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
             repeats = .consumed

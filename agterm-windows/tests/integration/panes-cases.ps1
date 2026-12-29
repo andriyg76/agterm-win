@@ -70,6 +70,19 @@ $shellCases["split"] = {
     if ($panes.Count -eq 2 -and (Get-Rect $panes[0]).Top -eq (Get-Rect $panes[1]).Top) { $failures += "a top and bottom split's panes share a top edge" }
     Save-Snapshot $Shell "split-horizontal"
 
+    Note "close the primary pane by its id: the other pane takes its place"
+    # the tree names a pane only while a daemon or mail holds it, so the primary pane's shell reports its own id
+    $file = Join-Path $state "pane-$id.txt"
+    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "`$env:AGTERM_PANE_ID | Set-Content -Encoding ascii '$file'`r") | Out-Null
+    $left = Wait-Until { if (Test-Path $file) { "$(Get-Content $file -Raw)".Trim() } } 15
+    $closed = if ($left) { Invoke-Ctl $state @("session", "split", "close", "--pane-id", $left, "--target", $id) }
+    if (-not $left) { $failures += "the primary pane did not report its AGTERM_PANE_ID" }
+    elseif (-not $closed.ok) { $failures += "split close --pane-id replied $($closed | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { -not (Get-Node $state $id).hasSplit } 10)) { $failures += "split close --pane-id of the primary left the split" }
+    elseif ((Get-PaneText $state $id "left") -notmatch "bare-type-ok") { $failures += "the pane left after closing the primary is not the other terminal" }
+    Invoke-Ctl $state @("session", "split", "on", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match ">" } 30)) { return $failures + "the new split's shell never showed a prompt" }
+
     Note "hide and close"
     Invoke-Ctl $state @("session", "split", "off", "--target", $id) | Out-Null
     $node = Get-Node $state $id
@@ -327,6 +340,32 @@ $shellCases["dashboard-cards"] = {
     Save-Snapshot $Shell "dashboard-cards-entered"
     Invoke-Ctl $state @("session", "status", "idle", "--target", $a) | Out-Null
     Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
+
+    Note "a titled page over the idle shell: its card's cover names the title, then the page's file dimmed"
+    Invoke-Ctl $state @("session", "overlay", "open", "--html", (Join-Path $overlayFixtures "overlay-page.html"), "--target", $c) | Out-Null
+    if (-not (Wait-Until { $p = (Get-Node $state $c).htmlOverlays; if ($p -and $p[0].title) { $p } } 30)) { $failures += "the page over the idle shell never reported its title" }
+    else {
+        Invoke-Ctl $state @("dashboard", $a, $b, $c) | Out-Null
+        if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers } 5)) { $failures += "the dashboard with the page did not open" }
+        else {
+            Start-Sleep -Milliseconds 300
+            Save-Snapshot $Shell "dashboard-cards-page"
+        }
+        Invoke-Ctl $state @("dashboard", "--close") | Out-Null
+    }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $c) | Out-Null
+
+    Note "a grid of a's split alone keeps its card when a's left pane exits and the split takes its place"
+    Invoke-Ctl $state @("dashboard", "$($a):right") | Out-Null
+    if (-not (Wait-Until { "$((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers)" -eq "$($a):right" } 5)) { $failures += "dashboard $($a):right did not open" }
+    else {
+        Invoke-Ctl $state @("session", "type", "--target", $a, "--pane", "left", "exit`r") | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $a).hasSplit } 15)) { $failures += "a's split did not take the left pane's place" }
+        elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers)" -eq "$($a):left" } 5)) {
+            $failures += "the promoted split's card left the grid: members '$((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers)'"
+        }
+        Invoke-Ctl $state @("dashboard", "--close") | Out-Null
+    }
     $failures
 }
 

@@ -61,6 +61,8 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if (-not (Wait-Until { $n = Get-Node $state $id; $n.split -and $n.hasSplit } 30)) { return @("the server row never reported its split") }
     if (-not (Wait-Until { @(Get-Panes $window).Count -eq 2 } 15)) { $failures += "$(@(Get-Panes $window).Count) terminal(s) are visible, not 2" }
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match $Backend.Prompt } 30)) { return $failures + "the server split never showed a prompt" }
+    # the split asked for here takes the keyboard once the server shows it (upstream dd2cbbd95)
+    if (-not (Wait-Until { (Get-Node $state $id).splitFocused } 10)) { $failures += "the split asked for here did not take the focus" }
     Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "right", "echo server-split-ok`r") | Out-Null
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "server-split-ok" } 15)) { $failures += "the server split did not run what was typed into it" }
     if ((Get-PaneText $state $id "left") -match "server-split-ok") { $failures += "typing into the server split reached the primary pane" }
