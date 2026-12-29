@@ -9,3 +9,6 @@
 - **agtermctl says why it could not reach agterm.** On Windows every failed connection read "agterm may be stopped";
   now it names the Windows error, and an access refusal, which a sandboxed agent's command gets, says so and asks to
   run the command outside the sandbox.
+- **The ssh password question marks a wrong answer in red, and a cancelled login in amber.** "That passphrase did not
+  work" is a red line under the question, in both dialog styles, instead of plain text among the rest; the strip of a
+  window whose login you cancelled or whose host key you refused is amber, not an error's red.

@@ -33,6 +33,7 @@ struct SecretMode {
     uint32_t *capacity = nullptr;
     const uint16_t *name = nullptr;
     const uint16_t *footnote = nullptr;
+    const uint16_t *alert = nullptr;
 };
 SecretMode secretMode;
 constexpr int firstChoiceId = 0xFF00;
@@ -76,6 +77,7 @@ struct Spec {
     void *context = nullptr;
     bool aside = false;  // at the right of the owner, so what the rows change stays in sight
     const wchar_t *footnote = nullptr;  // dim text at the footer's left
+    const wchar_t *alert = nullptr;  // a red line under the content
     int focusRow = -1;  // the row whose control starts with the keyboard; -1: the usual first control
     wchar_t *answer = nullptr;
     int capacity = 0;
@@ -118,6 +120,7 @@ struct Card {
     int rowsScroll = 0, rowsContent = 0, rowsView = 0;
     HWND tips = nullptr;  // names a row's label or detail the card cuts short
     HWND footnote = nullptr;
+    HWND alert = nullptr;
     HBRUSH footerBrush = nullptr;
     RECT fieldFrame{};
     RECT iconFrame{};
@@ -494,7 +497,7 @@ void place(Card &card, const RECT *suggested) {
     card.body = makeFont(14, card.dpi, FW_NORMAL, L"Segoe UI");
     card.heading = makeFont(20, card.dpi, FW_SEMIBOLD, L"Segoe UI");
     if (card.instruction) SendMessageW(card.instruction, WM_SETFONT, reinterpret_cast<WPARAM>(card.heading), FALSE);
-    HWND bodies[] = {card.content, card.field, card.verification};
+    HWND bodies[] = {card.content, card.alert, card.field, card.verification};
     for (HWND child : bodies) {
         if (child) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
     }
@@ -544,6 +547,7 @@ void place(Card &card, const RECT *suggested) {
         y += side;
     }
     stack(card.content, card.body, card.scaled(12));
+    stack(card.alert, card.body, card.scaled(12));
     if (card.spec->icon && y < card.iconFrame.bottom) y = card.iconFrame.bottom;
     // links: natural widths, left to right, wrapping at the card's edge
     int x = margin;
@@ -867,7 +871,8 @@ void build(Card &card) {
     DWORD textStyle = SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL;
     if (spec.instruction && *spec.instruction) card.instruction = add(card, L"Static", spec.instruction, textStyle, instructionId);
     if (spec.content && *spec.content) card.content = add(card, L"Static", spec.content, textStyle, contentId);
-    HWND texts[] = {card.instruction, card.content};
+    if (spec.alert && *spec.alert) card.alert = add(card, L"Static", spec.alert, textStyle, -1);
+    HWND texts[] = {card.instruction, card.content, card.alert};
     for (HWND text : texts) {
         if (text) SetWindowSubclass(text, textProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card));
     }
@@ -1011,6 +1016,12 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
     case WM_CTLCOLOREDIT: {
         auto dc = reinterpret_cast<HDC>(wParam);
         auto child = reinterpret_cast<HWND>(lParam);
+        if (child == card->alert) {
+            // AskPanel's destructive and destructiveDark, as a destructive button's label
+            SetTextColor(dc, nt_chrome_is_dark() ? RGB(0xFF, 0x63, 0x69) : RGB(0xE5, 0x48, 0x4D));
+            SetBkColor(dc, card->contentBg);
+            return reinterpret_cast<INT_PTR>(card->contentBrush);
+        }
         if (child == card->footnote) {
             SetTextColor(dc, draw::colors(card->footerBg).dim);
             SetBkColor(dc, card->footerBg);
@@ -1172,6 +1183,7 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     }
     spec.token = token;
     if (secretMode.on && secretMode.footnote && *secretMode.footnote) spec.footnote = wide(secretMode.footnote);
+    if (secretMode.on && secretMode.alert && *secretMode.alert) spec.alert = wide(secretMode.alert);
     if (field && text && capacity > 0) {
         spec.field = wide(field);
         spec.answer = reinterpret_cast<wchar_t *>(text);
@@ -1368,11 +1380,11 @@ extern "C" void nt_ask_dialog_rows_reset(int32_t token, nt_dialog_row *rows, int
 }
 
 extern "C" void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name,
-                                     const uint16_t *footnote) {
+                                     const uint16_t *footnote, const uint16_t *alert) {
     *sealed = nullptr;
     *bytes = 0;
     *capacity = 0;
-    secretMode = SecretMode{true, sealed, bytes, capacity, name, footnote};
+    secretMode = SecretMode{true, sealed, bytes, capacity, name, footnote, alert};
 }
 
 extern "C" void nt_ask_dialog_secret_end(void) { secretMode = SecretMode{}; }

@@ -732,7 +732,9 @@ int32_t nt_package_family(uint16_t *name, uint32_t capacity);
 // nt_ask_dialog_secret_end clears the mode after that call returns.
 // `name`, when given, is the field's accessible name.
 // `footnote`, when given, is the card's dim footer text, which nt_ask_dialog_footnote changes while it is up.
-void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name, const uint16_t *footnote);
+// `alert`, when given, is a line in the destructive red under the content.
+void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name, const uint16_t *footnote,
+                          const uint16_t *alert);
 void nt_ask_dialog_footnote(int32_t token, const uint16_t *text);
 void nt_ask_dialog_secret_end(void);
 
