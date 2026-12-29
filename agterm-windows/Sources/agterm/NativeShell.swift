@@ -3521,7 +3521,10 @@ final class NativeShell {
 
     // MARK: replica pages (catalog sessions)
 
-    private func showReplicaPage(on server: Server, sessionID: Foundation.UUID, page: PresentationPage) -> String? {
+    private func showReplicaPage(on server: Server, sessionID: Foundation.UUID, page offered: PresentationPage) -> String? {
+        var page = offered
+        // a window here draws no page in one pane: refused, a server's review in one would block its session unseen
+        if case .review = page.source { page.pane = nil }
         guard page.pane == nil, page.width == nil, page.height == nil else { return PaneOverlayError.paneNotVisible }
         guard serverPageOverlays[sessionID] == nil, serverOverlays[sessionID] == nil else { return "overlay already open" }
         if case .forwarded = page.source { return "no free local port for the page's forward" }

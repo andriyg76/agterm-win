@@ -573,6 +573,15 @@ function Invoke-ServerReview($Shell, $Backend) {
     Write-Host "server-review: $($result.state) with $(@($result.answer.notes).Count) notes"
     if ($result.state -ne "submitted" -or @($result.answer.notes).Count -lt 2) { $failures += "the server's review reads $($result | ConvertTo-Json -Compress -Depth 8)" }
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the submitted review's page stayed in the window" }
+
+    Note "a server review in one pane"
+    $paned = try { (((& $Backend.Ctl @("review", "open", $plan, "--target", $id, "--pane", "left", "--json")).Out) | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $paned) { $failures += "review open --pane on the server gave no review" }
+    elseif (-not (Wait-Until $shown 30)) { $failures += "a server review in one pane never showed over the session: $((Get-Node $state $id) | ConvertTo-Json -Compress -Depth 4)" }
+    if ($paned) {
+        & $Backend.Ctl @("review", "cancel", $paned) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the cancelled pane review's page stayed in the window" }
+    }
     $failures
 }
 
