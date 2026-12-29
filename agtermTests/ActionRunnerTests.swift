@@ -1007,6 +1007,7 @@ final class ActionRunnerTests: XCTestCase {
         let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/bin/cat")
         primary.session = fix.session
         split.session = fix.session
+        fix.session.createSplitTerminal()
         fix.session.surface = primary
         fix.session.splitSurface = split
         let out = stateDir.appendingPathComponent("opener-\(UUID().uuidString).txt")
@@ -1101,6 +1102,7 @@ final class ActionRunnerTests: XCTestCase {
         let fix = try fixture()
         let owner = try XCTUnwrap(fix.store.currentWorkspaceID)
         let session = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        session.createSplitTerminal()
         session.splitSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
         session.hasSplit = true
         session.isSplit = true
@@ -1125,6 +1127,7 @@ final class ActionRunnerTests: XCTestCase {
         session.surface = main
         let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": "split-tok"])
         split.session = session
+        session.createSplitTerminal()
         session.splitSurface = split
         session.hasSplit = true
         session.isSplit = true
@@ -1168,7 +1171,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(waitForProbe(probe)?.components(separatedBy: "|").prefix(2), [id, "left"])
 
         let hidden = UUID()
-        background.splitPaneIdentity = hidden
+        background.createSplitTerminal(id: hidden)
         background.hasSplit = true
         background.splitFocused = false
         try FileManager.default.removeItem(at: probe)
@@ -1214,6 +1217,7 @@ final class ActionRunnerTests: XCTestCase {
             owner.scratchActive = true
             owner.scratchSurface = surface
         case .overlay, .paneOverlay:
+            owner.createSplitTerminal()
             owner.splitSurface = GhosttySurfaceView(workingDirectory: splitDir.path)
             owner.hasSplit = true
             owner.isSplit = true
@@ -1269,6 +1273,7 @@ final class ActionRunnerTests: XCTestCase {
         let session = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: leftDir.path))
         let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
         split.session = session
+        session.createSplitTerminal()
         session.splitSurface = split
         session.splitCwd = rightDir.path
         session.hasSplit = true

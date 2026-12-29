@@ -23,8 +23,8 @@ struct SnapshotRoundTripTests {
         let ws = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
         let split = UUID(), scratch = UUID()
+        session.createSplitTerminal(id: split)
         session.hasSplit = true
-        session.splitPaneIdentity = split
         store.recordLiveScratch(session.id, identity: scratch)
         let led = ZmxLeadAttachment(claim: false)
         ZmxLeadBook.shared.begin(led, pane: session.paneIdentity)
@@ -179,6 +179,7 @@ struct SnapshotRoundTripTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        session.createSplitTerminal()
         session.isSplit = true
         session.currentCwd = "/a/primary"
         session.splitCwd = "/var/log"
@@ -198,6 +199,7 @@ struct SnapshotRoundTripTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        session.createSplitTerminal()
         session.isSplit = true
         session.foregroundCommand = ["ssh", "gate", "-p", "22"]
         session.splitForegroundCommand = ["tail", "-f", "/var/log/x"]
@@ -624,6 +626,7 @@ struct SnapshotRoundTripTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        session.createSplitTerminal()
         session.isSplit = true // a split pin only survives a rebuild that rebuilds the split
         session.restoreCommand = ""
         session.splitRestoreCommand = ""
