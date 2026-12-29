@@ -123,4 +123,17 @@ struct AskpassTests {
         #expect(lines.last == .some(nil))
         #expect(shown.first === asked)
     }
+
+    /// Two origin windows of one Mac share the host's askpass: closing one leaves it to the other, the last takes it.
+    @Test func aHostsAskpassStaysWhileAnotherOfItsWindowsIsOpen() {
+        var windows = AskpassWindows()
+        windows.opened("mac", window: "mac#A")
+        windows.opened("mac", window: "mac#B")
+        windows.opened("mac", window: "mac#B")
+        windows.opened("linux", window: "linux")
+        let closed = [windows.closed("mac", window: "mac#A"), windows.closed("mac", window: "mac#A"),
+                      windows.closed("mac", window: "mac#B"), windows.closed("linux", window: "linux"),
+                      windows.closed("never", window: "never")]
+        #expect(closed == [false, false, true, true, true])
+    }
 }

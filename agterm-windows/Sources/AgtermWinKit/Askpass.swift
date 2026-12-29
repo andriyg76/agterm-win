@@ -104,6 +104,25 @@ public enum Askpass {
     public static let refused: UInt8 = 0x52
 }
 
+/// AskpassWindows counts the server windows of each host that let its commands ask (#588): two origin windows of one Mac
+/// share the host's token, kept answers and questions, which go only when the last of them closes.
+public struct AskpassWindows {
+    private var open: [String: Set<String>] = [:]
+
+    public init() {}
+
+    /// opened records `window` as one of `host`'s; again is harmless (Retry).
+    public mutating func opened(_ host: String, window: String) { open[host, default: []].insert(window) }
+
+    /// closed drops `window` from `host`'s and answers whether it was the last, so the host's askpass goes with it.
+    public mutating func closed(_ host: String, window: String) -> Bool {
+        open[host]?.remove(window)
+        guard open[host]?.isEmpty ?? true else { return false }
+        open[host] = nil
+        return true
+    }
+}
+
 /// AskpassWaiting is a question on screen and the identical ones asked meanwhile, which wait for its answer (#588). Its
 /// footnote counts them all, as the mock-up's does; a lone question has none.
 @MainActor
