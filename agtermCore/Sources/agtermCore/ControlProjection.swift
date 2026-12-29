@@ -639,6 +639,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let clicked: Bool?
     /// review is the id of the review the page is, omitted for any other page.
     public let review: String?
+    /// methods is the sorted `group.method` names `session.overlay.call` can reach now, omitted when there are none.
+    public let methods: [String]?
 
     public init(pane: String?, file: String? = nil, cwd: String? = nil, url: String? = nil, image: String? = nil,
                 markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil,
@@ -647,9 +649,11 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
                 fileDrops: Bool = false, chromeless: Bool = false,
                 zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
-                hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil, review: String? = nil) {
+                hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil, review: String? = nil,
+                methods: [String]? = nil) {
         self.id = id
         self.review = review
+        self.methods = methods
         self.clicked = clicked
         self.hidden = hidden
         self.remote = remote
@@ -683,7 +687,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked, review
+        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked, review, methods
     }
 
     public init(from decoder: Decoder) throws {
@@ -719,6 +723,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         replica = try c.decodeIfPresent(Bool.self, forKey: .replica)
         clicked = try c.decodeIfPresent(Bool.self, forKey: .clicked)
         review = try c.decodeIfPresent(String.self, forKey: .review)
+        methods = try c.decodeIfPresent([String].self, forKey: .methods)
     }
 }
 
