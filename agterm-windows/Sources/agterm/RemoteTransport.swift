@@ -132,9 +132,14 @@ final class LoginPause {
         return login
     }
 
+    /// restarts are the window's restarts waiting for their reply, whose panes attach without a turn (`RestartLogins`).
+    var restarts = RestartLogins()
+
     /// takeOnceAllowed is take for a pane, which has nobody to retry it: while the hold is on it waits for the user's Retry.
-    func takeOnceAllowed() async -> Login {
+    /// A pane being restarted (`pane`, read when the attach starts) takes no turn, and a hold still stops it.
+    func takeOnceAllowed(_ pane: RestartLogins.Pane? = nil) async -> Login {
         while true {
+            if let pane, restarts.skipsTurn(pane, paused: paused) { return Login(nil) }
             if let login = await take() { return login }
             if paused { await withCheckedContinuation { held.append($0) } }
         }

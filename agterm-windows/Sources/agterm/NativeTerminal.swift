@@ -29,6 +29,9 @@ final class NativeTerminal {
     /// loginGate is a server pane's window's turn for ssh logins (#864): its program starts when its turn comes, and the
     /// turn passes on once the attach reports its role (the login got through), or at its exit.
     var loginGate: (() -> LoginPause?)?
+    /// loginPane is the server pane this terminal attaches, whose restart in flight lets the attach skip the turn
+    /// (`RestartLogins`); nil for a scratch.
+    var loginPane: RestartLogins.Pane?
     /// loginReportsRole is false for an attach without leadership (a scratch), which reports none: its turn passes on
     /// `loginTextDelay` after it first shows text. The console's own start-up sequences show none.
     var loginReportsRole = true
@@ -325,7 +328,7 @@ final class NativeTerminal {
         guard let gate = loginGate?() else { return Thread(block: worker).start() }
         Task { @MainActor [weak self] in
             // a held window's panes wait for its notice's Retry: starting them would ask the agent that just refused again
-            let login = await gate.takeOnceAllowed()
+            let login = await gate.takeOnceAllowed(self?.loginPane)
             guard let self, self.terminal != nil, generation == self.generation else { return login.done() }
             self.loginTurn = login
             self.loginShowedText = false

@@ -725,17 +725,28 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   file) still held it, so the installer's move was refused once.
 - **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
 
-### `docker-attach-remote`: the attached split's restart "could not be verified in time"
+### `docker-server-panes`, `docker-attach-remote`: a restart "could not be verified in time"
 
-- **Log:** `session restart on the attached row replied {"error":"the old shell ended (pid N) and the replacement was
-  requested but could not be verified in time","ok":false}`; agterm-win's log has the refusal 11 s after the restart and,
-  5 s later, the new pane reporting `lead role leader`. Seen once, on the win11 VM (r115, fix/050-remote-defects
-  97da69d9f, 2026-12-27); `attach-remote` passed the same step on the local server in that run.
-- **Consistent cause, not demonstrated:** the server confirms the replacement shell within its 10 s follow window (the
-  core tests' entry above, "`ServerActionsRestartTests`: restarts answer…"); in a loaded VM's container the new shell came
-  up after it, so the restart worked and answered a refusal. The core tests' fix raised only their own windows; the
-  server's window is unchanged.
-- **Fix:** none; rerun the case. A longer server window, or a reply that reports a late replacement, would remove it.
+- **Log:** `session restart on the server row replied {"error":"the old shell ended (pid N) and the replacement was
+  requested but could not be verified in time","ok":false}`. In `docker-server-panes` it failed in every run from
+  2026-12-28: 5 of 5 on Azure (base cc207070c and B2), and on win11 on B2. The app's log shows the respawned pane's
+  attach asked 2 s after the restart, `native: started … in 9540 ms` in the same second as the refusal, and the pane
+  reporting `lead role leader` 1 s later. The other attaches of that run took 96–700 ms. First filed as a flake seen
+  once in `docker-attach-remote` (win11, r115, fix/050-remote-defects 97da69d9f, 2026-12-27), where the refusal came
+  11 s after the restart and the new pane led 5 s after that.
+- **Cause, a deadlock, reproduced on h2 without Windows:** a server window sends every restart with `--attach-pending`,
+  so agterm-server holds the new program until a terminal attaches and replies only once that program has run, within
+  its 10 s follow window. On Windows the respawned pane's attach waited for the window's login turn (`LoginPause`, #864),
+  which the restart's own command holds until that reply. Each waited for the other until the 10 s ran out; then the
+  attach went through and the pane worked, under a refusal. The turn applies to a remote whose program logs in: ssh, and
+  the case's `docker-tty.exe`, which `RemoteLogin` does not know. WSL and plain docker remotes take no turn. Against
+  agterm-server 0.50 (941428ab0) and 0.49.3 alike, in a container with `agtermctl` and a pty viewer: a plain restart
+  took 0.2 s and was confirmed (7 of 7 runs); with `--attach-pending` and a viewer that attaches only after the reply
+  it took 10.1 s and was refused (10 of 10). The server is unchanged, and no other command's reply waits for an attach.
+  `docker-attach-remote`'s attached row does not go through `LoginPause`, so its single failure is not shown to be
+  this.
+- **Fix:** fix/050-restart-login-turn: while a restart of a server pane waits for its reply, that pane's attach skips the
+  login turn (`RestartLogins`); a pause after the agent's refusal or a cancelled question still holds it.
 
 ### `page-accept-files`: the page never got the pasted image or files
 

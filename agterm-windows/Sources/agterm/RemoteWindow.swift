@@ -258,8 +258,14 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// perform sends a structural operation to the server; the catalog stream brings back what it changed.
     func perform(_ operation: RemoteOperation) async -> ControlResponse {
         switch actions.prepare(operation) {
-        case .ready(let prepared): await actions.send(prepared)
-        case .refused(let response): response
+        case .ready(let prepared):
+            // the restarted pane attaches before the reply, which waits for that attach: it must not wait for this turn
+            guard case .restart(let id, let pane, _) = operation else { return await actions.send(prepared) }
+            let restarted = RestartLogins.Pane(session: id, pane: pane.rawValue)
+            logins.restarts.begin(restarted)
+            defer { logins.restarts.end(restarted) }
+            return await actions.send(prepared)
+        case .refused(let response): return response
         }
     }
 
