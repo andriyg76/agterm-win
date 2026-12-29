@@ -712,6 +712,8 @@ $shellCases["server-local-review"] = {
     Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
     $back = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.status -eq "blocked") { $n } } 30
     if (-not $back) { $failures += "the reopened window did not show the review kept here: $((Get-Node $state $id) | ConvertTo-Json -Compress -Depth 4)" }
+    Wait-PageLoaded $state $id | Out-Null
+    Start-Sleep -Milliseconds 1500
     Save-Snapshot $Shell "server-local-review-again" | Out-Null
 
     $submitted = Invoke-Ctl $state @("review", "submit", $review)

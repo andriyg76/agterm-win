@@ -49,8 +49,9 @@ struct ReviewClosing {
     }
 
     /// save saves as above and, when a review could not be saved, asks whether to go on without that text with `title`
-    /// (Close Anyway, Quit Anyway). False when the user keeps it open, with the input given back.
-    func save(orAsk title: String, present: (AppDialog, @escaping (AppDialog.Answer) -> Void) -> Void) async -> Bool {
+    /// (Close Anyway, Quit Anyway): true when all is saved, false when the user goes on without it, nil when the user keeps
+    /// it open, with the input given back.
+    func save(orAsk title: String, present: (AppDialog, @escaping (AppDialog.Answer) -> Void) -> Void) async -> Bool? {
         guard let problem = await save() else { return true }
         let dialog = AppDialog(title: "A review is not saved", message: problem,
                                buttons: [ControlAskButton(id: "keep", label: "Keep Open"), ControlAskButton(id: "go", label: title)],
@@ -59,6 +60,6 @@ struct ReviewClosing {
             present(dialog) { continuation.resume(returning: $0.buttonID == "go") }
         }
         if !going { keepOpen() }
-        return going
+        return going ? false : nil
     }
 }

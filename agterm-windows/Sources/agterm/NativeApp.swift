@@ -1098,6 +1098,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
                 reviews.keepOpen()
                 return ControlResponse(ok: false, error: "window.close: \(problem)")
             }
+            shell.reviewsSaved = true
             NativeApp.closeWindow(shell, asking: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

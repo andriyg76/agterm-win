@@ -332,7 +332,10 @@ final class ReviewWebBridge {
         nextRequest += 1
         return await withCheckedContinuation { continuation in
             lasts[request] = continuation
-            web.post(ReviewPageShell.call("last", flush: flush, request: request))
+            guard web.post(ReviewPageShell.call("last", flush: flush, request: request)) else {
+                lasts[request] = nil
+                return continuation.resume(returning: .unknown)
+            }
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(3))
                 self?.lasts.removeValue(forKey: request)?.resume(returning: .unknown)
@@ -361,10 +364,12 @@ final class ReviewWebBridge {
         return model?.handOver()
     }
 
-    /// close takes the last of what was typed, for which `web` lives on until `done`.
-    func close(_ done: @escaping @MainActor () -> Void = {}) {
+    /// close takes the last of what was typed, for which `web` lives on until `done`; a page that `saved` it already is not
+    /// asked again.
+    func close(saved: Bool = false, _ done: @escaping @MainActor () -> Void = {}) {
         guard !closed else { return done() }
         closed = true
+        if saved, parting == nil { parting = Task { [weak self] in self?.model?.handOver() } }
         Task {
             _ = await leaving()
             model?.close()

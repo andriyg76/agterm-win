@@ -282,6 +282,8 @@ final class NativeShell {
     let appDialogs = AppDialogQueue()
     /// closeWaiters wait for the quit question's answer.
     private var closeWaiters: [(Bool) -> Void] = []
+    /// reviewsSaved is whether the closing window's review pages already saved what was typed in them (`ReviewClosing`).
+    var reviewsSaved = false
     /// pickPalette is set while the palette lists a pick; it shares the palette with the session and command lists.
     var pickPalette: PendingPick?
     /// terminalClickAt is when a click into one of the window's terminals activated it (GetTickCount64), 0 once
@@ -1477,8 +1479,14 @@ final class NativeShell {
         let reviews = ReviewClosing(windows: [windowID])
         guard !reviews.isNeeded else {
             Task { [self] in
-                guard await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else { return then(false) }
-                confirmSessionsClose(quitting: quitting, then: then)
+                guard let saved = await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else {
+                    return then(false)
+                }
+                reviewsSaved = saved
+                confirmSessionsClose(quitting: quitting) { [self] going in
+                    if !going { reviewsSaved = false }
+                    then(going)
+                }
             }
             return
         }
@@ -1533,6 +1541,9 @@ final class NativeShell {
         attachedPresentations.clients.values.forEach { $0.stop() }
         attachedPresentations.clients.removeAll()
         attachedPresentations.ticking?.cancel()
+        // a review outlives its window: its page lets it go now, or the page that shows it next waits on this dead one
+        reviewPages.values.forEach { $0.close(saved: reviewsSaved) }
+        reviewPages = [:]
         var placement = WINDOWPLACEMENT()
         placement.length = UINT(MemoryLayout<WINDOWPLACEMENT>.size)
         if let saved = beforeFullscreen?.placement { placement = saved } else if !GetWindowPlacement(window, &placement) { placement.length = 0 }
