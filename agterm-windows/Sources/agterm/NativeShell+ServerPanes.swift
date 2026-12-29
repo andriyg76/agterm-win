@@ -59,6 +59,7 @@ extension NativeShell {
         let terminal = makeTerminal()
         guard let id else { return terminal }
         terminal.loginGate = { [unowned self] in server(of: id)?.remote.logins }
+        if pane == .left || pane == .right { terminal.loginPane = RestartLogins.Pane(session: id, pane: pane?.rawValue ?? "") }
         terminal.loginReportsRole = pane != nil
         // OSC 9/777 of the pane it attaches; the server sends only `notify` through its stream
         terminal.onNotification = { [unowned self] title, body in deliver(id, title: title, body: body, source: .terminal) }

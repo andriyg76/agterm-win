@@ -124,6 +124,9 @@
   though the copy went on; it now waits up to 10 minutes (upstream 0.50).
 - **Close Split in a session of another computer ends the pane shown on the right or at the bottom** (upstream 0.50).
   After Swap Panes it could end the other program; an agterm-server or Mac with an older agterm now refuses it instead.
+- **Restarting a pane of a server reached over ssh no longer reports a failure.** The restarted pane stayed blank for
+  about 10 seconds, then came back, and the restart said its new shell "could not be verified in time": the pane waited
+  for the restart's own ssh login to finish, while the server waited for the pane. The pane now attaches at once.
 
 ## Infrastructure
 
