@@ -559,7 +559,7 @@ enum NativeApp {
         shells.forEach { $0.keepReconnectTimer() }
         NativeOrigin.shared.windowClosed(shell.windowID)
         // a closed window's reviews stay open and come back when it opens again
-        if shell.serverName == nil { shell.localStore.keepReviews() }
+        shell.reviewStore.keepReviews()
         if let key = shell.serverName {
             let name = NativeControl.serverParts(key).name
             if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }

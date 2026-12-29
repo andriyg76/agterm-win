@@ -10,6 +10,8 @@ extension NativeStructure {
 
     public func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse {
         guard let host = reviewHost else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("review.open")) }
+        // a window here draws no page in one pane, so a review placed there would block its session unseen
+        if options.pane != nil { return ControlResponse(ok: false, error: "review.open: --pane is not available on Windows: a review covers the whole session") }
         // `active` names the session selected when the command arrived, not after its files are read
         let id: UUID
         switch reviewSession(target, window: window, host: host) {
