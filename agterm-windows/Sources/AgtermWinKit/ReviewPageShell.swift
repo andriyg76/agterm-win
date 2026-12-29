@@ -96,6 +96,13 @@ public enum ReviewPageShell {
           .catch((e) => post({do: 'failed', id: m.id, call: m.agtermReview, error: String(e && e.message)}));
       });
       const plain = (e) => !e.metaKey && !e.altKey && !e.shiftKey;
+      // Ctrl+W and Ctrl+. are a Mac's ⌘W and ⌘.: a step back, the open note, list or card first, and at last the review
+      window.addEventListener('keydown', (e) => {
+        if (!['w', 'W', '.'].includes(e.key) || !e.ctrlKey || !plain(e) || e.isComposing) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) chain = chain.then(() => ordered.back());
+      }, true);
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || !e.ctrlKey || !plain(e) || e.isComposing) return;
         e.preventDefault();

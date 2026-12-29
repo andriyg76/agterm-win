@@ -39,15 +39,23 @@ extension NativeShell {
     }
 
     /// rethemePages gives every open page the current theme and shows a themed page's document again, as a Mac's
-    /// HtmlOverlayRegistry.refreshThemes does.
+    /// HtmlOverlayRegistry.refreshThemes does. A review page wears it in place, keeping an open editor and its text.
     private func rethemePages() {
         for session in locals {
+            if let frame = session.pageFrame, let review = reviewBridge(session.id) {
+                rethemeReview(review, frame: frame, theme: pageTheme(session.id, store: localStore))
+                continue
+            }
             guard let frame = session.pageFrame, frame.applyTheme(pageTheme(session.id, store: localStore)) else { continue }
             if let text = session.textPage { text.load(fresh: false) } else if let page = session.pageOverlay?.page {
                 reshowPage(frame, page, store: localStore)
             }
         }
         for (id, slot) in serverPageOverlays {
+            if let review = reviewBridge(id), let store = server(of: id)?.remote.store {
+                rethemeReview(review, frame: slot.frame, theme: pageTheme(id, store: store))
+                continue
+            }
             guard let store = server(of: id)?.remote.store, slot.frame.applyTheme(pageTheme(id, store: store)) else { continue }
             if let text = slot.textPage {
                 text.load(fresh: false)
@@ -57,6 +65,11 @@ extension NativeShell {
                 reshowPage(slot.frame, slot.page, store: store)
             }
         }
+    }
+
+    private func rethemeReview(_ review: ReviewWebBridge, frame: PageOverlayFrame, theme: HtmlOverlayTheme) {
+        frame.applyTheme(theme)
+        review.wear(theme)
     }
 
     // a served file page reloads in place; a generated document has no address and is built again

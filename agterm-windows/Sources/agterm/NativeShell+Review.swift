@@ -59,7 +59,7 @@ extension NativeShell {
     }
 
     /// askToOpen asks before a link of a reviewed page opens in the browser, as a Mac's Ctrl+click on one does.
-    private func askToOpen(_ url: URL) {
+    func askToOpen(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
         let prompt = AppDialog(title: "Open \(HtmlSource.origin(of: url) ?? url.absoluteString) in your browser?", message: url.absoluteString,
                                buttons: [ControlAskButton(id: "cancel", label: "Cancel"), ControlAskButton(id: "open", label: "Open")],
@@ -69,9 +69,73 @@ extension NativeShell {
         }
     }
 
+    /// showServerReview draws review `review`, which `server` keeps, on server session `sessionID`'s page `frame`: a
+    /// replica over the page's channel takes every edit there. Why it could not, else nil.
+    func showServerReview(_ review: Foundation.UUID, on server: Server, sessionID: Foundation.UUID, token: String,
+                          frame: PageOverlayFrame) -> String? {
+        guard let web = frame.web else { return "page not shown" }
+        let transport: PageServeProcessTransport
+        do {
+            transport = try PageServeProcessTransport.start(host: server.remote.host, token: token)
+        } catch {
+            return "the origin cannot be reached for this page"
+        }
+        let channel = PageServeClient()
+        let replica = ReviewReplica(channel)
+        let store = server.remote.store
+        let bridge = ReviewWebBridge(review, replica: replica, web: web, assets: reviewAssets, host: .init(
+            fail: { [weak self] reason in
+                guard let page = self?.serverPageOverlays[sessionID]?.page.id else { return }
+                store.failHtmlOverlay(page, error: reason)
+                self?.placeOverlays()
+            },
+            openLink: { [weak self] url in self?.askToOpen(url) },
+            // the review went elsewhere or ended there: the server takes its page down, and this copy goes with it
+            leave: { [weak self] in
+                guard let origin = self?.serverPageOverlays[sessionID]?.page.replicaOf else { return }
+                store.closeReplicaPage(origin.uuidString, forSession: sessionID)
+            },
+            changed: { [weak self] in
+                self?.placeOverlays()
+                self?.rebuild()
+            }))
+        bridge.wear(pageTheme(sessionID, store: store))
+        serverPageOverlays[sessionID]?.review = ServerReview(bridge: bridge, replica: replica, channel: channel)
+        NativeApp.reviewHosts[review] = server.name
+        channel.onClose = { [weak self] in
+            // a lost connection leaves the review open on the server, which shows it again on the next screen
+            guard let origin = self?.serverPageOverlays[sessionID]?.page.replicaOf else { return }
+            store.closeReplicaPage(origin.uuidString, forSession: sessionID)
+        }
+        channel.start(transport)
+        bridge.load()
+        log("native shell: review page over server session [\(sessionID)] of \(server.name)")
+        return nil
+    }
+
+    /// release takes down a server page that left its slot: a review's copy first hands over what was typed.
+    func release(_ slot: ServerPageOverlay) {
+        slot.textPage?.stop()
+        slot.channel?.close()
+        guard let review = slot.review else { return slot.frame.destroy() }
+        if let window = slot.frame.window { ShowWindow(window, SW_HIDE) }
+        review.channel.onClose = nil
+        // the replica's last edits are the page's handover, so its channel closes only after both
+        review.bridge.close { [frame = slot.frame] in
+            frame.destroy()
+            Task { @MainActor in
+                await review.replica.finish()
+                review.channel.close("page closed")
+            }
+        }
+    }
+
+    /// reviewBridge is the bridge of the review session `id` shows, kept here or by its server.
+    func reviewBridge(_ id: Foundation.UUID) -> ReviewWebBridge? { reviewPages[id] ?? serverPageOverlays[id]?.review?.bridge }
+
     /// reviewStrip is session `id`'s strip while it shows a review page, laid out to `width` pixels.
     func reviewStrip(_ id: Foundation.UUID, page: HtmlOverlay, width: Int32) -> PageStrip.Content? {
-        guard let bridge = reviewPages[id] else { return nil }
+        guard let bridge = reviewBridge(id) else { return nil }
         let dpi = window.map { GetDpiForWindow($0) } ?? 96
         return ReviewStrip.content(identity: page.identity, status: bridge.status, diff: bridge.diff, width: width, dpi: dpi) { label in
             (Array(label.utf16) + [0]).withUnsafeBufferPointer { nt_page_strip_text_width(dpi, $0.baseAddress) }
@@ -80,11 +144,12 @@ extension NativeShell {
 
     /// reviewButton runs a press of session `id`'s review strip button; "…" opens the buttons a narrow strip leaves out.
     func reviewButton(_ id: Foundation.UUID, _ button: PageStrip.Button) {
-        guard let bridge = reviewPages[id] else { return }
+        guard let bridge = reviewBridge(id) else { return }
         switch button {
         case .review(let button): press(button, on: bridge)
         case .more:
-            guard let page = local(id)?.pageOverlay, let strip = reviewStrip(id, page: page.page, width: page.frame.stripWidth) else { return }
+            let shown = local(id)?.pageOverlay.map { ($0.page, $0.frame) } ?? serverPageOverlays[id].map { ($0.page, $0.frame) }
+            guard let (page, frame) = shown, let strip = reviewStrip(id, page: page, width: frame.stripWidth) else { return }
             let left = ReviewStrip.overflow(strip, status: bridge.status, diff: bridge.diff)
             let entries = NativeMenu.reviewButtons(left.map { ($0.label, Self.reviewKey($0.button), $0.enabled, $0.tip) })
             var point = POINT()

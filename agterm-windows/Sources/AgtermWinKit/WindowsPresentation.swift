@@ -19,6 +19,8 @@ public enum WindowsPresentation {
         PresentationHub.linkSnapshotKind, PresentationHub.linkSaveKind,
         // a pick's hidden search text, matched by `Palette.pickRows` (upstream #1287)
         PresentationHub.pickSearchKind,
+        // a server session's review, which the server keeps and this window shows over the page's channel
+        PresentationHub.pageReviewKind,
     ])
 
     /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following and pane layout
@@ -26,13 +28,12 @@ public enum WindowsPresentation {
     /// and a page on the origin's own loopback (ports in #398). The session's manual name with `rename` back to the
     /// origin (upstream #1196, #623) comes to an attached row only: a server window's rows rename through the server.
     /// A restored completion (upstream 5456282e, #800) arrives as idle, as to an older viewer.
-    /// A review (upstream #1468) is not offered to a viewer without `page.review`.
     public static let unhandled: Set<String> = [
         "layout",
         PresentationHub.companionsKind,
         PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
-        PresentationHub.statusRestoredKind, PresentationHub.pageReviewKind,
+        PresentationHub.statusRestoredKind,
     ]
 
     /// kinds is the hello's list, in core's order.

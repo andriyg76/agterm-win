@@ -56,6 +56,13 @@ extension NativeStructure {
         }
     }
 
+    public var remoteReviews: Set<UUID> { reviewHost?.remoteReviews ?? [] }
+
+    public func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse {
+        guard let host = reviewHost else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue)) }
+        return await host.runRemoteReview(request, id: id)
+    }
+
     public func putReviewAside(_ id: UUID) async -> ReviewFailure? {
         guard let host = reviewHost else { return .refused(ControlActionsUnsupported.message("review.later")) }
         let session = ReviewRegistry.shared.entry(id)?.shownAt.session

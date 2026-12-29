@@ -15,10 +15,11 @@
   the phones.
 
 - **Reviews on Windows.** `agtermctl review open` shows a document, a diff or a rendered HTML page to comment on, in a
-  session on this PC, as on a Mac: notes on lines, the agent's question cards, Contents, Later, Submit and Cancel, with
-  the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note.
-  Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A
-  session of an agterm-server or another host refuses `review open` for now.
+  session on this PC or of an agterm-server, as on a Mac: notes on lines, the agent's question cards, Contents, Later, Submit and Cancel, with
+  the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note,
+  Ctrl+W and Esc step back. Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A server
+  session shows the reviews its server opens, and one outlives a dropped connection; `review open` run on this PC for a
+  server session is refused: run it on the server, with the file there.
 
 - **Text, log and markdown pages open at once, without a browser** (#862). A source file, a config or a log (`--text`,
   a clicked file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead
@@ -33,9 +34,8 @@
   paths in the arguments as `/C:/…`, since agtermctl does not know which strings in free JSON are paths.
 
 - **agterm-server takes reviews** (upstream 0.50). `agtermctl review open plan.md` in a pane of an agterm-server
-  session shows the review on a Mac or an iPhone that shows the session. agterm for Windows shows reviews of its own
-  sessions but not yet a server's: a server session with a review open reads blocked here until it is answered from the
-  Mac, the phone or `agtermctl review submit` / `cancel`.
+  session shows the review on the Mac, iPhone or Windows PC that shows the session, and the session reads blocked until
+  it is answered there or with `agtermctl review submit` / `cancel`.
 
 - **Save a file from a server session** (upstream 0.50). Ctrl+Alt+click on a path in a server window's pane copies the
   file, up to 64 MB, and asks where to save it on this PC, naming the host and the path; Windows may ask before opening

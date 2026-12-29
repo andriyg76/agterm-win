@@ -17,7 +17,25 @@ public static class AgtermReviewKeys {
         }
     }
 }
+public static class AgtermTextTone {
+    // Measure returns a BGRA buffer's median luminance and how many pixels sit at least `gap` below and above it
+    public static int[] Measure(byte[] px, int stride, int width, int height, int gap) {
+        var counts = new int[256];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) counts[Luma(px, y * stride + x * 4)]++;
+        int median = 0, seen = 0;
+        while (seen + counts[median] <= width * height / 2) seen += counts[median++];
+        int darker = 0, lighter = 0;
+        for (int l = 0; l < 256; l++) {
+            if (l <= median - gap) darker += counts[l];
+            if (l >= median + gap) lighter += counts[l];
+        }
+        return new[] { median, darker, lighter };
+    }
+    static int Luma(byte[] px, int i) { return (px[i + 2] * 2126 + px[i + 1] * 7152 + px[i] * 722) / 10000; }
+}
 '@ -ErrorAction SilentlyContinue
+Add-Type -AssemblyName System.Drawing
 
 # Open-Review opens `$Arguments` as a review of session `$id` and returns its id once its page has loaded, nil otherwise.
 function Open-Review($state, [string]$id, [string[]]$Arguments) {
@@ -355,5 +373,277 @@ $shellCases["review-notes-shots"] = {
         Invoke-Ctl $state @("review", "cancel", $diff) | Out-Null
         Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
     }
+    $failures
+}
+
+# review-step-back: Ctrl+W on a review page steps back as a Mac's ⌘W does: an open note's editor first, then the review,
+# which asks first while it holds a note, and ends on the second press
+$shellCases["review-step-back"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"))
+    if (-not $review) { return @("the review never showed") }
+    Invoke-Ctl $state @("review", "note", $review, "--lines", "7", "kept") | Out-Null
+    if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
+    Start-Sleep -Milliseconds 600
+    foreach ($key in [byte[]](0x4A, 0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    [AgtermReviewKeys]::Text("a draft")
+    Start-Sleep -Milliseconds 800
+    $open = { (Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.state -eq "open" }
+    [AgtermInput]::Chord([byte]0x57, $false, $false)
+    Start-Sleep -Milliseconds 1000
+    Save-Snapshot $Shell "step-back-editor-closed" | Out-Null
+    if (-not (& $open)) { $failures += "the first Ctrl+W ended the review instead of closing the note's editor" }
+    [AgtermInput]::Chord([byte]0x57, $false, $false)
+    Start-Sleep -Milliseconds 1000
+    Save-Snapshot $Shell "step-back-asks" | Out-Null
+    if (-not (& $open)) { $failures += "Ctrl+W ended a review that holds a note without asking" }
+    [AgtermInput]::Chord([byte]0x57, $false, $false)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the confirming Ctrl+W left the review open" }
+    $result = Invoke-Ctl $state @("review", "result", $review)
+    Write-Host "review-step-back: outcome $($result.outcome) by $($result.by)"
+    if ($result.outcome -ne "cancelled" -or $result.by -ne "user") { $failures += "review result replied $($result | ConvertTo-Json -Compress -Depth 6)" }
+    $failures
+}
+
+# review-theme-change: a theme change under an open review re-themes the page in place, a markdown one with a note's
+# editor open and text typed in it, which stays and saves after, and a rendered one
+$shellCases["review-theme-change"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $paths = New-ReviewDocs $Shell
+    $window = Get-ShellWindow $Shell
+    $failures = @()
+    $review = Open-Review $state $id @((Join-Path $paths.Docs "plan.md"))
+    if (-not $review) { return @("the review never showed") }
+    if (-not (Bring-Front $window) -or -not (Click-Page $window)) { return @("the page could not take the keyboard") }
+    Start-Sleep -Milliseconds 600
+    foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+    # the editor takes the keyboard once it opens: keys typed before that go to the page
+    Start-Sleep -Milliseconds 1000
+    [AgtermReviewKeys]::Text("typed before the theme changed")
+    Start-Sleep -Milliseconds 800
+    $failures += Test-ThemeChange $Shell $id "review-theme-markdown"
+    if (-not (Bring-Front $window)) { $failures += "the window could not come to the front again" }
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    $saved = { @((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review.draft.notes | % { $_.text }) -contains "typed before the theme changed" }
+    if (-not (Wait-Until $saved 10)) {
+        $failures += "the text typed before the theme change did not save: $((Invoke-Ctl $state @("review", "show", $review, "--json")).result.review | ConvertTo-Json -Compress -Depth 6)"
+    }
+    Invoke-Ctl $state @("review", "cancel", $review) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    $render = Open-Review $state $id @((Join-Path $paths.Docs "page.html"), "--render")
+    if (-not $render) { return $failures + @("the rendered review never showed") }
+    $failures += Test-ThemeChange $Shell $id "review-theme-render"
+    Invoke-Ctl $state @("review", "cancel", $render) | Out-Null
+    $failures
+}
+
+# Get-TextTone measures the page area of snapshot $Path: its ground's luminance and how many pixels stand far darker or
+# lighter than it. The review page takes no case script and a local one reads no HTML, so its pixels are what the case can
+# see.
+function Get-TextTone([string]$Path) {
+    $bitmap = [System.Drawing.Bitmap]::FromFile($Path)
+    try {
+        $area = New-Object System.Drawing.Rectangle ([int]($bitmap.Width * 0.2)), ([int]($bitmap.Height * 0.12)), ([int]($bitmap.Width * 0.77)), ([int]($bitmap.Height * 0.83))
+        $data = $bitmap.LockBits($area, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $bytes = New-Object byte[] ($data.Stride * $area.Height)
+            [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+            $tone = [AgtermTextTone]::Measure($bytes, $data.Stride, $area.Width, $area.Height, 120)
+        } finally { $bitmap.UnlockBits($data) }
+    } finally { $bitmap.Dispose() }
+    @{ Ground = $tone[0]; Darker = $tone[1]; Lighter = $tone[2]; Area = $area.Width * $area.Height }
+}
+
+# Test-ThemeChange switches the theme dark then light under an open review page and fails unless each shows thin text that
+# stands out of its ground, dark on a light page and light on a dark one, as a page opened under that theme does. A page
+# left in the old theme fails both ways: its text stands too close to the new ground to count (#abb2bf on #fafafa), and
+# its note cards keep their old fill, too large to be text.
+function Test-ThemeChange($Shell, $id, [string]$Tag) {
+    $state = $Shell.State
+    $failures = @()
+    foreach ($theme in @(@{ Name = "Atom One Dark"; Tag = "dark" }, @{ Name = "Atom One Light"; Tag = "light" })) {
+        Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off") | Out-Null
+        Start-Sleep -Milliseconds 1500
+        Save-Snapshot $Shell "$Tag-$($theme.Tag)" | Out-Null
+        $tone = Get-TextTone (Join-Path $Shell.Dir "$Tag-$($theme.Tag).png")
+        Write-Host "$($Tag): under $($theme.Name) ground $($tone.Ground), $($tone.Darker) darker and $($tone.Lighter) lighter pixels"
+        $light = $theme.Tag -eq "light"
+        $text = if ($light) { $tone.Darker } else { $tone.Lighter }
+        if (($tone.Ground -gt 128) -ne $light -or $text -lt 500 -or $text -gt $tone.Area * 0.05) {
+            $failures += "$($Tag): under $($theme.Name) the review page shows ground $($tone.Ground) with $text pixels of text in its colour"
+        }
+    }
+    $failures
+}
+
+# Stop-PageChannel ends the helpers carrying this window's page channels, the transport of a dropped connection: only the
+# app's own children, so no other program's page-serve goes with them
+function Get-PageChannels($Shell) {
+    @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($Shell.Process.Id)" | ? { $_.CommandLine -match 'page-serve' } | % { $_.ProcessId })
+}
+
+function Stop-PageChannel($Shell) {
+    $helpers = Get-PageChannels $Shell
+    foreach ($helper in $helpers) { Stop-Process -Id $helper -Force -ErrorAction SilentlyContinue }
+    $helpers
+}
+
+# Invoke-ServerReview: an agterm-server session's review shows in its window, in a dark and a light theme; a note typed
+# there and review commands run here reach the server; a page channel dropped while a note is half typed leaves the review
+# on the server with every saved note, and the page comes back over a new channel, as it does after the window reconnects
+function Invoke-ServerReview($Shell, $Backend) {
+    $state = $Shell.State
+    $open = Open-ServerWindow $Shell $Backend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $Backend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    $plan = & $Backend.Write "plan.md" ([Text.Encoding]::UTF8.GetBytes("# Server plan`n`nStep one.`n`nStep two.`n`nStep three.`n`nStep four.`n"))
+    $shown = { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" }
+    $show = { param([string]$Review) $r = & $Backend.Ctl @("review", "show", $Review, "--json"); try { ($r.Out | ConvertFrom-Json).result.review } catch { $null } }
+    $notes = { param([string]$Review) @((& $show $Review).draft.notes | % { $_.text }) }
+    $type = {
+        param([string]$Text)
+        if (-not (Bring-Front $open.Window) -or -not (Click-Page $open.Window)) { return $false }
+        Start-Sleep -Milliseconds 600
+        foreach ($key in [byte[]](0x4A, 0x4A, 0x41)) { [AgtermInput]::Press($key); Start-Sleep -Milliseconds 250 }
+        Start-Sleep -Milliseconds 1000
+        [AgtermReviewKeys]::Text($Text)
+        $true
+    }
+    $failures = @()
+
+    $opened = & $Backend.Ctl @("review", "open", $plan, "--target", $id, "--json")
+    $review = try { ($opened.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $review) { return @("review open on the server replied $($opened.Out)") }
+    if (-not (Wait-Until $shown 30)) { return @("the window never showed the server's review: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
+    Start-Sleep -Milliseconds 1500
+
+    if (-not (& $type "typed on Windows")) { return @("the page could not take the keyboard") }
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    if (-not (Wait-Until { (& $notes $review) -contains "typed on Windows" } 15)) {
+        $failures += "a note typed on the page never reached the server: $((& $show $review) | ConvertTo-Json -Compress -Depth 8)"
+    }
+    $noted = Invoke-Ctl $state @("review", "note", $review, "--lines", "5", "sent from here")
+    if (-not $noted.ok) { $failures += "review note here replied $($noted | ConvertTo-Json -Compress)" }
+    if (-not (& $type "kept across themes")) { $failures += "the page could not take the keyboard before the theme change" }
+    Start-Sleep -Milliseconds 600
+    $failures += Test-ThemeChange $Shell $id "server-review"
+    if (-not (Bring-Front $open.Window)) { $failures += "the window could not come to the front after the theme change" }
+    [AgtermInput]::Chord([byte]0x0D, $false, $false)
+    if (-not (Wait-Until { (& $notes $review) -contains "kept across themes" } 15)) { $failures += "the text typed before the theme change never reached the server" }
+
+    Note "dropped connection"
+    $saved = & $notes $review
+    if (-not (& $type "half typed")) { $failures += "the page could not take the keyboard again" }
+    Start-Sleep -Milliseconds 300
+    $stopped = @(Stop-PageChannel $Shell)
+    if ($stopped.Count -lt 1) { $failures += "no page channel helper ran under the app" }
+    # the server still shows the review, so the window opens it again over a new channel
+    $again = { @(Get-PageChannels $Shell | ? { $stopped -notcontains $_ }).Count -gt 0 -and (& $shown) }
+    if (-not (Wait-Until $again 20)) { $failures += "the page never came back over a new channel after its channel dropped" }
+    $kept = & $show $review
+    if ($kept.state -ne "open") { $failures += "the dropped connection ended the server's review: $($kept | ConvertTo-Json -Compress -Depth 8)" }
+    $lost = @($saved | ? { (& $notes $review) -notcontains $_ })
+    if ($lost) { $failures += "the server lost saved notes with the connection: $($lost -join ', ')" }
+    Invoke-Ctl $state @("window", "close", (Get-RemoteWindow $state $Backend.Name).id) | Out-Null
+    Wait-Until { -not (Get-RemoteWindow $state $Backend.Name) } 15 | Out-Null
+    $open = Open-ServerWindow $Shell $Backend.Name
+    if ($open.Failure) { return $failures + @($open.Failure) }
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    if (-not (Wait-Until $shown 30)) { $failures += "the reconnected window never showed the review again" }
+    Start-Sleep -Milliseconds 2000
+    # the half-typed note either reached the server or the page says the last text may be missing: the shot shows which
+    Write-Host "server-review: after the drop the server holds $((& $notes $review) -join ' | ')"
+    Save-Snapshot $Shell "server-review-after-drop" | Out-Null
+
+    $submitted = Invoke-Ctl $state @("review", "submit", $review)
+    if (-not $submitted.ok) { $failures += "review submit here replied $($submitted | ConvertTo-Json -Compress)" }
+    $result = & $show $review
+    Write-Host "server-review: $($result.state) with $(@($result.answer.notes).Count) notes"
+    if ($result.state -ne "submitted" -or @($result.answer.notes).Count -lt 2) { $failures += "the server's review reads $($result | ConvertTo-Json -Compress -Depth 8)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the submitted review's page stayed in the window" }
+    $failures
+}
+
+$shellPreparations["server-review"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-review"] = $localServerLaunch
+$shellCaseLimits["server-review"] = 420
+$shellTeardowns["server-review"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-review"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    Invoke-ServerReview $Shell $localServerBackend
+}
+
+# the same on the Linux agterm-server built from this tree (a stage with -ServerAssets), where an agent's reviews come from
+$shellPreparations["docker-server-review"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["docker-server-review"] = 480
+$shellTeardowns["docker-server-review"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-server-review"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    Invoke-ServerReview $Shell $dockerServerBackend
+}
+
+# docker-older-server-review: a server older than reviews (0.49.3) still serves its window, which the hello's page.review
+# does not upset; review open from here onto its session is refused with the advice to run it there
+$olderServerRelease = "0.49.3-agw"
+$shellPreparations["docker-older-server-review"] = {
+    param($state)
+    Start-DockerRemote $state -NoInstall
+    if ($dockerRemote.Failure) { return }
+    try {
+        $name = "agterm-server-$olderServerRelease-linux-x86_64.tar.gz"
+        $tarball = Join-Path (Split-Path $state) $name
+        $tag = "v" + ($olderServerRelease -replace '-agw$', '')
+        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/andriyg76/agterm-win/releases/download/$tag/$name" -OutFile $tarball
+        $copied = Invoke-Docker @("cp", $tarball, "$($dockerRemote.Container):/tmp/server.tar.gz")
+        if ($copied.Code -ne 0) { throw "docker cp failed: $($copied.Out)" }
+        $installed = Invoke-InContainer 'lib=$HOME/.local/lib/agterm-server && mkdir -p $lib && tar -xzf /tmp/server.tar.gz -C $lib && bash $lib/install.sh'
+        if ($installed.Code -ne 0) { throw "the $olderServerRelease installer exited $($installed.Code): $($installed.Out)" }
+        # a server with another suffix is kept, so no update question stands in the way
+        Set-Content (Join-Path $state "native.json") '{"general": {"serverUpdates": "older"}}'
+    } catch {
+        $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
+    }
+}
+$shellCaseLimits["docker-older-server-review"] = 300
+$shellTeardowns["docker-older-server-review"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-older-server-review"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $state = $Shell.State
+    $version = (Invoke-InContainer '$HOME/.local/bin/agtermctl version --json').Out
+    if ($version -notmatch [regex]::Escape(($olderServerRelease -replace '-agw$', ''))) { return @("the container runs another server: $version") }
+    $open = Open-ServerWindow $Shell $dockerServerBackend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $dockerServerBackend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    $failures = @()
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    if (-not (Wait-Until { $n = Get-Node $state $id; $n.presentation.state -eq "connected" -and $n.presentation.mode -eq "presenter" } 30)) {
+        $failures += "the older server's session is not a connected presenter: $((Get-Node $state $id).presentation | ConvertTo-Json -Compress)"
+    }
+    $page = & $dockerServerBackend.Ctl @("session", "overlay", "open", "--markdown", (& $dockerServerBackend.Write "older.md" ([Text.Encoding]::UTF8.GetBytes("# Still served`n"))), "--target", $id)
+    if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
+        $failures += "the older server's markdown page never showed: $($page.Out)"
+    }
+    & $dockerServerBackend.Ctl @("session", "overlay", "close", "--target", $id) | Out-Null
+    $here = Join-Path $Shell.Dir "here.md"
+    Set-Content -Path $here -Encoding utf8 -Value "# On this PC"
+    $refused = Invoke-Ctl $state @("review", "open", $here, "--target", $id)
+    if ($refused.ok -or $refused.error -notmatch "run agtermctl review there") { $failures += "review open here onto a server session replied $($refused | ConvertTo-Json -Compress)" }
     $failures
 }

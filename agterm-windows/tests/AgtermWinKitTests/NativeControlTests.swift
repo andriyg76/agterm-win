@@ -515,6 +515,8 @@ private final class FakeHost: NativeControlHost {
     func backgroundChanged(_ id: UUID) { backgroundChanges.append(id) }
     lazy var reviews = HostReviews(registry: ReviewRegistry()) { [:] }
     func reviewChanged(_ id: UUID?, opened: Bool) {}
+    var remoteReviews: Set<UUID> { [] }
+    func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse { ControlResponse(ok: false) }
 }
 
 @MainActor
