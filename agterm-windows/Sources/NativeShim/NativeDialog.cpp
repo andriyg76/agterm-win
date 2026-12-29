@@ -149,3 +149,58 @@ void nt_open_with(const uint16_t *path) {
     if (thread) CloseHandle(thread);
     else HeapFree(GetProcessHeap(), 0, copy);
 }
+
+int32_t nt_save_file(void *owner, const uint16_t *title, const uint16_t *start, const uint16_t *name, uint16_t *path,
+                     int32_t capacity) {
+    if (!path || capacity < 1) return 0;
+    path[0] = 0;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    int32_t picked = 0;
+    IFileSaveDialog *dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT);
+        if (title && *title) dialog->SetTitle(reinterpret_cast<LPCWSTR>(title));
+        if (name && *name) dialog->SetFileName(reinterpret_cast<LPCWSTR>(name));
+        // without a type the dialog shows the name without its extension and an empty "Save as type"; the name's own
+        // type comes first, so Save keeps the extension, and "All files" lets the user give another
+        const wchar_t *dot = nullptr;
+        for (const wchar_t *at = reinterpret_cast<LPCWSTR>(name); at && *at; ++at) {
+            if (*at == L'.') dot = at;
+            else if (*at == L'\\' || *at == L'/') dot = nullptr;
+        }
+        wchar_t pattern[64] = L"";
+        if (dot && dot[1] && lstrlenW(dot) < 60) {
+            lstrcpyW(pattern, L"*");
+            lstrcatW(pattern, dot);
+        }
+        COMDLG_FILTERSPEC types[2] = {{pattern, pattern}, {L"All files", L"*.*"}};
+        if (pattern[0]) {
+            dialog->SetFileTypes(2, types);
+            dialog->SetDefaultExtension(dot + 1);
+        } else {
+            dialog->SetFileTypes(1, types + 1);
+        }
+        IShellItem *folder = nullptr;
+        if (start && *start && SUCCEEDED(SHCreateItemFromParsingName(reinterpret_cast<LPCWSTR>(start), nullptr, IID_PPV_ARGS(&folder)))) {
+            dialog->SetFolder(folder);
+            folder->Release();
+        }
+        IShellItem *item = nullptr;
+        if (SUCCEEDED(dialog->Show(static_cast<HWND>(owner))) && SUCCEEDED(dialog->GetResult(&item))) {
+            PWSTR chosen = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &chosen))) {
+                if (lstrlenW(chosen) < capacity) {
+                    lstrcpynW(reinterpret_cast<LPWSTR>(path), chosen, capacity);
+                    picked = 1;
+                }
+                CoTaskMemFree(chosen);
+            }
+            item->Release();
+        }
+        dialog->Release();
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    return picked;
+}

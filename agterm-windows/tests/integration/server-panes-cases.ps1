@@ -341,7 +341,7 @@ function Invoke-ServerPanes($Shell, $Backend) {
         $failures += "the server's sounds played as: $($played -join ' | ')"
     }
 
-    # a review the server opens marks its session blocked here, though agterm-win does not show reviews yet, and a cancel
+    # a review the server opens marks its session blocked here, though agterm-win does not show a server's reviews yet, and a cancel
     # through the CLI clears that (upstream #1468)
     Note "server review blocks the row until it is cancelled"
     & $serverCtl @("session", "status", "idle", "--target", $id) | Out-Null

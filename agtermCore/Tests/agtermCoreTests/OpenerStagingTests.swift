@@ -52,6 +52,11 @@ struct OpenerStagingTests {
         for path in [copy, created.path, replaced.path] {
             #expect(getxattr(path, "com.apple.quarantine", nil, 0, 0, 0) > 0, "\(path)")
         }
+        #elseif os(Windows)
+        for path in [copy, created.path, replaced.path] {
+            let mark = try? String(contentsOf: URL(fileURLWithPath: path + ":Zone.Identifier"), encoding: .utf8)
+            #expect(mark?.contains("ZoneId=3") == true, "\(path)")
+        }
         #endif
     }
 
