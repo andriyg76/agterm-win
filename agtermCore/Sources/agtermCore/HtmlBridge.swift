@@ -79,11 +79,12 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
 public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
     // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor;
+    // a page call would let one page run another page's code
     // a page shown from agterm-server would stop it or list who views it
     // action.run acts on the Mac's current selection even when the page belongs to another session
     private static let refused: Set<Command> = [.actionRun, .zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
                                                 .zmxRelay, .logLevel, .serverClients, .serverStop, .sessionCompanionPageAttach, .sidebarPanelAttach,
-                                                .sessionOverlayPage, .insert, .insertSubmit,
+                                                .sessionOverlayPage, .sessionOverlayCall, .insert, .insertSubmit,
                                                 .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult,
                                                 .reviewMove, .reviewLater]
     // commands that cannot default to the page's session
