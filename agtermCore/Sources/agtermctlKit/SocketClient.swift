@@ -85,8 +85,12 @@ struct SocketClient {
     /// Open and connect a `AF_UNIX` stream socket to `path`. The caller owns the descriptor.
     func connect() throws -> Int32 {
         #if os(Windows)
-        guard let fd = UnixSocket.connected(path: path) else {
-            throw SocketClientError("connect(\(path)) failed — agterm may be stopped or unable to accept connections")
+        let fd: Int32
+        switch UnixSocket.connecting(path: path) {
+        case .success(let connected): fd = connected
+        case .failure(let failure):
+            let reason = WindowsConnectFailure.describe(code: failure.code, socketExists: FileManager.default.fileExists(atPath: path))
+            throw SocketClientError("connect(\(path)) failed: \(reason)")
         }
         if let callTimeout { UnixSocket.setTimeouts(fd, read: Int(callTimeout), write: Int(callTimeout)) }
         return fd
