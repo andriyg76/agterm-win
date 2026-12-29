@@ -86,6 +86,10 @@
 pin your questions to lines with `--cards`, and act on the notes and answers it prints.</pre></li>
             <li><strong>Yourself.</strong> The same command works in any session, without an agent.</li>
           </ul>
+          <p>Codex runs its commands in a sandbox, so to open a review it asks to run that one <code>agtermctl review</code>
+            command outside it: allow it once, or let Codex remember only that command. If Codex's automatic approval check
+            refuses before asking you, start Codex with <code>-a on-request</code>. Never allow all of <code>agtermctl</code>
+            without asking: it can type into your other panes. agterm itself needs no change.</p>
           <p>The cards file and every option are in agterm's <a href="https://agterm.com/docs#agtermctl-review">agtermctl
             reference</a>.</p>
         </div>
