@@ -1,4 +1,28 @@
+Update agterm-server along with agterm: reviews in a server session, saving a file from one and `open` rules on a
+server's file need agterm-server 0.50 on that host too.
+
 ## New
+
+- **Reviews** (upstream 0.50). An agent or a script shows you a document, a diff or a rendered HTML page with
+  `agtermctl review open` (`--diff`, `--render`): you write notes on its lines, answer the questions it pinned to them
+  and press Submit, and `--wait` prints your notes and answers back to it. Until then the session reads blocked. It
+  works in a session on this PC and in a session of an agterm-server, as on a Mac: Contents, Inbox, Notes, File note,
+  Later, Submit and Cancel sit in the window's strip, the rest behind "…" when it is narrow. Ctrl+Enter submits and
+  saves a note, Ctrl+W and Esc step back. Notes are saved as you type, and closing a window or quitting saves what you
+  wrote first. A rendered page runs no script and reaches no network. A review an agterm-server opens shows on the
+  screen that leads its pane (this PC, a Mac or the iPhone) and outlives a dropped connection; `review open` run on this
+  PC for a server session shows a file of this PC over it and stays on this PC, as on a Mac. `--pane` is refused on Windows,
+  which shows a review over the whole session, also one a server opened in one pane. A new guide page,
+  agterm-win.gushuley.com/reviews, shows how an agent opens one.
+
+- **ssh asks in the server window for a passphrase or password** (#588). A server window's commands and panes used to
+  ask nothing and fail when a key had a passphrase or the host wanted a password. Now the question opens in that window,
+  in ssh's own words, as a terminal panel or the classic card, as your dialog style says: an unknown host key, a key
+  passphrase or a password. One question serves every connection waiting on it. A passphrase or password is kept in
+  memory, encrypted, for that window only until it closes, and is never saved; a host key is never answered from
+  memory, and a server's own one-time code is asked every time. Cancel or Don't Connect ends that login, the window's
+  strip says why, and nothing asks again until Retry. A host open in two windows keeps its question while either is
+  open, a question in a window you close moves to the other one, and a Cancel holds the logins of both.
 
 - **Onboarding sets up the look and the places you work** (#531). A new profile first picks its look: light or dark
   mode, theme, text size, sidebar density and the dialog style, with the window behind showing each change. Then it
@@ -10,17 +34,9 @@
   opens the log. A left click opens a small window with the state, who is connected now (a phone by its kind, address and
   time) and the paired phones. Stop asks first when someone is connected and says who loses the connection; the
   sessions keep running. Quitting the icon leaves the server running. Its switch, like `agterm-server autostart
-  --on|--off`, turns the server's start at sign-in on or off. The installer starts the icon, `agterm-server install
-  --no-icon` leaves it out, and `agterm-server uninstall` now removes the server for this user, keeping its state and
+  --on|--off`, turns the server's start at sign-in on or off. `agterm-server install` starts the icon, `--no-icon`
+  leaves it out, and `agterm-server uninstall` now removes the server for this user, keeping its state and
   the phones.
-
-- **Reviews on Windows.** `agtermctl review open` shows a document, a diff or a rendered HTML page to comment on, in a
-  session on this PC or of an agterm-server, as on a Mac: notes on lines, the agent's question cards, Contents, Later, Submit and Cancel, with
-  the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note,
-  Ctrl+W and Esc step back. Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A server
-  session shows the reviews its server opens, and one outlives a dropped connection; `review open` run on this PC for a
-  server session shows a file of this PC over it and stays on this PC, as on a Mac. `--pane` is refused on Windows,
-  which shows a review over the whole session, also one a server opened in one pane.
 
 - **Text, log and markdown pages open at once, without a browser** (#862). A source file, a config or a log (`--text`,
   a clicked file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead
@@ -30,41 +46,24 @@
   scrolling on its own. While a screen reader runs, a markdown file opens in the browser page as before, which a screen
   reader can move through by heading. A patch still opens as before.
 
-- **A page's title comes before its address** (upstream 0.50). The strip over a page shows the page's own title first
-  and its file or address dimmed after it; a long title is cut before the address. A titled page on this PC or the local
-  network shows only its title. A dashboard card covered by a page shows the title, then the address under it.
+- **Pages show their title first, and Markdown headings are smaller** (upstream 0.50). The strip over a page shows the
+  page's own title and its file or address dimmed after it; a long title is cut before the address, and a titled page on
+  this PC or the local network shows only its title. A dashboard card covered by a page shows the title, then the
+  address under it. A Markdown page draws its headings smaller, with no line under the first two levels, as on the Mac.
 
-- **A dashboard card follows a split that takes the left pane's place** (upstream 0.50). When the left pane's program
-  exits and the split moves into its place, a dashboard showing that split keeps its card.
-
-- **`session split close --pane-id` closes either pane** (upstream 0.50). Naming the left pane ends it and the split
-  takes its place, in a local session and one attached from another host; a pane that is not one of two is refused.
-
-- **A disconnected remote pane refuses input** (upstream 0.50). While a server's or another host's pane waits for its
-  host to answer, or has stopped there, `session type`, `session paste`, Ctrl+V and a file drop are refused with the
-  reason instead of going nowhere.
-
-- **A split asked for in a server session takes the keyboard** (upstream 0.50). Ctrl+D or `session split` in an
-  agterm-server session moves the focus to the new pane once the server shows it, unless a rename or Find took the
-  keyboard meanwhile. A bare `session split` on a session attached from another host now asks for what the split shown
-  here needs, so a split the host opened meanwhile is not hidden.
-
-- **Smaller Markdown headings** (upstream 0.50). A Markdown page draws its headings smaller, with no line under the
-  first two levels, as on the Mac.
-
-- **`tree` reports the sidebar's selected sessions** (upstream 0.50). `sidebarSelection` lists the sessions marked with
-  Ctrl or Shift clicks in row order, or the selected session alone, so a custom command can act on a multi-selection.
-  `workspace new --after` and `--before` place the new workspace next to another one.
+- **Splits and remote panes behave as on the Mac** (upstream 0.50). Ctrl+D or `session split` in an agterm-server
+  session moves the keyboard to the new pane once the server shows it, unless a rename or Find took it meanwhile; a bare
+  `session split` on a session of another host no longer hides a split the host opened meanwhile. `session split close
+  --pane-id` closes either pane, and the other takes its place, which a dashboard card follows. While a server's or
+  another host's pane waits for its host or has stopped there, `session type`, `session paste`, Ctrl+V and a file drop
+  are refused with the reason instead of going nowhere.
 
 - **`agtermctl act` and `call` run an action or a control command by name** (upstream 0.50). `agtermctl act toggle_split`
-  runs a keymap action in the frontmost window, with the menu's availability checks; `act --list` shows the names.
-  `agtermctl call session.split --args '{"mode":"on"}'` sends any control command with JSON arguments and prints the
-  JSON reply; `call --list` shows the names. Give Windows paths in the arguments as `/C:/…`, since agtermctl does not
-  know which strings in free JSON are paths.
-
-- **agterm-server takes reviews** (upstream 0.50). `agtermctl review open plan.md` in a pane of an agterm-server
-  session shows the review on the Mac, iPhone or Windows PC that shows the session, and the session reads blocked until
-  it is answered there or with `agtermctl review submit` / `cancel`.
+  runs a keymap action in the frontmost window, with the menu's availability checks; `agtermctl call session.split
+  --args '{"mode":"on"}'` sends any control command with JSON arguments and prints the JSON reply. `--list` on either
+  shows the names. Give Windows paths in `call`'s arguments as `/C:/…`, since agtermctl does not know which strings in
+  free JSON are paths. `tree` lists the sessions selected in the sidebar as `sidebarSelection`, and `workspace new
+  --after` / `--before` place the new workspace next to another one.
 
 - **Save a file from a server session** (upstream 0.50). Ctrl+Alt+click on a path in a server window's pane copies the
   file, up to 64 MB, and asks where to save it on this PC, naming the host and the path; Windows may ask before opening
@@ -76,6 +75,18 @@
 
 ## Fixes
 
+- **A refused host key or a cancelled login no longer leaves ssh running.** ssh.exe and its console stayed after such a
+  failure; now they end within seconds, and a login ssh refuses is told in ssh's own words instead of "WSL distribution
+  is not reachable".
+- **One agterm-server opens one window, also under two names.** A second name for an open server (an alias, an address)
+  opened a second window, and the first lost its connection without notice; now the open window comes forward, as on a
+  Mac.
+- **A window file that could not be read at launch is never written over.** Quitting used to replace it with an empty
+  window. Now a broken one is set aside as `<id>.unreadable-<time>.json` and the window starts empty, with a notice and
+  Show File; a busy one, or one a newer agterm wrote, stays where it is, and nothing is saved over it in that run.
+- **An agent in a sandbox asks to run agterm's commands outside it.** The agterm skill now tells an agent whose sandbox
+  refuses agterm's socket (Codex) to ask you to run that one command outside the sandbox, instead of saying agterm is
+  stopped.
 - **Updating agterm no longer turns ssh:// links or the default terminal back on.** The installer ticked again what
   an earlier install chose, so an update, a silent one through winget too, made agterm the ssh:// handler or Windows'
   default terminal again after you had turned it off in Settings. Now both start ticked only while agterm holds them,
@@ -136,21 +147,25 @@
 
 ## Store
 
-What's new since 0.49.3
+What's new since 0.49.3. Update agterm-server on your hosts too: several of these need its 0.50.
 
 New
+- Reviews: an agent shows you a plan, a document or a diff; you write notes on its lines, answer its questions and press Submit, and it reads your answer.
+- When ssh asks for a password or passphrase, agterm shows the question in the window and remembers the answer while the window is open.
+- Onboarding sets up the look and lists the places sessions can run: WSL, Docker and your ssh hosts.
+- agterm-server on Windows has an icon in the notification area: its state, who is connected, start and stop.
+- Text, log and markdown pages open at once, without a browser.
 - Ctrl+Alt+click saves a file from a server session to this PC.
-- Open rules in the keymap take any file, also a server's, which they get as a copy.
-- agtermctl call runs any control command by name with JSON arguments.
+- Open rules in the keymap take any file, also a server's.
+- agtermctl act and call run an action or a control command by name.
+- A page shows its title first, then its file or address.
 
 Fixes
-- The panel shown while files are pasted to another host stays up until the copy ends.
-- Close Split in a session of another computer ends the pane shown on the right, also after Swap Panes.
-- agtermctl insert --submit presses Return only in the field that took the text.
-- A question that came while the window was behind takes the keyboard when the window comes forward.
-- Shift+Esc closes the palettes and the Attention list.
-- A held shortcut steps once for every repeat, also on a busy machine.
-- With agterm as the default terminal, this PC's sessions stay with agterm-server; update the server to fix an existing install.
-- A page that could not load says so, with a Reload, and a page whose browser never started no longer stays empty.
+- Restarting a pane of a server over ssh no longer reports a failure.
+- Updating agterm no longer turns ssh:// links or the default terminal back on.
+- A session that ends on agterm-server ends at once on the iPhone.
+- Pairing an iPhone no longer fails now and then.
+- A page that could not load says so, with a Reload.
 - agterm started again after it was killed leads its server panes again.
 - A server window keeps its focused workspaces and its filter.
+- A server's pane that lost its connection refuses typing and pasting with the reason, instead of losing them.

@@ -5942,6 +5942,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             ReviewClosing(windows: [shell.windowID]).saveNow()
             return 0
         case UINT(WM_DESTROY):
+            // what ssh asks in this window moves on before its dialog goes, which would read as Cancel (#588)
+            if let name = shell.serverName { AskpassService.shared.leave(name) }
             shell.appDialogs.dismissAll()
             shell.closing()
             NativeApp.closed(shell)

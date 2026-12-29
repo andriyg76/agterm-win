@@ -36,19 +36,29 @@ final class AskpassService {
     private typealias Shown = AskpassWaiting<Question>
 
     private var shown: [String: Shown] = [:]
+    /// placed is the server window each shown question is up in, by the question's key.
+    private var placed: [String: String] = [:]
+    /// leaving is a window that is closing: no question is asked in it any more.
+    private var leaving: String?
 
     private static func key(_ host: String, _ prompt: String) -> String { host + "\u{0}" + prompt }
 
     // MARK: the environment
 
-    /// open lets `host`'s commands ask from now on: its server window opened. Retry calls it again.
-    func open(_ host: String) {
+    /// windows are the open server windows of each host: its two origin windows of one Mac share what it keeps.
+    private var windows = AskpassWindows()
+
+    /// open lets `host`'s commands ask from now on: its server window `window` opened. Retry calls it again.
+    func open(_ host: String, window: String) {
+        windows.opened(host, window: window)
         guard let pipe = start(), let helper = Self.helper else { return }
         AskpassAccess.shared.open(host, pipe: pipe, helper: helper)
     }
 
-    /// forget drops `host`'s kept answers, its token and its questions: its window closed or stopped.
-    func forget(_ host: String) {
+    /// forget drops `host`'s kept answers, its token and its questions once `window`, its last open window, closed or
+    /// stopped; while another window of `host` stays open they stay with it.
+    func forget(_ host: String, window: String) {
+        guard windows.closed(host, window: window) else { return move(from: window) }
         AskpassAccess.shared.close(host)
         books[host]?.reset()
         books[host] = nil
@@ -56,6 +66,24 @@ final class AskpassService {
             shown[key] = nil
             question.dismiss?()
             ([question.first] + question.waiting).forEach(refuse)
+        }
+    }
+
+    /// leave is server window `window` closing, before its dialogs go: what is up in it is asked again in another window
+    /// of the same host, or refused when none is open, since its dialog going is no Cancel, which would hold the host's
+    /// logins in the window that stays.
+    func leave(_ window: String) { move(from: window) }
+
+    private func move(from window: String) {
+        leaving = window
+        defer { leaving = nil }
+        for (key, open) in shown where placed[key] == window {
+            shown[key] = nil
+            placed[key] = nil
+            open.dismiss?()
+            log("askpass: \(open.first.host): its question moves on from the closing window")
+            decide(open.first)
+            if let now = shown[key] { open.waiting.forEach(now.wait) } else { open.waiting.forEach(decide) }
         }
     }
 
@@ -94,12 +122,17 @@ final class AskpassService {
     }()
 
     private func window(for host: String) -> NativeShell? {
-        NativeApp.shells.first { shell in shell.serverName.map { NativeControl.serverParts($0).name == host } ?? false }
+        NativeApp.shells.first { shell in
+            shell.serverName.map { $0 != leaving && NativeControl.serverParts($0).name == host } ?? false
+        }
     }
 
-    /// logins is `host`'s server window's login hold.
-    private func logins(_ host: String) -> LoginPause? {
-        window(for: host)?.servers.first { NativeControl.serverParts($0.name).name == host }?.remote.logins
+    /// logins are the login holds of `host`'s server windows: the book they share refuses for all of them, so a Cancel
+    /// holds every one, each with its own Retry.
+    private func logins(_ host: String) -> [LoginPause] {
+        NativeApp.shells.flatMap { shell in
+            shell.servers.filter { NativeControl.serverParts($0.name).name == host }.map(\.remote.logins)
+        }
     }
 
     private func start() -> String? {
@@ -172,29 +205,34 @@ final class AskpassService {
         let key = Self.key(question.host, question.prompt)
         let open = Shown(question)
         shown[key] = open
+        placed[key] = shell.serverName
         let label = NativeControl.serverParts(question.host).name
         log("askpass: \(question.host): asking \(Self.what(question.prompt))" + (again ? " again, the last answer did not work" : ""))
         if Askpass.kind(of: question.prompt) == .hostKey {
-            open.dismiss = shell.presentDismissible(Self.hostKeyDialog(label, prompt: question.prompt)) { [weak self] answer in
-                self?.hostKeyAnswered(key, trusted: answer.buttonID == "trust")
+            open.dismiss = shell.presentDismissible(Self.hostKeyDialog(label, prompt: question.prompt)) { [weak self, weak open] answer in
+                guard let open else { return }
+                self?.hostKeyAnswered(key, open, trusted: answer.buttonID == "trust")
             }
             return
         }
-        let dialog = shell.presentSecret(Self.secretDialog(label, prompt: question.prompt, again: again)) { [weak self] answer, secret in
-            self?.secretAnswered(key, secret: answer.buttonID == "connect" ? secret : nil)
+        let dialog = shell.presentSecret(Self.secretDialog(label, prompt: question.prompt, again: again)) { [weak self, weak open] answer, secret in
+            guard let open else { return }
+            self?.secretAnswered(key, open, secret: answer.buttonID == "connect" ? secret : nil)
         }
         open.dismiss = dialog.dismiss
         open.footnote = dialog.footnote
     }
 
-    private func secretAnswered(_ key: String, secret: SealedSecret?) {
-        guard let open = shown.removeValue(forKey: key) else { return }
+    /// secretAnswered is `open`'s dialog answered; a dialog whose question went on without it (its window closed) is not.
+    private func secretAnswered(_ key: String, _ open: Shown, secret: SealedSecret?) {
+        guard shown[key] === open else { return }
+        shown[key] = nil
         let first = open.first
         books[first.host]?.answered(prompt: first.prompt, asker: first.asker, secret: secret)
         guard let secret else {
             log("askpass: \(first.host): \(Self.what(first.prompt)) cancelled; the window's logins wait for Retry")
             refuse(first)
-            logins(first.host)?.hold(cancelled: Askpass.cancelled)
+            logins(first.host).forEach { $0.hold(cancelled: Askpass.cancelled) }
             open.waiting.forEach(refuse)
             return
         }
@@ -206,8 +244,9 @@ final class AskpassService {
         open.waiting.forEach(decide)
     }
 
-    private func hostKeyAnswered(_ key: String, trusted: Bool) {
-        guard let open = shown.removeValue(forKey: key) else { return }
+    private func hostKeyAnswered(_ key: String, _ open: Shown, trusted: Bool) {
+        guard shown[key] === open else { return }
+        shown[key] = nil
         let first = open.first
         if !first.answered {
             first.answered = true
@@ -220,7 +259,7 @@ final class AskpassService {
             open.waiting.forEach(decide)
         } else {
             books[first.host]?.answered(prompt: first.prompt, asker: first.asker, secret: nil)
-            logins(first.host)?.hold(cancelled: Askpass.untrusted)
+            logins(first.host).forEach { $0.hold(cancelled: Askpass.untrusted) }
             open.waiting.forEach(refuse)
         }
     }

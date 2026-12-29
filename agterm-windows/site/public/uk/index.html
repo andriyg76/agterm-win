@@ -51,6 +51,7 @@
           <a href="#features">можливості</a>
           <a href="wsl">wsl</a>
           <a href="phone">iphone</a>
+          <a href="reviews">рецензії</a>
           <a href="cookbook/">рецепти</a>
           <a href="#agents">API керування</a>
           <a href="gallery">знімки</a>
@@ -336,6 +337,24 @@
               <figure hidden>
                 <a class="stage" href="../assets/cookbook/agent-webrev-3.webp"><img src="../assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy" alt="План, знову відкритий із позначеною правкою Claude Code після зауваження" /></a>
                 <figcaption><p>Рецепт <a href="cookbook/annotate-document">annotate document</a>: позначайте рядки плану на відрендереній сторінці, а Claude Code застосовує зауваження й знову відкриває сторінку з позначеними правками.</p><p class="where">/webrev plan.md</p></figcaption>
+              </figure>
+            </div>
+          </div>
+          <div class="strip">
+            <h3>Рецензії</h3>
+            <div role="group" aria-label="Рецензії"><button type="button" aria-pressed="true">План</button><button type="button" aria-pressed="false">Diff</button><button type="button" aria-pressed="false">На сервері</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="../assets/reviews/document-wide.webp"><img src="../assets/reviews/document-wide.webp" width="1650" height="928" loading="lazy" alt="План у рецензії з карткою-запитанням агента й двома нотатками користувача" /></a>
+                <figcaption><p>Агент показує вам свій план як рецензію: пишіть нотатки до рядків, відповідайте на запитання, які він до них прикріпив, натисніть Submit — і він продовжить із вашою відповіддю.</p><p class="where">agtermctl review open plan.md --wait · <a href="reviews">Посібник про рецензії</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="../assets/reviews/diff-wide.webp"><img src="../assets/reviews/diff-wide.webp" width="1650" height="928" loading="lazy" alt="Diff у рецензії з нотаткою до доданого рядка й запитанням під іншим" /></a>
+                <figcaption><p>Diff, файл за файлом, з позначеними зміненими словами: нотатка до рядка або до всієї низки доданих рядків.</p><p class="where">agtermctl review open --diff HEAD~1 · <a href="reviews#show">Документи, diff і сторінки</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="../assets/reviews/server.webp"><img src="../assets/reviews/server.webp" width="1920" height="1008" loading="lazy" alt="Рецензія від agterm-server у його серверному вікні" /></a>
+                <figcaption><p>Агент на agterm-server — у WSL, Docker чи через ssh — відкриває свої рецензії в серверному вікні, і вони переживають обрив з'єднання.</p><p class="where">agterm-server 0.50 · <a href="reviews#where">Де це працює</a></p></figcaption>
               </figure>
             </div>
           </div>

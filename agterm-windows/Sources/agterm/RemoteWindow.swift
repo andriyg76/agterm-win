@@ -100,7 +100,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         let host = RemoteHost(name: parts.name)
         self.host = host
         // this window's commands may ask the user what ssh asks (#588)
-        AskpassService.shared.open(parts.name)
+        AskpassService.shared.open(parts.name, window: key)
         self.key = key
         let name = host.name
         let logins = LoginPause { RemoteLogin.needed(program: RemoteCommands.current.invocation(for: name, ["true"])?.first) }
@@ -328,7 +328,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         client.stop()
         for id in Array(presenters.keys) { stopPresentation(id) }
         NativeApp.catalogBindings.release(key)
-        AskpassService.shared.forget(host.name)
+        AskpassService.shared.forget(host.name, window: key)
         ticking?.cancel()
         ticking = nil
     }

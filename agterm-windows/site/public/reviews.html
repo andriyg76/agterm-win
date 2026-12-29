@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reviews in agterm-win: comment on an agent's plan or diff</title>
+    <meta
+      name="description"
+      content="An agent shows you a plan, a document or a diff in agterm-win; you write notes on its lines, answer its questions and press Submit, and the agent reads your answer."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Reviews in agterm-win" />
+    <meta
+      property="og:description"
+      content="An agent shows you a plan, a document or a diff in agterm-win; you write notes on its lines, answer its questions and press Submit, and the agent reads your answer."
+    />
+    <meta property="og:image" content="assets/reviews/document.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/reviews" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/reviews" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/reviews" />
+    <script src="site.js"></script>
+    <link rel="stylesheet" href="style.css?v=15" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <nav id="site-nav">
+          <a href="./#install" class="keep">install</a>
+          <a href="./#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="reviews">reviews</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="./#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="reviews" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
+          <a href="uk/reviews" class="lang" hreflang="uk" lang="uk">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win · guide</div>
+        <h1>Reviews</h1>
+        <p class="lede">
+          When an agent wants you to read something before it goes on (a plan, a draft, a diff, an HTML report), it can
+          open a review instead of asking in the terminal. The text comes up over the agent's session. You write notes on
+          its lines, answer the questions the agent pinned to them and press Submit; the agent reads what you wrote and
+          goes on from there.
+        </p>
+        <p class="toc">
+          <a href="#open">How an agent opens one</a> · <a href="#show">Documents, diffs and pages</a> ·
+          <a href="#notes">Notes and questions</a> · <a href="#keys">Keys</a> · <a href="#where">Where it works</a> ·
+          <a href="#answer">What the agent gets back</a> · <a href="#safe">What a review cannot do</a>
+        </p>
+      </div>
+
+      <section id="open">
+        <div class="wrap">
+          <h2><a class="anchor" href="#open">How an agent opens one</a></h2>
+          <p class="sub">Any agent that can run a command can open a review: it is one <code>agtermctl</code> call.</p>
+          <pre><span class="prompt">$ </span>agtermctl review open plan.md --cards cards.json --wait
+<span class="prompt">$ </span>agtermctl review open --diff HEAD~1 --wait
+<span class="prompt">$ </span>agtermctl review open report.html --render --wait</pre>
+          <p><code>--wait</code> holds the command until you submit or cancel, then prints your answer. While the review is
+            open, the session is marked blocked in the sidebar, as for any question, and the Attention list
+            (Ctrl+Shift+I) has it. <code>--pane left|right</code>, which covers one split pane on a Mac, is refused for a session
+            on this PC, and a server's review opened with it covers the whole session.</p>
+          <ul>
+            <li><strong>With the agent skill.</strong> Settings ▸ Agent Status ▸ <strong>Install Agent Skill…</strong>
+              teaches Claude Code or Codex agterm's commands, reviews included. An agent with it opens a review by itself
+              when a question needs the text around it, or when you ask for one in plain words: <em>"show me the plan as a
+              review"</em>.</li>
+            <li><strong>Without it.</strong> Paste one sentence into the agent's instructions:
+              <pre>When you want me to read or decide something, run `agtermctl review open FILE --wait` (or `--diff`),
+pin your questions to lines with `--cards`, and act on the notes and answers it prints.</pre></li>
+            <li><strong>Yourself.</strong> The same command works in any session, without an agent.</li>
+          </ul>
+          <p>Codex runs its commands in a sandbox, so to open a review it asks to run that one <code>agtermctl review</code>
+            command outside it: allow it once, or let Codex remember only that command. If Codex's automatic approval check
+            refuses before asking you, start Codex with <code>-a on-request</code>. Never allow all of <code>agtermctl</code>
+            without asking: it can type into your other panes. agterm itself needs no change.</p>
+          <p>The cards file and every option are in agterm's <a href="https://agterm.com/docs#agtermctl-review">agtermctl
+            reference</a>.</p>
+        </div>
+      </section>
+
+      <section id="show">
+        <div class="wrap">
+          <h2><a class="anchor" href="#show">Documents, diffs and pages</a></h2>
+          <ul>
+            <li><strong>A markdown, source or text file</strong>, drawn as agterm-win draws a clicked file, with Find,
+              <strong>Contents</strong> for its headings, and the text size.</li>
+            <li><strong>A diff</strong>, one file at a time beside the list of its files, with the old and new line numbers
+              and the changed words marked. <strong>Changes</strong> leaves only the changed lines with a few around each.</li>
+            <li><strong>An HTML page as it renders</strong>, with <code>--render</code>. Its scripts do not run and it loads
+              nothing over the network, so a page that needs either looks unfinished.</li>
+          </ul>
+          <p>The review keeps a copy of what it shows: when the agent edits the file meanwhile, your notes stay on the text
+            you wrote them about.</p>
+          <figure class="docshot">
+            <img src="assets/reviews/document.webp" width="1650" height="1008" loading="lazy"
+              alt="A plan in a review: a question card with three choices under its first paragraph, a note under a step and a note under a risk" />
+            <figcaption>A plan with the agent's question (red) and your notes on its lines.</figcaption>
+          </figure>
+          <figure class="docshot">
+            <img src="assets/reviews/diff.webp" width="1650" height="1008" loading="lazy"
+              alt="A diff of one file with a note under an added line and a question with two choices under another" />
+            <figcaption>A diff: a note on an added line, and the agent asks about the next one.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="notes">
+        <div class="wrap">
+          <h2><a class="anchor" href="#notes">Notes and questions</a></h2>
+          <p class="sub">Click a line to write a note on it; dragging still selects text to copy.</p>
+          <ul>
+            <li>A line with a note gets a pencil beside it. In a diff, click the <code>+</code> or <code>-</code> of a
+              changed line to write one note on the whole run of added or removed lines. On a rendered page, click the
+              paragraph, table or picture.</li>
+            <li><strong>File note</strong> in the strip writes one note on the whole document, or on the diff's file you
+              are looking at.</li>
+            <li>The agent can pin three kinds of cards to the text: a <strong>question</strong> with choices to pick or a
+              reply in your words, a <strong>remark</strong>, and a <strong>change</strong> note that says what it edited
+              since the last round. You can write a reply under any card.</li>
+            <li><strong>Inbox</strong> lists the agent's cards and counts the open questions; <strong>Notes</strong> lists
+              what you wrote; <strong>Hide notes</strong> leaves the bare text.</li>
+            <li><strong>Submit</strong> sends everything you wrote. While questions
+              still need an answer, it says how many and goes to the first; to leave them open, write a file note saying
+              why and submit again. <strong>Cancel</strong> throws the review away and asks first when you wrote
+              something.</li>
+          </ul>
+          <p>What you type is saved as you go. Closing the window or quitting agterm-win saves it first, and the review
+            is back in its session when you open them again.</p>
+          <figure class="docshot">
+            <img src="assets/reviews/note.webp" width="1650" height="1008" loading="lazy"
+              alt="A note being typed under a question card, with Save, Cancel and Ctrl+Enter save" />
+            <figcaption>Writing a note: Ctrl+Enter saves it, Esc leaves it.</figcaption>
+          </figure>
+          <figure class="docshot">
+            <img src="assets/reviews/narrow.webp" width="840" height="900" loading="lazy" style="width: min(420px, 100%)"
+              alt="The same plan in a narrow window, with Cancel and Submit in the strip and the other buttons behind an ellipsis" />
+            <figcaption>In a narrow window or split, Cancel and Submit stay; the rest is behind "…".</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="keys">
+        <div class="wrap">
+          <h2><a class="anchor" href="#keys">Keys</a></h2>
+          <p class="sub">The page works from the keyboard too. Where agterm on a Mac uses ⌘, agterm-win uses Ctrl.</p>
+          <table>
+            <thead><tr><th>Key</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td>↓ ↑ or <code>j</code> <code>k</code></td><td>next and previous line, and through a card's choices</td></tr>
+              <tr><td>Enter or <code>a</code></td><td>write a note on the current line, or reply to the current card</td></tr>
+              <tr><td>Space</td><td>pick the current choice of a card</td></tr>
+              <tr><td>Tab, Shift+Tab</td><td>next and previous card</td></tr>
+              <tr><td><code>u</code></td><td>next open question</td></tr>
+              <tr><td><code>A</code></td><td>write a file note</td></tr>
+              <tr><td><code>n</code> <code>p</code></td><td>next and previous note</td></tr>
+              <tr><td><code>J</code> <code>K</code>, <code>]</code> <code>[</code></td><td>in a diff: next and previous file, next and previous change</td></tr>
+              <tr><td>Ctrl+Enter</td><td>save the open note; with none open, submit</td></tr>
+              <tr><td>Esc, Ctrl+W</td><td>step back: the open note, list or card first, then the review, asking first when it holds anything</td></tr>
+              <tr><td>Ctrl+click</td><td>open a web link</td></tr>
+            </tbody>
+          </table>
+          <p>agterm's <a href="https://agterm.com/docs#reviews">guide to reviews</a> has the whole list.</p>
+        </div>
+      </section>
+
+      <section id="where">
+        <div class="wrap">
+          <h2><a class="anchor" href="#where">Where it works</a></h2>
+          <ul>
+            <li><strong>Sessions on this PC</strong>: PowerShell, Command Prompt, Git Bash or any other profile.</li>
+            <li><strong>Sessions of an agterm-server</strong>, in WSL, in a Docker container or on another machine over
+              ssh. An agent there runs <code>agtermctl review open</code> on the server, with the file there, and the
+              review shows in the server window. It survives a dropped connection: the server keeps it with every saved
+              note, and the page comes back when the window reconnects. The server needs agterm-server 0.50 or later.</li>
+            <li><strong>A file of this PC over a server session.</strong> <code>agtermctl review open</code> run on this
+              PC for a server session shows the file over it, as on a Mac: the review stays on this PC, also through a lost
+              connection, and the server and its other screens do not see it.</li>
+            <li><strong>On another screen.</strong> A review an agterm-server opens shows on the screen that leads its
+              pane: this PC, a Mac or the iPhone. Take the pane on another screen, and the review goes there with your
+              notes. That screen needs an agterm that knows reviews; with an older one the review stays where it is, or waits on the server until a current one attaches.</li>
+          </ul>
+          <figure class="docshot">
+            <img src="assets/reviews/server.webp" width="1920" height="1008" loading="lazy"
+              alt="A server window with a review of a plan from its agterm-server, three notes and one being typed" />
+            <figcaption>A review an agterm-server opened, in its server window.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="answer">
+        <div class="wrap">
+          <h2><a class="anchor" href="#answer">What the agent gets back</a></h2>
+          <p class="sub">The command prints your notes and answers, and exits 0 on Submit or 2 on Cancel.</p>
+          <p>With cards, or with <code>--json</code>, the answer is one object:</p>
+          <pre>{"outcome": "submitted",
+ "notes": [{"lines": "14", "text": "Read it twice: a crash between the steps leaves both."}],
+ "replies": [{"id": "A1", "lines": "3", "picks": ["LocalAppData"], "text": ""}]}</pre>
+          <p>Without cards it is plain text: each note under the line or lines it belongs to. The agent can also read what
+            you wrote so far with <code>agtermctl review show</code>, before you submit.</p>
+        </div>
+      </section>
+
+      <section id="safe">
+        <div class="wrap">
+          <h2><a class="anchor" href="#safe">What a review cannot do</a></h2>
+          <p>A review is a page that only shows text and takes your notes. A rendered HTML page runs none of its scripts
+            and loads nothing from the network or from other files, so a page an agent wrote cannot call out or reach your files.
+            Submitting hands your comments to the agent and nothing more: it never publishes, merges, pushes or sends
+            anything by itself, and it is not permission for the agent to do so.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

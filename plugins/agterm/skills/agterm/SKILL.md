@@ -80,6 +80,13 @@ covers status.
 `agtermctl` must be on PATH (install it from agterm's **Help ▸ Install Command Line Tool…**). If it
 is not on PATH, the user can install it, or you invoke it by absolute path.
 
+- A `connect(...sock) failed` from a command you run in a sandbox (Codex's Workspace permissions) is usually the
+  sandbox keeping you from agterm's socket: ask the user to run that one command outside the sandbox through
+  your ordinary escalation request; a failure there too is an ordinary connect failure (troubleshooting.md). Ask each time, or
+  let the user remember only an `agtermctl review` prefix; never suggest allowing all of `agtermctl`, which can
+  type into other panes. Never turn the sandbox off or change its settings yourself. When the request is
+  refused before it reaches the user (Codex's automatic approval check), say so and that the user can start
+  Codex with `-a on-request` to be asked.
 - When `AGTERM_SOCKET` is set, pass `--socket "$AGTERM_SOCKET"` on every call: `agtermctl` never reads it
   automatically. Otherwise the socket path auto-resolves. In a Claude Code background session, use the
   socket of the session the person named instead (see "Am I inside agterm?").
@@ -992,7 +999,8 @@ The user writes notes on lines and answers your cards; the command prints them. 
 ```
 
 `remark` and `change` cards pin a comment and take no `options`. The id is printed on stderr. Run the wait in the background
-when your tool calls have a time limit; `review result ID --wait` picks it up again. When you edited the text for the user's notes,
+when your tool calls have a time limit; `review result ID --wait` picks it up again. In a sandbox (Codex), ask to run
+`review open` outside it, as [Running agtermctl](#running-agtermctl) says, instead of falling back to the chat. When you edited the text for the user's notes,
 a next round can say what changed in `change` cards. A submit is feedback, never permission to push, post or merge.
 Formats: [reference.md](reference.md#review).
 

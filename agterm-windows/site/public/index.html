@@ -51,6 +51,7 @@
           <a href="#features">features</a>
           <a href="wsl">wsl</a>
           <a href="phone">iphone</a>
+          <a href="reviews">reviews</a>
           <a href="cookbook/">cookbook</a>
           <a href="#agents">control api</a>
           <a href="gallery">screens</a>
@@ -336,6 +337,24 @@
               <figure hidden>
                 <a class="stage" href="assets/cookbook/agent-webrev-3.webp"><img src="assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy" alt="A plan reopened with Claude Code's edit marked after a review note" /></a>
                 <figcaption><p>The <a href="cookbook/annotate-document">annotate document</a> recipe: note a plan's lines on a rendered page, and Claude Code applies the notes and reopens the page with its edits marked.</p><p class="where">/webrev plan.md</p></figcaption>
+              </figure>
+            </div>
+          </div>
+          <div class="strip">
+            <h3>Reviews</h3>
+            <div role="group" aria-label="Reviews"><button type="button" aria-pressed="true">Plan</button><button type="button" aria-pressed="false">Diff</button><button type="button" aria-pressed="false">On a server</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/reviews/document-wide.webp"><img src="assets/reviews/document-wide.webp" width="1650" height="928" loading="lazy" alt="A plan in a review with the agent&#x27;s question card and two notes of the user" /></a>
+                <figcaption><p>An agent shows you its plan as a review: write notes on its lines, answer the questions it pinned to them and press Submit, and it goes on with your answer.</p><p class="where">agtermctl review open plan.md --wait · <a href="reviews">Reviews guide</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/reviews/diff-wide.webp"><img src="assets/reviews/diff-wide.webp" width="1650" height="928" loading="lazy" alt="A diff in a review with a note on an added line and a question under another" /></a>
+                <figcaption><p>A diff, file by file, with the changed words marked: a note on a line, or on the whole run of added lines.</p><p class="where">agtermctl review open --diff HEAD~1 · <a href="reviews#show">Documents, diffs and pages</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/reviews/server.webp"><img src="assets/reviews/server.webp" width="1920" height="1008" loading="lazy" alt="A review from an agterm-server in its server window" /></a>
+                <figcaption><p>An agent on an agterm-server, in WSL, Docker or over ssh, opens its reviews in the server window, and they outlive a dropped connection.</p><p class="where">agterm-server 0.50 · <a href="reviews#where">Where it works</a></p></figcaption>
               </figure>
             </div>
           </div>

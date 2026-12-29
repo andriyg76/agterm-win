@@ -12,6 +12,10 @@ The full user-facing version of the diagnostics below is the repo's `docs/troubl
 You are inside agterm (`AGTERM_ENABLED=1`). Use:
 
 - **Live state** — `agtermctl tree --json`, `agtermctl window list --json`.
+- **`connect(...sock) failed` in an agent's sandbox** — usually the sandbox (Codex's Workspace permissions)
+  keeping the command from agterm's socket. Ask to run that one command outside the sandbox with the agent's
+  ordinary escalation request; a failure there too has another cause (agterm stopped, a wrong socket). Never switch the sandbox off or edit
+  its settings, and never have all of `agtermctl` allowed without asking.
 - **Keymap problems** — `agtermctl keymap reload` prints the parse-diagnostic count (`0` = clean). A
   non-zero count means `keymap.conf` has problems; `agtermctl keymap list` prints each one with its line
   and message, and the user also sees the list in Settings ▸ Key Mapping.
