@@ -107,6 +107,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         let id = NativeControl.remoteWindowID(key).uuidString
         store = AppStore(persistence: PersistenceStore(directory: windows, fileName: "remote-\(id).json"),
                          controlEventSink: controlEventSink, paneFinalizer: nil)
+        // a review this PC keeps over one of its sessions is placed by this window's id, as on a Mac's remote window
+        store.takeReviews(window: NativeControl.remoteWindowID(key))
         viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
         let saved = (try? Data(contentsOf: viewStateFile)).flatMap { try? JSONDecoder().decode(RemoteWindowViewState.self, from: $0) }
         restartLeads = Self.leads(saved?.sessions)

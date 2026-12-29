@@ -978,7 +978,6 @@ agtermctl sidebar projection delete mine          # forget it; deleting the show
 
 When the user should read something and comment on it (a plan, a draft, a diff, an HTML report), or when a question needs
 the text around it, open a review instead of asking in the terminal. Run `review open` on the host where the file is:
-agterm-win refuses one run on the PC for a session of an agterm-server, which runs it on the server instead.
 
 ```bash
 agtermctl review open plan.md --cards cards.json --wait     # exit 0 submitted, 2 cancelled, 1 error

@@ -19,7 +19,8 @@
   the buttons in the window's strip and the rest behind "…" when it is narrow. Ctrl+Enter submits and saves a note,
   Ctrl+W and Esc step back. Closing a window or quitting saves what you wrote first. A rendered page runs no script and reaches no network. A server
   session shows the reviews its server opens, and one outlives a dropped connection; `review open` run on this PC for a
-  server session is refused: run it on the server, with the file there.
+  server session shows a file of this PC over it and stays on this PC, as on a Mac. `--pane` is refused on Windows,
+  which shows a review over the whole session, also one a server opened in one pane.
 
 - **Text, log and markdown pages open at once, without a browser** (#862). A source file, a config or a log (`--text`,
   a clicked file, a page another host serves) draws natively: a 4 MB log shows its first screen in about 150 ms instead

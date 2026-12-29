@@ -282,6 +282,8 @@ final class NativeShell {
     let appDialogs = AppDialogQueue()
     /// closeWaiters wait for the quit question's answer.
     private var closeWaiters: [(Bool) -> Void] = []
+    /// reviewsSaved is whether the closing window's review pages already saved what was typed in them (`ReviewClosing`).
+    var reviewsSaved = false
     /// pickPalette is set while the palette lists a pick; it shares the palette with the session and command lists.
     var pickPalette: PendingPick?
     /// terminalClickAt is when a click into one of the window's terminals activated it (GetTickCount64), 0 once
@@ -1474,11 +1476,17 @@ final class NativeShell {
     /// close box. It runs `then` with the answer. "Don't ask again" turns it off only on Quit or Close: Cancel confirmed
     /// nothing. A second request while the question is up waits for the same answer.
     func confirmClose(quitting: Bool = false, then: @escaping (Bool) -> Void) {
-        let reviews = ReviewClosing(windows: serverName == nil ? [windowID] : [])
+        let reviews = ReviewClosing(windows: [windowID])
         guard !reviews.isNeeded else {
             Task { [self] in
-                guard await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else { return then(false) }
-                confirmSessionsClose(quitting: quitting, then: then)
+                guard let saved = await reviews.save(orAsk: quitting ? "Quit Anyway" : "Close Anyway", present: { present($0, then: $1) }) else {
+                    return then(false)
+                }
+                reviewsSaved = saved
+                confirmSessionsClose(quitting: quitting) { [self] going in
+                    if !going { reviewsSaved = false }
+                    then(going)
+                }
             }
             return
         }
@@ -1533,6 +1541,9 @@ final class NativeShell {
         attachedPresentations.clients.values.forEach { $0.stop() }
         attachedPresentations.clients.removeAll()
         attachedPresentations.ticking?.cancel()
+        // a review outlives its window: its page lets it go now, or the page that shows it next waits on this dead one
+        reviewPages.values.forEach { $0.close(saved: reviewsSaved) }
+        reviewPages = [:]
         var placement = WINDOWPLACEMENT()
         placement.length = UINT(MemoryLayout<WINDOWPLACEMENT>.size)
         if let saved = beforeFullscreen?.placement { placement = saved } else if !GetWindowPlacement(window, &placement) { placement.length = 0 }
@@ -3256,6 +3267,8 @@ final class NativeShell {
 
     var reviews: HostReviews { NativeApp.reviews }
 
+    var reviewStore: AppStore { servers.first?.remote.store ?? localStore }
+
     var remoteReviews: Set<Foundation.UUID> { Set(NativeApp.reviewHosts.keys) }
 
     func runRemoteReview(_ request: ControlRequest, id: Foundation.UUID) async -> ControlResponse {
@@ -3266,7 +3279,7 @@ final class NativeShell {
     }
 
     func reviewChanged(_ id: Foundation.UUID?, opened: Bool) {
-        if opened, let id, let session = localStore.session(withID: id), !localStore.snoozeHoldsDelivery(session),
+        if opened, let id, let session = reviewStore.session(withID: id) ?? localStore.session(withID: id), !reviewStore.snoozeHoldsDelivery(session),
            let sound = settings.blockedStatusSound {
             StatusSoundPlayer.shared.play(sound, source: "review.open")
         }
@@ -3508,7 +3521,10 @@ final class NativeShell {
 
     // MARK: replica pages (catalog sessions)
 
-    private func showReplicaPage(on server: Server, sessionID: Foundation.UUID, page: PresentationPage) -> String? {
+    private func showReplicaPage(on server: Server, sessionID: Foundation.UUID, page offered: PresentationPage) -> String? {
+        var page = offered
+        // a window here draws no page in one pane: refused, a server's review in one would block its session unseen
+        if case .review = page.source { page.pane = nil }
         guard page.pane == nil, page.width == nil, page.height == nil else { return PaneOverlayError.paneNotVisible }
         guard serverPageOverlays[sessionID] == nil, serverOverlays[sessionID] == nil else { return "overlay already open" }
         if case .forwarded = page.source { return "no free local port for the page's forward" }
@@ -3687,7 +3703,7 @@ final class NativeShell {
                 case .forwarded:
                     return
                 case .review:
-                    // agterm-win lists no page.review kind, so an origin never sends one
+                    // an attached row's hello (WindowsPresentation.attachedKinds) lists no page.review kind, so its origin never sends one
                     throw PageLoadFailure.unreadable
                 }
             } catch {
@@ -3834,7 +3850,9 @@ final class NativeShell {
     }
 
     private func clearServerPageOverlay(_ id: Foundation.UUID, notifyOrigin _: Bool) {
-        if let slot = serverPageOverlays.removeValue(forKey: id) {
+        // a review this PC keeps stays over the session through a lost connection
+        let keptHere = reviewPages[id] != nil && serverPageOverlays[id]?.page.replicaOf == nil
+        if !keptHere, let slot = serverPageOverlays.removeValue(forKey: id) {
             release(slot)
             if slot.page.replicaOf == nil { server(of: id)?.remote.store.closeOverlay(id) }
         }
@@ -5876,7 +5894,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_ENDSESSION) where wParam != 0:
             // Windows ends the app without waiting, so the reviews are asked to save and nothing waits for them
-            if shell.serverName == nil { ReviewClosing(windows: [shell.windowID]).saveNow() }
+            ReviewClosing(windows: [shell.windowID]).saveNow()
             return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()
