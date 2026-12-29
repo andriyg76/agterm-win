@@ -90,6 +90,9 @@ is not on PATH, the user can install it, or you invoke it by absolute path.
 - When `AGTERM_SOCKET` is set, pass `--socket "$AGTERM_SOCKET"` on every call: `agtermctl` never reads it
   automatically. Otherwise the socket path auto-resolves. In a Claude Code background session, use the
   socket of the session the person named instead (see "Am I inside agterm?").
+- Run it as `"${AGTERMCTL:-agtermctl}"` when `AGTERMCTL` may be set, and as plain `agtermctl` otherwise: agterm-win sets
+  it in a local WSL session to its own `agtermctl.exe` when Settings ▸ System turns that on, since a Linux `agtermctl`
+  there cannot reach agterm-win's socket.
 - `--socket` and other options go **after** the subcommand: `agtermctl tree --json`, not
   `agtermctl --json tree`.
 - Add `--json` to any command to get the raw JSON response (machine-readable). Without it, ordinary

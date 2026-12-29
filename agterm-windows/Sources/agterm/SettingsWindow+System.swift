@@ -70,6 +70,12 @@ extension SettingsWindow {
         add("BUTTON", "Clear Saved Data", Self.push, 352, 189, 140, 26, id: Control.webPagesClear.rawValue)
         add("STATIC", Self.webPagesText(shared: original.general.webPagesShared == true), Int32(SS_NOPREFIX), 28, 220, 464, 18,
             id: Control.webPagesState.rawValue)
+
+        addCaption("Agents in local WSL sessions", 28, 262, 464)
+        check(add("BUTTON", "Report their status to this agterm", Self.toggle, 28, 286, 464, 22, id: Control.wslAgentTarget.rawValue),
+              original.general.wslAgentTarget == true)
+        add("STATIC", "Slows each agent tool call by about 0.15 to 0.3 s. When off, agents report to agterm-server in WSL, if it is "
+            + "installed. Applies to new sessions and panes.", Int32(SS_NOPREFIX), 28, 312, 464, 54)
     }
 
     static let webPageChoices = ["Separate for each page, nothing kept (default)", "Shared data for all pages (faster)"]
@@ -148,6 +154,7 @@ extension SettingsWindow {
         let offers = IsWindowEnabled(item(.sshAgentOffers)) ? checked(.sshAgentOffers) : original.general.offersSshAgent
         general.sshAgentOffers = offers ? nil : false
         general.webPagesShared = row(.webPages) == 1 ? true : nil
+        general.wslAgentTarget = checked(.wslAgentTarget) ? true : nil
     }
 
     /// systemCommand answers SSH's and System's controls; false for another section's.

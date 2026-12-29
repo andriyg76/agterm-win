@@ -57,12 +57,32 @@ struct SessionNamingTests {
         let bash = ShellIntegration.environment(for: #""C:\Program Files\Git\bin\bash.exe" --login -i"#, merging: ["A": "1"])
         #expect(bash["A"] == "1" && bash["CHERE_INVOKING"] == "1" && bash["PROMPT_COMMAND"]?.contains("cygpath -w") == true)
         let wsl = ShellIntegration.environment(for: "wsl.exe -d Ubuntu --cd ~", merging: ["WSLENV": "USERPROFILE/p"])
+        // with the switch off, 0.50.1's pane: only the folder report crosses
         #expect(wsl["PROMPT_COMMAND"]?.contains("wslpath -w") == true && wsl["WSLENV"] == "USERPROFILE/p:PROMPT_COMMAND/u")
-        #expect(ShellIntegration.environment(for: "wsl.exe -d Ubuntu", merging: [:])["WSLENV"] == "PROMPT_COMMAND/u")
+        #expect(wsl["AGTERMCTL"] == nil)
+    }
+
+    @Test func aWSLShellGetsThePaneAndThisAppsAgtermctl() throws {
+        let tool = #"C:\Program Files\agterm\agtermctl.exe"#
+        let wsl = ShellIntegration.environment(for: "wsl.exe -d Ubuntu", merging: ["AGTERM_SOCKET": #"C:\s\agterm.sock"#], agtermctl: tool)
+        let entries = try #require(wsl["WSLENV"]).split(separator: ":").map(String.init)
+        #expect(wsl["AGTERMCTL"] == tool && entries.contains("AGTERMCTL/up"))
+        // a Windows path for agtermctl.exe: `/p` would turn it into one only a Linux client reads, which cannot connect
+        #expect(entries.contains("AGTERM_SOCKET/u") && entries.contains("AGTERM_SESSION_ID/u") && entries.contains("AGTERM_PANE_ID/u"))
+        #expect(ShellIntegration.environment(for: #"C:\Windows\System32\bash.exe ~"#, merging: [:], agtermctl: tool)["AGTERMCTL"] == tool)
+        #expect(ShellIntegration.environment(for: "powershell.exe -NoLogo", merging: [:], agtermctl: tool)["AGTERMCTL"] == nil)
+    }
+
+    @Test func theUsersOwnWSLENVKeepsItsOtherEntriesAndLosesTheOldAgtermOnes() throws {
+        let old = "USERPROFILE/p:AGTERM_SESSION_ID/u:AGTERM_SOCKET/up:agterm_state_dir/up:AGTERMCTL/u"
+        let shared = try #require(ShellIntegration.environment(for: "wsl.exe", merging: ["WslEnv": old], agtermctl: "a.exe")["WslEnv"])
+        let names = shared.split(separator: ":").map { String($0.prefix { $0 != "/" }).uppercased() }
+        #expect(shared.hasPrefix("USERPROFILE/p:") && !shared.contains("AGTERM_SOCKET/up") && !names.contains("AGTERM_STATE_DIR"))
+        #expect(names.count == Set(names).count)
     }
 
     @Test func aGivenProgramOrAnotherShellKeepsItsEnvironment() {
-        for line in ["wsl.exe -d Ubuntu -e htop", "wsl.exe -d Ubuntu -- ls", #"C:\Windows\System32\bash.exe"#, "bash.exe -c ls", "cmd.exe",
+        for line in ["wsl.exe -d Ubuntu -e htop", "wsl.exe -d Ubuntu -- ls", #"C:\Windows\System32\bash.exe -c ls"#, #"C:\Windows\System32\bash.exe"#, "bash.exe -c ls", "cmd.exe",
                      "powershell.exe -NoLogo"] {
             #expect(ShellIntegration.environment(for: line, merging: ["A": "1"]) == ["A": "1"])
         }
