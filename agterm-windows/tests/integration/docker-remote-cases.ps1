@@ -99,6 +99,9 @@ function Start-DockerRemote([string]$state, [switch]$Ssh, [switch]$NoInstall) {
 function Stop-DockerRemote($Shell) {
     if ($dockerRemote.Container) {
         Invoke-Docker @("logs", "--tail", "200", $dockerRemote.Container) | % { Set-Content (Join-Path $Shell.Dir "container.log") $_.Out }
+        # the container's own output is empty: agterm-server, a systemd user unit, logs to the journal and zmx to files
+        Invoke-Docker @("exec", $dockerRemote.Container, "/bin/sh", "-c", 'mkdir -p /tmp/agterm-logs && journalctl -o short-iso-precise --no-pager _SYSTEMD_USER_UNIT=agterm-server.service > /tmp/agterm-logs/agterm-server.journal; for d in /run/user/*/agterm-zmx-*; do cp -r $d/logs /tmp/agterm-logs/zmx-$(basename $d); done; true') | Out-Null
+        Invoke-Docker @("cp", "$($dockerRemote.Container):/tmp/agterm-logs", (Join-Path $Shell.Dir "server-logs")) | Out-Null
         Invoke-Docker @("rm", "-f", $dockerRemote.Container) | Out-Null
     }
     Invoke-Docker @("rmi", $dockerRemoteImage) | Out-Null
