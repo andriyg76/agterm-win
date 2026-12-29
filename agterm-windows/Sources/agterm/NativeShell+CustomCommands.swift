@@ -14,7 +14,7 @@ extension NativeShell {
     @discardableResult
     func runCustomCommand(_ command: CustomCommand, from terminal: NativeTerminal? = nil, session id: Foundation.UUID? = nil,
                           sessionless: Bool = false, openerPath: String? = nil, openerLine: Int? = nil,
-                          pane named: NativePane? = nil) -> String? {
+                          openerHost: String? = nil, pane named: NativePane? = nil) -> String? {
         let origin = terminal.flatMap(paneOrigin)
         let sessionID = id ?? origin?.session ?? selected
         let row = sessionID.flatMap { paneRow($0) ?? serverRow($0) }
@@ -62,7 +62,7 @@ extension NativeShell {
             return reason
         }
         if let openerPath, let session, let store = row?.store {
-            store.emitOpenerRun(session: session, pane: contextPane.rawValue, path: openerPath, selector: command.name)
+            store.emitOpenerRun(session: session, pane: contextPane.rawValue, path: openerPath, selector: command.name, host: openerHost)
         }
         let windowID = windowID, sessionText = context.sessionID
         Thread {

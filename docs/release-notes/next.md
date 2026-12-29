@@ -28,6 +28,23 @@
   scrolling on its own. While a screen reader runs, a markdown file opens in the browser page as before, which a screen
   reader can move through by heading. A patch still opens as before.
 
+- **`agtermctl call` runs a control command by name** (upstream 0.50). `agtermctl call session.split --args '{"mode":"on"}'`
+  sends any control command with JSON arguments and prints the JSON reply; `call --list` shows the names. Give Windows
+  paths in the arguments as `/C:/…`, since agtermctl does not know which strings in free JSON are paths.
+
+- **agterm-server takes reviews** (upstream 0.50). `agtermctl review open plan.md` in a pane of an agterm-server
+  session shows the review on a Mac or an iPhone that shows the session. agterm for Windows shows reviews of its own
+  sessions but not yet a server's: a server session with a review open reads blocked here until it is answered from the
+  Mac, the phone or `agtermctl review submit` / `cancel`.
+
+- **Save a file from a server session** (upstream 0.50). Ctrl+Alt+click on a path in a server window's pane copies the
+  file, up to 64 MB, and asks where to save it on this PC, naming the host and the path; Windows may ask before opening
+  it, as for a download. When it cannot be saved, a panel over the session says why. The server needs this version too.
+
+- **`open` rules take any file, also from a server** (upstream 0.50). A keymap `open` line now runs on a file agterm has
+  no page for, such as `open *.xlsx start "" "%AGT_PATH%"`, where a Ctrl+click used to reveal it. In a server window the
+  rule runs on a copy of the server's file here; a copy of a type with no page is limited to 64 MB.
+
 ## Fixes
 
 - **A session that ends on agterm-server ends at once on the iPhone.** After `exit` or Ctrl+D the phone could show
@@ -70,6 +87,10 @@
   took over in the meantime stays with it.
 - **A server window keeps its focused workspaces and its filter** (#336). Opened again, a server window showed every
   workspace. It now comes back with the workspaces it was focused on and the filter it had.
+- **The panel shown while files are pasted to another host stays up until the copy ends.** It closed after 30 seconds
+  though the copy went on; it now waits up to 10 minutes (upstream 0.50).
+- **Close Split in a session of another computer ends the pane shown on the right or at the bottom** (upstream 0.50).
+  After Swap Panes it could end the other program; an agterm-server or Mac with an older agterm now refuses it instead.
 
 ## Infrastructure
 
@@ -81,7 +102,14 @@
 
 What's new since 0.49.3
 
+New
+- Ctrl+Alt+click saves a file from a server session to this PC.
+- Open rules in the keymap take any file, also a server's, which they get as a copy.
+- agtermctl call runs any control command by name with JSON arguments.
+
 Fixes
+- The panel shown while files are pasted to another host stays up until the copy ends.
+- Close Split in a session of another computer ends the pane shown on the right, also after Swap Panes.
 - agtermctl insert --submit presses Return only in the field that took the text.
 - A question that came while the window was behind takes the keyboard when the window comes forward.
 - Shift+Esc closes the palettes and the Attention list.

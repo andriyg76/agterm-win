@@ -15,24 +15,24 @@ public enum WindowsPresentation {
         PresentationHub.leadDeviceKind, PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadReportKind,
         // a Linux server's zmx holds a restarted pane's command until a viewer attaches, which the respawn tells it to
         PresentationHub.restartRespawnKind,
+        // a server file an `open` rule takes, or a Ctrl+Alt+click saves, comes here as a copy (upstream #1465, #1472)
+        PresentationHub.linkSnapshotKind, PresentationHub.linkSaveKind,
         // a pick's hidden search text, matched by `Palette.pickRows` (upstream #1287)
         PresentationHub.pickSearchKind,
     ])
 
     /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following and pane layout
-    /// (an attached row takes both), link snapshots (an `open` rule for a
-    /// server file), point-sized overlays, a markdown page's links,
+    /// (an attached row takes both), point-sized overlays, a markdown page's links,
     /// and a page on the origin's own loopback (ports in #398). The session's manual name with `rename` back to the
     /// origin (upstream #1196, #623) comes to an attached row only: a server window's rows rename through the server.
     /// A restored completion (upstream 5456282e, #800) arrives as idle, as to an older viewer.
-    /// A review (upstream #1468) is not offered to a viewer without `page.review`, and a save of a file from another host
-    /// (upstream #1472) is answered only to one with `link.save`.
+    /// A review (upstream #1468) is not offered to a viewer without `page.review`.
     public static let unhandled: Set<String> = [
         "layout",
         PresentationHub.companionsKind,
-        PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
+        PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
-        PresentationHub.statusRestoredKind, PresentationHub.pageReviewKind, PresentationHub.linkSaveKind,
+        PresentationHub.statusRestoredKind, PresentationHub.pageReviewKind,
     ]
 
     /// kinds is the hello's list, in core's order.
@@ -46,6 +46,6 @@ public enum WindowsPresentation {
     public static let attachedKinds = PresentationHub.supportedKinds.filter {
         (handled.contains($0) || ["layout", PresentationHub.companionsKind, PresentationHub.nameKind].contains($0))
             && !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
-            && $0 != PresentationHub.jobProgressKind && $0 != PresentationHub.linkClickKind
+            && $0 != PresentationHub.jobProgressKind && !$0.hasPrefix("link.")
     }
 }

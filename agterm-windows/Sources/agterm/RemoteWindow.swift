@@ -51,6 +51,15 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onReplicaPageCommand: (@MainActor (UUID, PresentationPageCommand) -> Void)?
     /// onLinkRefused hears why the server did not open a path forwarded from a session's pane.
     var onLinkRefused: (@MainActor (UUID, RemoteLinkRefusal) -> Void)?
+    /// onLinkSnapshot hears the server offer the file of a click booked here for an `open` rule or a save (upstream #1465, #1472).
+    var onLinkSnapshot: (@MainActor (UUID, PresentationLinkSnapshot) -> Void)?
+    /// onLinkClickRefused names the booked click a refusal answers; onLinkSaveRefused takes it first, true for a save.
+    var onLinkClickRefused: (@MainActor (UUID) -> Void)?
+    var onLinkSaveRefused: (@MainActor (UUID, RemoteLinkRefusal) -> Bool)?
+    /// onConnectionEnded hears that the stream clicks were booked on, named by `connections`, is gone.
+    var onConnectionEnded: (@MainActor (UUID) -> Void)?
+    /// connections names each session's current stream, so an offer on a later stream never matches an earlier click.
+    private(set) var connections: [UUID: UUID] = [:]
     /// onPaneNeedsAttach runs with a pane identity and its row when the row's pane must attach again.
     var onPaneNeedsAttach: (UUID, UUID) -> Void = { _, _ in }
     /// onRespawns hears session `id`'s respawn counts: a snapshot's (seed) or one pane's new shell.
@@ -465,6 +474,9 @@ final class RemoteWindow: RemoteCatalogEffects {
             },
             respawns: { [weak self] respawns, seed in self?.onRespawns(id, respawns, seed) },
             linkRefused: { [weak self] in self?.onLinkRefused?(id, $0) },
+            linkClickRefused: { [weak self] in self?.onLinkClickRefused?($0) },
+            linkSaveRefused: { [weak self] in self?.onLinkSaveRefused?($0, $1) ?? false },
+            linkSnapshot: { [weak self] in self?.onLinkSnapshot?(id, $0) },
             message: { [weak self] in self?.store.emitRemoteMessage($0, forSession: id) },
             mail: { [weak self] mail in
                 self?.store.applyRemoteMail(mail, forSession: id)
@@ -502,6 +514,8 @@ final class RemoteWindow: RemoteCatalogEffects {
                                               effects: effects, presents: true, acceptsFiles: true,
                                               kinds: WindowsPresentation.kinds)
         presenters[id] = client
+        endConnection(id)
+        connections[id] = UUID()
         client.start()
         startTicking()
     }
@@ -510,19 +524,51 @@ final class RemoteWindow: RemoteCatalogEffects {
     func handBack(session id: UUID, pane: UUID) -> Bool { presenters[id]?.handBack(pane: pane) == true }
 
     /// forwardLinkClick sends a path clicked in one of `click.session`'s panes to the server, which opens its page and
-    /// hands it back as a Mac's remote pane click does; the answer is why it did not go, nil once sent.
-    func forwardLinkClick(_ click: RemoteLinkClick, hidden: Bool) -> RemoteLinkRefusal? {
+    /// hands it back as a Mac's remote pane click does; the answer is why it did not go, nil once sent. `book` books the
+    /// click on the session's stream when an `open` rule may take the file, which then goes out even where a page would be
+    /// hidden, asking for the file alone.
+    func forwardLinkClick(_ click: RemoteLinkClick, hidden: Bool,
+                          book: ((UUID) -> (click: UUID, selectors: [String])?)? = nil) -> RemoteLinkRefusal? {
         let client = presenters[click.session]
-        switch store.linkClickRequest(click, originSupportsClick: client?.originSupports(PresentationHub.linkClickKind) == true, hidden: hidden) {
+        let snapshots = book != nil && client?.originSupports(PresentationHub.linkSnapshotKind) == true
+        switch store.linkClickRequest(click, originSupportsClick: client?.originSupports(PresentationHub.linkClickKind) == true,
+                                      hidden: hidden && !snapshots) {
         case .failure(let reason): return reason
-        case .success(let frame):
+        case .success(var frame):
+            if snapshots, click.pane != nil, let connection = connections[click.session], let booked = book?(connection) {
+                frame.click = booked.click
+                frame.openers = booked.selectors
+                frame.snapshotOnly = hidden ? true : nil
+            } else if hidden {
+                return .hidden
+            }
             client?.answer(.linkClick(frame))
             return nil
         }
     }
 
+    /// saveLinkClick asks the server for the file a path clicked in a pane names, to be saved here; `book` books it on the
+    /// session's stream. The answer is why it did not go, nil once sent.
+    func saveLinkClick(_ click: RemoteLinkClick, book: (UUID) -> UUID?) -> RemoteLinkRefusal? {
+        guard let client = presenters[click.session], let connection = connections[click.session] else { return .connectionLost }
+        switch store.linkClickRequest(click, originSupportsClick: client.originSupports(PresentationHub.linkSaveKind), hidden: false) {
+        case .failure(let reason): return reason == .originTooOld ? .saveUnsupported : reason
+        case .success(var frame):
+            guard let booked = book(connection) else { return .unreadable }
+            frame.click = booked
+            frame.save = true
+            client.answer(.linkClick(frame))
+            return nil
+        }
+    }
+
+    private func endConnection(_ id: UUID) {
+        if let connection = connections.removeValue(forKey: id) { onConnectionEnded?(connection) }
+    }
+
     private func stopPresentation(_ id: UUID) {
         presenters.removeValue(forKey: id)?.stop()
+        endConnection(id)
         relayed[id] = nil
         NativeOrigin.shared.relayedWork.end(session: id)
         onPresentationStopped(id)

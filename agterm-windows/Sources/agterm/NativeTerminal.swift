@@ -112,6 +112,8 @@ final class NativeTerminal {
     var onFontSize: ((Float) -> Void)?
     /// onLink takes a Ctrl+clicked web link or path and whether Shift was held; without it only a web link opens, in the browser.
     var onLink: ((String, Bool) -> Void)?
+    /// onSaveLink takes a path Ctrl+Alt+clicked, with Shift or not, to save its file here; unset, such a click selects.
+    var onSaveLink: ((String) -> Void)?
     /// passive makes this a HUD panel: it never takes the keyboard, and the pointer reaches it only while Ctrl is held
     /// over a link it shows, so every other click falls through to the pane under it.
     var passive = false
@@ -636,6 +638,11 @@ final class NativeTerminal {
         SetFocus(window)
         if leadCover != nil {
             onTakeLead?()
+            return
+        }
+        if button == 0, let onSaveLink, modifiers == [.control, .alt] || modifiers == [.control, .alt, .shift],
+           let link = link(x: x, y: y), !link.web {
+            onSaveLink(link.text)
             return
         }
         if button == 0, modifiers == .control || modifiers == [.control, .shift], let link = link(x: x, y: y), link.web || onLink != nil {

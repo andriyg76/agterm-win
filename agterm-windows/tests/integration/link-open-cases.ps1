@@ -15,18 +15,24 @@ public static class AgtermLinkClick {
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
 
     // CtrlClick holds Ctrl in the terminal thread's key state, which its GetKeyState reads, and clicks at a client pixel.
-    public static void CtrlClick(IntPtr terminal, int x, int y) {
+    public static void CtrlClick(IntPtr terminal, int x, int y) { Click(terminal, x, y, false); }
+
+    // CtrlAltClick holds Alt with it, the chord that saves a server pane's file here.
+    public static void CtrlAltClick(IntPtr terminal, int x, int y) { Click(terminal, x, y, true); }
+
+    static void Click(IntPtr terminal, int x, int y, bool alt) {
         uint mine = GetCurrentThreadId(), theirs = GetWindowThreadProcessId(terminal, IntPtr.Zero);
         bool attached = AttachThreadInput(mine, theirs, true);
         try {
             var state = new byte[256];
             GetKeyboardState(state);
             state[0x11] = state[0xA2] = 0x80;
+            if (alt) state[0x12] = state[0xA4] = 0x80;
             SetKeyboardState(state);
             var at = (IntPtr)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
             SendMessageW(terminal, 0x0201, (IntPtr)0x0009, at);  // WM_LBUTTONDOWN with MK_LBUTTON | MK_CONTROL
             SendMessageW(terminal, 0x0202, (IntPtr)0x0008, at);
-            state[0x11] = state[0xA2] = 0;
+            state[0x11] = state[0xA2] = state[0x12] = state[0xA4] = 0;
             SetKeyboardState(state);
         } finally {
             if (attached) AttachThreadInput(mine, theirs, false);
@@ -135,12 +141,15 @@ $shellCases["click-file-pages"] = {
     $failures
 }
 
-# a keymap `open` rule takes a Ctrl+clicked file it names instead of the built-in page, with the file in AGT_PATH (#443)
+# a keymap `open` rule takes a Ctrl+clicked file it names instead of the built-in page, with the file in AGT_PATH (#443),
+# and a file no page shows, such as a spreadsheet, too (upstream #1465)
 $shellPreparations["click-file-opener"] = {
     param($state)
     $config = Join-Path $state "config"
     New-Item -ItemType Directory -Force $config | Out-Null
-    Set-Content (Join-Path $config "keymap.conf") "open *.md echo %AGT_PATH%>`"$(Join-Path $state 'opened.txt')`""
+    Set-Content (Join-Path $config "keymap.conf") @(
+        "open *.md echo %AGT_PATH%>`"$(Join-Path $state 'opened.txt')`"",
+        "open *.xlsx echo %AGT_PATH%>`"$(Join-Path $state 'sheet.txt')`"")
 }
 
 $shellCases["click-file-opener"] = {
@@ -163,6 +172,18 @@ $shellCases["click-file-opener"] = {
     $ran = Wait-Until { if (Test-Path $opened) { (Get-Content $opened -Raw).Trim() } } 15
     if ($ran -ne $file) { $failures += "the open rule wrote '$ran', not $file" }
     if ((Get-Node $state $id).htmlOverlays) { $failures += "the built-in page opened beside the open rule" }
+
+    Note "an open rule takes a file no page shows"
+    $sheet = Join-Path $state "book.xlsx"
+    [IO.File]::WriteAllBytes($sheet, [byte[]](0x50, 0x4B, 3, 4))
+    $sheetOut = Join-Path $state "sheet.txt"
+    Invoke-Ctl $state @("session", "type", "--target", $id, "Clear-Host; '$sheet'`r") | Out-Null
+    if (-not (Wait-Until { $text = (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text; $text -and $text.StartsWith($sheet) } 15)) {
+        return $failures + @("$sheet never printed on the first row")
+    }
+    [AgtermLinkClick]::CtrlClick($terminal, 14, 10)
+    $ran = Wait-Until { if (Test-Path $sheetOut) { (Get-Content $sheetOut -Raw).Trim() } } 15
+    if ($ran -ne $sheet) { $failures += "the open rule for *.xlsx wrote '$ran', not $sheet" }
     $failures
 }
 
@@ -283,7 +304,7 @@ public static class AgtermHudLink {
                 }
             }
         } finally {
-            state[0x11] = state[0xA2] = 0;
+            state[0x11] = state[0xA2] = state[0x12] = state[0xA4] = 0;
             SetKeyboardState(state);
             if (attached) AttachThreadInput(mine, theirs, false);
         }
