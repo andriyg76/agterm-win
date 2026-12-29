@@ -403,8 +403,10 @@ paths:
   Deliberate control exemption, like `macIdleMinutes`.
   agterm-win keeps it as `NativeSettings.phonesUseTheme` in native.json, "Use this terminal's theme on phones", with the
   same exemption.
-- `htmlOverlayZoom` is the one page zoom every HTML overlay shows at, nil = 1, stepped only by the font
-  commands through `SettingsModel.stepHtmlOverlayZoom`, which saves and mirrors to `HtmlOverlayRegistry`
+- `viewerZoom` is the size factor of every text viewer and review (`HtmlPageKind.isText`), `htmlOverlayZoom` that of
+  every other page; both nil = 1, which is the terminal's size in Settings for native text and actual size for the rest.
+  They stay apart, so sizing a review never resizes a web page the user keeps open.
+  Only the font commands step them, through `SettingsModel.stepZoom`, which saves and mirrors to `HtmlOverlayRegistry`
   without `persistAndApply`: nothing else renders it, so a keypress must not broadcast an appearance change.
   No Settings control.
 - These settings are GUI-only unless the control catalog explicitly says otherwise. Do not add settings

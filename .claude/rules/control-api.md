@@ -1058,8 +1058,8 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   `overlay.result`'s running check reads occupancy.
   Under a page `topmostSurface` and `focusTarget` return nil, never the hidden pane, and zoom's
   `resolveTarget` returns nil. The font commands follow the page too: ⌘+/⌘−/⌘0 route to it when
-  `AppActions.htmlPageOwnsKeys` says so, and `font.*` when `Session.htmlHidesTerminal` does; both step the one
-  app-wide `HtmlZoom` factor, read back as `htmlOverlays[].zoom`, never the terminal the page hides.
+  `AppActions.htmlPageOwnsKeys` says so, and `font.*` when `Session.htmlOverlay(over:)` finds a page; both step the page's
+  own factor (`HtmlPageKind.isText`, [[settings]]), read back as `htmlOverlays[].zoom`, never the terminal the page hides.
   `dropUnrealizedPaneOverlays` never drops a page, which has no surface to
   realize. Every path that empties a slot holding a page fires `HtmlOverlayReleases` once: `closeOverlay`,
   `closePaneOverlay`, `teardownPaneOverlay`, and `Session.teardownOverlaySlot` at session, workspace,
