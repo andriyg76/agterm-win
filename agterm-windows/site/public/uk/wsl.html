@@ -156,6 +156,20 @@
             перевірте командою <code>echo $env:WSLENV</code>. agterm-win додає власний <code>PROMPT_COMMAND/u</code> до
             того, що ви задали. Програма Linux не може під'єднатися до сокета керування Windows, тож і далі викликайте
             <code>agtermctl.exe</code>; шляхи в bash — для скриптів, які їх логують або передають далі.</p>
+          <h3 id="wsl-agents">Агенти в локальній сесії WSL</h3>
+          <p>Агент у локальній сесії WSL звітує про свій стан agterm-server у тому дистрибутиві, якщо той є, а не
+            самій сесії. Щоб він звітував сесії, увімкніть Settings ▸ System ▸ <b>Agents in local WSL sessions</b> ▸
+            <b>Report their status to this agterm</b>. Сесії, відкриті після цього, отримують у bash змінні з таблиці
+            вище від самого agterm-win, сокет як шлях Windows, і <code>AGTERMCTL</code>, шлях <code>/mnt/c/…</code> до
+            власного <code>agtermctl.exe</code> agterm-win; хуки, які <code>agterm-server install-hooks</code> ставить у
+            дистрибутив, викликають його, коли її задано. Скрипт теж може:</p>
+          <pre><span class="prompt">$ </span>"${AGTERMCTL:-agtermctl}" session hud "deploying" --target "$AGTERM_SESSION_ID"</pre>
+          <p>Це коштує часу: кожен хук тоді запускає <code>agtermctl.exe</code> через взаємодію WSL з Windows, приблизно
+            0,15–0,3 с, і агент чекає на свої хуки на кожному виклику інструмента. Тому на новому встановленні
+            перемикач вимкнений, і оновлення його не вмикає. Коли він увімкнений, agterm-server у тому самому
+            дистрибутиві лишає собі свої сесії, хукам потрібна взаємодія з Windows (<code>[interop]</code> у
+            <code>/etc/wsl.conf</code>, типово ввімкнена), питання агента на сполученому телефоні та плагіни opencode і pi
+            не працюють, а записи <code>WSLENV</code> вище поступаються власним записам agterm-win у його сесіях WSL.</p>
         </div>
       </section>
 

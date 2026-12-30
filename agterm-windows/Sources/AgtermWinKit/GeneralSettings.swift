@@ -45,6 +45,9 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     /// webPagesShared true opens every --url, --html, remote and other host's page on the saved browser store; nil keeps
     /// each apart.
     public var webPagesShared: Bool?
+    /// wslAgentTarget true gives a local WSL pane this app's `AGTERM_*` and agtermctl, so agents there report to it (#890);
+    /// nil leaves them to agterm-server in WSL. An update never turns it on.
+    public var wslAgentTarget: Bool?
     /// sshAgentOffers false stops a link from offering to turn on the SSH agent or add a key; nil offers.
     public var sshAgentOffers: Bool?
     /// pageZoom is the zoom every page shows at, as the Mac's htmlOverlayZoom; nil is actual size.
@@ -93,6 +96,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         sshRunIn = try? container.decodeIfPresent(String.self, forKey: .sshRunIn)
         sshAgentOffers = try? container.decodeIfPresent(Bool.self, forKey: .sshAgentOffers)
         webPagesShared = try? container.decodeIfPresent(Bool.self, forKey: .webPagesShared)
+        wslAgentTarget = try? container.decodeIfPresent(Bool.self, forKey: .wslAgentTarget)
         pageZoom = try? container.decodeIfPresent(Double.self, forKey: .pageZoom)
     }
 

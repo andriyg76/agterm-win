@@ -51,8 +51,9 @@ final class ServerPanes {
         shell = ServerShell.named(shellPath)
         self.catalogID = catalogID
         self.programVersion = programVersion
+        // AGTERMCTL too: an agterm-win WSL pane names its own Windows client there, which this server's hooks cannot use
         baseEnvironment = environment.filter { key, _ in
-            !["AGTERM_", "ZMX_", "GHOSTTY_"].contains { key.hasPrefix($0) } && key != "TERMINFO"
+            !["AGTERM_", "ZMX_", "GHOSTTY_"].contains { key.hasPrefix($0) } && key != "TERMINFO" && key != "AGTERMCTL"
         }
         configStateDirectory = environment["AGTERM_STATE_DIR"]
     }

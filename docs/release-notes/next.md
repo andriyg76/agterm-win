@@ -1,3 +1,11 @@
+## New
+
+- **Agents in a local WSL session can report to agterm** (#890). Settings ▸ System ▸ Agents in local WSL sessions ▸
+  Report their status to this agterm gives a local WSL session its `AGTERM_*` and agterm's own `agtermctl.exe`, so
+  an agent's status, HUDs and questions land on that session instead of an agterm-server in the distribution. Each
+  hook then runs `agtermctl.exe` through WSL, about 0.15 to 0.3 s that the agent waits on every tool call, so the
+  switch is off, and an update leaves it off; off, a WSL session is as in 0.50.1.
+
 ## Fixes
 
 - **WSL distributions keep their names with `WSL_UTF8=1`.** With that variable set, `wsl.exe --list` writes UTF-8, and

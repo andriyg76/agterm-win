@@ -156,6 +156,21 @@
             them; check with <code>echo $env:WSLENV</code>. agterm-win adds its own <code>PROMPT_COMMAND/u</code> to
             whatever you set. A Linux program cannot connect to the Windows control socket, so keep calling
             <code>agtermctl.exe</code>; the paths in bash are for scripts that log or pass them on.</p>
+          <h3 id="wsl-agents">Agents in a local WSL session</h3>
+          <p>An agent in a local WSL session reports its status to an agterm-server running in that distribution, if
+            any, not to the session. To have it report to the session, turn on Settings ▸ System ▸
+            <b>Agents in local WSL sessions</b> ▸ <b>Report their status to this agterm</b>. Sessions opened after that
+            get the variables above in bash from agterm-win itself, the socket as a Windows path, and
+            <code>AGTERMCTL</code>, the <code>/mnt/c/…</code> path of agterm-win's own <code>agtermctl.exe</code>, which
+            the hooks <code>agterm-server install-hooks</code> puts in the distribution call when it is set. A script
+            can use it too:</p>
+          <pre><span class="prompt">$ </span>"${AGTERMCTL:-agtermctl}" session hud "deploying" --target "$AGTERM_SESSION_ID"</pre>
+          <p>It costs time: every hook then starts <code>agtermctl.exe</code> through WSL's Windows interop, about 0.15
+            to 0.3 s, and the agent waits for its hooks on each tool call. So the switch is off on a new install, and
+            an update leaves it off. With it on, an agterm-server in the same distribution keeps its own sessions, the
+            hooks need interop (<code>[interop]</code> in <code>/etc/wsl.conf</code>, on by default), an agent's question
+            on a paired phone and the opencode and pi plugins stay out, and the <code>WSLENV</code> entries above give
+            way to agterm-win's own in its WSL sessions.</p>
         </div>
       </section>
 
