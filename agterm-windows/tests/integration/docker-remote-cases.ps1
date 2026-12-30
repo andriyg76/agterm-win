@@ -867,7 +867,8 @@ $shellCases["docker-server-new-session"] = {
     Send-Escape $menu; Send-Escape $menu; Send-Escape $menu
 
     Note "Zsh starts a zsh on the server"
-    $menu = Open-NewSession
+    # the menus the three escapes close take a moment to go, and a click on Session before then opens nothing
+    $menu = Wait-Until { Open-NewSession } 15
     if (-not $menu) { return $failures + "Session > New Session did not open again" }
     $before = @(& $sessions | % { $_.id })
     if (-not (Choose-MenuItem $Shell $menu "Zsh")) { return $failures + "New Session has no Zsh" }
