@@ -17,7 +17,7 @@ extension AppStore {
     /// Also false for an unknown id, the scratch pane and a right pane that does not exist.
     @discardableResult
     public func setRestoreCommand(_ value: String?, pane: StatusPane, forSession id: UUID) -> Bool {
-        guard let session = session(withID: id), pane != .scratch, pane != .right || session.splitTerminal != nil else { return false }
+        guard let session = session(withID: id), pane != .scratch, pane != .right || session.hasSplit else { return false }
         // no key path: a write through one called a null pointer in the Windows release build (--static-swift-stdlib)
         func put(_ command: String?) {
             if pane == .left { session.restoreCommand = command } else { session.splitRestoreCommand = command }
