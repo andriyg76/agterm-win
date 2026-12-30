@@ -68,3 +68,5 @@ if ($uninstaller -and (Test-Path $uninstaller)) {
 
 if ($failures.Count) { "`n$($failures.Count) check(s) failed:"; $failures | ForEach-Object { "  - $_" }; exit 1 }
 "`nall checks passed"
+# the step's shell returns the last native exit code, and the logon-task query above failed on purpose
+exit 0
