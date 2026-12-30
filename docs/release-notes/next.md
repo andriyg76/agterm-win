@@ -44,6 +44,8 @@
 - **agterm removes its control socket file when it quits.** A file left by an earlier run stayed in
   `%USERPROFILE%\.local\state\agterm-win` until the next start. A file another install of agterm has bound since is
   left alone.
+- **Find on a markdown page marks the word, not the space above it.** On a heading, a paragraph's first line or a list
+  item the mark reached up over the gap before it.
 
 ## Store
 
