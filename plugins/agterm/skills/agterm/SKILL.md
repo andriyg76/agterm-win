@@ -1023,7 +1023,8 @@ local pane, so printing the absolute path of a plan or report you wrote is often
 from another Mac, open it with `--markdown`. Read back `markdown` in `htmlOverlays`.
 
 A ⌘-clicked `.html` or `.htm` path shows as a page with scripts off, no tagged controls, no access to other
-files and no network loads, read back as `document`. A page that needs its scripts, its controls or files beside it opens with `--html`.
+files and no network loads, read back as `document`. A page that needs its scripts or its controls opens with `--html`, and one
+that needs files beside it, such as `<img src="shot.png">`, with `--html FILE --cwd DIR`: without `--cwd` it reads no other file, and the picture is missing with no error.
 
 Show a PDF with `--pdf FILE`, the page a ⌘-click on a `.pdf` path opens: macOS's PDF view with the document's
 scripts off, no bridge and no network loads; a web link in it goes to the browser after the user confirms. A file
