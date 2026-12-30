@@ -112,8 +112,9 @@ distribution again.
 
 ## SmartScreen warns on first run
 
-The GitHub installer and portable ZIP are not code-signed yet, so SmartScreen shows a warning the first time.
-Choose **More info ▸ Run anyway**, or install from the Microsoft Store, which signs its package.
+The GitHub installer and portable ZIP, and agterm-server-win's installer, are not code-signed yet, so SmartScreen
+shows a warning the first time. Choose **More info ▸ Run anyway**, or install agterm from the Microsoft Store, which
+signs its package.
 
 ## Agent status
 

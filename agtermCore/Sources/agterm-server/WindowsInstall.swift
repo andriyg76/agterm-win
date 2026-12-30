@@ -15,13 +15,22 @@ struct Install: ParsableCommand {
         registers the logon task agterm-server-USER@DOMAIN and runs it (a detached process when no task comes up), waits for the \
         server to answer and installs the agent hooks. The notification-area icon starts at logon (the Run value \
         agterm-server-tray) and now, in a signed-in session: --icon and --no-icon say whether, and with neither an update \
-        keeps the last choice. Exits 0 when installed, 3 when installed but the agent hooks are incomplete, 1 on failure. \
+        keeps the last choice. --no-autostart takes agterm-server's logon start away, and a first install leaves it stopped, for a PC \
+        where agterm-win serves the sessions; --autostart puts it back, and with neither an update keeps the last choice. \
+        An update runs afterwards what ran before it: the server and the icon start again if they were running, also with \
+        start at sign-in off, and stay stopped if they were not, also if it fails halfway; it leaves the Path as it is. \
+        Exits 0 when installed, 3 when installed but the agent hooks are incomplete, 1 on failure. \
         With AGTERM_SERVER_HOME set, that folder takes %USERPROFILE%'s place for a test's server, which gets no logon \
-        task, Run value, icon or agent hooks.
+        task, Run value, icon or agent hooks. --here sets up the copy it runs from where it is (Program Files for all users, \
+        or a package manager's folder) for this user: everything above but the move, and this user's commands then use it.
         """)
 
-    @Flag(name: .long, inversion: .prefixedNo, help: "Start the notification-area icon at logon and now; with neither, as before.")
+    @Flag(name: .long, inversion: .prefixedNo, help: "Start the notification-area icon at logon, and now at a first install; with neither, as before.")
     var icon: Bool?
+    @Flag(name: .long, inversion: .prefixedNo, help: "Start agterm-server at logon, and now at a first install; with neither, as before (#610).")
+    var autostart: Bool?
+    @Flag(name: .long, help: "Set up this copy where it is for this user, as All users and Scoop install it (#610).")
+    var here = false
 }
 
 struct Start: ParsableCommand {
@@ -57,12 +66,13 @@ struct Uninstall: ParsableCommand {
         Stops the tray icon and agterm-server (which saves first), deletes this account's logon task agterm-server-USER@DOMAIN \
         and the Run values agterm-server and agterm-server-tray, and removes %USERPROFILE%\\.local\\lib\\agterm-server and the \
         files install put into .local\\bin. Run from that folder it moves its own exe and libraries to %TEMP% first, and they go once it has exited. --here \
-        keeps the program files, for a copy that Program Files or a package manager owns. The state directory, the sessions' \
+        keeps the program files, for a copy that Program Files or a package manager owns, and still removes this user's \
+        copies in .local\\bin. Either way .local\\bin leaves the user's Path when install put it there. The state directory, the sessions' \
         programs, the phones (authorized_keys) and the agent hooks, which agterm-win shares, stay. Exits 0 when everything is \
         removed, 3 when something busy stays (it goes with the next sign-in or by hand), 1 on failure.
         """)
 
-    @Flag(name: .long, help: "Remove this user's logon starts only, and keep the program files.")
+    @Flag(name: .long, help: "Keep the program files; remove this user's logon starts and copies in .local\\bin.")
     var here = false
 }
 
@@ -107,39 +117,62 @@ enum WindowsInstaller {
     /// stopWait bounds how long a server asked to stop has to save and exit before it is ended.
     private static let stopWait: TimeInterval = 10
 
-    static func run(executableDirectory: String, icon: Bool? = nil) -> Int32 {
+    static func run(executableDirectory: String, icon: Bool? = nil, autostart startsAtLogon: Bool? = nil, here: Bool = false) -> Int32 {
         let source = ServerWindowsInstall.windowsPath(executableDirectory)
         let environment = ProcessInfo.processInfo.environment
         guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
-        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let layout = here ? ServerWindowsInstall.Layout(profile: profile, program: source) : ServerWindowsInstall.Layout(profile: profile)
         let test = ServerWindowsInstall.testHome(environment) != nil
-        guard ServerWindowsInstall.isUnpacked(source, layout: layout) else {
+        let recorded = test ? nil : recordedProgram()
+        guard here || ServerWindowsInstall.isUnpacked(source, layout: layout) else {
             return fail("run install from \(layout.lib).new, where `agtermctl server install` unpacks the zip; this is \(source)")
+        }
+        if !here, let recorded {
+            return fail("agterm-server is set up for you from \(recorded); remove that install first, or run its own install --here")
         }
         let stamp = String(Int(Date().timeIntervalSince1970))
         let retiring = hasLegacyState(layout)
         if retiring {
             say("agterm-server now serves agterm-win's state, \(layout.state): the sessions of \(layout.legacyState) end with this upgrade")
         }
+        // --here: any copy recorded for this user, even one gone since, as a package manager's update leaves a new folder
+        let installedBefore = here ? (test ? false : recordedProgramValue() != nil) : FileManager.default.fileExists(atPath: layout.server)
         let tray = layout.lib + "\\" + ServerWindowsInstall.trayExecutable
-        let hadIcon = FileManager.default.fileExists(atPath: tray)
+        // --here moves nothing, so "had the icon" is whether this copy was set up for this user before; the Run value decides
+        let hadIcon = here ? installedBefore : FileManager.default.fileExists(atPath: tray)
         let reg = system32 + "reg.exe"
         let showsIcon = !test && FileManager.default.fileExists(atPath: source + "\\" + ServerWindowsInstall.trayExecutable)
             && ServerWindowsInstall.showsIcon(asked: icon, hadIcon: hadIcon,
                                               runValue: execute(reg, ["query", ServerWindowsInstall.runKey, "/v", ServerWindowsInstall.trayRunValueName]).status == 0)
-        stopIcon(tray)
+        let agtermWin = ServerWindowsInstall.agtermWinCopies(environment).contains { FileManager.default.fileExists(atPath: $0) }
+        let starts = test || ServerWindowsInstall.startsAtLogon(asked: startsAtLogon, installedBefore: installedBefore,
+                                                                 hasLogonStart: hasLogonStart(), agtermWin: agtermWin)
+        // what runs now runs again after the install, and nothing else (28 Dec), even if the install fails halfway
+        // a package manager's update runs --here from the new version's folder, while the server and icon may still run from
+        // the folder recorded before it (Scoop with ignore_running_processes): those count as running, and are stopped too
+        let previous = here && !test ? recordedProgramValue().map { ServerWindowsInstall.Layout(profile: profile, program: $0) } : nil
+        let older = previous.flatMap { $0.lib.lowercased() == layout.lib.lowercased() ? nil : $0 }
+        let layouts = [layout] + (older.map { [$0] } ?? [])
+        let iconRan = layouts.contains { !processes(image: $0.lib + "\\" + ServerWindowsInstall.trayExecutable).isEmpty }
+        let serverRan = layouts.contains { !processes(image: $0.server).isEmpty }
+        let logonStartBefore = !test && hasLogonStart()
+        for each in layouts { stopIcon(each.lib + "\\" + ServerWindowsInstall.trayExecutable) }
         say("stopping the running agterm-server")
+        if let older { stopServer(older, task: false) }
         stopServer(layout, task: !test)
         do {
-            try FileManager.default.createDirectory(atPath: layout.lib, withIntermediateDirectories: true)
-            try place(source, at: layout.lib, stamp: stamp)
-            try? FileManager.default.removeItem(atPath: source)
-            // the ssh shim's name before #630, no longer shipped: a copy left from an older install would keep an sshd
-            // DefaultShell that names it running an outdated shim, so it goes as a busy exe does
-            let formerShim = layout.lib + "\\agterm-ssh.exe"
-            if FileManager.default.fileExists(atPath: formerShim) {
-                if (try? FileManager.default.removeItem(atPath: formerShim)) == nil {
-                    try? FileManager.default.moveItem(atPath: formerShim, toPath: ServerWindowsInstall.retiredName(formerShim, stamp: stamp))
+            // --here: the program stays where All users or a package manager put it, and only this user's copies are made
+            if !here {
+                try FileManager.default.createDirectory(atPath: layout.lib, withIntermediateDirectories: true)
+                try place(source, at: layout.lib, stamp: stamp)
+                try? FileManager.default.removeItem(atPath: source)
+                // the ssh shim's name before #630, no longer shipped: a copy left from an older install would keep an sshd
+                // DefaultShell that names it running an outdated shim, so it goes as a busy exe does
+                let formerShim = layout.lib + "\\agterm-ssh.exe"
+                if FileManager.default.fileExists(atPath: formerShim) {
+                    if (try? FileManager.default.removeItem(atPath: formerShim)) == nil {
+                        try? FileManager.default.moveItem(atPath: formerShim, toPath: ServerWindowsInstall.retiredName(formerShim, stamp: stamp))
+                    }
                 }
             }
             try FileManager.default.createDirectory(atPath: layout.bin, withIntermediateDirectories: true)
@@ -147,25 +180,50 @@ enum WindowsInstaller {
                 try put(layout.bin + "\\" + name, stamp: stamp) { try FileManager.default.copyItem(atPath: layout.lib + "\\" + name, toPath: $0) }
             }
         } catch {
+            say("could not move agterm-server into \(layout.lib): \(error)")
+            // the server and icon that ran come back from whatever program is in place
+            if serverRan, FileManager.default.fileExists(atPath: layout.server) {
+                _ = start(layout, task: logonStartBefore, test: test)
+            }
+            if iconRan, !test, FileManager.default.fileExists(atPath: tray), interactiveDesktop(),
+               let started = spawnDetached(line: "\"\(tray)\"", log: layout.state + #"\agterm-server-tray.out"#) {
+                CloseHandle(started.process)
+            }
             return fail("could not move agterm-server into \(layout.lib): \(error)")
         }
-        removeRetired(in: layout.lib)
+        if !here { removeRetired(in: layout.lib) }
         removeRetired(in: layout.bin)
         removeStaleAside()
-        say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
+        if here {
+            if !test { recordProgram(layout.lib) }
+            say("set up agterm-server from \(layout.lib) for you, and agtermctl.exe in \(layout.bin)")
+        } else {
+            say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
+        }
+        if !test { putOnPath(layout.bin, adding: ServerWindowsInstall.addsToPath(installedBefore: installedBefore), environment: environment) }
         if retiring { retireLegacyState(layout) }
         // before anything can end the install: a logon start left naming an older exe brings that server back (#759)
-        let autostart: Autostart = test ? .none : registerAutostart(layout)
-        if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
-
-        guard start(layout, task: autostart == .task, test: test) else {
-            return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
+        let autostart: Autostart = test ? .none : starts ? registerAutostart(layout) : removeServerAutostart()
+        if test || ServerWindowsInstall.startsServerNow(installedBefore: installedBefore, ranBefore: serverRan, startsAtLogon: starts) {
+            if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
+            guard start(layout, task: autostart == .task, test: test) else {
+                return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
+            }
+            say("agterm-server answers on \(socketPath(layout))")
+        } else if starts {
+            say("agterm-server is installed and stays stopped, as it was before this update; it starts at the next sign-in, "
+                + "or start it with \(layout.server) start")
+        } else {
+            say("agterm-server is installed and stopped, and does not start at sign-in"
+                + (agtermWin && startsAtLogon == nil ? ", since agterm-win serves your sessions here" : "")
+                + "; start it with \(layout.server) start, or turn on Start when I sign in in its icon")
         }
-        say("agterm-server answers on \(socketPath(layout))")
-        if !test { placeIcon(layout, shows: showsIcon) }
+        if !test {
+            placeIcon(layout, shows: showsIcon, startNow: ServerWindowsInstall.startsIconNow(shows: showsIcon, hadIcon: hadIcon, ranBefore: iconRan))
+        }
         // setting it needs an administrator, which this install is not, so it reports what a phone or Mac would meet (#758)
         if let problem = SshdShell.current(agtermSh: layout.lib + #"\agterm-sh.exe"#) { say(problem.text) }
-        if autostart == .stale { return fail("an older logon task still starts an older agterm-server; see above") }
+        if autostart == .stale { return fail("a logon start install cannot change is still there; see above") }
         if test {
             say("AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's")
             return 0
@@ -223,7 +281,7 @@ enum WindowsInstaller {
         while let found = window {
             var pid: DWORD = 0
             GetWindowThreadProcessId(found, &pid)
-            if imagePath(pid)?.lowercased() == tray.lowercased() { PostMessageW(found, UINT(WM_CLOSE), 0, 0) }
+            if let path = imagePath(pid), ServerWindowsInstall.runsImage(path, tray) { PostMessageW(found, UINT(WM_CLOSE), 0, 0) }
             window = FindWindowExW(nil, found, className, nil)
         }
         let deadline = Date().addingTimeInterval(3)
@@ -233,7 +291,7 @@ enum WindowsInstaller {
 
     /// placeIcon registers or removes the icon's logon start and, when it shows, starts it in this session if the
     /// session has a desktop to show it on: an install over ssh leaves it to the next sign-in.
-    private static func placeIcon(_ layout: ServerWindowsInstall.Layout, shows: Bool) {
+    private static func placeIcon(_ layout: ServerWindowsInstall.Layout, shows: Bool, startNow: Bool) {
         let reg = system32 + "reg.exe", tray = layout.lib + "\\" + ServerWindowsInstall.trayExecutable
         guard shows else {
             if execute(reg, ["query", ServerWindowsInstall.runKey, "/v", ServerWindowsInstall.trayRunValueName]).status == 0,
@@ -245,6 +303,10 @@ enum WindowsInstaller {
         }
         if execute(reg, ServerWindowsInstall.addTrayRunValueArguments(layout)).status == 0 {
             say("the notification-area icon starts at logon from \(ServerWindowsInstall.runKey)")
+        }
+        guard startNow else {
+            say("the icon was not running, so it shows from the next sign-in")
+            return
         }
         guard interactiveDesktop() else {
             say("this session has no desktop; the icon shows from the next sign-in")
@@ -298,10 +360,40 @@ enum WindowsInstaller {
         var more = Process32FirstW(snapshot, &entry)
         while more {
             let pid = entry.th32ProcessID
-            if pid != GetCurrentProcessId(), imagePath(pid)?.lowercased() == image.lowercased() { found.append(pid) }
+            if pid != GetCurrentProcessId(), let path = imagePath(pid), ServerWindowsInstall.runsImage(path, image), ownedByThisUser(pid) {
+                found.append(pid)
+            }
             more = Process32NextW(snapshot, &entry)
         }
         return found
+    }
+
+    /// ownedByThisUser is whether `pid` runs as this account: every user of an All users copy runs the same exes, and only
+    /// this user's server and icon are this install's to stop (an elevated one could open the others' too).
+    private static func ownedByThisUser(_ pid: DWORD) -> Bool {
+        guard let mine = thisUser else { return true }
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return false }
+        defer { CloseHandle(process) }
+        return userSid(process) == mine
+    }
+
+    private static let thisUser: [UInt8]? = userSid(GetCurrentProcess())
+
+    /// userSid is the SID of the account `process` runs as, as bytes.
+    private static func userSid(_ process: HANDLE?) -> [UInt8]? {
+        var token: HANDLE?
+        guard OpenProcessToken(process, DWORD(TOKEN_QUERY), &token), let token else { return nil }
+        defer { CloseHandle(token) }
+        var size: DWORD = 0
+        _ = GetTokenInformation(token, TokenUser, nil, 0, &size)
+        guard size > 0 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: Int(size))
+        let read = buffer.withUnsafeMutableBytes { GetTokenInformation(token, TokenUser, $0.baseAddress, size, &size) }
+        guard read else { return nil }
+        return buffer.withUnsafeBytes { raw -> [UInt8]? in
+            guard let sid = raw.loadUnaligned(as: TOKEN_USER.self).User.Sid, IsValidSid(sid) else { return nil }
+            return Array(UnsafeRawBufferPointer(start: sid, count: Int(GetLengthSid(sid))))
+        }
     }
 
     private static func imagePath(_ pid: DWORD) -> String? {
@@ -371,36 +463,124 @@ enum WindowsInstaller {
         return timer
     }
 
+    // MARK: a copy installed elsewhere (#610)
+
+    /// userLayout is the layout this user's commands work with: the copy `install --here` recorded, else `.local\lib`.
+    static func userLayout(profile: String) -> ServerWindowsInstall.Layout {
+        // a test's home is never the user's, whatever copy the user has
+        let test = ServerWindowsInstall.testHome(ProcessInfo.processInfo.environment) != nil
+        return ServerWindowsInstall.Layout(profile: profile, program: test ? nil : recordedProgram())
+    }
+
+    /// recordedProgram is the folder `install --here` recorded for this user, while it still holds the server.
+    private static func recordedProgram() -> String? {
+        ServerWindowsInstall.program(recorded: recordedProgramValue(), exists: { FileManager.default.fileExists(atPath: $0) })
+    }
+
+    /// recordedProgramValue is the folder `install --here` recorded, whether or not it is still there.
+    private static func recordedProgramValue() -> String? {
+        let query = execute(system32 + "reg.exe", ["query", ServerWindowsInstall.pathMarkerKey, "/v", ServerWindowsInstall.programValue])
+        guard query.status == 0 else { return nil }
+        return ServerWindowsInstall.registryString(query.output, name: ServerWindowsInstall.programValue)
+    }
+
+    private static func recordProgram(_ folder: String) {
+        _ = execute(system32 + "reg.exe", ["add", ServerWindowsInstall.pathMarkerKey, "/v", ServerWindowsInstall.programValue,
+                                           "/t", "REG_SZ", "/d", folder, "/f"])
+    }
+
+    private static func forgetProgram() {
+        _ = execute(system32 + "reg.exe", ["delete", ServerWindowsInstall.pathMarkerKey, "/v", ServerWindowsInstall.programValue, "/f"])
+    }
+
+    // MARK: agtermctl on Path (#610)
+
+    /// putOnPath adds `bin` to the user's Path, so an ssh login and a new shell find agtermctl, unless agterm-win is installed
+    /// for this user: its agtermctl, from the same release, keeps the Path (the owner's rule of 2026-12-21). It then names an
+    /// agtermctl that comes first in Path anyway.
+    private static func putOnPath(_ bin: String, adding: Bool, environment: [String: String]) {
+        if !adding {
+            if !UserPath.entries().contains(where: { ServerWindowsInstall.windowsPath($0).caseInsensitiveCompare(bin) == .orderedSame }) {
+                say("\(bin) is not on your Path, and an update leaves your Path as it is; add it yourself to run agtermctl by name")
+            }
+        } else if let agtermWin = ServerWindowsInstall.agtermWinCopies(environment).first(where: { FileManager.default.fileExists(atPath: $0) }) {
+            say("agterm-win is installed for you, so its agtermctl (\(agtermWin)) stays the one on your Path; this server's is \(bin)\\agtermctl.exe")
+            return
+        } else {
+            addToPath(bin)
+        }
+        if let other = ServerWindowsInstall.shadowing(entries: UserPath.entries(), bin: bin,
+                                                      exists: { GetFileAttributesW(Array($0.utf16) + [0]) != DWORD.max }) {
+            say("\(other) comes first in Path, so an ssh login and a new shell run it, not \(bin)'s agtermctl; "
+                + "if that install is older, remove it or move \(bin) ahead of it")
+        }
+    }
+
+    private static func addToPath(_ bin: String) {
+        switch UserPath.add(bin) {
+        case .changed:
+            _ = execute(system32 + "reg.exe", ["add", ServerWindowsInstall.pathMarkerKey, "/v", ServerWindowsInstall.pathMarkerValue,
+                                               "/t", "REG_SZ", "/d", bin, "/f"])
+            say("added \(bin) to your Path: an ssh login and a new shell find agtermctl")
+        case .unchanged: break
+        case .failed(let reason): say("could not add \(bin) to your Path (\(reason)); add it yourself to run agtermctl by name")
+        }
+    }
+
+    /// takeOffPath removes `bin` from the user's Path only when install added it, as its marker says.
+    private static func takeOffPath(_ bin: String) {
+        let reg = system32 + "reg.exe"
+        guard execute(reg, ["query", ServerWindowsInstall.pathMarkerKey, "/v", ServerWindowsInstall.pathMarkerValue]).status == 0 else { return }
+        switch UserPath.remove(bin) {
+        case .failed(let reason):
+            say("could not remove \(bin) from your Path (\(reason)); remove it yourself")
+            return
+        case .changed: say("removed \(bin) from your Path")
+        case .unchanged: break
+        }
+        _ = execute(reg, ["delete", ServerWindowsInstall.pathMarkerKey, "/v", ServerWindowsInstall.pathMarkerValue, "/f"])
+    }
+
     // MARK: uninstall
 
     /// uninstall runs `Uninstall`: each step says what it does, for the installer's page and its log.
     static func uninstall(_ command: Uninstall, executableDirectory: String) -> Int32 {
         let environment = ProcessInfo.processInfo.environment
         guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
-        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let layout = userLayout(profile: profile)
         let test = ServerWindowsInstall.testHome(environment) != nil
+        // a copy for all users or a package manager's is theirs to remove: this user's part goes, its files stay (#610)
+        let shared = layout != ServerWindowsInstall.Layout(profile: profile)
+        let here = command.here || shared
         stopIcon(layout.lib + "\\" + ServerWindowsInstall.trayExecutable)
         if !processes(image: layout.server).isEmpty { say("stopping agterm-server") }
         stopServer(layout, task: !test)
-        if !test { removeAutostart() }
+        if !test {
+            removeAutostart()
+            takeOffPath(layout.bin)
+            forgetProgram()
+        }
         var busy: [String] = []
-        if command.here {
-            say("kept the program files (--here)")
+        // what cannot be deleted while it runs is renamed into this folder, and a cmd removes it once it has exited
+        let aside = (NSTemporaryDirectory() as NSString).appendingPathComponent("agterm-server-uninstall-\(GetCurrentProcessId())")
+        removeStaleAside(keeping: aside)
+        // .local\bin's files are this user's copies wherever the program lives, so --here removes them too (#610)
+        if here {
+            say(shared ? "kept the program files in \(layout.lib), which their installer removes" : "kept the program files (--here)")
         } else {
-            // a running exe and the dlls it loaded cannot be deleted, but they can be renamed: this process's own move
-            // aside, out of the folder, and a cmd removes them once it has exited
-            let aside = (NSTemporaryDirectory() as NSString).appendingPathComponent("agterm-server-uninstall-\(GetCurrentProcessId())")
-            removeStaleAside(keeping: aside)
+            // a running exe and the dlls it loaded, this process's own among them, move aside out of the folder
             busy += removeFolder(layout.lib, aside: aside)
-            // agtermctl and its runtime in bin are held by whatever runs them (a phone's login, a script polling the
-            // server): they move aside the same way
-            for name in ServerWindowsInstall.binFiles {
-                let path = layout.bin + "\\" + name
-                guard FileManager.default.fileExists(atPath: path) else { continue }
-                if (try? FileManager.default.removeItem(atPath: path)) == nil, !moveAside(path, into: aside) { busy.append(path) }
-            }
-            if FileManager.default.fileExists(atPath: aside) { removeAsideLater(aside) }
-            if busy.isEmpty { say("removed \(layout.lib) and agterm-server's files in \(layout.bin)") }
+        }
+        // agtermctl and its runtime in bin are held by whatever runs them (a phone's login, a script polling the
+        // server): they move aside the same way
+        for name in ServerWindowsInstall.binFiles {
+            let path = layout.bin + "\\" + name
+            guard FileManager.default.fileExists(atPath: path) else { continue }
+            if (try? FileManager.default.removeItem(atPath: path)) == nil, !moveAside(path, into: aside) { busy.append(path) }
+        }
+        if FileManager.default.fileExists(atPath: aside) { removeAsideLater(aside) }
+        if busy.isEmpty {
+            say(here ? "removed agterm-server's files in \(layout.bin)" : "removed \(layout.lib) and agterm-server's files in \(layout.bin)")
         }
         say("kept the state directory \(layout.state): the sessions' programs keep running, and a new install takes them back")
         say("kept the phones in \(HostIdentity.current().defaultKeysFile.path)")
@@ -444,7 +624,7 @@ enum WindowsInstaller {
         guard ServerWindowsInstall.testHome(environment) == nil else {
             return fail("AGTERM_SERVER_HOME is a test home: it has no logon start")
         }
-        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let layout = userLayout(profile: profile)
         guard on else {
             removeAutostart(icon: false)
             say("agterm-server no longer starts when you sign in")
@@ -460,6 +640,41 @@ enum WindowsInstaller {
         case .none:
             return fail("could not register a logon task or a Run value")
         }
+    }
+
+    /// hasLogonStart is whether this account's server starts at logon now: its own task, the shared one an install before
+    /// #759 left when it runs as this account (an update then moves it to this account's own), or the Run value.
+    private static func hasLogonStart() -> Bool {
+        let me = account
+        for name in [ServerWindowsInstall.taskName(account: me.name), ServerWindowsInstall.sharedTaskName] {
+            let task = execute(system32 + "schtasks.exe", ["/Query", "/TN", name, "/XML"])
+            if task.status == 0, ServerWindowsInstall.taskRunsAs(account: me.name, sid: me.sid, xml: task.output) { return true }
+        }
+        return execute(system32 + "reg.exe", ["query", ServerWindowsInstall.runKey, "/v", ServerWindowsInstall.runValueName]).status == 0
+    }
+
+    /// removeServerAutostart takes away the server's own logon starts, its task and its Run value, for `--no-autostart`;
+    /// the icon's Run value is `--icon`'s.
+    private static func removeServerAutostart() -> Autostart {
+        let schtasks = system32 + "schtasks.exe", me = account
+        for name in [ServerWindowsInstall.taskName(account: me.name), ServerWindowsInstall.sharedTaskName] {
+            let existing = execute(schtasks, ["/Query", "/TN", name, "/XML"])
+            guard existing.status == 0, ServerWindowsInstall.taskRunsAs(account: me.name, sid: me.sid, xml: existing.output) else { continue }
+            guard execute(schtasks, ["/Delete", "/F", "/TN", name]).status == 0 else {
+                say(staleTask(name))
+                return .stale
+            }
+            say("removed the logon task \(name)")
+        }
+        let reg = system32 + "reg.exe"
+        if execute(reg, ["query", ServerWindowsInstall.runKey, "/v", ServerWindowsInstall.runValueName]).status == 0 {
+            guard execute(reg, ServerWindowsInstall.deleteRunValueArguments).status == 0 else {
+                say("could not remove the Run value \(ServerWindowsInstall.runValueName), which still starts agterm-server at sign-in")
+                return .stale
+            }
+            say("removed the Run value \(ServerWindowsInstall.runValueName)")
+        }
+        return .none
     }
 
     /// removeAutostart deletes this account's logon task, the shared one an install before #759 left when it runs as this
@@ -526,7 +741,7 @@ enum WindowsInstaller {
     static func startInstalled() -> Int32 {
         let environment = ProcessInfo.processInfo.environment
         guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
-        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let layout = userLayout(profile: profile)
         guard FileManager.default.fileExists(atPath: layout.server) else { return fail("agterm-server is not installed in \(layout.lib)") }
         if !processes(image: layout.server).isEmpty, execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 {
             say("agterm-server already answers on \(socketPath(layout))")
@@ -728,6 +943,56 @@ enum WindowsInstaller {
     private static func fail(_ reason: String) -> Int32 {
         say("install-server: \(reason)")
         return 1
+    }
+}
+/// UserPath edits `HKCU\\Environment\\Path` as agterm-win's installer does for its own folder: the value keeps its type
+/// (REG_EXPAND_SZ unless it was a plain string) and its `%VAR%` entries, and running programs hear of the change.
+enum UserPath {
+    enum Change: Equatable { case changed, unchanged, failed(String) }
+
+    // computed: HKEY is a pointer, which Swift 6 does not allow in a stored static
+    private static var current: HKEY? { HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0001))) }  // HKEY_CURRENT_USER
+    private static var machine: HKEY? { HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0002))) }  // HKEY_LOCAL_MACHINE
+
+    /// add appends `folder` when it is missing.
+    static func add(_ folder: String) -> Change { edit { ServerWindowsInstall.userPath($0, adding: folder) } }
+
+    /// remove drops every spelling of `folder`.
+    static func remove(_ folder: String) -> Change { edit { ServerWindowsInstall.userPath($0, removing: folder) } }
+
+    /// entries is the Path a new process gets: the machine's, then this user's, each entry's `%VAR%` expanded.
+    static func entries() -> [String] {
+        [(machine, #"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"#), (current, "Environment")].flatMap { root, key -> [String] in
+            read(root, key, expand: true)?.value.split(separator: ";").map(String.init) ?? []
+        }
+    }
+
+    private static func edit(_ change: (String) -> String?) -> Change {
+        let found = read(current, "Environment", expand: false)
+        guard let updated = change(found?.value ?? "") else { return .unchanged }
+        let type = found?.type == DWORD(REG_SZ) ? DWORD(REG_SZ) : DWORD(REG_EXPAND_SZ)
+        let value = Array(updated.utf16) + [0]
+        let status = value.withUnsafeBytes {
+            RegSetKeyValueW(current, Array("Environment".utf16) + [0], Array("Path".utf16) + [0], type, $0.baseAddress, DWORD($0.count))
+        }
+        guard status == 0 else { return .failed("error \(status)") }
+        var result: DWORD_PTR = 0
+        _ = Array("Environment".utf16 + [0]).withUnsafeBufferPointer {
+            SendMessageTimeoutW(HWND(bitPattern: 0xFFFF), UINT(WM_SETTINGCHANGE), 0, LPARAM(Int(bitPattern: $0.baseAddress)),
+                                UINT(SMTO_ABORTIFHUNG), 2000, &result)
+        }
+        return .changed
+    }
+
+    /// read is `key`'s Path and its type, nil when there is none; unexpanded unless `expand`.
+    private static func read(_ root: HKEY?, _ key: String, expand: Bool) -> (value: String, type: DWORD)? {
+        var units = [UInt16](repeating: 0, count: 32_768)
+        var size = DWORD(units.count * 2)
+        var type: DWORD = 0
+        // RRF_RT_REG_SZ alone takes a REG_EXPAND_SZ and expands it; asking for the type itself needs RRF_NOEXPAND
+        let flags = expand ? DWORD(RRF_RT_REG_SZ) : DWORD(RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND)
+        guard RegGetValueW(root, Array(key.utf16) + [0], Array("Path".utf16) + [0], flags, &type, &units, &size) == 0 else { return nil }
+        return (String(decoding: units.prefix { $0 != 0 }, as: UTF16.self), type)
     }
 }
 #endif

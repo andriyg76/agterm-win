@@ -10,6 +10,14 @@
   keeps shell integration, splits, duplicates and restores as zsh. Edit Profiles… opens the server's
   `profiles.properties` in your editor (`$VISUAL`, `$EDITOR`, else nano, vim or vi) to add or hide a profile; the file
   exists only once you edit it. Update the server to see them.
+- **agterm-server for Windows has an installer** (#610). `agterm-server-win-VERSION-x64-setup.exe` (and arm64) installs
+  it **just for you**, in your profile with no administrator, or **for all users** in Program Files, where every other
+  user turns it on from the Start menu. It asks whether it starts when you sign in, which starts off when agterm for
+  Windows is installed for you (only one of the two can serve your sessions), and whether its icon shows. For all users
+  it can also install the OpenSSH Server and make agterm the shell of every ssh login, which phones need; uninstalling
+  puts the previous shell back. Updates keep your choices, and uninstalling keeps your sessions, state and paired
+  phones. `scoop install agterm/agterm-server-win` installs it too, and `agterm-server autostart --on|--off` turns the
+  sign-in start on or off. [Install agterm-server on a Windows PC](https://agterm-win.gushuley.com/docs#server-windows-install).
 
 ## Fixes
 
