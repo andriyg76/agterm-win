@@ -75,17 +75,28 @@ public enum UnixSocket {
     }
 
     public static func connected(path: String) -> Int32? {
-        guard var addr = address(for: path) else { return nil }
+        try? connecting(path: path).get()
+    }
+
+    /// connecting is `connected` keeping why it failed: the WSA error of `socket` or `connect`.
+    public static func connecting(path: String) -> Result<Int32, ConnectFailure> {
+        guard var addr = address(for: path) else { return .failure(ConnectFailure(code: nil)) }
         let fd = streamSocket()
-        guard fd >= 0 else { return nil }
+        guard fd >= 0 else { return .failure(ConnectFailure(code: started ? WSAGetLastError() : nil)) }
         let result = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         guard result == 0 else {
+            let code = WSAGetLastError()
             closeSocket(fd)
-            return nil
+            return .failure(ConnectFailure(code: code))
         }
-        return fd
+        return .success(fd)
+    }
+
+    /// ConnectFailure is a failed connect's WSA error; nil when no socket call ran (a path too long, no Winsock).
+    public struct ConnectFailure: Error, Equatable {
+        public let code: Int32?
     }
 
     public static func closeSocket(_ fd: Int32) {

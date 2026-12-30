@@ -21,11 +21,25 @@ struct LaunchProfileTests {
         #expect(LaunchProfiles.serverDistributions(["docker-desktop", "Ubuntu", "Debian"]) == ["Ubuntu", "Debian"])
     }
 
-    @Test func wslListIsUTF16WithCRLFLines() {
+    @Test func wslListIsUTF16OrWithWSLUTF8UTF8() {
         var data = Data([0xFF, 0xFE])
         for unit in "Ubuntu\r\nDebian-12\r\n\r\n".utf16 { data.append(contentsOf: [UInt8(unit & 0xFF), UInt8(unit >> 8)]) }
         #expect(LaunchProfiles.distributions(fromWSLList: data) == ["Ubuntu", "Debian-12"])
+        #expect(LaunchProfiles.distributions(fromWSLList: data.dropFirst(2)) == ["Ubuntu", "Debian-12"])
+        #expect(LaunchProfiles.distributions(fromWSLList: Data("Ubuntu\r\nDebian-12\r\n".utf8)) == ["Ubuntu", "Debian-12"])
+        #expect(LaunchProfiles.distributions(fromWSLList: Data("Убунту\n".utf8)) == ["Убунту"])
         #expect(LaunchProfiles.distributions(fromWSLList: Data()).isEmpty)
+    }
+
+    @Test func remotesConfSeededFromAMisreadUTF8ListIsRepairedOnlyWhileUnchanged() throws {
+        let listing = Data("Ubuntu\r\ndocker-desktop\r\n".utf8)
+        let units = stride(from: 0, to: listing.count, by: 2).map { UInt16(listing[$0]) | UInt16(listing[$0 + 1]) << 8 }
+        let misread = String(decoding: units, as: UTF16.self).split(whereSeparator: \.isNewline).map(String.init)
+        let seeded = RemotesConf.template(misread.map { RemotesConf.Record(name: $0, kind: .wsl, target: $0) })
+        let repaired = try #require(LaunchProfiles.repairedRemotesConf(seeded, wslList: listing))
+        #expect(repaired == RemotesConf.template([RemotesConf.Record(name: "Ubuntu", kind: .wsl, target: "Ubuntu")]))
+        #expect(LaunchProfiles.repairedRemotesConf(seeded + "\n[work]\n", wslList: listing) == nil)
+        #expect(LaunchProfiles.repairedRemotesConf(repaired, wslList: listing) == nil)
     }
 
     @Test func profilesAreNamedIgnoringCase() {

@@ -9,13 +9,15 @@ public enum NoticeBar {
     }
 
     public enum Severity: String, Sendable {
-        case info, progress, error
+        /// warning is a stop the user chose, such as a cancelled login: amber, not an error's red.
+        case info, progress, warning, error
 
         var rank: Int {
             switch self {
             case .info: 0
             case .progress: 1
-            case .error: 2
+            case .warning: 2
+            case .error: 3
             }
         }
 
@@ -24,6 +26,7 @@ public enum NoticeBar {
             switch self {
             case .info: 0xE946
             case .progress: 0xE895
+            case .warning: 0xE7BA
             case .error: 0xE783
             }
         }
@@ -202,8 +205,13 @@ public enum NoticeBar {
 
     public static func colors(_ palette: ChromePalette, theme: TerminalTheme?, severity: Severity) -> Colors {
         let dark = palette.isDark
-        let accent = severity == .error ? errorColor(theme, dark: dark) : palette.chromeAccent
-        let background = ChromePalette.mix(palette.palBg, accent, severity == .error ? (dark ? 0.18 : 0.10) : (dark ? 0.07 : 0.05))
+        let accent = switch severity {
+        case .error: errorColor(theme, dark: dark)
+        case .warning: warningColor(theme, dark: dark)
+        case .info, .progress: palette.chromeAccent
+        }
+        let loud = severity == .error || severity == .warning
+        let background = ChromePalette.mix(palette.palBg, accent, loud ? (dark ? 0.18 : 0.10) : (dark ? 0.07 : 0.05))
         let text = palette.chromeText
         return Colors(background: background, text: text, dim: palette.chromeDim, border: palette.chromeBorder, accent: accent,
                       button: ChromePalette.mix(background, text, 0.10), buttonHover: ChromePalette.mix(background, text, 0.18),
@@ -211,8 +219,13 @@ public enum NoticeBar {
     }
 
     /// errorColor is the theme's red, else one that reads on the bar.
-    private static func errorColor(_ theme: TerminalTheme?, dark: Bool) -> UInt32 {
+    public static func errorColor(_ theme: TerminalTheme?, dark: Bool) -> UInt32 {
         theme?.palette[dark ? 9 : 1] ?? theme?.palette[1] ?? (dark ? 0xF14C4C : 0xC42B1C)
+    }
+
+    /// warningColor is the theme's yellow, else an amber that reads on the bar.
+    public static func warningColor(_ theme: TerminalTheme?, dark: Bool) -> UInt32 {
+        theme?.palette[dark ? 11 : 3] ?? theme?.palette[3] ?? (dark ? 0xE0A526 : 0x9D5D00)
     }
 
     static func scaled(_ value: Int32, _ dpi: UInt32) -> Int32 {

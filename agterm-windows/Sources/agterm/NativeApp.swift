@@ -798,8 +798,9 @@ enum NativeApp {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     detectedProfiles = LaunchProfiles.available(wslDistributions: distributions, powerShell7: powerShell7, gitBash: gitBash)
+                    // first, so a `remote:` profile resolves against the seeded or repaired file
+                    seedRemoteCommands(LaunchProfiles.serverDistributions(distributions), wslList: listing)
                     applyProfileFile()
-                    seedRemoteCommands(LaunchProfiles.serverDistributions(distributions))
                     done()
                 }
             }
@@ -822,11 +823,23 @@ enum NativeApp {
     }()
 
     /// seedRemoteCommands writes `remotes.conf` with a `wsl` record per WSL distribution when the file does not exist;
-    /// an existing file is the user's and is never rewritten.
-    static func seedRemoteCommands(_ distributions: [String]) {
+    /// an existing file is the user's and is never rewritten, but for the one a build before 0.50.0 seeded with
+    /// misread names from `wslList`, still unchanged, which gets the names it should have had.
+    static func seedRemoteCommands(_ distributions: [String], wslList: Data = Data()) {
         let configDirectory = Keys.configDirectory
         let url = RemoteCommands.path(configDirectory: configDirectory)
-        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  let repaired = LaunchProfiles.repairedRemotesConf(text, wslList: wslList) else { return }
+            do {
+                try Data(repaired.utf8).write(to: url, options: .atomic)
+                log("native shell: rewrote \(url.path), seeded with misread WSL distribution names")
+            } catch {
+                log(.error, "native shell: could not rewrite \(url.path): \(error)")
+            }
+            for shell in shells { shell.rebuild() }
+            return
+        }
         let text = RemotesConf.template(distributions.map { RemotesConf.Record(name: $0, kind: .wsl, target: $0) })
         do {
             try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
