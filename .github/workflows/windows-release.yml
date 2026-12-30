@@ -247,8 +247,11 @@ jobs:
   #               </zip-file>
   #   installers: <zip-file><pe-file-set>
   #                 <include path="agterm-win-*-setup.exe" min-matches="2" max-matches="2"/>
+  #                 <include path="agterm-server-win-*-setup.exe" min-matches="0" max-matches="2"/>
   #                 <for-each><authenticode-sign/></for-each>
   #               </pe-file-set></zip-file>
+  # agterm-server-win's installers (#610) are built here from the server zips, so the exes inside are signed as far as
+  # `stages` lists them (agterm-server-tray.exe included, which fix/050-remote-login adds).
   package:
     needs: [version, server-windows, build]
     runs-on: windows-2022
@@ -345,6 +348,13 @@ jobs:
             # the Store signs the package, not the exes in it, so it too is built from the signed stage
             ./scripts/msix.ps1 -Version $env:VERSION -Arch $arch -Stage "$stages/stage-$arch"
           }
+      # agterm-server-win (#610): from the zips the release ships, signed when SignPath signed them
+      - name: agterm-server-win installers
+        run: |
+          foreach ($arch in @{ x64 = 'x86_64'; arm64 = 'aarch64' }.GetEnumerator()) {
+            ./scripts/server-setup.ps1 -Zip "build/server-release/agterm-server-$env:VERSION-agw-windows-$($arch.Value).zip" `
+              -Version $env:VERSION -Arch $arch.Key -Output build/release
+          }
       # the Store signs it, so it is an artifact for Partner Center rather than a release asset
       - uses: actions/upload-artifact@v7
         with:
@@ -360,7 +370,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: installers-unsigned
-          path: agterm-windows/build/release/agterm-win-*-setup.exe
+          path: |
+            agterm-windows/build/release/agterm-win-*-setup.exe
+            agterm-windows/build/release/agterm-server-win-*-setup.exe
           if-no-files-found: error
       - if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v3
@@ -379,9 +391,13 @@ jobs:
         run: |
           $signed = (Test-Path build/stages-signed) -and (Test-Path build/installers-signed)
           foreach ($arch in 'x64', 'arm64') {
-            $setup = Get-Item "$(if ($signed) { 'build/installers-signed' } else { 'build/release' })/agterm-win-$env:VERSION-$arch-setup.exe"
+            $from = if ($signed) { 'build/installers-signed' } else { 'build/release' }
             New-Item -ItemType Directory "build/publish/$arch" | Out-Null
-            Copy-Item $setup.FullName "build/publish/$arch"
+            foreach ($name in "agterm-win-$env:VERSION-$arch-setup.exe", "agterm-server-win-$env:VERSION-$arch-setup.exe") {
+              # an artifact configuration without the file's include returns it unsigned
+              if ($signed -and (Get-AuthenticodeSignature "$from/$name").Status -ne 'Valid') { throw "SignPath did not sign $name" }
+              Copy-Item (Get-Item "$from/$name").FullName "build/publish/$arch"
+            }
             if ($signed) { New-Item "build/publish/$arch/signed" | Out-Null }
           }
       - uses: actions/upload-artifact@v7
@@ -451,6 +467,7 @@ jobs:
         with:
           subject-path: |
             publish/**/agterm-win-*-setup.exe
+            publish/**/agterm-server-win-*-setup.exe
             publish/**/agterm-win-*-portable.zip
             publish/server/agterm-server-*
       - name: Publish GitHub release
@@ -474,6 +491,7 @@ jobs:
           $agterm = Get-Content agterm-windows/AGTERM_VERSION -TotalCount 1
           $signed = @(Get-ChildItem publish -Recurse -Filter signed).Count -eq 2
           $packages = @(Get-ChildItem publish -Recurse -Filter "agterm-win-$env:VERSION-*-setup.exe") +
+                      @(Get-ChildItem publish -Recurse -Filter "agterm-server-win-$env:VERSION-*-setup.exe") +
                       @(Get-ChildItem publish -Recurse -Filter "agterm-win-$env:VERSION-*-portable.zip")
           $assets = foreach ($package in $packages) {
             $hash = (Get-FileHash -Algorithm SHA256 $package.FullName).Hash.ToLowerInvariant()
@@ -481,7 +499,7 @@ jobs:
             $package.FullName
             "$($package.FullName).sha256"
           }
-          if ($assets.Count -ne 8) { throw "expected the x64 and arm64 installers and portable zips, got $($assets -join ', ')" }
+          if ($assets.Count -ne 12) { throw "expected the x64 and arm64 installers, server installers and portable zips, got $($assets -join ', ')" }
           $server = @(Get-ChildItem publish/server -Filter "agterm-server-$env:VERSION-agw-linux-*.tar.gz") + @(Get-Item publish/server/agterm-server.sha256)
           if ($server.Count -ne 3) { throw "expected the aarch64 and x86_64 agterm-server tarballs and agterm-server.sha256, got $($server.Name -join ', ')" }
           # the installers download <VERSION>-agw's tarballs from v<VERSION> (ServerInstall.releaseTag), so they must be this release's

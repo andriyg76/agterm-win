@@ -176,6 +176,30 @@ jobs:
         env:
           SERVER_VERSION: ${{ needs.server.outputs.version }}
         run: ./scripts/package-server.ps1 -Arch ${{ matrix.arch }} -Version $env:SERVER_VERSION -Output "$env:RUNNER_TEMP\ci-server"
+      # agterm-server-win's own installer (#610), from the zip just packed, so a broken script fails here and not in a release
+      - name: agterm-server-win installer
+        run: |
+          $version = (Get-Content VERSION -TotalCount 1).Trim()
+          $zip = Get-Item "$env:RUNNER_TEMP/ci-server/agterm-server-*-windows-*.zip"
+          ./scripts/server-setup.ps1 -Zip $zip.FullName -Version $version -Arch ${{ matrix.arch }} -Output "$env:RUNNER_TEMP\ci-server-setup"
+      # a silent install and uninstall under the runner's own account, which nothing else uses (#610)
+      - name: agterm-server-win installer, installed and removed
+        timeout-minutes: 15
+        run: |
+          $setup = Get-Item "$env:RUNNER_TEMP/ci-server-setup/agterm-server-win-*-setup.exe"
+          ./scripts/test-server-setup.ps1 -Setup $setup.FullName -Log "$env:RUNNER_TEMP\ci-server-setup-test"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-server-setup-test-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ci-server-setup-test
+          if-no-files-found: ignore
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-server-setup-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ci-server-setup/agterm-server-win-*-setup.exe*
+          if-no-files-found: error
       - uses: actions/download-artifact@v7
         with:
           name: server
