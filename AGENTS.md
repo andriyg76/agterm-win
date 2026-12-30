@@ -101,6 +101,16 @@ the step moves to a new, higher ID (as the agents step moved from 1 to 2 in 0.49
 profile, new or updating. An ID is never reused for another step. A screen offers only what is not on yet, and passes
 without a screen when nothing is left.
 
+# Privacy policy and release notes
+
+`agterm-windows/PRIVACY.md` describes what the code does, and the Store listing links to it. A PR that adds or changes a
+network connection, what leaves the computer, or a file or registry key agterm-win writes updates PRIVACY.md in the
+same PR. Every release's notes are written with PRIVACY.md open: the release PR checks it against what the release
+changed, and updates it there or says it needs nothing.
+
+The notes end with a `## Store` section, the Microsoft Store "What's new" entry in English, followed by a
+`## Store uk-UA` section with the same entry in Ukrainian. Each fits Partner Center's 1500 characters.
+
 # Before a PR enters CI
 
 A PR is opened, and so enters CI, only once every feature in it has:
