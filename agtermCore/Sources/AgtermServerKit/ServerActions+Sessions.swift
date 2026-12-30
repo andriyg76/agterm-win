@@ -10,6 +10,11 @@ extension ServerActions {
     }
 
     public func createSession(_ options: ControlSessionCreateOptions, tint: SidebarTint?) -> ControlResponse {
+        createSession(options, tint: tint, launch: creation(options))
+    }
+
+    func createSession(_ options: ControlSessionCreateOptions, tint: SidebarTint?,
+                       launch creation: (command: String?, profile: String?)) -> ControlResponse {
         if let refusal = windowRefusal(options.window) { return refusal }
         let destination: (workspace: UUID, index: Int?)
         switch sessionDestination(options) {
@@ -17,7 +22,6 @@ extension ServerActions {
         case .failure(let refusal): return refusal.response
         }
         let cwd = options.cwd ?? panes.homeDirectory
-        let creation = creation(options)
         guard let session = store.addSession(toWorkspace: destination.workspace, cwd: cwd, command: creation.command,
                                              name: options.name, wait: options.wait == true, at: destination.index, select: false,
                                              tint: tint, recordsHistory: false) else {
@@ -34,12 +38,15 @@ extension ServerActions {
     }
 
     /// duplicateSession starts a plain shell right after the target in its workspace, in its focused directory,
-    /// copying nothing else.
+    /// copying nothing else but the shell a listed shell profile started (Zsh under a bash account), even once the
+    /// profiles file hides or changes that profile.
     public func duplicateSession(_ target: String?, window: String?) -> ControlResponse {
         withSession(target, window: window) { session in
-            createSession(ControlSessionCreateOptions(window: nil, cwd: session.focusedCwd, workspace: nil, workspaceName: nil,
+            let options = ControlSessionCreateOptions(window: nil, cwd: session.focusedCwd, workspace: nil, workspaceName: nil,
                                                       createWorkspace: nil, command: nil, wait: nil, name: nil,
-                                                      after: session.id.uuidString, before: nil, noSelect: true))
+                                                      after: session.id.uuidString, before: nil, noSelect: true)
+            return createSession(options, tint: nil,
+                                 launch: sessionShell(session) != nil ? (nil, session.launchProfile) : creation(options))
         }
     }
 

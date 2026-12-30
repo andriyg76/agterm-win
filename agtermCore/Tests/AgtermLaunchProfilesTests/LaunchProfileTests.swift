@@ -4,6 +4,14 @@ import Testing
 import agtermCore
 
 struct LaunchProfileTests {
+    @Test func unixShellsAreTheExistingBashZshFishOncePerProgram() {
+        let etcShells = "# /etc/shells\n/bin/sh\n/bin/bash\n/usr/bin/bash\n/bin/dash\n/usr/bin/zsh\n/bin/zsh\n/usr/bin/fish\n"
+        let exists: Set = ["/bin/sh", "/bin/bash", "/usr/bin/bash", "/bin/dash", "/usr/bin/zsh", "/bin/zsh"]
+        let merged = { (path: String) in path.replacingOccurrences(of: "/usr/bin/", with: "/bin/") }
+        let profiles = LaunchProfiles.unixShells(etcShells: etcShells, account: "/usr/bin/zsh", fileExists: exists.contains, resolve: merged)
+        #expect(profiles == [LaunchProfile(name: "Bash", commandLine: "/bin/bash -l"), LaunchProfile(name: "Zsh", commandLine: "/usr/bin/zsh -l")])
+    }
+
     @Test func windowsShellsComeFirstThenEachDistribution() {
         let profiles = LaunchProfiles.available(wslDistributions: ["Ubuntu", "Debian"], powerShell7: #"C:\Program Files\PowerShell\7\pwsh.exe"#)
         #expect(profiles.map(\.name) == ["Windows PowerShell", "PowerShell 7", "Command Prompt", "WSL Ubuntu", "WSL Debian"])

@@ -68,6 +68,7 @@ public final class ServerActions: ControlActions {
         }
         wireAskOwners()
         wireHeldQuestions(phonePush)
+        panes.profileShell = { [weak self] session in MainActor.assumeIsolated { self?.sessionShell(session) } }
         streams.catalogVersions = catalogVersions
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
@@ -138,15 +139,15 @@ public final class ServerActions: ControlActions {
     /// tree is the catalog's tree with each pane's foreground program read through its shell's pid, from one scan.
     func tree() -> ControlTree {
         let shells = panes.daemonShells() ?? [:]
-        return store.controlTree(paneForeground: { self.foreground(of: $0.paneIdentity, shells: shells) },
+        return store.controlTree(paneForeground: { self.foreground(of: $0.paneIdentity, in: $0, shells: shells) },
                                  splitPaneForeground: { session in
-                                     session.hasSplit ? session.splitPaneIdentity.flatMap { self.foreground(of: $0, shells: shells) } : nil
+                                     session.hasSplit ? session.splitPaneIdentity.flatMap { self.foreground(of: $0, in: session, shells: shells) } : nil
                                  }, app: identity)
     }
 
-    private func foreground(of identity: UUID, shells: [String: Int32]) -> CommandRestore.PaneForeground? {
+    private func foreground(of identity: UUID, in session: Session, shells: [String: Int32]) -> CommandRestore.PaneForeground? {
         guard let leader = shells[panes.zmxName(for: identity)], let argv = foregroundArgv(leader) else { return nil }
-        return CommandRestore.paneForeground(argv: argv, extra: (panes.shellPath as NSString).lastPathComponent)
+        return CommandRestore.paneForeground(argv: argv, extra: panes.shellName(of: session))
     }
 
     public func readEvents(_ options: ControlEventReadOptions) -> ControlResponse {

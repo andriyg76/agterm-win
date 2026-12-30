@@ -969,3 +969,25 @@ $shellCases["settings-web-pages"] = {
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.webPageProfile -eq "separate" } 10)) { $failures += "choosing separate did not read back" }
     $failures
 }
+
+# settings-wsl-agents (#890): Settings ▸ System's switch for agents in local WSL sessions starts off, and a kept change
+# reaches native.json
+$settingsIds["wslAgentTarget"] = 207
+$shellCases["settings-wsl-agents"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $settings = Open-Settings $Shell $window "system"
+    if (-not $settings) { return @("Settings did not open") }
+    $failures = @()
+    $box = Get-Control $settings "wslAgentTarget"
+    if (-not [AgtermWin32]::IsWindowVisible($box)) { return @("the System tab shows no switch for agents in WSL sessions") }
+    if ([AgtermSettings]::SendMessageW($box, 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero) -ne 0) { $failures += "the switch starts on" }  # BM_GETCHECK
+    Save-Snapshot $Shell "settings-wsl-agents-off" $settings
+    Set-Check $settings "wslAgentTarget" $true
+    Save-Snapshot $Shell "settings-wsl-agents-on" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + "Settings did not close" }
+    $saved = Wait-Until { $t = Get-Content (Join-Path $Shell.State "native.json") -Raw -ErrorAction SilentlyContinue; if ($t -match '"wslAgentTarget"\s*:\s*true') { $t } } 10
+    if (-not $saved) { $failures += "native.json has no wslAgentTarget true after OK" }
+    $failures
+}

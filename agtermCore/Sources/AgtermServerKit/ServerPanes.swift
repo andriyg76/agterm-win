@@ -40,6 +40,12 @@ final class ServerPanes {
     private var startedAt: [UUID: Date] = [:]
     /// scratches are the identities this run started under a scratch daemon name, which `end` kills by that name.
     private var scratches: Set<UUID> = []
+    /// profileShell is the integrated shell a session's launch profile starts in place of the account's (a Linux
+    /// server's Zsh profile under a bash account), for every pane of it, its restarts and replays included.
+    var profileShell: (Session) -> ServerShell? = { _ in nil }
+
+    /// shellName is the program name of `session`'s shell, which a capture or replay tells apart from a program it runs.
+    func shellName(of session: Session) -> String { ((profileShell(session)?.path ?? shellPath) as NSString).lastPathComponent }
     /// configStateDirectory is the `AGTERM_STATE_DIR` the server was started with, which moves its config as on a Mac.
     private let configStateDirectory: String?
 
@@ -51,8 +57,9 @@ final class ServerPanes {
         shell = ServerShell.named(shellPath)
         self.catalogID = catalogID
         self.programVersion = programVersion
+        // AGTERMCTL too: an agterm-win WSL pane names its own Windows client there, which this server's hooks cannot use
         baseEnvironment = environment.filter { key, _ in
-            !["AGTERM_", "ZMX_", "GHOSTTY_"].contains { key.hasPrefix($0) } && key != "TERMINFO"
+            !["AGTERM_", "ZMX_", "GHOSTTY_"].contains { key.hasPrefix($0) } && key != "TERMINFO" && key != "AGTERMCTL"
         }
         configStateDirectory = environment["AGTERM_STATE_DIR"]
     }
@@ -107,7 +114,7 @@ final class ServerPanes {
     /// start creates the pane's daemon. Nil when it is running, otherwise the refusal.
     func start(_ start: Start) -> String? {
         let identity = start.identity, session = start.session
-        guard let shell else { return ServerShell.refusal(shellPath) }
+        guard let shell = profileShell(session) ?? shell else { return ServerShell.refusal(shellPath) }
         let record = exitRecord(identity)
         try? FileManager.default.createDirectory(atPath: (record as NSString).deletingLastPathComponent,
                                                  withIntermediateDirectories: true)

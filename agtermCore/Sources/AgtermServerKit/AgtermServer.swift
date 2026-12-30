@@ -135,6 +135,8 @@ public final class AgtermServer {
             AgentHooksConf.ensure(at: file)
             server.agentHooks = AgentHookEngine(configFile: { file }, lineage: WindowsProcessList.lineage)
         }
+        #elseif os(Linux)
+        ServerProfiles.detect(into: server.actions, environment: environment)
         #endif
         // an operation that committed in an earlier run is answered at a revision this run's viewers can reach
         store.catalogOperations?.adopt(epoch: server.actions.streams.catalogHub.epoch, rev: server.actions.streams.catalogHub.rev)

@@ -79,22 +79,51 @@ public enum ShellIntegration {
     /// environment, not its command line: Git Bash's PROMPT_COMMAND with CHERE_INVOKING, which keeps its login profile from
     /// changing to HOME, and a WSL login shell's PROMPT_COMMAND, carried across by WSLENV. A shell of another kind, or one
     /// given a program to run, starts with `environment` unchanged.
-    public static func environment(for commandLine: String, merging environment: [String: String]) -> [String: String] {
+    /// Given `agtermctl` (Settings ▸ System, off by default), a WSL login shell also gets the pane's `AGTERM_*` and, as
+    /// `AGTERMCTL`, the `agtermctl` agent hooks there call (#890): Linux's cannot reach this app's socket.
+    public static func environment(for commandLine: String, merging environment: [String: String],
+                                   agtermctl: String? = nil) -> [String: String] {
         let (program, arguments) = split(commandLine)
         let lowered = program.lowercased().replacingOccurrences(of: "/", with: "\\")
         let name = lowered.split(separator: "\\").last.map(String.init) ?? ""
         var result = environment
-        // System32's bash.exe is WSL's launcher, not a bash of its own
-        if ["bash.exe", "bash"].contains(name), !lowered.contains("\\system32\\"), !arguments.contains("-c") {
+        // System32's bash.exe is WSL's older launcher, not a bash of its own
+        let bash = ["bash.exe", "bash"].contains(name), launcher = lowered.contains("\\system32\\")
+        if bash, !launcher, !arguments.contains("-c") {
             result["PROMPT_COMMAND"] = folderReport("cygpath")
             result["CHERE_INVOKING"] = "1"
-        } else if ["wsl.exe", "wsl"].contains(name), !arguments.contains(where: { ["-e", "--exec", "--"].contains($0) }) {
+            return result
+        }
+        let wsl = ["wsl.exe", "wsl"].contains(name) && !arguments.contains(where: { ["-e", "--exec", "--"].contains($0) })
+        let key = environment.keys.first { $0.uppercased() == "WSLENV" } ?? "WSLENV"
+        if let agtermctl, !agtermctl.isEmpty, wsl || (bash && launcher && !arguments.contains("-c")) {
             result["PROMPT_COMMAND"] = folderReport("wslpath")
-            let key = environment.keys.first { $0.uppercased() == "WSLENV" } ?? "WSLENV"
+            result["AGTERMCTL"] = agtermctl
+            result[key] = wslShared(environment[key])
+        } else if wsl {
+            // Settings ▸ System's switch off: 0.50.1's WSL pane, which shares only its folder report
+            result["PROMPT_COMMAND"] = folderReport("wslpath")
             result[key] = ([environment[key]].compactMap { $0 }.filter { !$0.isEmpty } + ["PROMPT_COMMAND/u"]).joined(separator: ":")
         }
         return result
     }
+
+    /// wslPassed is what a WSL login shell is given from the pane: the socket keeps its Windows form (`/u`, no `/p`) for
+    /// `agtermctl.exe`, which `AGTERMCTL/up` names by its WSL path.
+    static let wslPassed = ["PROMPT_COMMAND/u", "AGTERM_ENABLED/u", "AGTERM_SESSION_ID/u", "AGTERM_WINDOW_ID/u",
+                            "AGTERM_WORKSPACE_ID/u", "AGTERM_PANE/u", "AGTERM_PANE_ID/u", "AGTERM_SOCKET/u"]
+
+    /// wslShared is `existing` WSLENV with these names in the form above, once each: an entry of the user's for one of them
+    /// (the `setx` the guide once gave, with `/up`) is dropped, as is `AGTERM_STATE_DIR`, a Windows folder no Linux
+    /// agterm should take for its own.
+    static func wslShared(_ existing: String?) -> String {
+        let passed = wslPassed + ["AGTERMCTL/up"]
+        let owned = Set(passed.map(wslName) + ["AGTERM_STATE_DIR", "AGTERMCTL"])
+        let kept = (existing ?? "").split(separator: ":").map(String.init).filter { !$0.isEmpty && !owned.contains(wslName($0)) }
+        return (kept + passed).joined(separator: ":")
+    }
+
+    static func wslName(_ entry: String) -> String { String(entry.prefix { $0 != "/" }).uppercased() }
 
     /// folderReport prints the folder as OSC 9;9 in its Windows form, which `converter -w` gives.
     static func folderReport(_ converter: String) -> String {

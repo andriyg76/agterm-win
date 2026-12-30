@@ -1862,7 +1862,7 @@ final class NativeShell {
             terminal.reattach = nil
             return terminal.start(commandLine)
         }
-        let environment = ShellIntegration.environment(for: commandLine, merging: environment)
+        let environment = ShellIntegration.environment(for: commandLine, merging: environment, agtermctl: wslAgtermctl)
         // without the claim, so a lead another client took and used stays theirs, as a Mac's Live pane
         if let paneIdentity, startUnderZmx(terminal, commandLine: commandLine, directory: directory, environment: environment,
                                            paneIdentity: paneIdentity, run: run,

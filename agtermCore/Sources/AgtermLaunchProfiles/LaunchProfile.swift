@@ -126,6 +126,38 @@ public enum LaunchProfiles {
         return header + detected.map { "# \($0.name) = \($0.commandLine)\n" }.joined()
     }
 
+    /// unixShellNames are the shells agterm-server integrates on Linux, in the order a server lists them.
+    public static let unixShellNames = ["bash": "Bash", "zsh": "Zsh", "fish": "Fish"]
+
+    /// unixShells are the bash, zsh and fish `etcShells` lists that exist, one per program: paths resolving to one file
+    /// (`/bin/bash` and `/usr/bin/bash` on a merged /usr) are one entry, the account shell's own path when it is one of them.
+    public static func unixShells(etcShells: String, account: String, fileExists: (String) -> Bool,
+                                  resolve: (String) -> String) -> [LaunchProfile] {
+        let listed = etcShells.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("/") && fileExists($0) }
+        return ["bash", "zsh", "fish"].compactMap { program in
+            let paths = listed.filter { ($0 as NSString).lastPathComponent == program }
+            guard let first = paths.first, let name = unixShellNames[program] else { return nil }
+            let path = paths.contains(account) || paths.contains(where: { resolve($0) == resolve(account) }) && fileExists(account)
+                ? account : first
+            return LaunchProfile(name: name, commandLine: path + " -l")
+        }
+    }
+
+    /// unixTemplate is a Linux server's new file: the format, then the shells it lists, commented out.
+    public static func unixTemplate(detected: [LaunchProfile]) -> String {
+        let header = """
+        # profiles.properties: this agterm-server's launch profiles, one `name = command line` per line.
+        # The server lists bash, zsh and fish from /etc/shells at every start; the account's shell is the default.
+        # A line here adds a profile, gives a listed one another command line (run through the login shell),
+        # or hides it with an empty command (`Fish =`). The menu reads this file at every open.
+        # Try a command in a terminal first: when it exits, its session closes.
+        # Listed now:
+
+        """
+        return header + detected.map { "# \($0.name) = \($0.commandLine)\n" }.joined()
+    }
+
     /// distributions reads `wsl.exe --list --quiet`, one name a line: UTF-16LE by default, UTF-8 when the user sets
     /// WSL_UTF8=1, so the encoding comes from the bytes (wslListText).
     public static func distributions(fromWSLList data: Data) -> [String] {
