@@ -36,6 +36,8 @@ extension ServerActions {
                                                                        recordsHistory: false) else {
                 return ControlResponse(ok: false, error: "could not create companion")
             }
+            // a profile's own shell (Zsh under a bash account) starts the copy too
+            if panes.profileShell(source) != nil { copy.launchProfile = source.launchProfile }
             if let refusal = startCopy(copy) { return ControlResponse(ok: false, error: refusal) }
             return ControlResponse(ok: true, result: ControlResult(id: copy.id.uuidString, parent: copy.parentID?.uuidString))
         }
@@ -52,7 +54,7 @@ extension ServerActions {
         guard let identity, let leader = leaders[panes.zmxName(for: identity)] else {
             return .refused(ControlResponse(ok: false, error: "\(pane.rawValue) pane is not running; nothing was created"))
         }
-        let shell = (panes.shellPath as NSString).lastPathComponent
+        let shell = panes.shellName(of: source)
         return DuplicateReplay.resolve(replayObservation(leader, shell), pane: pane.rawValue, fallbackDirectory: source.cwd(for: pane),
                                        shell: shell, denylist: panes.restoreDenylist())
             .mapError { ActionRefusal(response: ControlResponse(ok: false, error: $0.message)) }

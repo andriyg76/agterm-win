@@ -48,4 +48,22 @@ enum ServerProfiles {
             .filter { !$0.isEmpty }
     }
 }
+#elseif os(Linux)
+import AgtermLaunchProfiles
+import agtermCore
+import Foundation
+
+/// ServerProfiles lists the account's integrated shells and names the profiles file, which only Edit Profiles… creates.
+enum ServerProfiles {
+    @MainActor
+    static func detect(into actions: ServerActions, environment: [String: String]) {
+        let etcShells = (try? String(contentsOfFile: "/etc/shells", encoding: .utf8)) ?? ""
+        actions.profiles = LaunchProfiles.unixShells(etcShells: etcShells, account: actions.panes.shellPath,
+                                                     fileExists: { FileManager.default.isExecutableFile(atPath: $0) },
+                                                     resolve: { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })
+        let home = URL(fileURLWithPath: environment["HOME"] ?? NSHomeDirectory())
+        let directory = ConfigPaths.configDirectory(setting: nil, stateDir: environment["AGTERM_STATE_DIR"], home: home)
+        actions.profilesFile = LaunchProfiles.path(configDirectory: directory)
+    }
+}
 #endif

@@ -40,7 +40,7 @@ extension ServerActions {
         }
         var replay: RestartReplay.Launch?
         if options.command == nil {
-            let shell = (panes.shellPath as NSString).lastPathComponent
+            let shell = panes.shellName(of: session)
             switch RestartReplay.resolve(replayObservation(oldPid, shell), shell: shell, denylist: panes.restoreDenylist()) {
             case .failure(let refusal): return Self.restartFailure(refusal.message)
             case .success(let launch): replay = launch

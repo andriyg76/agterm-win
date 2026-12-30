@@ -28,7 +28,8 @@ if ($Status) {
     if ($names.Count -gt 1 -or -not $PSBoundParameters.ContainsKey("Lock")) { foreach ($name in "heavy", "console") { "[$name]"; & $PSCommandPath -Status -Lock $name }; return }
     $queue = Join-Path $dir "$(Prefix $Lock)queue"
     $holderFile = Join-Path $dir "$(Prefix $Lock)holder.json"
-    $live = { param($file) $entry = Get-Content $file -Raw | ConvertFrom-Json; if (Get-Process -Id $entry.pid -ErrorAction SilentlyContinue) { $entry } }
+    # GetProcessById, not Get-Process -Id: in Windows PowerShell 5.1 the cmdlet costs ~0.2 s of CPU a call, every ticket every poll
+    $live = { param($file) $entry = Get-Content $file -Raw | ConvertFrom-Json; if ($(try { [System.Diagnostics.Process]::GetProcessById([int]$entry.pid) } catch { $null })) { $entry } }
     $holder = if (Test-Path $holderFile) { & $live $holderFile }
     if ($holder) { "holder: $($holder.owner) / $($holder.job) since $($holder.since) (pid $($holder.pid))" } else { "holder: none" }
     Get-ChildItem $queue -Filter *.json | Sort-Object Name | ForEach-Object {

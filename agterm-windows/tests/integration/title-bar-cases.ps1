@@ -682,3 +682,23 @@ $shellCases["fullscreen-restore"] = {
     }
     $failures
 }
+
+# title-bar-narrow: at 560 wide the bar drops action buttons from the left and moves the sidebar toggle left, so no two
+# buttons touch; TitleBarTests checks the spans, this case shoots the bar with the sidebar shown and hidden
+$shellCases["title-bar-narrow"] = {
+    param($Shell)
+    $state = $Shell.State
+    $node = @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1
+    if (-not $node) { return @("no open window in the tree") }
+    $failures = @()
+    $resized = Invoke-Ctl $state @("window", "resize", $node.id, "--width", "560", "--height", "420")
+    if (-not $resized.ok) { return @("window resize replied $($resized | ConvertTo-Json -Compress)") }
+    foreach ($sidebar in @("on", "off")) {
+        $set = Invoke-Ctl $state @("sidebar", "visibility", $(if ($sidebar -eq "on") { "show" } else { "hide" }))
+        if (-not $set.ok) { $failures += "sidebar $sidebar replied $($set | ConvertTo-Json -Compress)"; continue }
+        Start-Sleep -Milliseconds 800
+        Save-Snapshot $Shell "title-bar-narrow-sidebar-$sidebar" | Out-Null
+    }
+    Invoke-Ctl $state @("sidebar", "visibility", "show") | Out-Null
+    $failures
+}

@@ -323,13 +323,12 @@ final class AskpassService {
         case .hostKey, .other:
             ("\(host) asks", "This answer is not kept.", "That answer did not work. Type it again.")
         }
-        var message = Askpass.shown(prompt)
-        if again { message += "\n\n" + wrong }
-        message += "\n\n" + note
+        let message = Askpass.shown(prompt) + "\n\n" + note
         var dialog = AppDialog(caption: host, title: title, message: message,
                                buttons: [ControlAskButton(id: "connect", label: "Connect"), ControlAskButton(id: "cancel", label: "Cancel")],
                                defaultID: "connect", cancelID: "cancel", field: AskInputForm(mode: .line))
         dialog.fieldName = Askpass.shown(prompt)
+        if again { dialog.alert = wrong }
         return dialog
     }
 

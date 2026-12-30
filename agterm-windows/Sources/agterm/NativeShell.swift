@@ -1862,7 +1862,7 @@ final class NativeShell {
             terminal.reattach = nil
             return terminal.start(commandLine)
         }
-        let environment = ShellIntegration.environment(for: commandLine, merging: environment)
+        let environment = ShellIntegration.environment(for: commandLine, merging: environment, agtermctl: wslAgtermctl)
         // without the claim, so a lead another client took and used stays theirs, as a Mac's Live pane
         if let paneIdentity, startUnderZmx(terminal, commandLine: commandLine, directory: directory, environment: environment,
                                            paneIdentity: paneIdentity, run: run,
@@ -3988,7 +3988,7 @@ final class NativeShell {
             // a login the user cancelled or whose host key they refused is told as that, ahead of the failure it caused
             if server.remote.logins.paused, let cancelled = server.remote.logins.cancelled {
                 return NoticeBar.Message(source: server.name, text: Askpass.heldNotice(host: server.label, reason: cancelled),
-                                         severity: .error, actions: [.retry, .editRemotes, .openLog])
+                                         severity: .warning, actions: [.retry, .editRemotes, .openLog])
             }
             if let bootstrap = server.bootstrapNotice {
                 guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }

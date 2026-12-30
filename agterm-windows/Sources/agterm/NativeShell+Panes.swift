@@ -6,6 +6,10 @@ import agtermCore
 
 /// A local session's split and scratch, the dashboard and the quick terminal, as agterm on a Mac has them.
 extension NativeShell {
+    /// wslAgtermctl is the agtermctl a local WSL pane hands its agents, nil while Settings ▸ System keeps them on
+    /// agterm-server in WSL (#890).
+    var wslAgtermctl: String? { settings.general.wslAgentTarget == true ? SettingsWindow.phoneRedeemer : nil }
+
     typealias Rect = NativeOverlay.Rect
 
     static let quickHotkey: Int32 = 1
@@ -630,7 +634,8 @@ extension NativeShell {
                                environment: sessionEnvironment(id, pane: .scratch))
             } else {
                 terminal.start(ShellIntegration.commandLine(session.commandLine), directory: existingFolder(session.directory),
-                               environment: ShellIntegration.environment(for: session.commandLine, merging: sessionEnvironment(id, pane: .scratch)))
+                               environment: ShellIntegration.environment(for: session.commandLine, merging: sessionEnvironment(id, pane: .scratch),
+                                                                         agtermctl: wslAgtermctl))
             }
             log("native shell: scratch in [\(id)]")
         } else {
@@ -687,7 +692,7 @@ extension NativeShell {
         var environment = ProcessInfo.processInfo.environment.merging(
             SurfaceEnvironment.quickTerminal(socketPath: socketPath, programVersion: version)) { $1 }
         terminal.start(ShellIntegration.commandLine(commandLine), directory: existingFolder(local(selected)?.directory),
-                       environment: ShellIntegration.environment(for: commandLine, merging: environment))
+                       environment: ShellIntegration.environment(for: commandLine, merging: environment, agtermctl: wslAgtermctl))
         log("native shell: quick terminal started")
     }
 
