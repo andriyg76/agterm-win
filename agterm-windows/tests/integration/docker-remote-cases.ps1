@@ -842,7 +842,7 @@ $shellCases["docker-server-new-session"] = {
     if ($open.Failure) { return @($open.Failure) }
     $window = $open.Window
     $remote = (Get-RemoteWindow $state $dockerRemoteName).id
-    Invoke-Ctl $state @("window", "resize", $remote, "--width", "900", "--height", "560") | Out-Null
+    Invoke-Ctl $state @("window", "resize", $remote, "--width", "1000", "--height", "560") | Out-Null
     $sessions = { @((Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.workspaces | % { $_.sessions } | ? { $_ }) }
     $failures = @()
 
