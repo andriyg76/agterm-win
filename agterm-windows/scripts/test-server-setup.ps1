@@ -22,12 +22,15 @@ function UserPath { [Environment]::GetEnvironmentVariable("Path", "User") -split
 if (Test-Path (Join-Path $lib "agterm-server.exe")) { throw "agterm-server is already installed in $lib; run this on a clean account" }
 
 "installing $Setup"
-$p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER", "/LOG=`"$Log\install.log`"" -Wait -PassThru
-Check ($p.ExitCode -eq 0) "the setup exits 0 (it exited $($p.ExitCode))"
+# not Start-Process -Wait: PowerShell 7 waits there for every descendant too, and the setup leaves the server and its icon running
+$p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER", "/LOG=`"$Log\install.log`"" -PassThru
+$done = $p.WaitForExit(600000)
+Check $done "the setup ends within 10 minutes"
+Check ($done -and $p.ExitCode -eq 0) "the setup exits 0 (it exited $(if ($done) { $p.ExitCode } else { 'not yet' }))"
 $output = Join-Path $env:LOCALAPPDATA "agterm-server-win\install.log"
 if (Test-Path $output) { Copy-Item $output "$Log\agterm-server-install.txt"; Get-Content $output | ForEach-Object { "  | $_" } }
 Check (Test-Path (Join-Path $lib "agterm-server.exe")) "agterm-server.exe is in $lib"
-Check (-not (Test-Path "$lib.new")) "nothing is left in $lib.new"
+Check (-not (Test-Path "$lib.new")) "nothing is left in $lib.new ($((Get-ChildItem "$lib.new" -Recurse -Name -ErrorAction SilentlyContinue) -join ', '))"
 $channel = Join-Path $lib "channel"
 Check ((Test-Path $channel) -and (Get-Content $channel -Raw).Trim() -eq "installer") "the channel file says installer"
 $ctl = Join-Path $bin "agtermctl.exe"
@@ -43,8 +46,9 @@ Check (Test-Path $entry) "Installed apps lists agterm-server-win"
 $uninstaller = if (Test-Path $entry) { (Get-ItemProperty $entry).UninstallString.Trim('"') }
 if ($uninstaller -and (Test-Path $uninstaller)) {
     "uninstalling"
-    $p = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$Log\uninstall.log`"" -Wait -PassThru
-    Check ($p.ExitCode -eq 0) "the uninstaller exits 0 (it exited $($p.ExitCode))"
+    $p = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$Log\uninstall.log`"" -PassThru
+    $done = $p.WaitForExit(600000)
+    Check ($done -and $p.ExitCode -eq 0) "the uninstaller exits 0 (it exited $(if ($done) { $p.ExitCode } else { 'not within 10 minutes' }))"
     # the uninstaller hands over to a copy of itself in %TEMP% and returns before that copy is done
     $deadline = (Get-Date).AddMinutes(2)
     while ((Test-Path $entry) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }

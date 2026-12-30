@@ -395,7 +395,8 @@ begin
   Result := -1;
   SetArrayLength(Lines, 0);
   Log('running ' + Exe + ' ' + Params);
-  if not ExecAndCaptureOutput(Exe, Params, ExtractFileDir(Exe), SW_HIDE, ewWaitUntilTerminated, Result, Captured) then begin
+  // run from the profile, not the program's folder: the server install starts inherits the folder, which then cannot be removed
+  if not ExecAndCaptureOutput(Exe, Params, ExpandConstant('{%USERPROFILE}'), SW_HIDE, ewWaitUntilTerminated, Result, Captured) then begin
     SetArrayLength(Lines, 1);
     Lines[0] := 'could not run ' + Exe + ': ' + SysErrorMessage(Result);
     Result := -1;
@@ -574,6 +575,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Channel: String;
+  Tries: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
   // the update channel `agterm-server update` and the icon read (ServerUpdate.manager); Just me's install moves it along
@@ -590,6 +592,16 @@ begin
   else
     InstallCode := RunLogged(ExpandConstant('{app}\agterm-server.exe'), 'install' + InstallFlags(),
       InstallLog(), Output);
+  // Just me: install copied the release from .new into .local\lib\agterm-server, but could not remove the folder it ran from
+  // (Windows lets go of the exe of a process that just ended a moment later, so it tries for up to 10 seconds)
+  if not IsAdminInstallMode() and ((InstallCode = 0) or (InstallCode = 3)) then begin
+    Tries := 0;
+    while not DelTree(ExpandConstant('{app}'), True, True, True) and DirExists(ExpandConstant('{app}')) and (Tries < 20) do begin
+      Sleep(500);
+      Tries := Tries + 1;
+    end;
+    if DirExists(ExpandConstant('{app}')) then Log('could not remove ' + ExpandConstant('{app}'));
+  end;
   if (InstallCode <> 0) and (InstallCode <> 3) and not WizardSilent() and (GetArrayLength(Output) > 0) then
     MsgBox('agterm-server is installed, but did not start:' + #13#10#13#10 + Output[GetArrayLength(Output) - 1], mbError, MB_OK);
 end;
