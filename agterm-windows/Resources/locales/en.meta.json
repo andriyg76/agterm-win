@@ -4,5 +4,12 @@
     "cancel": "Button that closes a dialog without applying it.",
     "save": "Button that saves a dialog's changes and closes it.",
     "close": "Button that closes a window that has nothing to apply."
+  },
+  "shim": {
+    "ok": "Button of a message box",
+    "cancel": "Button of a message box",
+    "yes": "Button of a message box",
+    "no": "Button of a message box",
+    "find": "Hint in the empty find field"
   }
 }

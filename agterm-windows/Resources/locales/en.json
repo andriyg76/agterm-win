@@ -4,5 +4,12 @@
     "cancel": "Cancel",
     "save": "Save",
     "close": "Close"
+  },
+  "shim": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "yes": "Yes",
+    "no": "No",
+    "find": "Find"
   }
 }

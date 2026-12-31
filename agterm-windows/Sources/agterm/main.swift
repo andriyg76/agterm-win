@@ -63,6 +63,19 @@ private func bundled(_ name: String, source: String) -> URL {
         .appendingPathComponent(source)
 }
 
+/// loadTexts reads the interface's texts, before the banner names its first step, and hands the shim its own.
+private func loadTexts() {
+    let locales = bundled("locales", source: "Resources/locales")
+    guard let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) else {
+        log(.error, "locales: no manifest in \(locales.path); the interface shows string keys")
+        return
+    }
+    let base = Localizer.load(tag: LocaleManifest.base, manifest: manifest, directory: locales)
+    // a test's marked texts, which a screenshot tells from words the catalog does not hold
+    L10n.current = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_MARK_TEXTS"] == "1" ? base.marked() : base
+    for (key, text) in L10n.current.strings(prefix: "shim.") { nt_set_text(key, Array(text.utf16) + [0]) }
+}
+
 /// pageAssets are the markdown and text renderers, the Mac's own files.
 let pageAssets = PageAssets(root: bundled("markdown", source: "../agterm/Resources/markdown"))
 
@@ -288,6 +301,7 @@ MainActor.assumeIsolated {
     // read ahead of the banner, which shows the icon
     let icon = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json")).interface
     nt_set_app_icon(icon.icon(installed: NativeApp.installedIcon).group)
+    loadTexts()
     Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
     if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,
@@ -305,12 +319,6 @@ MainActor.assumeIsolated {
     log("agterm-win starting on \(UpdateCheck.hostName)")
     migrated.forEach { log($0) }
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
-    let locales = bundled("locales", source: "Resources/locales")
-    if let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) {
-        L10n.current = Localizer.load(tag: LocaleManifest.base, manifest: manifest, directory: locales)
-    } else {
-        log(.error, "locales: no manifest in \(locales.path); the interface shows string keys")
-    }
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }
