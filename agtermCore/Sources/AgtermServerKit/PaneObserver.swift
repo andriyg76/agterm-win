@@ -7,9 +7,11 @@ import agtermCore
 final class PaneObserver {
     static let interval: Duration = .seconds(1)
 
-    /// pacing is the wait after a listing before the next one, nil for none until `wake`. It is read once a second,
-    /// so a shorter answer takes effect within a second (#894).
+    /// pacing is the wait after a listing before the next one, nil for none until `wake`. It is read after each
+    /// listing and again at `repace`, which whatever shortens it calls (#894).
     var pacing: @MainActor () -> Duration? = { PaneObserver.interval }
+    /// nap is where the loop waits for the next listing: on a thread of its own, not a dispatch timer (see Nap)
+    private var nap = Nap(name: "agterm pane observer")
     private var woken = false
     private var failed = false
 
@@ -45,35 +47,48 @@ final class PaneObserver {
         self.bootTime = bootTime
     }
 
-    /// start ticks until `stop`.
+    /// start lists until `stop`, each listing when `wait` says it is due.
     func start() {
         guard loop == nil else { return }
         stopped = false
+        // a stopped observer's nap was ended for good
+        nap = Nap(name: "agterm pane observer")
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.listing()
                 let listed = ContinuousClock.now
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: Self.interval)
                     guard let self else { return }
-                    if self.due(since: listed, now: ContinuousClock.now) { break }
+                    let wait = self.wait(since: listed, now: ContinuousClock.now)
+                    if wait == .zero { break }
+                    await self.nap.wait(wait)
                 }
             }
         }
     }
 
-    /// wake asks for a listing at the next second, whatever `pacing` says: a client came or asked.
-    func wake() { woken = true }
+    /// wake asks for a listing a second after the last one at the latest, whatever `pacing` says: a client came or
+    /// asked. Listings stay a second apart however many requests come, since each is a zmx.exe start on Windows.
+    func wake() {
+        woken = true
+        nap.interrupt()
+    }
 
-    /// due says whether the listing taken at `listed` is due again at `now`, consuming a `wake`.
-    func due(since listed: ContinuousClock.Instant, now: ContinuousClock.Instant) -> Bool {
-        // a failed listing is retried every second, or a start's survivors would wait for the next request
+    /// repace reads `pacing` again now, for a change that shortens it without a request, such as a viewer adopted.
+    func repace() { nap.interrupt() }
+
+    /// wait is how long after `now` the listing taken at `listed` is due again: zero when it is due, which consumes a
+    /// `wake`, and nil for not until a `wake`.
+    func wait(since listed: ContinuousClock.Instant, now: ContinuousClock.Instant) -> Duration? {
+        let elapsed = now - listed
+        // a failed listing is retried a second later, or a start's survivors would wait for the next request
         if woken || failed {
+            guard elapsed >= Self.interval else { return Self.interval - elapsed }
             woken = false
-            return true
+            return .zero
         }
-        guard let wait = pacing() else { return false }
-        return now - listed >= wait
+        guard let pace = pacing() else { return nil }
+        return elapsed >= pace ? .zero : pace - elapsed
     }
 
     /// listing returns once a listing that began after the call is applied or failed. Callers meanwhile share it,
@@ -115,6 +130,7 @@ final class PaneObserver {
         stopped = true
         loop?.cancel()
         loop = nil
+        nap.end()
     }
 
     /// apply settles one complete listing taken at `listedAt`. First every listed pane is marked daemon-backed, which

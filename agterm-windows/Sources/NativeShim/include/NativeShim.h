@@ -159,6 +159,8 @@ int32_t nt_is_packaged(void);
 int32_t nt_toast_init(void *window, uint32_t message, const uint16_t *app_id, const uint16_t *display_name, const uint16_t *icon);
 // nt_toast_show shows toast XML; a later toast with the same tag and group replaces it.
 int32_t nt_toast_show(const uint16_t *xml, const uint16_t *tag, const uint16_t *group);
+// nt_toast_enabled is 1 when Windows lets this app's toasts show (on for the app, the user and by policy).
+int32_t nt_toast_enabled(void);
 void nt_toast_remove_group(const uint16_t *group);
 void nt_toast_free(void *text);
 
@@ -668,6 +670,9 @@ void nt_process_snapshot(nt_process_fn each, void *context);
 // nt_process_command_line returns the UTF-16 length of process `pid`'s command line, copied into `out` when `capacity`
 // holds it, or -1 when it cannot be read.
 int32_t nt_process_command_line(uint32_t pid, uint16_t *out, int32_t capacity);
+// nt_file_holders copies up to `capacity` ids of the processes that have `path` open (the Restart Manager's list) into
+// `pids`, and returns how many there are, or -1 when Windows would not say.
+int32_t nt_file_holders(const uint16_t *path, uint32_t *pids, int32_t capacity);
 
 // agterm as Windows' default terminal application (#908). nt_defterm_listen registers the class `clsid` (a "{…}" string)
 // that the console host named by HKCU\Console\%%Startup DelegationConsole creates for a console program started outside a
@@ -732,7 +737,9 @@ int32_t nt_package_family(uint16_t *name, uint32_t capacity);
 // nt_ask_dialog_secret_end clears the mode after that call returns.
 // `name`, when given, is the field's accessible name.
 // `footnote`, when given, is the card's dim footer text, which nt_ask_dialog_footnote changes while it is up.
-void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name, const uint16_t *footnote);
+// `alert`, when given, is a line in the destructive red under the content.
+void nt_ask_dialog_secret(void **sealed, uint32_t *bytes, uint32_t *capacity, const uint16_t *name, const uint16_t *footnote,
+                          const uint16_t *alert);
 void nt_ask_dialog_footnote(int32_t token, const uint16_t *text);
 void nt_ask_dialog_secret_end(void);
 

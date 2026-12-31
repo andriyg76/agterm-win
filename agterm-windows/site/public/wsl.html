@@ -156,6 +156,21 @@
             them; check with <code>echo $env:WSLENV</code>. agterm-win adds its own <code>PROMPT_COMMAND/u</code> to
             whatever you set. A Linux program cannot connect to the Windows control socket, so keep calling
             <code>agtermctl.exe</code>; the paths in bash are for scripts that log or pass them on.</p>
+          <h3 id="wsl-agents">Agents in a local WSL session</h3>
+          <p>An agent in a local WSL session reports its status to an agterm-server running in that distribution, if
+            any, not to the session. To have it report to the session, turn on Settings ▸ System ▸
+            <b>Agents in local WSL sessions</b> ▸ <b>Report their status to this agterm</b>. Sessions opened after that
+            get the variables above in bash from agterm-win itself, the socket as a Windows path, and
+            <code>AGTERMCTL</code>, the <code>/mnt/c/…</code> path of agterm-win's own <code>agtermctl.exe</code>, which
+            the hooks <code>agterm-server install-hooks</code> puts in the distribution call when it is set. A script
+            can use it too:</p>
+          <pre><span class="prompt">$ </span>"${AGTERMCTL:-agtermctl}" session hud "deploying" --target "$AGTERM_SESSION_ID"</pre>
+          <p>It costs time: every hook then starts <code>agtermctl.exe</code> through WSL's Windows interop, about 0.15
+            to 0.3 s, and the agent waits for its hooks on each tool call. So the switch is off on a new install, and
+            an update leaves it off. With it on, an agterm-server in the same distribution keeps its own sessions, the
+            hooks need interop (<code>[interop]</code> in <code>/etc/wsl.conf</code>, on by default), an agent's question
+            on a paired phone and the opencode and pi plugins stay out, and the <code>WSLENV</code> entries above give
+            way to agterm-win's own in its WSL sessions.</p>
         </div>
       </section>
 
@@ -197,6 +212,14 @@ wsl = 'Ubuntu'
 wsl = 'Debian'</pre>
           <p>The name in <code>[remote.NAME]</code> is what menus, the window title and <code>--remote</code> use.
             For a distribution installed later, add a record of its own.</p>
+          <h3>Shells</h3>
+          <p>Session ▸ New Session in the server window lists the server's bash, zsh and fish (those in
+            <code>/etc/shells</code>), with the account's shell as the default on Ctrl+N; Default Profile picks another
+            for this server. Every pane of a session, its splits, duplicates and restarts, keeps the shell it started with.</p>
+          <p>Edit Profiles… opens the server's <code>~/.config/agterm/profiles.properties</code> in
+            <code>$VISUAL</code>, <code>$EDITOR</code>, nano, vim or vi, creating it with the shells listed as comments.
+            A line <code>name = command line</code> adds a profile, gives a listed one another command line, run through
+            the login shell, or hides it when empty (<code>Fish =</code>). An agterm-server older than 0.50.2 offers no profiles.</p>
           <h3>Lifetime</h3>
           <p>Each session lives in its own daemon inside the distribution, so closing agterm-win, or its server window,
             leaves the sessions running, and the next start attaches to them. A session whose shell exits stays in the

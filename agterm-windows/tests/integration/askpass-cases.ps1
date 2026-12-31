@@ -200,8 +200,9 @@ $shellCases["docker-ssh-askpass"] = {
         if ($e = Push-CardButton $card "Connect") { $failures += $e; break }
         Wait-Until { -not [AgtermSettings]::IsWindow($card) } 10 | Out-Null
     }
-    # ssh gives up after its third prompt; a new login of the window may ask again, which the case cancels
-    $card = Get-AskCard $Shell "[Pp]assword" 10
+    # ssh gives up after its third prompt; a new login of the window may ask again, which the case cancels. On a slow machine
+    # it asked 10 s and more after the third answer, and its ssh then read as one the wrong passwords left
+    $card = Get-AskCard $Shell "[Pp]assword" 25
     $reason = Get-NoticeText $window
     Note "after three wrong passwords: strip '$reason', $(if ($card) { 'a new login asks' } else { 'no card' })"
     if ($card) { Push-CardButton $card "Cancel" | Out-Null; $reason = Wait-Notice $window "cancelled" }

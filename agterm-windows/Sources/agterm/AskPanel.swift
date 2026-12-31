@@ -340,6 +340,7 @@ final class AskPanel {
         var title = Frame()
         var qr: Frame?
         var message: Frame?
+        var alert: Frame?
         var field: Frame?
         var rows: [Row] = []
         var visibleRows = 0
@@ -373,7 +374,7 @@ final class AskPanel {
         var footnoteWidth: Int32 = 0
         if case .app(let run) = slot, let footnote = run.dialog.footnote { footnoteWidth = measure(footnote, font: font, width: nil).width + cell * 2 }
         let qrSide = qr.map { scaled(4) * Int32($0.count) } ?? 0
-        var content = max(measure(ask.title, font: boldFont, width: nil).width, measure(ask.message ?? "", font: font, width: nil).width,
+        var content = max(measure(ask.title, font: boldFont, width: nil).width, measure(ask.message ?? "", font: font, width: nil).width, measure(alert ?? "", font: font, width: nil).width,
                           naturalRow + footnoteWidth, qrSide)
         let marker = measure(look.gui ? "◉ " : "(•) ", font: font, width: nil).width
         if case .choices(let list) = ask.form {
@@ -406,6 +407,12 @@ final class AskPanel {
             let size = measure(message, font: font, width: inner)
             y += gap / 2
             layout.message = Frame(x: pad, y: y, width: inner, height: size.height)
+            y += size.height
+        }
+        if let alert {
+            let size = measure(alert, font: font, width: inner)
+            y += gap / 2
+            layout.alert = Frame(x: pad, y: y, width: inner, height: size.height)
             y += size.height
         }
         // buttons: one shared width in a row, else their own widths in a row, or a column of the panel's width when neither
@@ -545,6 +552,11 @@ final class AskPanel {
         if case .app(let run) = slot { run.dialog.qr } else { nil }
     }
 
+    /// alert is the app dialog's red line under the message.
+    private var alert: String? {
+        if case .app(let run) = slot, let alert = run.dialog.alert, !alert.isEmpty { alert } else { nil }
+    }
+
     /// staleNotice stands in the QR's place while the field holds other text than the QR was made for.
     private var staleNotice: String? {
         guard case .app(let run) = slot, run.dialog.isStale(slot.draft?.text) else { return nil }
@@ -617,6 +629,9 @@ final class AskPanel {
         }
         if let message = ask.message, let frame = layout.message {
             draw(message, in: frame, font: font, color: look.dim, context: context)
+        }
+        if let alert, let frame = layout.alert {
+            draw(alert, in: frame, font: font, color: isDark ? Self.destructiveDark : Self.destructive, context: context)
         }
         if let field = layout.field {
             fill(context, field.rect, fieldColor)
@@ -868,6 +883,7 @@ extension AskPanel {
             if let value, !value.isEmpty, let frame { elements.append(.init(kind: .text, name: value, rect: frame.rect)) }
         }
         text(ask.message, layout.message)
+        text(alert, layout.alert)
         text(staleNotice, layout.qr)
         if let run = formRun {
             for item in formRows.items where run.rows.rows.indices.contains(item.index) && !run.rows.rows[item.index].hidden {

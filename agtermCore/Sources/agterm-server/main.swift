@@ -112,10 +112,10 @@ if let install = parsed as? InstallHooks { installHooks(install) }
 if let update = parsed as? Update { exit(ServerUpdater.run(update, executableDirectory: executableDirectory())) }
 #endif
 #if os(Windows)
-if let install = parsed as? Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory(), icon: install.icon)) }
+if let install = parsed as? Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory(), icon: install.icon, autostart: install.autostart, here: install.here)) }
 if parsed is Start { exit(WindowsInstaller.startInstalled()) }
-if let uninstall = parsed as? Uninstall { exit(WindowsInstaller.uninstall(uninstall, executableDirectory: executableDirectory())) }
 if let autostart = parsed as? AutostartCommand { exit(WindowsInstaller.autostart(on: autostart.on)) }
+if let uninstall = parsed as? Uninstall { exit(WindowsInstaller.uninstall(uninstall, executableDirectory: executableDirectory())) }
 #else
 if parsed is HealUserManager { exit(HealUserManager.run()) }
 #endif

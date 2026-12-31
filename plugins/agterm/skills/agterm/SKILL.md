@@ -90,6 +90,9 @@ is not on PATH, the user can install it, or you invoke it by absolute path.
 - When `AGTERM_SOCKET` is set, pass `--socket "$AGTERM_SOCKET"` on every call: `agtermctl` never reads it
   automatically. Otherwise the socket path auto-resolves. In a Claude Code background session, use the
   socket of the session the person named instead (see "Am I inside agterm?").
+- Run it as `"${AGTERMCTL:-agtermctl}"` when `AGTERMCTL` may be set, and as plain `agtermctl` otherwise: agterm-win sets
+  it in a local WSL session to its own `agtermctl.exe` when Settings ▸ System turns that on, since a Linux `agtermctl`
+  there cannot reach agterm-win's socket.
 - `--socket` and other options go **after** the subcommand: `agtermctl tree --json`, not
   `agtermctl --json tree`.
 - Add `--json` to any command to get the raw JSON response (machine-readable). Without it, ordinary
@@ -395,7 +398,7 @@ omitted when expanded; a workspace opened to reveal a session still reports its 
 - `session new [--cwd DIR] [--workspace W] [--workspace-name NAME] [--create-workspace] [--command CMD] [--profile NAME] [--wait] [--name NAME] [--after SID | --before SID] [--no-select]` —
   create (and focus) a session. Target the workspace by id/prefix (`--workspace`) OR by name
   (`--workspace-name`, mutually exclusive); add `--create-workspace` to reuse-or-create the named
-  workspace when absent. On a **Windows host only**, `--profile NAME` starts a saved **launch profile**
+  workspace when absent. On a **Windows host or an agterm-server host** (Windows, or Linux: its bash, zsh and fish plus `profiles.properties`), `--profile NAME` starts a saved **launch profile**
   (`agtermctl version` lists names and marks the default); it is mutually exclusive with `--command`. See
   [agterm-win: launch profiles](#agterm-win-launch-profiles) below. `--command` runs that program as the session process instead of a login shell
   (outside Live sessions bash runs it as `exec <line>`, so wrap a `;` or `&&` list in `sh -c`, and it gets the
@@ -1020,7 +1023,8 @@ local pane, so printing the absolute path of a plan or report you wrote is often
 from another Mac, open it with `--markdown`. Read back `markdown` in `htmlOverlays`.
 
 A ⌘-clicked `.html` or `.htm` path shows as a page with scripts off, no tagged controls, no access to other
-files and no network loads, read back as `document`. A page that needs its scripts, its controls or files beside it opens with `--html`.
+files and no network loads, read back as `document`. A page that needs its scripts or its controls opens with `--html`, and one
+that needs files beside it, such as `<img src="shot.png">`, with `--html FILE --cwd DIR`: without `--cwd` it reads no other file, and the picture is missing with no error.
 
 Show a PDF with `--pdf FILE`, the page a ⌘-click on a `.pdf` path opens: macOS's PDF view with the document's
 scripts off, no bridge and no network loads; a web link in it goes to the browser after the user confirms. A file

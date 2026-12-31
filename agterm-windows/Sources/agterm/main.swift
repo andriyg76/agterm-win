@@ -171,9 +171,12 @@ private let isHandOverLaunch = CommandLine.arguments.contains(where: { ["-embedd
 @MainActor
 private func claimStateDirectory() {
     let reason: String
+    var held = false
     switch StateDirectoryLock.acquire(directory: stateDirectory) {
     case .owned(let lock):
         stateLock = lock
+        // only the state a hand-over asks for: an isolated instance says nothing about agterm-server's hold on it (#928)
+        if isolatedState == nil { DefaultTerminal.noticeEnded() }
         // a hand-over that stopped waiting meanwhile went to Windows' own console: nothing is left to serve
         if isHandOverLaunch, !DefaultTerminal.answer(take: true) {
             Startup.abandon()
@@ -190,6 +193,7 @@ private func claimStateDirectory() {
             Startup.abandon()
             exit(0)
         }
+        held = true
         reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path.replacingOccurrences(of: "/", with: "\\"))). "
             + "Reach them with agtermctl, or quit that one and start agterm again."
     case .unavailable(let detail):
@@ -202,6 +206,16 @@ private func claimStateDirectory() {
     // own console right away rather than after waiting out the class this process would never register.
     if isHandOverLaunch {
         DefaultTerminal.answer(take: false)
+        // the program runs in Windows' console by now: the banner that says why comes after it, once (#928). It names
+        // agterm-server only when the server is what holds the lock; another holder (an agterm-win still starting) gets
+        // none, rather than send the user to the wrong setting
+        if !held {
+            DefaultTerminal.noticeOnce(held: false)
+        } else if DefaultTerminal.serverHoldsState(stateDirectory.appendingPathComponent("agterm.lock")) {
+            DefaultTerminal.noticeOnce(held: true)
+        } else {
+            log(.warn, "default terminal: no banner, as agterm-server is not what holds the state")
+        }
     } else {
         _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
     }

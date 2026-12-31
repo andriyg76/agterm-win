@@ -659,21 +659,34 @@ public:
         return {point.x, point.y};
     }
 
-    // glyphSpan is the top and bottom of the character at `offset` in client pixels, for a markdown page whose lines
-    // differ in height; false when TOM cannot tell
-    bool glyphSpan(LONG offset, LONG &top, LONG &bottom) {
+    // glyphSpan is the top and bottom of the characters [from, to) of one line in client pixels, for a markdown page whose
+    // lines differ in height; false when TOM cannot tell. It is measured from the baseline by the largest character's size,
+    // as the browser's mark is by each: TA_TOP and TA_BOTTOM are the line's, which hold its paragraph's space too
+    bool glyphSpan(LONG from, LONG to, LONG &top, LONG &bottom) {
         if (!document) return false;
         ITextRange2 *range = nullptr;
-        if (FAILED(document->Range2(offset, offset + 1, &range)) || !range) return false;
-        POINT high{}, low{};
-        bool known = SUCCEEDED(range->GetPoint(tomStart | TA_TOP | TA_LEFT, &high.x, &high.y)) &&
-                     SUCCEEDED(range->GetPoint(tomStart | TA_BOTTOM | TA_LEFT, &low.x, &low.y));
+        if (FAILED(document->Range2(from, to, &range)) || !range) return false;
+        POINT base{};
+        bool known = SUCCEEDED(range->GetPoint(tomStart | TA_BASELINE | TA_LEFT, &base.x, &base.y));
+        float size = 0, largest = 0;
+        auto mixed = [](float value) { return value == static_cast<float>(tomUndefined); };
+        ITextFont *font = nullptr;
+        if (SUCCEEDED(range->GetFont(&font)) && font) {
+            font->GetSize(&size);
+            // code beside text: a range of more than one size has none, and its font follows it
+            for (LONG at = from; mixed(size) && at < to; at++) {
+                float one = 0;
+                if (SUCCEEDED(range->SetRange(at, at + 1)) && SUCCEEDED(font->GetSize(&one))) largest = greater(largest, one);
+            }
+            if (mixed(size)) size = largest;
+            font->Release();
+        }
         range->Release();
-        if (!known || low.y <= high.y) return false;
-        ScreenToClient(window, &high);
-        ScreenToClient(window, &low);
-        top = high.y;
-        bottom = low.y;
+        if (!known || size <= 0) return false;
+        ScreenToClient(window, &base);
+        double em = size * 96 / 72 / kMarkdownUnit;
+        top = base.y - css(em * 0.95);
+        bottom = base.y + css(em * 0.27);
         return true;
     }
 
@@ -1226,7 +1239,7 @@ public:
                 }
                 RECT fill = {a.x, a.y, greater(b.x, a.x + 1), a.y + height};
                 LONG high = 0, low = 0;
-                if (markdown && glyphSpan(from, high, low)) {
+                if (markdown && glyphSpan(from, to, high, low)) {
                     fill.top = high;
                     fill.bottom = low;
                 }

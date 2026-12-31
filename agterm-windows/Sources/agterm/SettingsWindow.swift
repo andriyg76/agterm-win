@@ -98,7 +98,7 @@ final class SettingsWindow {
         case acrossWindows, autoFollow, autoFollowAway, toolbarMode
         case sshLinks, sshLinkState, sshDefaultApps, sshRunIn, sshContainer, sshClientState, sshInstallClient, sshAgentOffers
         case sshAgentState, sshEnableAgent, sshInstallGuide, sshAgentGuide, defaultTerminal, defaultTerminalState, defaultTerminalSettings
-        case webPages, webPagesClear, webPagesState
+        case webPages, webPagesClear, webPagesState, wslAgentTarget
     }
 
     static let tabStop = Int32(WS_TABSTOP)

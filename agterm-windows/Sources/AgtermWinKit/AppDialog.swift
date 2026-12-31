@@ -47,6 +47,8 @@ public struct AppDialog: Equatable, Sendable {
     /// rows are form rows under the message; the answer's `rows` holds their values by id.
     public var rows: [Row] = []
     public var placement = Placement.center
+    /// alert is a line drawn red under the message, as "That passphrase did not work".
+    public var alert: String?
     /// footnote is dim text at the left of the buttons, as "Step 1 of 4".
     public var footnote: String?
     /// focusRow is the id of the row that starts with the keyboard, as when a step is drawn again in the other style.
