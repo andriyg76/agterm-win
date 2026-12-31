@@ -87,9 +87,11 @@
         <div class="shot">
           <video autoplay muted loop playsinline preload="metadata" width="1920" height="1080"
             poster="../assets/agterm-win-screencast-poster.webp"
-            aria-label="agterm-win: робочий простір із розділеними панелями, статусом агентів у бічній панелі, HUD, вікном вибору та живими темами">
+            aria-label="agterm-win: робочий простір із розділеними панелями, статусом агентів у бічній панелі, рецензією плану, HUD, живими темами й сесією WSL">
             <source src="../assets/agterm-win-screencast.mp4" type="video/mp4" />
             <source src="../assets/agterm-win-screencast.webm" type="video/webm" />
+            <track kind="captions" src="../assets/captions/agterm-win-screencast.uk.vtt" srclang="uk" label="Українська" default />
+            <track kind="captions" src="../assets/captions/agterm-win-screencast.en.vtt" srclang="en" label="English" />
           </video>
         </div>
       </div>
@@ -160,7 +162,7 @@
                 <figcaption><p>Рядок контексту під назвою сесії, звичайним текстом або в markdown, і смуга прогресу для програм, які його повідомляють.</p><p class="where">agtermctl session info --markdown · agtermctl session progress</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="../assets/crops/menu-session.webp"><img class="crop" src="../assets/crops/menu-session.webp" width="318" height="553" loading="lazy" alt="Меню сесії в бічній панелі" /></a>
+                <a class="stage" href="../assets/crops/menu-session.webp"><img class="crop" src="../assets/crops/menu-session.webp" width="283" height="539" loading="lazy" alt="Меню сесії в бічній панелі" /></a>
                 <figcaption><p>Усе про одну сесію в одному меню: перейменувати, позначити прапорцем, розфарбувати, додати супутника, дублювати чи перемістити.</p><p class="where">Клацніть сесію правою кнопкою в бічній панелі</p></figcaption>
               </figure>
             </div>
@@ -170,15 +172,15 @@
             <div role="group" aria-label="Швидкий перехід"><button type="button" aria-pressed="true">Увага</button><button type="button" aria-pressed="false">Перехід до сесії</button><button type="button" aria-pressed="false">Палітра команд</button><button type="button" aria-pressed="false">Пошук</button></div>
             <div aria-live="polite">
               <figure>
-                <a class="stage" href="../assets/crops/attention-palette.webp"><img class="crop" src="../assets/crops/attention-palette.webp" width="642" height="173" loading="lazy" alt="Палітра Attention зі списком сесій, що чекають на вас" /></a>
+                <a class="stage" href="../assets/crops/attention-palette.webp"><img class="crop" src="../assets/crops/attention-palette.webp" width="639" height="171" loading="lazy" alt="Палітра Attention зі списком сесій, що чекають на вас" /></a>
                 <figcaption><p>Сесія, що дзвонить або надсилає сповіщення у фоні, отримує позначку й блимає кнопкою на панелі завдань. Палітра Attention показує всі сесії, що чекають на вас, заблоковані — першими.</p><p class="where">Navigate ▸ Go to Attention… (Ctrl+Shift+I)</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="../assets/crops/session-palette.webp"><img class="crop" src="../assets/crops/session-palette.webp" width="642" height="263" loading="lazy" alt="Палітра сесій" /></a>
+                <a class="stage" href="../assets/crops/session-palette.webp"><img class="crop" src="../assets/crops/session-palette.webp" width="639" height="261" loading="lazy" alt="Палітра сесій" /></a>
                 <figcaption><p>Переходьте до будь-якої сесії за назвою, разом із супутниками, з її робочим простором поруч.</p><p class="where">Navigate ▸ Go to Session… (Ctrl+P)</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="../assets/crops/command-palette.webp"><img class="crop" src="../assets/crops/command-palette.webp" width="642" height="353" loading="lazy" alt="Палітра команд із командами та їхніми скороченнями" /></a>
+                <a class="stage" href="../assets/crops/command-palette.webp"><img class="crop" src="../assets/crops/command-palette.webp" width="639" height="351" loading="lazy" alt="Палітра команд із командами та їхніми скороченнями" /></a>
                 <figcaption><p>Кожна команда меню, з пошуком і зі своїм скороченням.</p><p class="where">Navigate ▸ Command Palette… (Ctrl+Shift+P)</p></figcaption>
               </figure>
               <figure hidden>
@@ -217,7 +219,7 @@
             <div role="group" aria-label="Сесії, що переживають застосунок"><button type="button" aria-pressed="true">Живі сесії</button><button type="button" aria-pressed="false">У WSL</button><button type="button" aria-pressed="false">iPhone</button></div>
             <div aria-live="polite">
               <figure>
-                <a class="stage" href="../assets/crops/restore.webp"><img class="crop" src="../assets/crops/restore.webp" width="487" height="163" loading="lazy" alt="Відновлення сесій зі скасуванням після закриття" /></a>
+                <a class="stage" href="../assets/crops/restore.webp"><img class="crop" src="../assets/crops/restore.webp" width="487" height="145" loading="lazy" alt="Відновлення сесій зі скасуванням після закриття" /></a>
                 <figcaption><p>Коли живі сесії ввімкнено, локальні оболонки продовжують працювати після закриття agterm-win — навіть агент посеред ходу — і повертаються зі своїм екраном. Закрили одну випадково — Session ▸ Reopen Last Closed Item поверне ту саму оболонку.</p><p class="where">Settings ▸ General ▸ Restore sessions</p></figcaption>
               </figure>
               <figure hidden>
@@ -293,7 +295,7 @@
             <div role="group" aria-label="Діалоги"><button type="button" aria-pressed="true">Вибір</button><button type="button" aria-pressed="false">Запитання</button><button type="button" aria-pressed="false">Список</button><button type="button" aria-pressed="false">HUD</button><button type="button" aria-pressed="false">Запитання агента</button></div>
             <div aria-live="polite">
               <figure>
-                <a class="stage" href="../assets/crops/pick.webp"><img class="crop" src="../assets/crops/pick.webp" width="642" height="143" loading="lazy" alt="Вікно вибору зі staging, production і preview" /></a>
+                <a class="stage" href="../assets/crops/pick.webp"><img class="crop" src="../assets/crops/pick.webp" width="639" height="141" loading="lazy" alt="Вікно вибору зі staging, production і preview" /></a>
                 <figcaption><p>Список із фільтром, щоб вибрати один елемент або кілька.</p><p class="where">agtermctl pick</p></figcaption>
               </figure>
               <figure hidden>
@@ -378,7 +380,7 @@
                 <figcaption><p>Перепризначте будь-яке скорочення в <code>keymap.conf</code> — у тому самому форматі, що й agterm на macOS, — з лідер-послідовностями, комбінаціями з клавішею Win і власними командами.</p><p class="where">Settings ▸ Key Mapping</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="../assets/crops/title-buttons.webp"><img class="crop" src="../assets/crops/title-buttons.webp" width="389" height="40" loading="lazy" alt="Кнопки праворуч у заголовку вікна" /></a>
+                <a class="stage" href="../assets/crops/title-buttons.webp"><img class="crop" src="../assets/crops/title-buttons.webp" width="427" height="40" loading="lazy" alt="Кнопки праворуч у заголовку вікна" /></a>
                 <figcaption><p>Виберіть, які кнопки показують заголовок вікна й бічна панель, і що показує запис сесії під її назвою.</p><p class="where">Settings ▸ Interface</p></figcaption>
               </figure>
               <figure hidden>
@@ -541,6 +543,8 @@ putty = &#x27;lab&#x27;        # a saved PuTTY session</pre></div>
               aria-label="Дві сесії Claude Code для Windows: одна просить іншу запустити тести через agtermctl msg, потім питає користувача в діалозі agtermctl ask">
               <source src="../assets/agterm-win-claude.mp4" type="video/mp4" />
               <source src="../assets/agterm-win-claude.webm" type="video/webm" />
+              <track kind="captions" src="../assets/captions/agterm-win-claude.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agterm-win-claude.en.vtt" srclang="en" label="English" />
             </video>
           </div>
           <p class="sub caption">Дві сесії Claude Code для Windows: <em>dashboard cap</em> просить <em>core tests</em> запустити тести
@@ -554,7 +558,7 @@ putty = &#x27;lab&#x27;        # a saved PuTTY session</pre></div>
           <p class="sub">Повноекранні програми, редактори й файлові менеджери працюють так само, як у будь-якому доброму терміналі. <a href="gallery">Подивіться всі вікна, меню й сторінки налаштувань</a>.</p>
           <div class="gallery">
             <figure>
-              <img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Робочий простір із трьома сесіями, одна з яких розділена на дві панелі PowerShell" />
+              <img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Сесії у двох робочих просторах зі станом їхніх агентів, одна розділена на дві панелі PowerShell" />
               <figcaption>Робочий простір із розділеною сесією</figcaption>
             </figure>
             <figure>
