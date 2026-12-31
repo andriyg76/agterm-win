@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00.000 --> 00:09.500
+One session, two panes: a deploy and the history
+
+00:09.500 --> 00:13.800
+The sidebar shows who works, who waits and who is done
+
+00:13.800 --> 00:17.000
+This agent waits with a plan for you to review
+
+00:17.000 --> 00:23.800
+Answer its question, write a note on a line, submit
+
+00:23.800 --> 00:30.200
+A script posts its progress over the session
+
+00:30.200 --> 00:40.300
+Themes change at once
+
+00:40.300 --> 00:53.700
+A WSL session, driven from Linux with agtermctl

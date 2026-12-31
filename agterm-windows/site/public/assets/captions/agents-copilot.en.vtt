@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00.000 --> 00:07.750
+You give Copilot CLI a task
+
+00:07.750 --> 00:14.000
+White dot: the agent is working
+
+00:14.000 --> 00:17.000
+Orange dot: it waits for your approval
+
+00:17.000 --> 00:25.500
+You approve, and it goes on
+
+00:25.500 --> 00:29.500
+Green dot: done

@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00.000 --> 00:17.500
+You ask Claude Code about a piece of code
+
+00:17.500 --> 00:26.300
+It asks another session to run the tests
+
+00:26.300 --> 00:34.800
+The other session runs them and sends the result back
+
+00:34.800 --> 00:49.300
+All 5 tests passed
+
+00:49.300 --> 00:59.000
+The first one asks you in a dialog how to go on
+
+00:59.000 --> 01:05.000
+Your answer goes back to Claude
+
+01:05.000 --> 01:12.200
+Done, with both sessions' work in the answer
