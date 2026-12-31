@@ -30,7 +30,8 @@ $shellCases["markdown-page-shot"] = {
     $docs = Join-Path $Shell.Dir "md"
     New-Item -ItemType Directory -Force -Path $docs | Out-Null
     Copy-Item (Join-Path $root "README.md") (Join-Path $docs "README.md")
-    Copy-Item (Join-Path $root "docs\release-notes\next.md") (Join-Path $docs "next.md")
+    # a released version's notes: next.md is gone from the release until the next notes are written
+    Copy-Item (Join-Path $root "docs\release-notes\v0.50.1.md") (Join-Path $docs "notes.md")
     Copy-Item (Join-Path $root "docs\plans\2026-12-07-window-tint.md") (Join-Path $docs "plan.md")
     Copy-Item -Recurse (Join-Path $root "docs\screenshots\default-folder") (Join-Path $docs "default-folder")
     # what the real documents above lack: a quote, a rule, task and nested lists, a picture in a paragraph and a link
@@ -45,7 +46,7 @@ $shellCases["markdown-page-shot"] = {
     $pages = @(
         @("readme", (Join-Path $docs "README.md")),
         @("shots", (Join-Path $docs "default-folder\README.md")),
-        @("notes", (Join-Path $docs "next.md")),
+        @("notes", (Join-Path $docs "notes.md")),
         @("plan", (Join-Path $docs "plan.md")),
         @("sink", (Join-Path $docs "default-folder\sink.md")))
     $failures = @()
