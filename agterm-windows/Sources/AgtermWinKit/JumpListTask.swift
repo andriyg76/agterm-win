@@ -20,12 +20,12 @@ public enum JumpListTask: String, CaseIterable, Sendable {
     /// title is the task's Jump List label, the Mac Dock menu's and agterm-linux's wording.
     public var title: String {
         switch self {
-        case .newSession: "New Session"
-        case .newWindow: "New Window"
-        case .quickTerminal: "Quick Terminal"
-        case .dashboard: "Dashboard"
-        case .recentSessions: "Recent Sessions"
-        case .attention: "Sessions Needing Attention"
+        case .newSession: L10n.t("menu.command.newSession")
+        case .newWindow: L10n.t("menu.command.newWindow")
+        case .quickTerminal: L10n.t("menu.command.quickTerminal")
+        case .dashboard: L10n.t("menu.command.dashboard")
+        case .recentSessions: L10n.t("menu.jumpList.recentSessions")
+        case .attention: L10n.t("menu.jumpList.attention")
         }
     }
 

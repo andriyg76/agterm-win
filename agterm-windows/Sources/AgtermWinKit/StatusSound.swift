@@ -12,6 +12,11 @@ public enum StatusSound {
 
     public static let defaultAlias = ".Default"
 
+    /// label is how Settings shows a sound's stored `name`, which stays English on disk and on the CLI.
+    public static func label(_ name: String) -> String {
+        names.contains { $0.name == name } ? L10n.t("sound.status.\(name.lowercased())") : name
+    }
+
     /// macNames maps each macOS system sound to a Windows sound name.
     public static let macNames: [String: String] = [
         "Basso": "Hand", "Blow": "Notification", "Bottle": "Message", "Frog": "Question", "Funk": "Exclamation",
