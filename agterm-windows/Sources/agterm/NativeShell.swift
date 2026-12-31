@@ -833,9 +833,9 @@ final class NativeShell {
         let picked = withWideStrings(labels) { labels in
             withWideStrings(targets) { targets in
                 (action ?? []).withUnsafeBufferPointer { action in
-                    nt_about_card(UnsafeMutableRawPointer(window), Array("About agterm".utf16) + [0], Array(info.aboutTitle.utf16) + [0],
+                    nt_about_card(UnsafeMutableRawPointer(window), Array(L10n.t("shell.aboutCaption").utf16) + [0], Array(info.aboutTitle.utf16) + [0],
                                   Array(details.utf16) + [0], labels, targets, Int32(links.count), update == nil ? nil : action.baseAddress,
-                                  Array("Close".utf16) + [0])
+                                  Array(L10n.t("common.close").utf16) + [0])
                 }
             }
         }
