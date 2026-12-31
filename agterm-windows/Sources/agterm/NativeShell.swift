@@ -992,7 +992,7 @@ final class NativeShell {
                             switch start {
                             case true?:
                                 carryOut(serverInstalled ? .startServiceThenConnect
-                                            : .askInstall(ServerInstallQuestion(found: "agterm-server is not installed", expected: shipped)),
+                                            : .askInstall(ServerInstallQuestion(found: L10n.t("server.notInstalled"), expected: shipped)),
                                          host: host, label: label, shipped: shipped, finish: finish)
                             case false?:
                                 finish(Self.waitForTerminal(host, label: label))
@@ -2157,7 +2157,7 @@ final class NativeShell {
         let workspace = structureWorkspace(destination) ?? localStore.currentWorkspaceID
         let start = revealDirectory(selected) ?? ""
         var path = [UInt16](repeating: 0, count: 32768)
-        let title = Array("Choose a directory for the new session".utf16) + [0]
+        let title = Array(L10n.t("shell.chooseDirectory").utf16) + [0]
         guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else {
             log("native shell: open directory cancelled")
             return
@@ -4050,7 +4050,7 @@ final class NativeShell {
             prepareAndConnect(server, forceInstall: action == .install)
         case .restartDistribution:
             guard let server = server(message.source) else { return }
-            server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label): restarting the distribution…", severity: .progress)
+            server.bootstrapNotice = NoticeBar.Message(source: server.name, text: L10n.t("server.restartingDistribution", ["place": server.label]), severity: .progress)
             layout()
             let command = RemoteCommands.current.command(for: server.name).map(RemoteHost.commandLine) ?? ""
             let distribution = NativeOverlay.distribution(of: command) ?? server.name
@@ -5384,7 +5384,7 @@ final class NativeShell {
     func updateTips() {
         let bar = titleBar
         let icon = bar.appIcon
-        let systemMenuTip = Array("System menu".utf16) + [0]
+        let systemMenuTip = Array(L10n.t("titleBar.systemMenu").utf16) + [0]
         systemMenuTip.withUnsafeBufferPointer { tip in
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), 100, icon.left, 0, icon.right, bar.height, tip.baseAddress)
         }

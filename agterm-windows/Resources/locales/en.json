@@ -165,7 +165,8 @@
       "setUp": "Set up and continue",
       "addCaption": "Add an ssh server",
       "addLabel": "ssh destination (user@host or a name from your ssh config)",
-      "result": "agterm-server setup"
+      "result": "agterm-server setup",
+      "isolated": "Nothing is installed in isolated instances."
     },
     "step": "Step {{step}} of {{count}}",
     "skip": "Skip",
@@ -183,7 +184,8 @@
       "title": "agterm and Windows",
       "message": "agterm can open console programs started outside a terminal (a .bat file, cmd from Run) as sessions, and open ssh:// links in a new session running ssh.",
       "terminalState": "Default terminal: {{state}}",
-      "linksState": "ssh:// links: {{state}}"
+      "linksState": "ssh:// links: {{state}}",
+      "isolated": "Nothing is registered in isolated instances."
     },
     "agents": {
       "firstTitle": "Welcome to agterm",
@@ -752,7 +754,8 @@
     "differs": "{{place}}: agterm-server {{installed}} is installed; this build ships {{expected}}",
     "installed": "{{place}}: agterm-server installed.",
     "installedHooks": "{{place}}: agterm-server installed; agent hooks are incomplete (run agterm-server install-hooks in WSL).",
-    "installedBus": "{{place}}: agterm-server installed, but WSLg hides the systemd user bus; restart the distribution to start it."
+    "installedBus": "{{place}}: agterm-server installed, but WSLg hides the systemd user bus; restart the distribution to start it.",
+    "restartingDistribution": "{{place}}: restarting the distribution…"
   },
   "clipboard": {
     "title": "Allow a program to set the clipboard?",
@@ -1036,7 +1039,8 @@
     "recentSessions": "Recent sessions",
     "withChord": "{{title}} ({{chord}})",
     "snoozedSessions": "Snoozed sessions",
-    "customCommands": "Custom commands"
+    "customCommands": "Custom commands",
+    "systemMenu": "System menu"
   },
   "key": {
     "ctrl": "Ctrl",
@@ -1124,7 +1128,8 @@
     "starting": "starting…",
     "startingFor": "starting… {{seconds}} s",
     "snoozedWithParent": "with its parent",
-    "newSshKey": "New SSH key"
+    "newSshKey": "New SSH key",
+    "chooseDirectory": "Choose a directory for the new session"
   },
   "remote": {
     "action": {

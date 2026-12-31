@@ -163,7 +163,8 @@
       "setUp": "Button",
       "addCaption": "Title bar of a small dialog",
       "addLabel": "Its field's label",
-      "result": "Heading of the results"
+      "result": "Heading of the results",
+      "isolated": "Result of the places step in a test copy of agterm"
     },
     "step": "First launch: small text by the buttons",
     "skip": "Button",
@@ -181,7 +182,8 @@
       "title": "Step's title",
       "message": "Step's text",
       "terminalState": "The state is a sentence from Settings, System",
-      "linksState": "The state is a sentence from Settings, SSH"
+      "linksState": "The state is a sentence from Settings, SSH",
+      "isolated": "Result of the system step in a test copy of agterm"
     },
     "agents": {
       "firstTitle": "Step's title when it opens the first launch",
@@ -744,7 +746,8 @@
     "differs": "Notice",
     "installed": "Notice",
     "installedHooks": "Notice",
-    "installedBus": "Notice"
+    "installedBus": "Notice",
+    "restartingDistribution": "Progress in the notice bar"
   },
   "clipboard": {
     "title": "Question's title",
@@ -1020,7 +1023,8 @@
     "recentSessions": "Tooltip of the title bar's recent sessions button.",
     "withChord": "A tooltip with its keyboard shortcut; {{chord}} is a shortcut such as Ctrl+Tab.",
     "snoozedSessions": "Tooltip of the title bar's snoozed sessions button.",
-    "customCommands": "Tooltip of the title bar's custom commands button."
+    "customCommands": "Tooltip of the title bar's custom commands button.",
+    "systemMenu": "Tooltip of the app icon in the title bar"
   },
   "key": {
     "ctrl": "Key name in a shortcut, as Windows menus write it.",
@@ -1107,7 +1111,8 @@
     "starting": "Progress while a quick session starts",
     "startingFor": "Progress while a quick session starts, with the seconds waited",
     "snoozedWithParent": "A snoozed companion's row: it sleeps with its parent session",
-    "newSshKey": "The name of the session that creates an SSH key"
+    "newSshKey": "The name of the session that creates an SSH key",
+    "chooseDirectory": "Title of the folder dialog"
   },
   "remote": {
     "action": {

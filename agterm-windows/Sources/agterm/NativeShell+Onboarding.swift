@@ -75,7 +75,7 @@ extension NativeShell {
             settle(.system)
             var results: [String] = []
             if isolated, choice != "skip" {
-                results.append("Nothing is registered in isolated instances.")
+                results.append(L10n.t("onboarding.system.isolated"))
             } else if offerTerminal, choice == "both" || choice == "terminal", !DefaultTerminal.register() {
                 results.append("agterm could not become the default terminal: \(SettingsWindow.defaultTerminalText(DefaultTerminal.state))")
             }
@@ -122,7 +122,7 @@ extension NativeShell {
                     self?.finishWelcome(message.isEmpty ? result : result + "\n\n" + message)
                 }
             } else if hooks {
-                self?.finishWelcome("Agent hooks are unavailable in isolated instances." + (skill ? "\n\n" + message : ""))
+                self?.finishWelcome(L10n.t("hooks.isolated") + (skill ? "\n\n" + message : ""))
             } else {
                 self?.finishWelcome(message)
             }
@@ -289,7 +289,7 @@ extension NativeShell {
     /// rest. One notice then says how each went.
     private func setUp(_ places: [OnboardingPlaces.Place]) {
         guard Keys.isolatedState == nil else {
-            present(.notice("Nothing is installed in isolated instances."))
+            present(.notice(L10n.t("onboarding.places.isolated")))
             return
         }
         let configDirectory = Keys.configDirectory

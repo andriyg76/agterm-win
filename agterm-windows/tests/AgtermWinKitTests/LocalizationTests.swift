@@ -159,6 +159,21 @@ struct LocalizationTests {
         #expect(named > 0)
     }
 
+    @Test func noTextGoesStraightFromTheSourceToWindows() throws {
+        // a sentence written as Array("Some words".utf16) for a Win32 call is on screen and in no catalog
+        let sources = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let literal = try Regex(#"Array\("([A-Z][a-z]+(?: [a-z]+)+[.?…]?|About agterm|Close|Cancel)"\.utf16\)"#)
+        for folder in ["agterm", "AgtermWinUI", "AgtermWinKit"] {
+            for case let file as URL in FileManager.default.enumerator(at: sources.appendingPathComponent(folder), includingPropertiesForKeys: nil) ?? .init()
+            where file.pathExtension == "swift" {
+                for match in try String(contentsOf: file, encoding: .utf8).matches(of: literal) {
+                    Issue.record("\(file.lastPathComponent): \(match.output[1].substring ?? "") is not in the catalog")
+                }
+            }
+        }
+    }
+
     @Test func everyBundledCatalogPassesTheChecker() throws {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/locales")
