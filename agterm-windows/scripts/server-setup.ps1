@@ -36,6 +36,8 @@ foreach ($file in "agterm-server.exe", "agtermctl.exe", "agterm-sh.exe", "zmx.ex
 }
 try {
     New-Item -ItemType Directory -Force $Output | Out-Null
+    # ISCC takes a relative OutputDir from the script's folder, not from here: the release run passes one
+    $Output = (Resolve-Path -LiteralPath $Output).Path
     $defines = @("/DAppVersion=$Version", "/DServerVersion=$serverVersion", "/DArch=$Arch", "/DStage=$stage", "/DOutput=$Output")
     if ($SignTool) { $defines += @("/DSign", "/Sagterm=$SignTool") }
     & $iscc /Q @defines (Join-Path $root "packaging\agterm-server-win.iss")
