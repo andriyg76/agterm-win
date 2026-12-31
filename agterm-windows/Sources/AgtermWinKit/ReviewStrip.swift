@@ -52,9 +52,9 @@ public enum ReviewStrip {
             if status.away { add(.later, L10n.t("review.later"), tip: L10n.t("review.tip.later")) }
             if status.unsaved { add(.again, L10n.t("review.again"), tip: L10n.t("review.tip.again")) }
         }
-        add(.cancel, status.cancelLabel, tip: L10n.t("review.tip.cancel"))
+        add(.cancel, status.alert?.button == .cancel ? status.cancelLabel : L10n.t("common.cancel"), tip: L10n.t("review.tip.cancel"))
         let held = status.open > 0
-        add(.submit, status.submitLabel, count: held && status.alert?.button != .submit ? status.open : nil, enabled: status.ready,
+        add(.submit, status.alert?.button == .submit ? status.submitLabel : L10n.t("review.submit"), count: held && status.alert?.button != .submit ? status.open : nil, enabled: status.ready,
             style: held ? .held : .main, tip: held ? L10n.t("review.tip.open") : L10n.t("review.tip.submit"))
         return items
     }

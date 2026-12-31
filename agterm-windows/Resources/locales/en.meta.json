@@ -39,7 +39,8 @@
       "terminateFinal": "What Terminate does when it cannot be undone",
       "detach": "Button: hide a server's session here, keep it running there",
       "terminate": "Button: end a server's session"
-    }
+    },
+    "countersWritten": "Message; the file's path follows on its own line"
   },
   "notice": {
     "action": {
@@ -99,7 +100,9 @@
       "open": "Tooltip of a review strip button; the key in brackets stays",
       "submit": "Tooltip of a review strip button; the key in brackets stays"
     },
-    "thisPC": "Where a review is shown, inside a sentence"
+    "thisPC": "Where a review is shown, inside a sentence",
+    "submit": "Button on a review's strip; keep it short",
+    "keepOpen": "Button when a review could not be saved"
   },
   "onboarding": {
     "look": {
@@ -747,5 +750,9 @@
     "columnsOff": "Button on a text page's bar with its state",
     "expandOn": "Button on a text page's bar with its state",
     "expandOff": "Button on a text page's bar with its state"
+  },
+  "terminal": {
+    "exited": "Printed in the pane when its program ended",
+    "pressAnyKey": "Printed in the pane under it"
   }
 }

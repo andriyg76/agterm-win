@@ -39,7 +39,8 @@
       "terminateFinal": "Terminate ends it on {{host}} for every computer showing it, with no undo.",
       "detach": "Detach",
       "terminate": "Terminate"
-    }
+    },
+    "countersWritten": "Performance counters written to"
   },
   "notice": {
     "action": {
@@ -100,7 +101,9 @@
       "open": "Show the questions still open (Ctrl+Enter)",
       "submit": "Submit the review (Ctrl+Enter)"
     },
-    "thisPC": "this PC"
+    "thisPC": "this PC",
+    "submit": "Submit",
+    "keepOpen": "Keep Open"
   },
   "onboarding": {
     "look": {
@@ -753,5 +756,9 @@
     "columnsOff": "Columns: off",
     "expandOn": "Expand: on",
     "expandOff": "Expand: off"
+  },
+  "terminal": {
+    "exited": "process exited with code {{code}}",
+    "pressAnyKey": "Press any key to close."
   }
 }
