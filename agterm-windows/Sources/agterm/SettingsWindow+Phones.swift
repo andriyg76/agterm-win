@@ -14,44 +14,44 @@ extension SettingsWindow {
         let model = PhonesModel.live(redeemer: Self.phoneRedeemer)
         phones = model
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 48, 464, 20, id: Control.phonesSshd.rawValue)
-        add("BUTTON", "OpenSSH Server Settings\u{2026}", Self.push, 28, 72, 200, 26, id: Control.openSshSettings.rawValue)
+        add("BUTTON", L10n.t("phone.openSshSettings"), Self.push, 28, 72, 200, 26, id: Control.openSshSettings.rawValue)
         // a Non-standard ssh server pairs through another sshd.exe, its own config and port, as on a Mac (#625)
-        addCaption("Non-standard ssh server", 28, 106, 464)
+        addCaption(L10n.t("phone.customSshd"), 28, 106, 464)
         let custom = original.pairingSshd
-        let enabled = add("BUTTON", "Pair through another ssh server", Self.toggle, 28, 130, 464, 20, id: Control.pairingEnabled.rawValue)
+        let enabled = add("BUTTON", L10n.t("phone.customSshdOn"), Self.toggle, 28, 130, 464, 20, id: Control.pairingEnabled.rawValue)
         check(enabled, custom?.enabled == true)
-        add("STATIC", "Program", Int32(SS_NOPREFIX), 28, 158, 72, 20)
+        add("STATIC", L10n.t("phone.program"), Int32(SS_NOPREFIX), 28, 158, 72, 20)
         add("EDIT", custom?.program ?? "", Int32(ES_AUTOHSCROLL) | Self.tabStop, 104, 155, 292, 24, id: Control.pairingProgram.rawValue,
             exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Choose\u{2026}", Self.push, 404, 154, 88, 26, id: Control.choosePairingProgram.rawValue)
-        add("STATIC", "Config", Int32(SS_NOPREFIX), 28, 188, 72, 20)
+        add("BUTTON", L10n.t("settings.general.choose"), Self.push, 404, 154, 88, 26, id: Control.choosePairingProgram.rawValue)
+        add("STATIC", L10n.t("phone.config"), Int32(SS_NOPREFIX), 28, 188, 72, 20)
         add("EDIT", custom?.config ?? "", Int32(ES_AUTOHSCROLL) | Self.tabStop, 104, 185, 292, 24, id: Control.pairingConfig.rawValue,
             exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Choose\u{2026}", Self.push, 404, 184, 88, 26, id: Control.choosePairingConfig.rawValue)
-        add("STATIC", "Port", Int32(SS_NOPREFIX), 28, 218, 72, 20)
+        add("BUTTON", L10n.t("settings.general.choose"), Self.push, 404, 184, 88, 26, id: Control.choosePairingConfig.rawValue)
+        add("STATIC", L10n.t("phone.port"), Int32(SS_NOPREFIX), 28, 218, 72, 20)
         add("EDIT", custom?.port ?? "", Int32(ES_NUMBER) | Self.tabStop, 104, 215, 72, 24, id: Control.pairingPort.rawValue,
             exStyle: Int32(WS_EX_CLIENTEDGE))
         add("STATIC", "", Int32(SS_NOPREFIX), 188, 218, 304, 20, id: Control.pairingProblem.rawValue)
-        addCaption("Phones", 28, 252, 464)
+        addCaption(L10n.t("settings.tab.phones"), 28, 252, 464)
         add("LISTBOX", "", Int32(LBS_NOTIFY) | Int32(LBS_NOINTEGRALHEIGHT) | Int32(WS_VSCROLL) | Self.tabStop, 28, 276, 464, 56,
             id: Control.phonesList.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Add Phone\u{2026}", Self.push, 28, 340, 110, 28, id: Control.addPhone.rawValue)
-        add("BUTTON", "Remove", Self.push, 146, 340, 92, 28, id: Control.removePhone.rawValue)
+        add("BUTTON", L10n.t("phone.add"), Self.push, 28, 340, 110, 28, id: Control.addPhone.rawValue)
+        add("BUTTON", L10n.t("phone.remove"), Self.push, 146, 340, 92, 28, id: Control.removePhone.rawValue)
         // enabled while sshd would leave a paired phone with no sessions (#758); the note below says why
         sshdProblem = SshdShell.current()
-        EnableWindow(add("BUTTON", "Copy sshd Fix", Self.push, 246, 340, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem?.fix.isEmpty == false)
+        EnableWindow(add("BUTTON", L10n.t("phone.copySshdFix"), Self.push, 246, 340, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem?.fix.isEmpty == false)
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 374, 464, 32, id: Control.phonesNote.rawValue)
-        add("STATIC", "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
+        add("STATIC", L10n.t("phone.removeHint"),
             Int32(SS_NOPREFIX), 28, 408, 464, 32)
-        addCaption("Appearance", 28, 448, 464)
-        check(add("BUTTON", "Use this terminal's theme on phones", Self.toggle, 28, 472, 464, 20, id: Control.phonesTheme.rawValue),
+        addCaption(L10n.t("settings.tab.appearance"), 28, 448, 464)
+        check(add("BUTTON", L10n.t("phone.theme"), Self.toggle, 28, 472, 464, 20, id: Control.phonesTheme.rawValue),
               original.phonesUseTheme)
-        addCaption("Alerts", 28, 500, 464)
-        add("STATIC", "Inactivity timer", Int32(SS_NOPREFIX), 28, 528, 120, 20)
+        addCaption(L10n.t("phone.alerts"), 28, 500, 464)
+        add("STATIC", L10n.t("phone.idle"), Int32(SS_NOPREFIX), 28, 528, 120, 20)
         let idle = add("COMBOBOX", "", Self.dropList, 152, 524, 180, 200, id: Control.phoneIdle.rawValue)
-        fill(idle, ["Off"] + MacActivity.idleChoices.map { "\($0) minutes" },
+        fill(idle, [L10n.t("value.off")] + MacActivity.idleChoices.map { L10n.plural("phone.idleMinutes", count: $0) },
              selected: original.phoneIdleMinutes.flatMap { MacActivity.idleChoices.firstIndex(of: $0) }.map { $0 + 1 })
-        add("STATIC", "Also count this PC as away after this long without keyboard or mouse input. Off leaves it to the lock and the display turning off.",
+        add("STATIC", L10n.t("phone.idleHint"),
             Int32(SS_NOPREFIX), 28, 552, 464, 36)
         model.use(custom)
         model.changed = { [weak self] in self?.showPhones() }
@@ -84,15 +84,15 @@ extension SettingsWindow {
         guard let phones, let list = item(.phonesList) else { return }
         SendMessageW(list, UINT(LB_RESETCONTENT), 0, 0)
         if phones.phones.isEmpty {
-            addString("No phones", to: list, message: LB_ADDSTRING)
+            addString(L10n.t("phone.none"), to: list, message: LB_ADDSTRING)
         }
         for phone in phones.phones {
-            addString("\(phone.name)    paired \(PhonesModel.pairedText(phone.paired))", to: list, message: LB_ADDSTRING)
+            addString(L10n.t("phone.row", ["name": phone.name, "paired": PhonesModel.pairedText(phone.paired)]), to: list, message: LB_ADDSTRING)
         }
         EnableWindow(list, phones.phones.isEmpty ? false : true)
         EnableWindow(item(.removePhone), false)
         showPairing()
-        let sshd = phones.unansweredPort.map { "No ssh server answers at 127.0.0.1 port \($0)." } ?? ""
+        let sshd = phones.unansweredPort.map { L10n.t("phone.noSshd", ["port": "\($0)"]) } ?? ""
         SetWindowTextW(item(.phonesSshd), Array(sshd.utf16) + [0])
         SetWindowTextW(item(.phonesNote), Array((phones.note ?? sshdProblem?.summary ?? "").utf16) + [0])
     }
@@ -172,9 +172,9 @@ extension SettingsWindow {
             // the fields check as they change and probe once an edit settles, when focus leaves them
             if notification == EN_CHANGE { showPairing() } else if notification == EN_KILLFOCUS { pairingChanged() }
         case Control.choosePairingProgram.rawValue where notification == BN_CLICKED:
-            choosePairingFile(.pairingProgram, title: "Choose the sshd program", kind: "Programs", pattern: "*.exe")
+            choosePairingFile(.pairingProgram, title: L10n.t("phone.chooseProgram"), kind: L10n.t("phone.programs"), pattern: "*.exe")
         case Control.choosePairingConfig.rawValue where notification == BN_CLICKED:
-            choosePairingFile(.pairingConfig, title: "Choose the sshd config", kind: "", pattern: "")
+            choosePairingFile(.pairingConfig, title: L10n.t("phone.chooseConfig"), kind: "", pattern: "")
         case Control.openSshSettings.rawValue:
             _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("ms-settings:optionalfeatures".utf16) + [0], nil, nil, SW_SHOWNORMAL)
         default:

@@ -11,5 +11,402 @@
     "yes": "Button of a message box",
     "no": "Button of a message box",
     "find": "Hint in the empty find field"
+  },
+  "settings": {
+    "title": "Title of the Settings window.",
+    "tab": {
+      "general": "Settings tab: everyday choices (new sessions, closing, links).",
+      "appearance": "Settings tab: theme, font, cursor, window look.",
+      "interface": "Settings tab: title bar, sidebar, dialogs, app icon.",
+      "notifications": "Settings tab: banners, sounds, taskbar flash.",
+      "agentStatus": "Settings tab: coding agents' status glyphs, skill and hooks.",
+      "keyMapping": "Settings tab: keymap folder and keyboard layout.",
+      "phones": "Settings tab: paired phones.",
+      "ssh": "Settings tab: ssh:// links and the Windows SSH agent.",
+      "system": "Settings tab: Windows-wide choices (default terminal, startup)."
+    },
+    "restartHint": "Hint beside a setting that takes effect after a restart.",
+    "general": {
+      "directory": "Label above the choice of a new session's folder.",
+      "choose": "Button that opens a folder picker.",
+      "chooseTitle": "Title of the folder picker for new sessions' folder.",
+      "placement": "Label above where in the list a new session goes.",
+      "flaggedLayout": "Label above the flagged view's layout choice.",
+      "quickSize": "Label beside the quick terminal's size choice.",
+      "restore": "Label above how sessions come back after a restart.",
+      "unreadable": "Hint when the settings file could not be read; {{file}} is its name.",
+      "confirmClose": "Check box.",
+      "confirmQuit": "Check box.",
+      "undoClose": "Check box.",
+      "rightClickPastes": "Check box.",
+      "inheritGhostty": "Check box; the path stays as it is.",
+      "workspaceRowClick": "Check box.",
+      "scrollLines": "Label beside a number field.",
+      "clipboard": "Label above who may write the clipboard (Allow, Ask first, Never).",
+      "links": "Label above where a clicked link opens.",
+      "serverUpdates": "Label above what to do when a remote's agterm-server has another version.",
+      "serverAtLaunch": "Caption above check boxes, one per WSL distribution or remote.",
+      "noRemotes": "Shown instead of the check boxes when there are none; remotes.conf is a file name."
+    },
+    "appearance": {
+      "theme": "Label above the terminal theme choice.",
+      "darkTheme": "Label above the theme used in dark mode.",
+      "toolbar": "Label above the toolbar mode choice.",
+      "follows": "Check box.",
+      "alwaysDark": "Check box.",
+      "font": "Label above the terminal font choice.",
+      "defaultFont": "First font choice; {{font}} is the built-in font's name.",
+      "size": "Label above the terminal font size.",
+      "cursorShape": "Label above the cursor shape choice.",
+      "cursorBlink": "Label above the cursor blink choice.",
+      "density": "Label beside the sidebar row density choice.",
+      "sidebarFontSize": "Label above a number field.",
+      "interfaceFontSize": "Label above a number field.",
+      "paneMute": "Label above a 0 to 10 number field: how much an inactive pane is dimmed.",
+      "workspaceWeight": "Label above the font weight of workspace names.",
+      "sidebarTint": "Label above how much lighter or darker the sidebar is."
+    },
+    "interface": {
+      "titleBar": "Caption above the title bar's element check boxes.",
+      "sidebar": "Caption above the sidebar's element check boxes.",
+      "activeWindowOnly": "Check box: only the frontmost window shows its sidebar.",
+      "sessionInfo": "Label beside where a session's info line shows.",
+      "dialogs": "Caption of the dialog style group.",
+      "dialogStyle": "Label beside the dialog style choice.",
+      "appIcon": "Caption of the app icon group.",
+      "appIconColor": "Label beside the app icon's color choice."
+    },
+    "notifications": {
+      "banners": "Check box.",
+      "flash": "Label above the taskbar flash choice.",
+      "sound": "Label above the notification sound choice.",
+      "badgeReset": "Label above when a session's unseen count clears.",
+      "unseenCount": "Check box; {{dot}} is the status dot drawn in the sidebar.",
+      "attentionIndicator": "Check box.",
+      "snoozed": "Label above what a snoozed session does when blocked.",
+      "snoozedHint": "Hint under the snoozed sessions choice."
+    },
+    "agentStatus": {
+      "skill": "Caption of the agent skill group.",
+      "skillHint": "Hint under the agent skill caption; the agents' names stay as they are.",
+      "installSkill": "Button that installs the agent skill.",
+      "installHooks": "Button that installs the agents' status hooks.",
+      "colors": "Caption above each status's color and glyph shape.",
+      "sound": "Caption of the blocked sound group.",
+      "blockedSound": "Label beside the sound played when a session goes blocked.",
+      "typing": "Caption of the status reset group.",
+      "statusReset": "Label beside which keystroke clears a session's status.",
+      "navigation": "Caption of the attention navigation group.",
+      "includesActive": "Check box.",
+      "acrossWindows": "Check box.",
+      "autoFollow": "Label beside when agterm moves to a blocked session by itself.",
+      "autoFollowAway": "Check box.",
+      "reset": "Button that resets this tab's choices."
+    },
+    "keyMapping": {
+      "readOnSave": "Shown in Diagnostics after another folder is picked.",
+      "keyboardLayout": "Caption of the keyboard layout group.",
+      "layout": "Label beside the keyboard layout agterm selects while active.",
+      "mode": "Label beside how the layout is selected (Lock, Switch on focus).",
+      "configDirectory": "Caption of the folder holding keymap.conf.",
+      "useDefault": "Button that goes back to the default config folder.",
+      "configHint": "Hint under the config folder; the file names stay as they are.",
+      "diagnostics": "Caption above the keymap's problems.",
+      "reload": "Button that reads the file again.",
+      "hooks": "Caption above hooks.conf's problems.",
+      "unavailable": "A saved keyboard layout this PC no longer has.",
+      "noIssues": "Shown when a config file has no problems.",
+      "chooseTitle": "Title of the folder picker."
+    },
+    "ssh": {
+      "links": "Caption of the ssh:// link group.",
+      "openLinks": "Check box.",
+      "defaultApps": "Button that opens Windows' Default Apps.",
+      "runIn": "Label above where a link's ssh runs.",
+      "installClient": "Button that installs Windows' OpenSSH Client.",
+      "installGuide": "Button that opens the guide.",
+      "agent": "Caption of the SSH agent group.",
+      "agentOffers": "Check box.",
+      "enableAgent": "Button that turns the Windows SSH agent on.",
+      "agentGuide": "Button that opens the guide to SSH agents.",
+      "otherAgents": "Hint; the product names stay as they are.",
+      "linkState": {
+        "agterm": "State of the ssh:// link handler.",
+        "registered": "State of the ssh:// link handler; {{program}} is another program.",
+        "off": "State of the ssh:// link handler.",
+        "packaged": "State of the ssh:// link handler in the Store copy."
+      },
+      "client": "The installed OpenSSH Client and its version.",
+      "noClient": "State of the OpenSSH Client.",
+      "agentState": {
+        "notInstalled": "State of the SSH agent.",
+        "stopped": "State of the SSH agent.",
+        "noKeyAdded": "State of the SSH agent: the user has a key it does not hold.",
+        "noKey": "State of the SSH agent: the user has no key.",
+        "ready": "State of the SSH agent."
+      }
+    },
+    "system": {
+      "defaultTerminal": "Caption of the default terminal group.",
+      "defaultTerminalOn": "Check box.",
+      "windowsSettings": "Button that opens Windows Settings.",
+      "terminalState": {
+        "agterm": "State of Windows' default terminal.",
+        "windows": "State of Windows' default terminal.",
+        "other": "State of Windows' default terminal.",
+        "missing": "State of Windows' default terminal.",
+        "packaged": "State of Windows' default terminal.",
+        "unsupported": "State of Windows' default terminal."
+      },
+      "webPages": "Caption of the web page browser group.",
+      "clearWebData": "Button that clears saved sign-ins and site data.",
+      "webPagesShared": "Hint for the shared choice.",
+      "webPagesSeparate": "Hint for the separate choice.",
+      "webDataCleared": "Shown after Clear Saved Data.",
+      "wslAgents": "Caption of the WSL agents group.",
+      "wslAgentTarget": "Check box.",
+      "wslAgentHint": "Hint under the check box."
+    }
+  },
+  "value": {
+    "default": "Choice that keeps the built-in default.",
+    "directory": {
+      "home": "Choice: new sessions start in the home folder.",
+      "currentSession": "Choice: new sessions start in the selected session's folder.",
+      "custom": "Choice: new sessions start in the folder typed below."
+    },
+    "placement": {
+      "end": "Choice: where a new session goes in the sidebar.",
+      "afterCurrent": "Choice: where a new session goes in the sidebar."
+    },
+    "flaggedLayout": {
+      "flat": "Choice of the flagged view's layout.",
+      "plain": "Choice of the flagged view's layout.",
+      "tree": "Choice of the flagged view's layout."
+    },
+    "clipboardWrite": {
+      "allow": "Choice: programs may set the clipboard.",
+      "ask": "Choice: agterm asks before a program sets the clipboard.",
+      "deny": "Choice: programs may not set the clipboard."
+    },
+    "linkOpen": {
+      "browser": "Choice: links open in the default browser.",
+      "overlay": "Choice: links open in a panel over the session.",
+      "overlayAt": "Choice: links open in a panel of that size over the session."
+    },
+    "serverUpdate": {
+      "ask": "Choice when a remote's agterm-server differs.",
+      "replace": "Choice when a remote's agterm-server differs.",
+      "older": "Choice: replace only an older agterm-server."
+    },
+    "quickSize": {
+      "percent": "Choice of the quick terminal's size."
+    },
+    "restore": {
+      "none": "Restore choice: sessions come back as new shells.",
+      "rerun": "Restore choice: sessions re-run their last command.",
+      "live": "Restore choice: sessions keep running across restarts."
+    },
+    "cursor": {
+      "block": "Cursor shape.",
+      "bar": "Cursor shape.",
+      "underline": "Cursor shape.",
+      "blink": "Cursor blink choice.",
+      "steady": "Cursor blink choice: no blinking."
+    },
+    "toolbar": {
+      "normal": "Toolbar mode.",
+      "compact": "Toolbar mode.",
+      "hidden": "Toolbar mode."
+    },
+    "density": {
+      "standard": "Sidebar density: the default row height.",
+      "compact": "Sidebar density: shorter rows."
+    },
+    "weight": {
+      "light": "Font weight of workspace names.",
+      "regular": "Font weight of workspace names.",
+      "medium": "Font weight of workspace names, the default.",
+      "semibold": "Font weight of workspace names.",
+      "bold": "Font weight of workspace names."
+    },
+    "sidebarTint": {
+      "none": "Sidebar tint: no change.",
+      "lighter": "Sidebar tint: {{steps}} steps lighter (1 to 5).",
+      "darker": "Sidebar tint: {{steps}} steps darker (1 to 5)."
+    },
+    "element": {
+      "sidebarToggle": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "backForward": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "workspaceName": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "sessionName": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "windowName": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "remoteHost": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "sessionContext": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "recentSessions": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "snoozed": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "scratch": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "split": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "overlayToggle": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "dashboard": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "quickTerminal": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "customCommands": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "settingsButton": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "updates": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "newWorkspace": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "newSession": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "flaggedView": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "focusFilter": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "workspaceAddSession": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "sessionIcons": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "workspaceIcons": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "workspaceChevrons": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows.",
+      "sessionProgress": "Check box in Settings ▸ Interface: whether this title-bar or sidebar element shows."
+    },
+    "sessionInfo": {
+      "always": "Session info shows in every sidebar view.",
+      "flagged": "Session info shows only in the flagged view.",
+      "off": "Session info does not show."
+    },
+    "dialogStyle": {
+      "classic": "Dialog style: a classic dialog card.",
+      "terminal": "Dialog style: drawn over the window like a terminal question."
+    },
+    "none": "Choice that turns a sound or tint off.",
+    "flash": {
+      "off": "Taskbar flash: never.",
+      "once": "Taskbar flash: once.",
+      "untilFocused": "Taskbar flash: until agterm is in front."
+    },
+    "badgeReset": {
+      "firstKey": "When a session's unseen count clears.",
+      "enter": "When a session's unseen count clears.",
+      "never": "The unseen count does not clear by a key."
+    },
+    "snoozeWake": {
+      "quiet": "What a snoozed session does when blocked.",
+      "whileBlocked": "What a snoozed session does when blocked.",
+      "onBlocked": "What a snoozed session does when blocked."
+    },
+    "autoFollow": {
+      "seconds": "Auto-follow choice: after this many seconds without typing.",
+      "minutes": "Auto-follow choice: after this many minutes without typing."
+    },
+    "status": {
+      "active": "Agent status: working.",
+      "blocked": "Agent status: waiting for the user.",
+      "completed": "Agent status: done."
+    },
+    "shape": {
+      "circle": "Status glyph shape.",
+      "square": "Status glyph shape.",
+      "triangle": "Status glyph shape.",
+      "triangle-down": "Status glyph shape.",
+      "play": "Status glyph shape.",
+      "diamond": "Status glyph shape.",
+      "capsule": "Status glyph shape.",
+      "seal": "Status glyph shape.",
+      "star": "Status glyph shape.",
+      "bolt": "Status glyph shape.",
+      "bell": "Status glyph shape.",
+      "checkmark": "Status glyph shape."
+    },
+    "inputSourceMode": {
+      "lock": "Layout mode: agterm keeps its layout while active.",
+      "switchOnFocus": "Layout mode: agterm selects its layout when it becomes active."
+    },
+    "off": "Choice that turns a feature off.",
+    "sshRunner": {
+      "windows": "Where ssh runs: Windows' own ssh.",
+      "wsl": "Where ssh runs: a WSL distribution.",
+      "docker": "Where ssh runs: a Docker container named beside.",
+      "remote": "Where ssh runs: a remote from remotes.conf."
+    },
+    "webPages": {
+      "separate": "Choice of how web pages keep data.",
+      "shared": "Choice of how web pages keep data."
+    }
+  },
+  "hooks": {
+    "isolated": "Notice when Install Agent Hooks is pressed in an isolated instance.",
+    "notInstalled": "First line of the Install Agent Hooks result.",
+    "installedFor": "First line of the Install Agent Hooks result; {{agents}} is a comma-separated list of agents.",
+    "notDone": "Heading above what the hooks install could not do, one per line."
+  },
+  "phone": {
+    "openSshSettings": "Button that opens Windows' optional features, where OpenSSH Server is added.",
+    "customSshd": "Caption of the group for pairing through another ssh server.",
+    "customSshdOn": "Check box.",
+    "program": "Label beside the ssh server program's path.",
+    "config": "Label beside the ssh server config's path.",
+    "port": "Label beside the ssh server's port.",
+    "add": "Button that pairs a new phone.",
+    "remove": "Button that removes the selected phone.",
+    "copySshdFix": "Button that copies the commands that fix the ssh server's setup.",
+    "removeHint": "Hint under the phone list.",
+    "theme": "Check box.",
+    "alerts": "Caption of the phone alerts group.",
+    "idle": "Label beside after how long this PC counts as away.",
+    "idleHint": "Hint under the inactivity timer.",
+    "none": "The phone list when no phone is paired.",
+    "row": "A row of the phone list: the phone's name and the day it was paired.",
+    "noSshd": "Warning above the phone list.",
+    "chooseProgram": "Title of the file picker.",
+    "programs": "File type name in the file picker.",
+    "chooseConfig": "Title of the file picker.",
+    "pairTitle": "Title of each pairing dialog; {{host}} is \"this PC\" or \"agterm-server on <server>\".",
+    "continue": "Button that goes on to make the pairing code.",
+    "host": {
+      "local": "The host a phone pairs with: this computer, inside a sentence.",
+      "server": "The host a phone pairs with: a server, inside a sentence."
+    },
+    "intro": {
+      "message": "The pairing's first step; {{reach}} and {{ends}} are the next two sentences.",
+      "reachLocal": "What a phone paired with this PC can open.",
+      "endsLocal": "How a pairing with this PC ends.",
+      "reachServer": "What a phone paired with a server can open; two lines.",
+      "endsServer": "How a pairing with a server ends; \"agtermctl phone\" is a command."
+    },
+    "newCode": "Button that makes a new pairing code.",
+    "preparing": "Shown while the pairing code is made.",
+    "copyCode": "Button that copies the pairing code.",
+    "updateQR": "Button that makes a code for the typed address.",
+    "codeMessage": "The pairing code's dialog; \"Add a host\" is the iPhone app's button; three lines.",
+    "addressPlaceholder": "Hint in the empty address field.",
+    "staleQR": "Shown over the code after the address was changed.",
+    "asks": "Title when a phone scanned the code; {{name}} is the phone's name.",
+    "digitsHint": "Under the six digits the phone also shows.",
+    "addButton": "Button that accepts the phone.",
+    "decline": "Button that refuses the phone.",
+    "added": "Notice after a phone was added.",
+    "declined": "Title after the phone was declined.",
+    "expired": "Title when the code expired.",
+    "closed": "Title when the code was ended.",
+    "window": {
+      "prompt": "Top line of the Add Phone window.",
+      "connects": "Label before the address the code dials.",
+      "showNewCode": "Button that makes a new code after the last one ended.",
+      "endpoint": "Beside the address: the ssh port and the user the phone logs in as.",
+      "added": "Shown after a phone was added.",
+      "asks": "Shown under the digits a phone also shows.",
+      "done": "Button that closes the window after a phone was added.",
+      "expiresIn": "Countdown under the code; {{time}} is minutes:seconds.",
+      "stillWorks": "A refused attempt (English) followed by this.",
+      "hostProblem": "A problem with this PC's ssh server (English) followed by this.",
+      "anyone": "Caution under the countdown.",
+      "refused": "Status line; the reason follows on the next line.",
+      "expired": "Status line."
+    },
+    "keyRemains": "Note after removing a phone whose key another line of the file also holds.",
+    "idleMinutes": "Inactivity timer choice: a number of minutes."
+  },
+  "skill": {
+    "notInstalled": "First line of the Install Agent Skill result when no agent got it.",
+    "installedFor": "Heading above the agents that got the skill, one per line.",
+    "howUsed": "Line of the Install Agent Skill result.",
+    "skipped": "Heading above the agents that did not get the skill, each with the reason.",
+    "restartAgents": "Line of the Install Agent Skill result.",
+    "notInstalledTitle": "Title of the Install Agent Skill result.",
+    "installedTitle": "Title of the Install Agent Skill result."
   }
 }

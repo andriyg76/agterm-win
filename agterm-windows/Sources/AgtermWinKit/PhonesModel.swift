@@ -84,7 +84,7 @@ public final class PhonesModel {
         await refresh()
         switch result {
         case .success(let removal?) where removal.keyRemainsElsewhere:
-            note = "\(phone.name)'s key is still in \(store.file.path) on a line agterm did not write, so it can still log in."
+            note = L10n.t("phone.keyRemains", ["name": phone.name, "file": store.file.path])
         case .success: note = nil
         case .failure(let error): note = Self.message(error)
         }

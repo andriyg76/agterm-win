@@ -11,5 +11,403 @@
     "yes": "Yes",
     "no": "No",
     "find": "Find"
+  },
+  "settings": {
+    "title": "agterm Settings",
+    "tab": {
+      "general": "General",
+      "appearance": "Appearance",
+      "interface": "Interface",
+      "notifications": "Notifications",
+      "agentStatus": "Agent Status",
+      "keyMapping": "Key Mapping",
+      "phones": "Phones",
+      "ssh": "SSH",
+      "system": "System"
+    },
+    "restartHint": "Changes apply after restarting agterm.",
+    "general": {
+      "directory": "New sessions open in",
+      "choose": "Choose…",
+      "chooseTitle": "Choose a directory for new sessions",
+      "placement": "New sessions go",
+      "flaggedLayout": "Flagged view layout",
+      "quickSize": "Quick terminal size",
+      "restore": "Restore sessions",
+      "unreadable": "Unreadable {{file}}: pick a mode to save. A copy is kept.",
+      "confirmClose": "Ask before closing a session",
+      "confirmQuit": "Confirm before quitting",
+      "undoClose": "Allow undo after closing sessions and workspaces",
+      "rightClickPastes": "Right-click pastes (Shift+right-click opens the menu)",
+      "inheritGhostty": "Use my global Ghostty config (~/.config/ghostty/config)",
+      "workspaceRowClick": "Click a workspace row to expand or collapse",
+      "scrollLines": "A mouse wheel notch scrolls this many lines",
+      "clipboard": "Programs may set the clipboard",
+      "links": "Open links in",
+      "serverUpdates": "A remote's agterm-server differs",
+      "serverAtLaunch": "Start agterm-server at launch in",
+      "noRemotes": "remotes.conf defines no remotes."
+    },
+    "appearance": {
+      "theme": "Theme",
+      "darkTheme": "Dark mode theme",
+      "toolbar": "Toolbar",
+      "follows": "Follow Windows light and dark mode",
+      "alwaysDark": "Always dark terminal and title bar",
+      "font": "Font",
+      "defaultFont": "Default ({{font}})",
+      "size": "Size",
+      "cursorShape": "Cursor shape",
+      "cursorBlink": "Cursor blink",
+      "density": "Sidebar density",
+      "sidebarFontSize": "Sidebar font size",
+      "interfaceFontSize": "Palette and switcher font size",
+      "paneMute": "Inactive pane and backdrop mute",
+      "workspaceWeight": "Workspace name weight",
+      "sidebarTint": "Sidebar tint"
+    },
+    "interface": {
+      "titleBar": "Title Bar",
+      "sidebar": "Sidebar",
+      "activeWindowOnly": "Active window only",
+      "sessionInfo": "Session info",
+      "dialogs": "Dialogs",
+      "dialogStyle": "Style",
+      "appIcon": "App Icon",
+      "appIconColor": "Color"
+    },
+    "notifications": {
+      "banners": "Show Windows notifications",
+      "flash": "Flash the taskbar button",
+      "sound": "Notification sound",
+      "badgeReset": "Badge reset",
+      "unseenCount": "Count notifications beside a session's {{dot}}",
+      "attentionIndicator": "Show attention indicator",
+      "snoozed": "Snoozed sessions",
+      "snoozedHint": "What a snoozed session does when it is blocked or asks a question. Applies to new snoozes."
+    },
+    "agentStatus": {
+      "skill": "Agent skill",
+      "skillHint": "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills folder; a same-named skill of your own is left alone.",
+      "installSkill": "Install Agent Skill…",
+      "installHooks": "Install Agent Hooks…",
+      "colors": "Colors and Shapes",
+      "sound": "Sound",
+      "blockedSound": "Blocked sound",
+      "typing": "Typing",
+      "statusReset": "Status reset",
+      "navigation": "Navigation",
+      "includesActive": "Attention navigation includes active sessions",
+      "acrossWindows": "Attention navigation crosses windows",
+      "autoFollow": "Auto-follow blocked sessions",
+      "autoFollowAway": "Auto-follow away from a running session",
+      "reset": "Reset to defaults"
+    },
+    "keyMapping": {
+      "readOnSave": "The keymap in this folder is read on Save.",
+      "keyboardLayout": "Keyboard Layout",
+      "layout": "Layout in agterm",
+      "mode": "Mode",
+      "configDirectory": "Config Directory",
+      "useDefault": "Use Default",
+      "configHint": "The folder holding keymap.conf, hooks.conf, profiles.properties, remotes.conf and restore-denylist.conf. Save reloads the keymap, hooks and remote commands from it.",
+      "diagnostics": "Diagnostics",
+      "reload": "Reload",
+      "hooks": "Hooks",
+      "unavailable": "{{layout}} (unavailable)",
+      "noIssues": "No issues.",
+      "chooseTitle": "Choose the folder holding keymap.conf"
+    },
+    "ssh": {
+      "links": "ssh:// links",
+      "openLinks": "Open ssh:// links in agterm",
+      "defaultApps": "Default Apps…",
+      "runIn": "Run ssh in",
+      "installClient": "Install OpenSSH…",
+      "installGuide": "How to install ssh",
+      "agent": "Windows SSH agent",
+      "agentOffers": "Offer to turn it on and add my key when a link opens",
+      "enableAgent": "Turn On Agent…",
+      "agentGuide": "Which agent?",
+      "otherAgents": "1Password, Bitwarden, KeePassXC, Pageant or Gpg4win can be the SSH agent instead.",
+      "linkState": {
+        "agterm": "Windows opens ssh:// links in agterm.",
+        "registered": "Windows opens ssh:// links with {{program}}. Choose agterm in Default Apps.",
+        "off": "Windows does not open ssh:// links in agterm.",
+        "packaged": "The agterm package registers ssh:// links; choose agterm for them in Default Apps."
+      },
+      "client": "OpenSSH Client: {{version}}",
+      "noClient": "Windows' OpenSSH Client is not installed.",
+      "agentState": {
+        "notInstalled": "The Windows SSH agent is not installed; it comes with the OpenSSH Client.",
+        "stopped": "The Windows SSH agent is turned off.",
+        "noKeyAdded": "An SSH agent is running and holds no key yet.",
+        "noKey": "An SSH agent is running; you have no key yet.",
+        "ready": "An SSH agent is running."
+      }
+    },
+    "system": {
+      "defaultTerminal": "Default terminal",
+      "defaultTerminalOn": "Open console programs in agterm (Windows' default terminal)",
+      "windowsSettings": "Windows Settings…",
+      "terminalState": {
+        "agterm": "A console program started outside a terminal opens as a session in agterm.",
+        "windows": "Console programs open in Windows' console window.",
+        "other": "Console programs open in another terminal, such as Windows Terminal.",
+        "missing": "This copy has no OpenConsole.exe beside agterm.exe, which the default terminal needs.",
+        "packaged": "The Store copy cannot be the default terminal yet; use the installer or the portable copy.",
+        "unsupported": "Windows 10 opens console programs in its own window; Windows 11 can open them in agterm."
+      },
+      "webPages": "Web pages opened by agents and scripts",
+      "clearWebData": "Clear Saved Data",
+      "webPagesShared": "All pages share one browser with your saved sign-ins and site data.",
+      "webPagesSeparate": "Links you click always use your saved sign-ins.",
+      "webDataCleared": "Saved sign-ins and site data cleared.",
+      "wslAgents": "Agents in local WSL sessions",
+      "wslAgentTarget": "Report their status to this agterm",
+      "wslAgentHint": "Slows each agent tool call by about 0.15 to 0.3 s. When off, agents report to agterm-server in WSL, if it is installed. Applies to new sessions and panes."
+    }
+  },
+  "value": {
+    "default": "Default",
+    "directory": {
+      "home": "Your home folder",
+      "currentSession": "The selected session's folder",
+      "custom": "This folder"
+    },
+    "placement": {
+      "end": "At the end of the list",
+      "afterCurrent": "Right after the selected session"
+    },
+    "flaggedLayout": {
+      "flat": "Flat list",
+      "plain": "Flat list, names only",
+      "tree": "Workspace tree"
+    },
+    "clipboardWrite": {
+      "allow": "Allow",
+      "ask": "Ask first",
+      "deny": "Never"
+    },
+    "linkOpen": {
+      "browser": "Browser",
+      "overlay": "Session overlay",
+      "overlayAt": "Session overlay at {{percent}}%"
+    },
+    "serverUpdate": {
+      "ask": "Ask",
+      "replace": "Always replace",
+      "older": "Update older"
+    },
+    "quickSize": {
+      "percent": "{{percent}}% of screen"
+    },
+    "restore": {
+      "none": "Fresh shells",
+      "rerun": "Re-run commands",
+      "live": "Live sessions"
+    },
+    "cursor": {
+      "block": "Block",
+      "bar": "Bar",
+      "underline": "Underline",
+      "blink": "Blink",
+      "steady": "Steady"
+    },
+    "toolbar": {
+      "normal": "Normal",
+      "compact": "Compact",
+      "hidden": "Hidden"
+    },
+    "density": {
+      "standard": "Default",
+      "compact": "Compact"
+    },
+    "weight": {
+      "light": "Light",
+      "regular": "Regular",
+      "medium": "Medium (default)",
+      "semibold": "Semibold",
+      "bold": "Bold"
+    },
+    "sidebarTint": {
+      "none": "None",
+      "lighter": "Lighter {{steps}}",
+      "darker": "Darker {{steps}}"
+    },
+    "element": {
+      "sidebarToggle": "Sidebar toggle",
+      "backForward": "Back and forward",
+      "workspaceName": "Workspace name",
+      "sessionName": "Session name",
+      "windowName": "Window name",
+      "remoteHost": "Remote host",
+      "sessionContext": "Session context",
+      "recentSessions": "Recent sessions",
+      "snoozed": "Snoozed sessions",
+      "scratch": "Scratch terminal",
+      "split": "Split view",
+      "overlayToggle": "Hide overlays",
+      "dashboard": "Dashboard",
+      "quickTerminal": "Quick terminal",
+      "customCommands": "Custom commands",
+      "settingsButton": "Settings",
+      "updates": "Update available",
+      "newWorkspace": "New workspace",
+      "newSession": "New session",
+      "flaggedView": "Flagged view",
+      "focusFilter": "Workspace filter",
+      "workspaceAddSession": "Workspace add-session",
+      "sessionIcons": "Session icons",
+      "workspaceIcons": "Workspace icons",
+      "workspaceChevrons": "Workspace chevrons",
+      "sessionProgress": "Session progress"
+    },
+    "sessionInfo": {
+      "always": "Always",
+      "flagged": "Flagged",
+      "off": "Off"
+    },
+    "dialogStyle": {
+      "classic": "Classic",
+      "terminal": "Terminal"
+    },
+    "none": "None",
+    "flash": {
+      "off": "Off",
+      "once": "Once",
+      "untilFocused": "Until agterm is in front"
+    },
+    "badgeReset": {
+      "firstKey": "On first key",
+      "enter": "On Enter",
+      "never": "Disabled"
+    },
+    "snoozeWake": {
+      "quiet": "Stay quiet",
+      "whileBlocked": "Show while blocked",
+      "onBlocked": "Wake when blocked"
+    },
+    "autoFollow": {
+      "seconds": "{{seconds}} sec idle",
+      "minutes": "{{minutes}} min idle"
+    },
+    "status": {
+      "active": "Active",
+      "blocked": "Blocked",
+      "completed": "Completed"
+    },
+    "shape": {
+      "circle": "Circle",
+      "square": "Square",
+      "triangle": "Triangle",
+      "triangle-down": "Down Triangle",
+      "play": "Play",
+      "diamond": "Diamond",
+      "capsule": "Capsule",
+      "seal": "Seal",
+      "star": "Star",
+      "bolt": "Bolt",
+      "bell": "Bell",
+      "checkmark": "Checkmark"
+    },
+    "inputSourceMode": {
+      "lock": "Lock",
+      "switchOnFocus": "Switch on focus"
+    },
+    "off": "Off",
+    "sshRunner": {
+      "windows": "Windows (OpenSSH)",
+      "wsl": "WSL: {{name}}",
+      "docker": "Docker container",
+      "remote": "Remote: {{name}}"
+    },
+    "webPages": {
+      "separate": "Separate for each page, nothing kept (default)",
+      "shared": "Shared data for all pages (faster)"
+    }
+  },
+  "hooks": {
+    "isolated": "Agent hooks are unavailable in isolated instances.",
+    "notInstalled": "Agent hooks not installed.",
+    "installedFor": "Agent hooks installed for {{agents}}.",
+    "notDone": "Not done:"
+  },
+  "phone": {
+    "openSshSettings": "OpenSSH Server Settings…",
+    "customSshd": "Non-standard ssh server",
+    "customSshdOn": "Pair through another ssh server",
+    "program": "Program",
+    "config": "Config",
+    "port": "Port",
+    "add": "Add Phone…",
+    "remove": "Remove",
+    "copySshdFix": "Copy sshd Fix",
+    "removeHint": "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
+    "theme": "Use this terminal's theme on phones",
+    "alerts": "Alerts",
+    "idle": "Inactivity timer",
+    "idleMinutes_one": "{{count}} minute",
+    "idleMinutes_other": "{{count}} minutes",
+    "idleHint": "Also count this PC as away after this long without keyboard or mouse input. Off leaves it to the lock and the display turning off.",
+    "none": "No phones",
+    "row": "{{name}}    paired {{paired}}",
+    "noSshd": "No ssh server answers at 127.0.0.1 port {{port}}.",
+    "chooseProgram": "Choose the sshd program",
+    "programs": "Programs",
+    "chooseConfig": "Choose the sshd config",
+    "pairTitle": "Pair a phone with {{host}}",
+    "continue": "Continue",
+    "host": {
+      "local": "this PC",
+      "server": "agterm-server on {{server}}"
+    },
+    "intro": {
+      "message": "The phone is paired with {{host}}, not with this window.\n{{reach}}\n{{ends}}",
+      "reachLocal": "Once paired, the phone can open every session and window this PC shows to other hosts, now and later, not only the ones in this window.",
+      "endsLocal": "The pairing stays until you remove the phone in Settings ▸ Phones.",
+      "reachServer": "Once paired, the phone can open every session and window that agterm-server shows to other hosts, now and later, not only the ones in this window.\nThe pairing is with the server, so it does not reach this computer's own sessions, and pairing this computer does not reach the server's.",
+      "endsServer": "The pairing stays until you remove the phone with agtermctl phone on {{server}}."
+    },
+    "newCode": "New Code",
+    "preparing": "Preparing the code…",
+    "copyCode": "Copy Code",
+    "updateQR": "Update QR",
+    "codeMessage": "In the agterm app on the iPhone, tap Add a host and scan this code.\nIt expires at {{time}} and works once. Anyone who scans it before then can add a phone to your account.\nIt dials the address below as {{user}}. If the phone reaches this host by another name, address or port, type it as host or host:port and press Update QR.",
+    "addressPlaceholder": "host or host:port",
+    "staleQR": "Press Update QR for a code for this address.",
+    "asks": "{{name}} asks to pair with {{host}}",
+    "digitsHint": "Add it only if the phone shows these digits.",
+    "addButton": "Add Phone",
+    "decline": "Decline",
+    "added": "{{name}} was added. It can now open your sessions on {{host}}.",
+    "declined": "{{name}} was not added.",
+    "expired": "This code expired, and no phone was added with it.",
+    "closed": "This code can no longer be used, and no phone was added with it.",
+    "window": {
+      "prompt": "Open agterm on your iPhone, tap +, and point the camera at this code.",
+      "connects": "Connects to",
+      "showNewCode": "Show New Code",
+      "endpoint": "port {{port}} as {{user}}",
+      "added": "{{name}} was added. It can now open your sessions.",
+      "asks": "{{name}} asks to pair. Add it only if the phone shows these digits.",
+      "done": "Done",
+      "expiresIn": "Code expires in {{time}} and works once.",
+      "stillWorks": "{{problem}}; the code still works.",
+      "hostProblem": "{{problem}} Settings ▸ Phones shows the fix.",
+      "anyone": "Anyone who scans it before then can add a phone to your account.",
+      "refused": "No phone was paired:",
+      "expired": "This code expired."
+    },
+    "keyRemains": "{{name}}'s key is still in {{file}} on a line agterm did not write, so it can still log in."
+  },
+  "skill": {
+    "notInstalled": "The skill was not installed.",
+    "installedFor": "Installed for:",
+    "howUsed": "The agent uses it when you ask it to control agterm, through the agtermctl that ships with agterm.",
+    "skipped": "Skipped:",
+    "restartAgents": "A skills folder was created for the first time; restart any running agent so it picks up the skill.",
+    "notInstalledTitle": "Skill Not Installed",
+    "installedTitle": "Agent Skill Installed"
   }
 }
