@@ -43,7 +43,19 @@
       "detach": "Detach",
       "terminate": "Terminate"
     },
-    "countersWritten": "Performance counters written to"
+    "countersWritten": "Performance counters written to",
+    "quitAnyway": "Quit Anyway",
+    "closeAnyway": "Close Anyway",
+    "quit": "Quit",
+    "terminateNeedsConnection": "Terminate needs a connection to {{host}}.",
+    "lastWorkspace": "{{host}} keeps at least one workspace, so its only one cannot be terminated.",
+    "deleteWorkspace": "Delete workspace {{name}} and close its {{count}} session(s)?",
+    "clearFlagged_one": "Clear flagged sessions? This unflags {{count}} session. The session itself is not closed.",
+    "clearFlagged_other": "Clear flagged sessions? This unflags {{count}} sessions. The sessions themselves are not closed.",
+    "deleteWindow": "Delete {{name}}? Its sessions end and the window leaves Open Window.",
+    "openInBrowser": "Open {{origin}} in your browser?",
+    "open": "Open",
+    "performanceCounters": "Performance Counters"
   },
   "notice": {
     "action": {
@@ -344,7 +356,9 @@
       "webDataCleared": "Saved sign-ins and site data cleared.",
       "wslAgents": "Agents in local WSL sessions",
       "wslAgentTarget": "Report their status to this agterm",
-      "wslAgentHint": "Slows each agent tool call by about 0.15 to 0.3 s. When off, agents report to agterm-server in WSL, if it is installed. Applies to new sessions and panes."
+      "wslAgentHint": "Slows each agent tool call by about 0.15 to 0.3 s. When off, agents report to agterm-server in WSL, if it is installed. Applies to new sessions and panes.",
+      "closePagesFirst_one": "close the {{count}} page that uses saved data first",
+      "closePagesFirst_other": "close the {{count}} pages that use saved data first"
     }
   },
   "value": {
@@ -1083,5 +1097,101 @@
     "window": "Tint Window: {{color}}",
     "windowShowOn": "Tint Window: Show On {{part}}",
     "session": "Tint Session: {{color}}"
+  },
+  "shell": {
+    "noSession": "No session selected",
+    "snoozedNotice_one": "{{count}} session snoozed · {{command}} lists them",
+    "snoozedNotice_other": "{{count}} sessions snoozed · {{command}} lists them",
+    "restoring": "Restoring sessions…",
+    "aboutCaption": "About agterm",
+    "window": "window",
+    "topLevel": "Top Level",
+    "selectCue": "Select…",
+    "renameWindow": {
+      "caption": "Rename Window",
+      "label": "Window name:"
+    },
+    "exitDashboard": "Exit Dashboard (Esc)",
+    "action": {
+      "renameSession": "Rename Session",
+      "closeSplit": "Close Split",
+      "split": "Split",
+      "save": "Save"
+    },
+    "saveTitle": "Save {{name}}",
+    "logLevel": "Log level: {{level}}, until agterm restarts",
+    "starting": "starting…",
+    "startingFor": "starting… {{seconds}} s",
+    "snoozedWithParent": "with its parent",
+    "newSshKey": "New SSH key"
+  },
+  "remote": {
+    "action": {
+      "openWindow": "Open Remote Window",
+      "newSession": "New Remote Session",
+      "recreateContainer": "Recreate Container",
+      "duplicateSession": "Duplicate Session",
+      "convertToCompanion": "Convert to Companion",
+      "moveCompanion": "Move Companion",
+      "makeTopLevel": "Make Top-Level",
+      "reopenLastClosed": "Reopen Last Closed Item"
+    },
+    "askingWindows": "asking {{host}} for its windows…",
+    "whichWindow": "Which window of {{host}}?",
+    "checking": "Checking {{host}}…",
+    "notAnswered": "{{host}} has not answered for {{seconds}} s",
+    "startingServer": "{{host}}: starting agterm-server…",
+    "detached": {
+      "workspace": "Workspace",
+      "ended": "Ended"
+    },
+    "reattachWhich": "Reattach which?",
+    "noLongerDetached": "{{name}} is no longer detached.",
+    "itNoLongerDetached": "It is no longer detached.",
+    "notConnected": "{{host}} is not connected.",
+    "openWindowWhichHost": "Open a window for which host?",
+    "recreateWhich": "Recreate which container?",
+    "recreateConfirm": "Remove the container of {{name}} and create it again? What it holds outside its mounts is lost.",
+    "recreate": "Recreate",
+    "newSessionWhichHost": "New session on which host?",
+    "copying": "copying {{name}} from {{host}}",
+    "asking": "asking {{host}}…",
+    "attachWhichHost": "Attach from which host?",
+    "listing": "listing sessions on {{host}}…",
+    "attaching": "attaching {{name}}…",
+    "reopening": "reopening…",
+    "paused": "Paused",
+    "loginCancelled": "The login was cancelled: Retry in the notice bar logs in again",
+    "agentRefused": "The SSH agent refused a login: Retry in the notice bar logs in again"
+  },
+  "lead": {
+    "takingOver": "Taking over…",
+    "reconnecting": "Reconnecting…",
+    "inUseFrom": "In use from {{device}}",
+    "inUseElsewhere": "In use from another computer",
+    "pressToUse": "Press any key or click to use it here"
+  },
+  "defaultFolder": {
+    "caption": "Default Folder",
+    "serverRoot": "Folder on the server for new top-level sessions:",
+    "server": "Folder on the server for new sessions in {{name}}:",
+    "chooseRoot": "Choose the default folder for top-level sessions",
+    "choose": "Choose the default folder for {{name}}",
+    "change": "Change"
+  },
+  "customCommand": {
+    "badge": "custom"
+  },
+  "startup": {
+    "step": "{{step}}…",
+    "waitingPrevious": "Waiting for the previous agterm to quit",
+    "readingSettings": "Reading settings",
+    "loadingKeys": "Loading key mapping and terminal config",
+    "readingWindows": "Reading windows",
+    "preparingHooks": "Preparing hooks and notifications",
+    "openingWindows": "Opening windows",
+    "checkingLive": "Checking live sessions",
+    "startingSessions": "Starting sessions",
+    "alreadyServed": "agterm-server or another agterm-win already serves this PC's sessions ({{folder}}). Reach them with agtermctl, or quit that one and start agterm again."
   }
 }

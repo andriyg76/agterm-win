@@ -128,7 +128,7 @@ enum NativeApp {
         zmxClient = client
         log("native shell: restore mode \(zmx.decision.requested.rawValue), active \(zmx.decision.active.rawValue)"
             + (zmx.decision.liveUnavailableReason.map { ", live unavailable: \($0)" } ?? "") + ", zmx \(zmx.executablePath) in \(zmx.socketDirectory)")
-        Startup.phase("Reading windows")
+        Startup.phase("startup.readingWindows")
         book = WindowBook.load(stateDirectory: directory, legacySessions: !settings.localSessions.isEmpty)
         let starting = serversAtLaunch(requested: requestedServer)
         // remotes.conf defines the names a server window starts, so without it (a first launch) they wait for
@@ -165,7 +165,7 @@ enum NativeApp {
         ClipboardWrites.shared.mode = { settings.general.clipboardWrite }
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
-        Startup.phase("Preparing hooks and notifications")
+        Startup.phase("startup.preparingHooks")
         makeMessageWindow()
         try? FileManager.default.createDirectory(atPath: ControlResolve.windowsSocketRoot, withIntermediateDirectories: true)
         hooks.scheduler.onFailure = { entry, detail in
@@ -198,7 +198,7 @@ enum NativeApp {
         WinKeyHook.update()
         registerGlobalHotkey()
         // the windows paint before their sessions start: the reap below must finish first, and runs zmx.exe off the main thread
-        Startup.phase("Opening windows")
+        Startup.phase("startup.openingWindows")
         for id in opening { book.setOpen(id, true) }
         let frontmost = book.frontmost.flatMap { opening.contains($0) ? $0 : nil } ?? opening.last
         var pending: [NativeShell] = []
@@ -212,7 +212,7 @@ enum NativeApp {
         Startup.windowShown()
         Startup.background = true
         Startup.refreshCursor()
-        Startup.phase("Checking live sessions")
+        Startup.phase("startup.checkingLive")
         let launchKnown = known
         // posted, so the windows' first paint is handled before anything else runs
         DispatchQueue.main.async {
@@ -223,7 +223,7 @@ enum NativeApp {
             reapInBackground(client, known: launchKnown) {
                 guard !quitting else { return }
                 settleRestoredCompletions()
-                Startup.phase("Starting sessions")
+                Startup.phase("startup.startingSessions")
                 Startup.background = false
                 Startup.blocking {
                     for shell in pending where shells.contains(where: { $0 === shell }) { shell.started() }

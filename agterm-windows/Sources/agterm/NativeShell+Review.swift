@@ -104,8 +104,8 @@ extension NativeShell {
     /// askToOpen asks before a link of a reviewed page opens in the browser, as a Mac's Ctrl+click on one does.
     func askToOpen(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
-        let prompt = AppDialog(title: "Open \(HtmlSource.origin(of: url) ?? url.absoluteString) in your browser?", message: url.absoluteString,
-                               buttons: [ControlAskButton(id: "cancel", label: "Cancel"), ControlAskButton(id: "open", label: "Open")],
+        let prompt = AppDialog(title: L10n.t("dialog.openInBrowser", ["origin": HtmlSource.origin(of: url) ?? url.absoluteString]), message: url.absoluteString,
+                               buttons: [ControlAskButton(id: "cancel", label: L10n.t("common.cancel")), ControlAskButton(id: "open", label: L10n.t("dialog.open"))],
                                defaultID: "cancel", cancelID: "cancel")
         AppDialogs.present(prompt, owner: window) { answer in
             if answer.buttonID == "open" { NativeTerminal.openInBrowser(url.absoluteString) }

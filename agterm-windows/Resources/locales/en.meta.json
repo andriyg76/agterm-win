@@ -43,7 +43,18 @@
       "detach": "Button: hide a server's session here, keep it running there",
       "terminate": "Button: end a server's session"
     },
-    "countersWritten": "Message; the file's path follows on its own line"
+    "countersWritten": "Message; the file's path follows on its own line",
+    "quitAnyway": "The unsaved reviews question's button when quitting",
+    "closeAnyway": "The unsaved reviews question's button when closing a window",
+    "quit": "The quit question's confirm button",
+    "terminateNeedsConnection": "Why Terminate is off in the close dialog of a server session or workspace",
+    "lastWorkspace": "Why Terminate is off when deleting a server's only workspace",
+    "deleteWorkspace": "Delete Workspace's question",
+    "clearFlagged": "Clear Flagged's question",
+    "deleteWindow": "Delete Window's question",
+    "openInBrowser": "The question before a page's link opens in the browser",
+    "open": "The browser question's confirm button",
+    "performanceCounters": "The caption of the performance counters' notice"
   },
   "notice": {
     "action": {
@@ -343,7 +354,8 @@
       "webDataCleared": "Shown after Clear Saved Data.",
       "wslAgents": "Caption of the WSL agents group.",
       "wslAgentTarget": "Check box.",
-      "wslAgentHint": "Hint under the check box."
+      "wslAgentHint": "Hint under the check box.",
+      "closePagesFirst": "Settings > System: why saved browser data cannot be cleared yet"
     }
   },
   "value": {
@@ -1069,5 +1081,100 @@
     "window": "Command palette row; {{color}} is a tint.color text or tint.none.",
     "windowShowOn": "Command palette row; {{part}} is tint.icon, tint.name or tint.iconAndName.",
     "session": "Command palette row; {{color}} is a tint.color text or tint.none."
+  },
+  "shell": {
+    "noSession": "The idle terminal of a local window with no session in view",
+    "snoozedNotice": "The idle terminal once a snooze hides every session; {{command}} is the Go to Snoozed command's name",
+    "restoring": "The idle terminal while a launch restores its sessions",
+    "aboutCaption": "The About dialog's caption in the terminal dialog style",
+    "window": "A window's name in the close question when it has none",
+    "topLevel": "The root workspace in Move to and Move Under",
+    "selectCue": "The window picker's placeholder when the pick names no prompt",
+    "renameWindow": {
+      "caption": "The Rename Window prompt's caption",
+      "label": "The Rename Window prompt's label"
+    },
+    "exitDashboard": "The title bar's Dashboard button tooltip while the dashboard is shown",
+    "action": {
+      "renameSession": "An action's name over its progress or failure, for a session attached from another host",
+      "closeSplit": "An action's name over its progress or failure, for a session attached from another host",
+      "split": "An action's name over its progress or failure, for a session attached from another host",
+      "save": "The name over a server file's copy progress or failure"
+    },
+    "saveTitle": "The Save dialog's title for a server file; {{name}} is the file",
+    "logLevel": "The HUD after the log level changes; {{level}} is the level's name",
+    "starting": "Progress while a quick session starts",
+    "startingFor": "Progress while a quick session starts, with the seconds waited",
+    "snoozedWithParent": "A snoozed companion's row: it sleeps with its parent session",
+    "newSshKey": "The name of the session that creates an SSH key"
+  },
+  "remote": {
+    "action": {
+      "openWindow": "An action's name over its progress or failure",
+      "newSession": "An action's name over its progress or failure",
+      "recreateContainer": "An action's name over its progress or failure",
+      "duplicateSession": "An action's name over its progress or failure, for a session attached from another host",
+      "convertToCompanion": "An action's name over its progress or failure, for a session attached from another host",
+      "moveCompanion": "An action's name over its progress or failure, for a session attached from another host",
+      "makeTopLevel": "An action's name over its progress or failure, for a session attached from another host",
+      "reopenLastClosed": "An action's name over its progress or failure, for an item closed on another host"
+    },
+    "askingWindows": "Progress while a host lists its windows",
+    "whichWindow": "The picker's prompt for one of a host's windows",
+    "checking": "The notice bar while a server is checked",
+    "notAnswered": "The notice bar while a server does not answer",
+    "startingServer": "The notice bar while agterm-server starts on a host",
+    "detached": {
+      "workspace": "A detached item's kind in the Detached Sessions picker",
+      "ended": "A detached session that has ended, in the Detached Sessions picker"
+    },
+    "reattachWhich": "The Detached Sessions picker's prompt",
+    "noLongerDetached": "A notice when the picked item was reattached meanwhile",
+    "itNoLongerDetached": "A notice when the picked item, which has no name, was reattached meanwhile",
+    "notConnected": "A notice when the server window is not connected",
+    "openWindowWhichHost": "The host picker's prompt for Open Remote Window",
+    "recreateWhich": "The container picker's prompt for Recreate Container",
+    "recreateConfirm": "Recreate Container's question; {{name}} is the remote",
+    "recreate": "Recreate Container's confirm button",
+    "newSessionWhichHost": "The host picker's prompt for New Remote Session",
+    "copying": "Progress while a server file is copied here",
+    "asking": "Progress while an action waits for the host a session is attached from",
+    "attachWhichHost": "The host picker's prompt for Attach Remote",
+    "listing": "Progress while a host lists its attachable sessions",
+    "attaching": "Progress while a remote session is attached",
+    "reopening": "Progress while a closed item is reopened on another host",
+    "paused": "A pane's cover while the window's logins are paused",
+    "loginCancelled": "A paused pane's hint after a cancelled login",
+    "agentRefused": "A paused pane's hint after the SSH agent refused a login"
+  },
+  "lead": {
+    "takingOver": "A pane's cover while it takes the lead back from another computer",
+    "reconnecting": "A pane's cover while it attaches again",
+    "inUseFrom": "A pane's cover while another computer leads it; {{device}} is its name",
+    "inUseElsewhere": "A pane's cover while an unnamed computer leads it",
+    "pressToUse": "The hint under a pane's cover"
+  },
+  "defaultFolder": {
+    "caption": "The caption of a server workspace's default folder prompt",
+    "serverRoot": "The default folder prompt's label for the top level",
+    "server": "The default folder prompt's label for a workspace",
+    "chooseRoot": "The folder picker's title for the top level",
+    "choose": "The folder picker's title for a workspace",
+    "change": "The confirm button when a default folder replaces another"
+  },
+  "customCommand": {
+    "badge": "The palette's badge on a keymap.conf command"
+  },
+  "startup": {
+    "step": "The banner's line: the running launch step",
+    "waitingPrevious": "A launch step on the banner",
+    "readingSettings": "A launch step on the banner",
+    "loadingKeys": "A launch step on the banner",
+    "readingWindows": "A launch step on the banner",
+    "preparingHooks": "A launch step on the banner",
+    "openingWindows": "A launch step on the banner",
+    "checkingLive": "A launch step on the banner",
+    "startingSessions": "A launch step on the banner",
+    "alreadyServed": "The dialog when another process holds the state folder; {{folder}} is its path"
   }
 }

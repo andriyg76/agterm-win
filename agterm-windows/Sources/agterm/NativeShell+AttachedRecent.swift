@@ -30,10 +30,10 @@ extension NativeShell {
     /// openAttachedRecent is Open Recent's and Reopen Last Closed Item's reopen of an attached row, its wait and a
     /// refusal in a HUD over the selected row.
     func openAttachedRecent(_ id: Foundation.UUID) {
-        let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID, action: "Reopen Last Closed Item") { [weak self] in
+        let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID, action: L10n.t("remote.action.reopenLastClosed")) { [weak self] in
             self?.present(.notice($0))
         }
-        hud.progress("reopening…")
+        hud.progress(L10n.t("remote.reopening"))
         Task { @MainActor [weak self] in
             guard let self else { return }
             let before = localStore.selectedSessionID

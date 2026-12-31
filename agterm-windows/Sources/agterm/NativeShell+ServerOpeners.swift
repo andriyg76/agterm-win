@@ -41,7 +41,7 @@ extension NativeShell {
     func saveServerLink(_ raw: String, pane: StatusPane?, of id: Foundation.UUID) {
         guard let server = server(of: id), case let (row, _)? = serverRow(id) else { return }
         let host = server.remote.host.name
-        let hud = NativeRemoteAttachHud(host: self, session: id, action: "Save", progressSeconds: Self.saveProgressSeconds) { [weak self] in
+        let hud = NativeRemoteAttachHud(host: self, session: id, action: L10n.t("shell.action.save"), progressSeconds: Self.saveProgressSeconds) { [weak self] in
             self?.present(.notice($0))
         }
         let save = ServerSave(host: host, raw: TerminalLink.portable(raw), session: id, hud: hud)
@@ -67,7 +67,7 @@ extension NativeShell {
             opener = (rule, entry.line)
         } else if let save = serverOpeners.acceptSave(snapshot, connection: connection, session: id) {
             opener = nil
-            save.hud.progress("copying \(snapshot.name) from \(save.host)")
+            save.hud.progress(L10n.t("remote.copying", ["name": snapshot.name, "host": save.host]))
         } else {
             return
         }
@@ -139,7 +139,7 @@ extension NativeShell {
     private func chooseSaveTarget(_ save: ServerSave, name: String) -> String? {
         let downloads = (ProcessInfo.processInfo.environment["USERPROFILE"] ?? NSHomeDirectory()) + "\\Downloads"
         var chosen = [UInt16](repeating: 0, count: 32768)
-        let title = "Save \(save.source)"
+        let title = L10n.t("shell.saveTitle", ["name": save.source])
         guard nt_save_file(UnsafeMutableRawPointer(window), Array(title.utf16) + [0], Array(downloads.utf16) + [0],
                            Array(name.utf16) + [0], &chosen, Int32(chosen.count)) == 1 else { return nil }
         return String(decoding: chosen.prefix { $0 != 0 }, as: UTF16.self)

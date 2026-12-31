@@ -22,10 +22,10 @@ extension NativeShell {
         Task { @MainActor [weak self] in
             guard let self, let reason = await renameAttached(id, to: name) else { return }
             guard selected == id else {
-                _ = deliver(id, title: "Rename Session", body: reason, source: .control)
+                _ = deliver(id, title: L10n.t("shell.action.renameSession"), body: reason, source: .control)
                 return
             }
-            NativeRemoteAttachHud(host: self, session: id, action: "Rename Session") { [weak self] in self?.present(.notice($0)) }
+            NativeRemoteAttachHud(host: self, session: id, action: L10n.t("shell.action.renameSession")) { [weak self] in self?.present(.notice($0)) }
                 .fail(reason)
         }
     }

@@ -184,6 +184,8 @@ private let isHandOverLaunch = CommandLine.arguments.contains(where: { ["-embedd
 @MainActor
 private func claimStateDirectory() {
     let reason: String
+    // what the dialog says: the log keeps the English
+    var shown: String?
     var held = false
     switch StateDirectoryLock.acquire(directory: stateDirectory) {
     case .owned(let lock):
@@ -207,8 +209,9 @@ private func claimStateDirectory() {
             exit(0)
         }
         held = true
-        reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path.replacingOccurrences(of: "/", with: "\\"))). "
-            + "Reach them with agtermctl, or quit that one and start agterm again."
+        let folder = stateDirectory.path.replacingOccurrences(of: "/", with: "\\")
+        reason = L10n.english("startup.alreadyServed", ["folder": folder])
+        shown = L10n.t("startup.alreadyServed", ["folder": folder])
     case .unavailable(let detail):
         reason = "agterm cannot claim its state directory: \(detail)"
     }
@@ -230,7 +233,7 @@ private func claimStateDirectory() {
             log(.warn, "default terminal: no banner, as agterm-server is not what holds the state")
         }
     } else {
-        _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
+        _ = AppDialogs.classic(AppDialog.notice(shown ?? reason), owner: nil)
     }
     exit(1)
 }
@@ -282,6 +285,8 @@ if let launchedLink, JumpListHandOff.sendLink(launchedLink, stateDirectory: stat
 // agterm-server's own, which its sign-in task gets when agterm is Windows' default terminal, is turned down, and the state
 // is left to the server, which is starting to serve it; a hidden program's was turned down already. Either way this
 // process ends with nothing left behind, so Windows runs the program in its own console.
+// the texts come first: a hand-over's notice (HandOverNotice) is shown before the banner, the state claimed or not
+MainActor.assumeIsolated { loadTexts() }
 private let heldHandOver = isHandOverLaunch ? DefaultTerminal.hold() : .none
 // with none to take (none came in time, or the class could not be registered) it has nothing to serve either, and never
 // claims the state unseen
@@ -301,18 +306,17 @@ MainActor.assumeIsolated {
     // read ahead of the banner, which shows the icon
     let icon = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json")).interface
     nt_set_app_icon(icon.icon(installed: NativeApp.installedIcon).group)
-    loadTexts()
     Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
     if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,
        let pid = DWORD(CommandLine.arguments[flag + 1]), let previous = OpenProcess(DWORD(SYNCHRONIZE), false, pid) {
-        Startup.phase("Waiting for the previous agterm to quit")
+        Startup.phase("startup.waitingPrevious")
         WaitForSingleObject(previous, 60_000)
         CloseHandle(previous)
     }
     // a command window (`--local`, `--`) serves nothing and reads no state
     if !CommandLine.arguments.contains("--local"), !CommandLine.arguments.contains("--") { claimStateDirectory() }
-    Startup.phase("Reading settings")
+    Startup.phase("startup.readingSettings")
     try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
     let migrated = StateMigration.run(from: legacyStateDirectory, state: stateDirectory, config: configDirectory)
     nt_install_crash_log(Array(stateDirectory.appendingPathComponent("crash.log").path.utf16) + [0])
@@ -323,7 +327,7 @@ MainActor.assumeIsolated {
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }
     let userConfig = Keys.directory(saved.keyMapping)
-    Startup.phase("Loading key mapping and terminal config")
+    Startup.phase("startup.loadingKeys")
     Keys.load(configDirectory: userConfig)
     TerminalAppearance.config = GhosttyConfig.load(configDirectory: userConfig, inheritGlobal: saved.general.inheritsGlobalGhosttyConfig,
                                                    home: Keys.home)
