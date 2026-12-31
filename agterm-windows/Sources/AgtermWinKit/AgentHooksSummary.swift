@@ -14,8 +14,8 @@ public enum AgentHooksSummary {
                 left.append(line)
             }
         }
-        var text = [agents.isEmpty ? "Agent hooks not installed." : "Agent hooks installed for \(agents.joined(separator: ", "))."]
-        if !left.isEmpty { text += ["Not done:"] + left.map { "  • \($0)" } }
+        var text = [agents.isEmpty ? L10n.t("hooks.notInstalled") : L10n.t("hooks.installedFor", ["agents": agents.joined(separator: ", ")])]
+        if !left.isEmpty { text += [L10n.t("hooks.notDone")] + left.map { "  • \($0)" } }
         // a stamp that could not be written has no line of its own
         if left.isEmpty, !report.installed { text.append("The install could not be recorded, so it runs again at the next launch.") }
         return text.joined(separator: "\n")
