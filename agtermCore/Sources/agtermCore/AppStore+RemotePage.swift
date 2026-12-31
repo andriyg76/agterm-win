@@ -126,7 +126,7 @@ extension AppStore {
                          pane: pane.map { .identity($0) }, sizePercent: sizePercent, points: points, follow: follow,
                          markdownLinks: overlay.markdownLinks.map { MarkdownLinkGrant(path: WirePath.toWire($0.path), root: WirePath.toWire($0.root)) },
                          textLog: overlay.textLog, acceptFiles: overlay.acceptFiles, fileDrops: overlay.fileDrops,
-                         esc: overlay.esc)
+                         esc: overlay.esc, ctrlTab: overlay.ctrlTab)
     }
 
     /// sendPageRequest offers `request` to viewer `owner` as that viewer can show it: one that predates links gets the
