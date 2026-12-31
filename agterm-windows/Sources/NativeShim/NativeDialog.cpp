@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeStrings.h"
 #include "NativeChrome.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -104,7 +105,7 @@ int32_t nt_pick_file(void *owner, const uint16_t *title, const uint16_t *start, 
         dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
         if (title && *title) dialog->SetTitle(reinterpret_cast<LPCWSTR>(title));
         if (kind && *kind && pattern && *pattern) {
-            COMDLG_FILTERSPEC types[] = {{reinterpret_cast<LPCWSTR>(kind), reinterpret_cast<LPCWSTR>(pattern)}, {L"All files", L"*.*"}};
+            COMDLG_FILTERSPEC types[] = {{reinterpret_cast<LPCWSTR>(kind), reinterpret_cast<LPCWSTR>(pattern)}, {nt::text("shim.allFiles", L"All files"), L"*.*"}};
             dialog->SetFileTypes(2, types);
         }
         IShellItem *folder = nullptr;
@@ -175,7 +176,7 @@ int32_t nt_save_file(void *owner, const uint16_t *title, const uint16_t *start, 
             lstrcpyW(pattern, L"*");
             lstrcatW(pattern, dot);
         }
-        COMDLG_FILTERSPEC types[2] = {{pattern, pattern}, {L"All files", L"*.*"}};
+        COMDLG_FILTERSPEC types[2] = {{pattern, pattern}, {nt::text("shim.allFiles", L"All files"), L"*.*"}};
         if (pattern[0]) {
             dialog->SetFileTypes(2, types);
             dialog->SetDefaultExtension(dot + 1);

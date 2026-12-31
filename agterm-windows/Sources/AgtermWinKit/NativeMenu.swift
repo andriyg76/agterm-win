@@ -21,117 +21,118 @@ public enum NativeMenu {
 
         public var title: String {
             switch self {
-            case .copy: "Copy"
-            case .paste: "Paste"
-            case .selectAll: "Select All"
-            case .clearScrollback: "Clear Scrollback"
-            case .fontBigger: "Bigger Font"
-            case .fontSmaller: "Smaller Font"
-            case .fontReset: "Default Font Size"
-            case .newSession: "New Session"
-            case .newServerSession: "New Session on Server"
-            case .renameSession: "Rename Session"
-            case .restartSession: "Restart Session"
-            case .closeSession: "Close Session"
-            case .nextSession: "Next Session"
-            case .previousSession: "Previous Session"
-            case .find: "Find…"
-            case .quit: "Quit"
-            case .editKeymap: "Edit Keymap…"
-            case .editProfiles: "Edit Launch Profiles…"
-            case .reloadKeymap: "Reload Keymap"
-            case .settings: "Settings…"
-            case .selectTheme: "Select Theme…"
-            case .about: "About"
-            case .toggleSidebar: "Toggle Sidebar"
-            case .sessionPalette: "Go to Session…"
-            case .commandPalette: "Command Palette…"
-            case .attentionPalette: "Go to Attention…"
-            case .toggleSplit: "Split Side by Side"
-            case .toggleHorizontalSplit: "Split Top and Bottom"
-            case .closeSplit: "Close Split"
-            case .swapPanes: "Swap Panes"
-            case .focusLeftPane: "Focus Left or Top Pane"
-            case .focusRightPane: "Focus Right or Bottom Pane"
-            case .toggleScratch: "Scratch"
-            case .toggleOverlay: "Overlay"
-            case .reloadPage: "Reload Page"
-            case .quickTerminal: "Quick Terminal"
-            case .dashboard: "Dashboard"
-            case .newWorkspace: "New Workspace"
-            case .renameWorkspace: "Rename Workspace"
-            case .deleteWorkspace: "Delete Workspace"
-            case .toggleFlag: "Flag Session"
-            case .toggleFlaggedView: "Show Flagged Sessions"
-            case .clearFlagged: "Clear Flagged"
-            case .editFlaggedSessions: "Edit Flagged Sessions…"
-            case .flagAllSessions: "Flag All Sessions"
-            case .addToFocus: "Add to Focus"
-            case .clearFocus: "Clear Focus"
-            case .editFocusedWorkspaces: "Edit Focused Workspaces…"
-            case .focusWorkspace: "Focus"
-            case .toggleWorkspaceFilter: "Toggle Workspace Filter"
-            case .previousWorkspace: "Previous Workspace"
-            case .nextWorkspace: "Next Workspace"
-            case .newCompanion: "New Companion"
-            case .convertCompanion: "Convert to Companion"
-            case .copyName: "Copy Name"
-            case .revealSession: "Reveal in Explorer"
-            case .expandWorkspaces: "Expand Workspaces"
-            case .collapseWorkspaces: "Collapse Workspaces"
-            case .toggleWorkspaceCollapse: "Collapse Workspace"
-            case .toggleFullscreen: "Enter Full Screen"
-            case .toggleTerminalZoom: "Toggle Terminal Zoom"
-            case .openDirectory: "Open Directory…"
-            case .newWindow: "New Window"
-            case .renameWindow: "Rename Window…"
-            case .exposeWindow: "Show to Other Hosts"
-            case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w: "Snooze for \(SessionSnooze.presetTitle(snoozePreset ?? ""))"
-            case .goToSnoozed: "Go to Snoozed…"
-            case .deleteWindow: "Delete Window"
-            case .closeWindow: "Close Window"
-            case .customCommandPalette: "Custom Commands"
-            case .newRemoteSession: "New Remote Session…"
-            case .openRemoteWindow: "Open Remote Window…"
-            case .attachRemote: "Attach Remote…"
-            case .attachRemoteAttention: "Attach Remote Attention…"
-            case .chooseDefaultFolder: "Choose…"
-            case .clearDefaultFolder: "Clear Default Folder"
-            case .setDefaultFolder: "Use This Session's Folder"
-            case .previousWindow: "Previous Window"
-            case .nextWindow: "Next Window"
-            case .sessionBack: "Back"
-            case .sessionForward: "Forward"
-            case .firstSession: "First Session"
-            case .lastSession: "Last Session"
-            case .previousVisibleSession: "Previous Visible Session"
-            case .nextVisibleSession: "Next Visible Session"
-            case .developerDocumentation: "Developer Documentation…"
-            case .recreateContainer: "Recreate Container…"
-            case .openLog: "Open Log"
-            case .performanceCounters: "Start Performance Counters"
-            case .logLevel: "Log Level…"
-            case .newRootSession: "New Top-Level Session"
-            case .reopenRecent: "Reopen Last Closed Item"
-            case .undoClose: "Reopen Closed Item"
-            case .clearRecent: "Clear Menu"
-            case .duplicateSession: "Duplicate Session"
-            case .duplicateCompanion: "Duplicate as Companion"
-            case .previousAttention: "Previous Attention Session"
-            case .nextAttention: "Next Attention Session"
-            case .markForAttention: "Mark for Attention"
-            case .clearStatus: "Clear Status"
-            case .editRemotes: "Edit Remotes…"
-            case .editGhosttyConfig: "Edit ghostty.conf…"
-            case .reloadConfig: "Reload Config"
-            case .editHooks: "Edit Hooks…"
-            case .reloadHooks: "Reload Hooks"
-            case .checkForUpdates: "Check for Updates…"
-            case .resetLiveSessions: "Reset Live Sessions…"
-            case .detachedSessions: "Detached Sessions…"
-            case .pairPhone: "Pair Phone with This PC…"
-            case .editHostProfiles: "Edit Profiles…"
-            case .retryConnection: "Retry Connection"
+            case .copy: L10n.t("menu.command.copy")
+            case .paste: L10n.t("menu.command.paste")
+            case .selectAll: L10n.t("menu.command.selectAll")
+            case .clearScrollback: L10n.t("menu.command.clearScrollback")
+            case .fontBigger: L10n.t("menu.command.fontBigger")
+            case .fontSmaller: L10n.t("menu.command.fontSmaller")
+            case .fontReset: L10n.t("menu.command.fontReset")
+            case .newSession: L10n.t("menu.command.newSession")
+            case .newServerSession: L10n.t("menu.command.newServerSession")
+            case .renameSession: L10n.t("menu.command.renameSession")
+            case .restartSession: L10n.t("menu.command.restartSession")
+            case .closeSession: L10n.t("menu.command.closeSession")
+            case .nextSession: L10n.t("menu.command.nextSession")
+            case .previousSession: L10n.t("menu.command.previousSession")
+            case .find: L10n.t("menu.command.find")
+            case .quit: L10n.t("menu.command.quit")
+            case .editKeymap: L10n.t("menu.command.editKeymap")
+            case .editProfiles: L10n.t("menu.command.editProfiles")
+            case .reloadKeymap: L10n.t("menu.command.reloadKeymap")
+            case .settings: L10n.t("menu.command.settings")
+            case .selectTheme: L10n.t("menu.command.selectTheme")
+            case .about: L10n.t("menu.command.about")
+            case .toggleSidebar: L10n.t("menu.command.toggleSidebar")
+            case .sessionPalette: L10n.t("menu.command.sessionPalette")
+            case .commandPalette: L10n.t("menu.command.commandPalette")
+            case .attentionPalette: L10n.t("menu.command.attentionPalette")
+            case .toggleSplit: L10n.t("menu.command.toggleSplit")
+            case .toggleHorizontalSplit: L10n.t("menu.command.toggleHorizontalSplit")
+            case .closeSplit: L10n.t("menu.command.closeSplit")
+            case .swapPanes: L10n.t("menu.command.swapPanes")
+            case .focusLeftPane: L10n.t("menu.command.focusLeftPane")
+            case .focusRightPane: L10n.t("menu.command.focusRightPane")
+            case .toggleScratch: L10n.t("menu.command.toggleScratch")
+            case .toggleOverlay: L10n.t("menu.command.toggleOverlay")
+            case .reloadPage: L10n.t("menu.command.reloadPage")
+            case .quickTerminal: L10n.t("menu.command.quickTerminal")
+            case .dashboard: L10n.t("menu.command.dashboard")
+            case .newWorkspace: L10n.t("menu.command.newWorkspace")
+            case .renameWorkspace: L10n.t("menu.command.renameWorkspace")
+            case .deleteWorkspace: L10n.t("menu.command.deleteWorkspace")
+            case .toggleFlag: L10n.t("menu.command.toggleFlag")
+            case .toggleFlaggedView: L10n.t("menu.command.toggleFlaggedView")
+            case .clearFlagged: L10n.t("menu.command.clearFlagged")
+            case .editFlaggedSessions: L10n.t("menu.command.editFlaggedSessions")
+            case .flagAllSessions: L10n.t("menu.command.flagAllSessions")
+            case .addToFocus: L10n.t("menu.command.addToFocus")
+            case .clearFocus: L10n.t("menu.command.clearFocus")
+            case .editFocusedWorkspaces: L10n.t("menu.command.editFocusedWorkspaces")
+            case .focusWorkspace: L10n.t("menu.command.focusWorkspace")
+            case .toggleWorkspaceFilter: L10n.t("menu.command.toggleWorkspaceFilter")
+            case .previousWorkspace: L10n.t("menu.command.previousWorkspace")
+            case .nextWorkspace: L10n.t("menu.command.nextWorkspace")
+            case .newCompanion: L10n.t("menu.command.newCompanion")
+            case .convertCompanion: L10n.t("menu.command.convertCompanion")
+            case .copyName: L10n.t("menu.command.copyName")
+            case .revealSession: L10n.t("menu.command.revealSession")
+            case .expandWorkspaces: L10n.t("menu.command.expandWorkspaces")
+            case .collapseWorkspaces: L10n.t("menu.command.collapseWorkspaces")
+            case .toggleWorkspaceCollapse: L10n.t("menu.command.toggleWorkspaceCollapse")
+            case .toggleFullscreen: L10n.t("menu.command.toggleFullscreen")
+            case .toggleTerminalZoom: L10n.t("menu.command.toggleTerminalZoom")
+            case .openDirectory: L10n.t("menu.command.openDirectory")
+            case .newWindow: L10n.t("menu.command.newWindow")
+            case .renameWindow: L10n.t("menu.command.renameWindow")
+            case .exposeWindow: L10n.t("menu.command.exposeWindow")
+            case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+                L10n.t("menu.command.snoozeFor", ["duration": NativeMenu.snoozeDuration(snoozePreset ?? "")])
+            case .goToSnoozed: L10n.t("menu.command.goToSnoozed")
+            case .deleteWindow: L10n.t("menu.command.deleteWindow")
+            case .closeWindow: L10n.t("menu.command.closeWindow")
+            case .customCommandPalette: L10n.t("menu.command.customCommandPalette")
+            case .newRemoteSession: L10n.t("menu.command.newRemoteSession")
+            case .openRemoteWindow: L10n.t("menu.command.openRemoteWindow")
+            case .attachRemote: L10n.t("menu.command.attachRemote")
+            case .attachRemoteAttention: L10n.t("menu.command.attachRemoteAttention")
+            case .chooseDefaultFolder: L10n.t("menu.command.chooseDefaultFolder")
+            case .clearDefaultFolder: L10n.t("menu.command.clearDefaultFolder")
+            case .setDefaultFolder: L10n.t("menu.command.setDefaultFolder")
+            case .previousWindow: L10n.t("menu.command.previousWindow")
+            case .nextWindow: L10n.t("menu.command.nextWindow")
+            case .sessionBack: L10n.t("menu.command.sessionBack")
+            case .sessionForward: L10n.t("menu.command.sessionForward")
+            case .firstSession: L10n.t("menu.command.firstSession")
+            case .lastSession: L10n.t("menu.command.lastSession")
+            case .previousVisibleSession: L10n.t("menu.command.previousVisibleSession")
+            case .nextVisibleSession: L10n.t("menu.command.nextVisibleSession")
+            case .developerDocumentation: L10n.t("menu.command.developerDocumentation")
+            case .recreateContainer: L10n.t("menu.command.recreateContainer")
+            case .openLog: L10n.t("menu.command.openLog")
+            case .performanceCounters: L10n.t("menu.command.performanceCounters")
+            case .logLevel: L10n.t("menu.command.logLevel")
+            case .newRootSession: L10n.t("menu.command.newRootSession")
+            case .reopenRecent: L10n.t("menu.command.reopenRecent")
+            case .undoClose: L10n.t("menu.command.undoClose")
+            case .clearRecent: L10n.t("menu.command.clearRecent")
+            case .duplicateSession: L10n.t("menu.command.duplicateSession")
+            case .duplicateCompanion: L10n.t("menu.command.duplicateCompanion")
+            case .previousAttention: L10n.t("menu.command.previousAttention")
+            case .nextAttention: L10n.t("menu.command.nextAttention")
+            case .markForAttention: L10n.t("menu.command.markForAttention")
+            case .clearStatus: L10n.t("menu.command.clearStatus")
+            case .editRemotes: L10n.t("menu.command.editRemotes")
+            case .editGhosttyConfig: L10n.t("menu.command.editGhosttyConfig")
+            case .reloadConfig: L10n.t("menu.command.reloadConfig")
+            case .editHooks: L10n.t("menu.command.editHooks")
+            case .reloadHooks: L10n.t("menu.command.reloadHooks")
+            case .checkForUpdates: L10n.t("menu.command.checkForUpdates")
+            case .resetLiveSessions: L10n.t("menu.command.resetLiveSessions")
+            case .detachedSessions: L10n.t("menu.command.detachedSessions")
+            case .pairPhone: L10n.t("menu.command.pairPhone")
+            case .editHostProfiles: L10n.t("menu.command.editHostProfiles")
+            case .retryConnection: L10n.t("menu.command.retryConnection")
             }
         }
 
@@ -166,15 +167,30 @@ public enum NativeMenu {
                 return action.windowsDefaultChord.map(WindowsKeymap.label) ?? ""
             }
             switch self {
-            case .copy: return "Ctrl+Shift+C"
-            case .paste: return "Ctrl+Shift+V"
-            case .selectAll: return "Ctrl+Shift+A"
-            case .settings: return "Ctrl+,"
-            case .closeWindow: return "Alt+F4"
-            case .quit: return "Ctrl+Shift+Q"
+            case .copy: return WindowsKeymap.label(.init(mods: [.control, .shift], key: "c"))
+            case .paste: return WindowsKeymap.label(.init(mods: [.control, .shift], key: "v"))
+            case .selectAll: return WindowsKeymap.label(.init(mods: [.control, .shift], key: "a"))
+            case .settings: return WindowsKeymap.label(.init(mods: [.control], key: ","))
+            case .closeWindow: return WindowsKeymap.label(.init(mods: [.option], key: "f4"))
+            case .quit: return WindowsKeymap.label(.init(mods: [.control, .shift], key: "q"))
             default: return ""
             }
         }
+    }
+
+    /// rootLabel is `ControlWorkspaceNode.rootLabel` as the interface shows it; the control API keeps the English.
+    public static var rootLabel: String { L10n.t("sidebar.rootLabel") }
+
+    /// snoozeDuration is a `SessionSnooze.presets` name as the menus show it ("1 Hour", "2 Days"), the localized form of
+    /// `SessionSnooze.presetTitle`.
+    public static func snoozeDuration(_ name: String) -> String {
+        guard let count = Int(name.dropLast()), let unit = name.last else { return name }
+        let key = switch unit {
+        case "h": "menu.snooze.hours"
+        case "d": "menu.snooze.days"
+        default: "menu.snooze.weeks"
+        }
+        return L10n.plural(key, count: count)
     }
 
     /// Pick is what choosing an entry does: run a command, start a new session from a launch profile, or start or open
@@ -353,7 +369,7 @@ public enum NativeMenu {
     /// edit is Edit: the terminal's clipboard and scrollback, then Preferences, Windows' place for Settings and the
     /// config files.
     public static func edit(hasSelection: Bool, canPaste: Bool, canResetLive: Bool = false) -> [Entry] {
-        let preferences = Entry(title: "Preferences", shortcut: "", pick: nil, enabled: true,
+        let preferences = Entry(title: L10n.t("menu.preferences"), shortcut: "", pick: nil, enabled: true,
                                 children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
                                            .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig),
                                            .command(.reloadHooks), .separator, .command(.resetLiveSessions, enabled: canResetLive)])
@@ -452,10 +468,10 @@ public enum NativeMenu {
         let open: [Entry] = openWindows.count < 2 ? [] : [.separator] + openWindows.enumerated().map { index, name -> Entry in
             var entry = Entry(title: name, shortcut: "", pick: .goToWindow(index), enabled: true, children: [])
             entry.checked = index == currentWindow
-            entry.paletteTitle = "Window: \(name)"
+            entry.paletteTitle = L10n.t("menu.palette.window", ["name": name])
             return entry
         }
-        return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
+        return [.command(.newWindow, shortcuts), Entry(title: L10n.t("menu.openWindow"), shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts), .separator,
                 .command(.renameWindow, enabled: canRename, shortcuts), exposeEntry(exposed, enabled: canExpose, shortcuts)]
             + paletteHidden(windowTint(tint))
@@ -481,7 +497,7 @@ public enum NativeMenu {
         var entry = Entry.command(.exposeWindow, enabled: enabled, shortcuts)
         entry.checked = exposed
         entry.help = enabled ? nil : WindowInfo.relayedExposeHelp
-        entry.paletteTitle = exposed ? "Do Not Show to Other Hosts" : "Show to Other Hosts"
+        entry.paletteTitle = exposed ? L10n.t("menu.hideFromOtherHosts") : Command.exposeWindow.title
         return entry
     }
 
@@ -509,7 +525,7 @@ public enum NativeMenu {
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
                                canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
                                canRetryConnection: Bool? = nil, count: Int = 1, shortcuts: Shortcuts = [:]) -> [Entry] {
-        var menu = [Entry(title: destination.map { "New Session in \($0)" } ?? "New Local Session", shortcut: "",
+        var menu = [Entry(title: destination.map { L10n.t("menu.newSessionIn", ["place": $0]) } ?? L10n.t("menu.newLocalSession"), shortcut: "",
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         if destination == nil {
             let local = profiles.enumerated().map { index, profile in
@@ -520,13 +536,13 @@ public enum NativeMenu {
                       children: [], checked: index == defaultProfile)
             }
             menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts),
-                     Entry(title: "Local Profiles", shortcut: "", pick: nil, enabled: !local.isEmpty, children: local),
-                     Entry(title: "Default Local Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults)]
+                     Entry(title: L10n.t("menu.localProfiles"), shortcut: "", pick: nil, enabled: !local.isEmpty, children: local),
+                     Entry(title: L10n.t("menu.defaultLocalProfile"), shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults)]
         }
         if let canRename {
             // a row with a status offers Clear Status, an idle one Mark for Attention, as on a Mac
             menu.append(.separator)
-            if canClearStatus { menu.append(.command(.clearStatus, shortcuts).titled(count > 1 ? "Clear Statuses" : Command.clearStatus.title, enabled: true)) }
+            if canClearStatus { menu.append(.command(.clearStatus, shortcuts).titled(count > 1 ? L10n.t("menu.clearStatuses") : Command.clearStatus.title, enabled: true)) }
             if canMarkForAttention { menu.append(.command(.markForAttention, shortcuts)) }
             // several marked sessions keep the actions that take them all, as a Mac's selection does
             if count <= 1 {
@@ -535,7 +551,7 @@ public enum NativeMenu {
                 // a row with a stream to its origin, as on a Mac: enabled while the stream waits and the logins it needs are not paused
                 if let canRetryConnection { menu.append(.command(.retryConnection, enabled: canRetryConnection, shortcuts)) }
             }
-            menu.append(.command(.closeSession, shortcuts).titled(count > 1 ? "Close \(count) Sessions" : Command.closeSession.title, enabled: canClose))
+            menu.append(.command(.closeSession, shortcuts).titled(count > 1 ? L10n.plural("menu.closeSessions", count: count) : Command.closeSession.title, enabled: canClose))
         }
         return menu
     }
@@ -550,7 +566,7 @@ public enum NativeMenu {
         var launch = [newSession(host, shortcuts), .command(.newRootSession, enabled: canNewRootSession, shortcuts),
                       .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts)]
         if let elsewhere = newSessionElsewhere(elsewhere) { launch.append(elsewhere) }
-        let remote = Entry(title: "Remote", shortcut: "", pick: nil, enabled: true, children: [
+        let remote = Entry(title: L10n.t("menu.remote"), shortcut: "", pick: nil, enabled: true, children: [
             .command(.newRemoteSession, enabled: canNewRemoteSession, shortcuts), .command(.attachRemote, enabled: canAttachRemote, shortcuts),
             .command(.attachRemoteAttention, enabled: canAttachRemote, shortcuts), .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
             .separator, .command(.recreateContainer, enabled: canRecreateContainer, shortcuts),
@@ -568,11 +584,11 @@ public enum NativeMenu {
     /// snooze is the Snooze submenu: one item per `SessionSnooze.presets` duration, named "Snooze for …" in the palette.
     public static func snooze(enabled: Bool, _ shortcuts: Shortcuts = [:]) -> Entry {
         let presets = Command.allCases.filter { $0.snoozePreset != nil }.map { command in
-            var entry = Entry.command(command, enabled: enabled, shortcuts).titled(SessionSnooze.presetTitle(command.snoozePreset ?? ""), enabled: enabled)
+            var entry = Entry.command(command, enabled: enabled, shortcuts).titled(NativeMenu.snoozeDuration(command.snoozePreset ?? ""), enabled: enabled)
             entry.paletteTitle = command.title
             return entry
         }
-        return Entry(title: "Snooze", shortcut: "", pick: nil, enabled: enabled, children: presets)
+        return Entry(title: L10n.t("menu.snoozeMenu"), shortcut: "", pick: nil, enabled: enabled, children: presets)
     }
 
     /// newSession starts a session on the window's own host: one of its profiles, the default on New Session's shortcut,
@@ -587,7 +603,7 @@ public enum NativeMenu {
             let defaults = names.enumerated().map { index, name in
                 Entry(title: name, shortcut: "", pick: .defaultProfile(index), enabled: true, children: [], checked: index == host.defaultProfile)
             }
-            children += [.separator, Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: true, children: defaults), .separator]
+            children += [.separator, Entry(title: L10n.t("menu.defaultProfile"), shortcut: "", pick: nil, enabled: true, children: defaults), .separator]
         }
         children.append(.command(.editHostProfiles, enabled: host.canEditProfiles, shortcuts))
         return Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: true, children: children)
@@ -598,7 +614,7 @@ public enum NativeMenu {
     static func newSessionElsewhere(_ elsewhere: Elsewhere) -> Entry? {
         var items: [Entry] = []
         if !elsewhere.localProfiles.isEmpty {
-            items.append(Entry(title: "Local Profiles", shortcut: "", pick: nil, enabled: true,
+            items.append(Entry(title: L10n.t("menu.localProfiles"), shortcut: "", pick: nil, enabled: true,
                                children: elsewhere.localProfiles.enumerated().map { index, name in
                                    Entry(title: name, shortcut: "", pick: .localProfile(index), enabled: true, children: [])
                                }))
@@ -615,9 +631,9 @@ public enum NativeMenu {
         }
         if !starts.isEmpty {
             if !items.isEmpty { items.append(.separator) }
-            items.append(Entry(title: "Start agterm-server in", shortcut: "", pick: nil, enabled: starts.contains(where: \.enabled), children: starts))
+            items.append(Entry(title: L10n.t("menu.startServerIn"), shortcut: "", pick: nil, enabled: starts.contains(where: \.enabled), children: starts))
         }
-        return items.isEmpty ? nil : Entry(title: "New Session Elsewhere", shortcut: "", pick: nil, enabled: true, children: items)
+        return items.isEmpty ? nil : Entry(title: L10n.t("menu.newSessionElsewhere"), shortcut: "", pick: nil, enabled: true, children: items)
     }
 
     /// View is what the View submenu reads from the window: what the selected session can do and what is shown.
@@ -671,9 +687,9 @@ public enum NativeMenu {
         var addToFocus = Entry.command(.addToFocus, enabled: structure.workspace == true && !structure.focused, shortcuts)
         if let member = structure.rootFocus {
             (focus, addToFocus) = rootFocus(member: member, shortcuts)
-            addToFocus = addToFocus.titled("Add \(ControlWorkspaceNode.rootLabel) to Focus", enabled: !member)
+            addToFocus = addToFocus.titled(L10n.t("menu.addNamedToFocus", ["name": NativeMenu.rootLabel]), enabled: !member)
         }
-        let sidebar = Entry(title: view.sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
+        let sidebar = Entry(title: view.sidebarVisible ? L10n.t("menu.hideSidebar") : L10n.t("menu.showSidebar"),
                             shortcut: shortcuts[.toggleSidebar] ?? Command.toggleSidebar.shortcut, pick: .command(.toggleSidebar), enabled: true,
                             children: [])
         return [sidebar, .separator]
@@ -728,7 +744,7 @@ public enum NativeMenu {
         if !open.isEmpty, !attached.isEmpty { open.append(.separator) }
         open += attached
         if !open.isEmpty { open += [.separator, .command(.clearRecent, shortcuts)] }
-        return [Entry(title: "Open Recent", shortcut: "", pick: nil, enabled: !open.isEmpty, children: open),
+        return [Entry(title: L10n.t("menu.openRecent"), shortcut: "", pick: nil, enabled: !open.isEmpty, children: open),
                 .command(.reopenRecent, enabled: !items.isEmpty || !remote.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
@@ -852,11 +868,11 @@ public enum NativeMenu {
             let member = Command.addToFocus
             menu += [.command(.renameWorkspace, enabled: named, shortcuts), .command(.copyName, enabled: named, shortcuts),
                      .command(.deleteWorkspace, enabled: named, shortcuts), workspaceFold(structure, shortcuts), focus,
-                     Entry(title: structure.focused ? "Remove from Focus" : member.title, shortcut: shortcuts[member] ?? member.shortcut,
+                     Entry(title: structure.focused ? L10n.t("menu.removeFromFocus") : member.title, shortcut: shortcuts[member] ?? member.shortcut,
                            pick: .command(member), enabled: named, children: [])]
             if named {
                 let flagAll = Command.flagAllSessions
-                menu.append(Entry(title: structure.allFlagged ? "Unflag All Sessions" : flagAll.title,
+                menu.append(Entry(title: structure.allFlagged ? L10n.t("menu.unflagAllSessions") : flagAll.title,
                                   shortcut: shortcuts[flagAll] ?? flagAll.shortcut, pick: .command(flagAll),
                                   enabled: structure.workspaceSessions && structure.canTint, children: []))
                 menu += tint(structure)
@@ -867,7 +883,7 @@ public enum NativeMenu {
             let batch = structure.sessionCount > 1
             var flag = Entry.command(.toggleFlag, shortcuts)
             flag.checked = flagged
-            if batch { flag = flag.titled(flagged ? "Unflag Sessions" : "Flag Sessions", enabled: true); flag.checked = false }
+            if batch { flag = flag.titled(flagged ? L10n.t("menu.unflagSessions") : L10n.t("menu.flagSessions"), enabled: true); flag.checked = false }
             let targets = structure.moveTargets.enumerated().map { index, name in
                 Entry(title: name, shortcut: "", pick: .moveToWorkspace(index), enabled: true, children: [])
             }
@@ -877,9 +893,9 @@ public enum NativeMenu {
                 menu += [focus, membership]
             }
             var snoozed = snooze(enabled: true, shortcuts)
-            if batch { snoozed = snoozed.titled("Snooze \(structure.sessionCount) Sessions", enabled: true) }
+            if batch { snoozed = snoozed.titled(L10n.plural("menu.snoozeSessions", count: structure.sessionCount), enabled: true) }
             snoozed.inPalette = false
-            let moveTo = Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)
+            let moveTo = Entry(title: L10n.t("menu.moveTo"), shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)
             if batch {
                 menu += [flag] + tint(structure) + [snoozed, moveTo]
             } else {
@@ -894,7 +910,7 @@ public enum NativeMenu {
                         return Entry(title: name, shortcut: "", pick: .moveUnder(index), enabled: true, children: [])
                     }
                 }
-                menu.append(Entry(title: "Move Under", shortcut: "", pick: nil, enabled: !items.isEmpty, children: items))
+                menu.append(Entry(title: L10n.t("menu.moveUnder"), shortcut: "", pick: nil, enabled: !items.isEmpty, children: items))
             }
         }
         return menu + [.separator, flaggedView(structure, shortcuts), workspaceFilter(structure, shortcuts)]
@@ -903,19 +919,19 @@ public enum NativeMenu {
     /// defaultFolder is the row's Default Folder submenu, for its workspace or, on a top-level session, its window: the
     /// folder set or Not Set, a session row's own folder, Choose… and Clear.
     private static func defaultFolder(_ structure: Structure, _ shortcuts: Shortcuts) -> Entry {
-        let shown = Entry(title: structure.defaultFolder ?? "Not Set", shortcut: "", pick: nil, enabled: false, children: [])
+        let shown = Entry(title: structure.defaultFolder ?? L10n.t("menu.notSet"), shortcut: "", pick: nil, enabled: false, children: [])
         let own = structure.flagged == nil ? [] : [Entry.command(.setDefaultFolder, enabled: structure.sessionFolder, shortcuts)]
-        let clear = Entry.command(.clearDefaultFolder, shortcuts).titled("Clear", enabled: structure.defaultFolder != nil)
-        return Entry(title: structure.topLevel ? "Window Default Folder" : "Default Folder", shortcut: "", pick: nil, enabled: true,
+        let clear = Entry.command(.clearDefaultFolder, shortcuts).titled(L10n.t("menu.clear"), enabled: structure.defaultFolder != nil)
+        return Entry(title: structure.topLevel ? L10n.t("menu.windowDefaultFolder") : L10n.t("menu.defaultFolder"), shortcut: "", pick: nil, enabled: true,
                      children: [shown, .separator] + own + [.command(.chooseDefaultFolder, shortcuts), clear])
     }
 
     /// rootFocus is Focus and Add or Remove from Focus for the top-level sessions.
     private static func rootFocus(member: Bool, _ shortcuts: Shortcuts) -> (focus: Entry, membership: Entry) {
-        let label = ControlWorkspaceNode.rootLabel
-        var focus = Entry.command(.focusWorkspace, shortcuts).titled("Focus \(label)", enabled: true)
+        let label = NativeMenu.rootLabel
+        var focus = Entry.command(.focusWorkspace, shortcuts).titled(L10n.t("menu.focusNamed", ["name": label]), enabled: true)
         focus.checked = member
-        let membership = Entry.command(.addToFocus, shortcuts).titled(member ? "Remove \(label) from Focus" : "Add \(label) to Focus", enabled: true)
+        let membership = Entry.command(.addToFocus, shortcuts).titled(member ? L10n.t("menu.removeNamedFromFocus", ["name": label]) : L10n.t("menu.addNamedToFocus", ["name": label]), enabled: true)
         return (focus, membership)
     }
 
@@ -928,13 +944,13 @@ public enum NativeMenu {
     /// workspaceFold folds or unfolds the workspace, titled for what it will do, as the Mac's Collapse/Expand Workspace.
     private static func workspaceFold(_ structure: Structure, _ shortcuts: Shortcuts) -> Entry {
         let command = Command.toggleWorkspaceCollapse
-        return Entry(title: structure.collapsed ? "Expand Workspace" : command.title, shortcut: shortcuts[command] ?? command.shortcut,
+        return Entry(title: structure.collapsed ? L10n.t("menu.expandWorkspace") : command.title, shortcut: shortcuts[command] ?? command.shortcut,
                      pick: .command(command), enabled: structure.workspace == true && structure.workspaceRows, children: [])
     }
 
     private static func fullscreen(_ view: View, _ shortcuts: Shortcuts) -> Entry {
         let command = Command.toggleFullscreen
-        return Entry(title: view.fullscreen ? "Exit Full Screen" : command.title, shortcut: shortcuts[command] ?? command.shortcut,
+        return Entry(title: view.fullscreen ? L10n.t("menu.exitFullScreen") : command.title, shortcut: shortcuts[command] ?? command.shortcut,
                      pick: .command(command), enabled: true, children: [])
     }
 
@@ -957,7 +973,7 @@ public enum NativeMenu {
     /// the unified log) and Performance Counters, which reads Stop while they are on (#892).
     public static func diagnostics(perfCountersOn: Bool = PerfCounters.on) -> [Entry] {
         let counters = Entry.command(.performanceCounters)
-        return [.command(.openLog), perfCountersOn ? counters.titled("Stop Performance Counters", enabled: true) : counters]
+        return [.command(.openLog), perfCountersOn ? counters.titled(L10n.t("menu.stopPerformanceCounters"), enabled: true) : counters]
     }
 
     /// developerDocumentation is what Help ▸ Developer Documentation… opens: agterm-win's command reference.
@@ -979,18 +995,18 @@ public enum NativeMenu {
              canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession, canAttachRemote: canAttachRemote,
              canRecreateContainer: canRecreateContainer, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste, canResetLive: canResetLive)
-            + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
+            + [Entry(title: L10n.t("menu.view"), shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, shortcuts: shortcuts) + windows
             + help(canCheckForUpdates: canCheckForUpdates)
     }
 
     /// closeLocalQuestion is what closing a local session asks while Settings ▸ General asks first.
     public static func closeLocalQuestion(session name: String) -> String {
-        "Close \(name)? Its program ends."
+        L10n.t("menu.question.closeSession", ["name": name])
     }
 
     public static func closeSessionsQuestion(count: Int) -> String {
-        "Close \(count) sessions? Their programs end."
+        L10n.plural("menu.question.closeSessions", count: count)
     }
 
     /// QuitQuestion is what quitting or closing a window asks while local sessions still run: the question, what ends,
@@ -998,27 +1014,25 @@ public enum NativeMenu {
     public struct QuitQuestion: Equatable, Sendable {
         public let title: String
         public let detail: String
-        public static let dontAsk = "Don't ask again"
+        public static var dontAsk: String { L10n.t("menu.question.dontAsk") }
     }
 
     /// quitQuestion is what closing the window asks while local sessions still run, nil when nothing would be lost;
     /// agterm-server's sessions keep running on the server.
     public static func quitQuestion(runningLocalSessions count: Int) -> QuitQuestion? {
         guard count > 0 else { return nil }
-        return QuitQuestion(title: "Quit agterm?", detail: endingDetail(count))
+        return QuitQuestion(title: L10n.t("menu.question.quit"), detail: endingDetail(count))
     }
 
     /// windowCloseQuestion is what a window's close box asks: it closes that window alone, as upstream's
     /// "Close “name”?" sheet does, and the app ends only with its last window.
     public static func windowCloseQuestion(window name: String, runningLocalSessions count: Int) -> QuitQuestion? {
         guard count > 0 else { return nil }
-        return QuitQuestion(title: "Close \u{201C}\(name)\u{201D}?", detail: endingDetail(count))
+        return QuitQuestion(title: L10n.t("menu.question.closeWindow", ["name": name]), detail: endingDetail(count))
     }
 
     private static func endingDetail(_ count: Int) -> String {
-        let ending = count == 1 ? "A local session is still running and will end."
-            : "\(count) local sessions are still running and will end."
-        return ending + "\n\nYou can turn this confirmation back on in Settings ▸ General."
+        L10n.plural("menu.question.ending", count: count) + "\n\n" + L10n.t("menu.question.turnBackOn")
     }
 
     public static let defaultPoints: Float = 11

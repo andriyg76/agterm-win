@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeStrings.h"
 #include "NativeChrome.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -55,7 +56,7 @@ void *nt_find_field_create(void *parent, uint32_t dpi, int32_t border) {
     if (active) nt_common_controls_deactivate(cookie);
     if (!edit) return nullptr;
     SetWindowSubclass(edit, findBarProcedure, 1, 0);
-    SendMessageW(edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Find"));
+    SendMessageW(edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(nt::text("shim.find", L"Find")));
     setFont(edit, dpi);
     return edit;
 }

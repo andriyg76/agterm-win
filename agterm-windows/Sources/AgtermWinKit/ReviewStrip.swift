@@ -40,22 +40,22 @@ public enum ReviewStrip {
         }
         if status.alert == nil {
             if let diff {
-                add(.changes, "Changes", enabled: diff.fits, style: diff.whole ? .plain : .on,
-                    tip: !diff.fits ? "The change is too large to show whole files" : diff.whole ? "Show only the changed parts (V)" : "Show whole files (V)")
+                add(.changes, L10n.t("review.changes"), enabled: diff.fits, style: diff.whole ? .plain : .on,
+                    tip: !diff.fits ? L10n.t("review.tip.tooLarge") : diff.whole ? L10n.t("review.tip.changedParts") : L10n.t("review.tip.wholeFiles"))
             }
-            if status.hasParts { add(.parts, "Contents", tip: "The headings (t)") }
-            if status.cards > 0 { add(.inbox, "Inbox", count: status.unanswered, tip: "Questions and remarks (i)") }
-            add(.notes, "Notes", count: status.notes, enabled: status.notes > 0, tip: "Your notes (m)")
-            add(.hide, status.notesHidden ? "Show notes" : "Hide notes", enabled: status.notes + status.cards > 0,
-                tip: status.notesHidden ? "Show cards and notes (s)" : "Hide cards and notes (s)")
-            add(.fileNote, "File note", enabled: status.ready, tip: "Note on the whole file (Shift+A)")
-            if status.away { add(.later, "Later", tip: "Answer later, back in the review's own session (Shift+L)") }
-            if status.unsaved { add(.again, "Not saved, try again", tip: "The disk refused the last change") }
+            if status.hasParts { add(.parts, L10n.t("review.parts"), tip: L10n.t("review.tip.parts")) }
+            if status.cards > 0 { add(.inbox, L10n.t("review.inbox"), count: status.unanswered, tip: L10n.t("review.tip.inbox")) }
+            add(.notes, L10n.t("review.notes"), count: status.notes, enabled: status.notes > 0, tip: L10n.t("review.tip.notes"))
+            add(.hide, status.notesHidden ? L10n.t("review.showNotes") : L10n.t("review.hideNotes"), enabled: status.notes + status.cards > 0,
+                tip: status.notesHidden ? L10n.t("review.tip.showNotes") : L10n.t("review.tip.hideNotes"))
+            add(.fileNote, L10n.t("review.fileNote"), enabled: status.ready, tip: L10n.t("review.tip.fileNote"))
+            if status.away { add(.later, L10n.t("review.later"), tip: L10n.t("review.tip.later")) }
+            if status.unsaved { add(.again, L10n.t("review.again"), tip: L10n.t("review.tip.again")) }
         }
-        add(.cancel, status.cancelLabel, tip: "Cancel the review (Esc)")
+        add(.cancel, status.alert?.button == .cancel ? status.cancelLabel : L10n.t("common.cancel"), tip: L10n.t("review.tip.cancel"))
         let held = status.open > 0
-        add(.submit, status.submitLabel, count: held && status.alert?.button != .submit ? status.open : nil, enabled: status.ready,
-            style: held ? .held : .main, tip: held ? "Show the questions still open (Ctrl+Enter)" : "Submit the review (Ctrl+Enter)")
+        add(.submit, status.alert?.button == .submit ? status.submitLabel : L10n.t("review.submit"), count: held && status.alert?.button != .submit ? status.open : nil, enabled: status.ready,
+            style: held ? .held : .main, tip: held ? L10n.t("review.tip.open") : L10n.t("review.tip.submit"))
         return items
     }
 

@@ -51,6 +51,9 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
 Copy-Item (Join-Path $build "agterm-server.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $zmx "zmx.exe") $stage
 Copy-Item (Join-Path $trayBuild "agterm-server-tray.exe") $stage
+# the windows the icon shares with the app take their texts from the catalog; the server stays English, so only that one
+New-Item -ItemType Directory (Join-Path $stage "resources\locales") | Out-Null
+Copy-Item (Join-Path $root "Resources\locales\en.json") (Join-Path $stage "resources\locales")
 Copy-Item -Recurse (Join-Path $root "Resources\server-tray") (Join-Path $stage "resources\server-tray")
 & (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $stage -Arch $Arch
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }

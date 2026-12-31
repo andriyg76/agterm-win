@@ -15,18 +15,18 @@ public enum PageStrip {
 
         public var label: String {
             switch self {
-            case .back: "Back"
-            case .forward: "Forward"
-            case .reload: "Reload"
-            case .browser: "Open in Browser"
-            case .reveal: "Show in Explorer"
-            case .copyLink: "Copy Link"
-            case .hide: "Hide"
-            case .close: "Close"
-            case .collapse: "Collapse"
-            case .expand: "Expand"
+            case .back: L10n.t("page.button.back")
+            case .forward: L10n.t("page.button.forward")
+            case .reload: L10n.t("page.button.reload")
+            case .browser: L10n.t("page.button.browser")
+            case .reveal: L10n.t("page.button.reveal")
+            case .copyLink: L10n.t("page.button.copyLink")
+            case .hide: L10n.t("page.button.hide")
+            case .close: L10n.t("page.button.close")
+            case .collapse: L10n.t("page.button.collapse")
+            case .expand: L10n.t("page.button.expand")
             case .review: ""
-            case .more: "More"
+            case .more: L10n.t("page.button.more")
             }
         }
 

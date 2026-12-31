@@ -84,10 +84,10 @@ extension NativeShell {
         }
         let device = found?.store.workspaces.lazy.flatMap(\.sessions).first { $0.paneIdentity == pane || $0.splitPaneIdentity == pane }?
             .leadDevice(ofPane: pane)
-        let title = if state.reattaching, state.attachment.claim { "Taking over…" }
-            else if state.reattaching || state.role == .unowned { "Reconnecting…" }
-            else if let device { "In use from \(device.displayName)" } else { "In use from another computer" }
-        let hint = !state.reattaching || !state.attachment.claim ? "Press any key or click to use it here" : nil
+        let title = if state.reattaching, state.attachment.claim { L10n.t("lead.takingOver") }
+            else if state.reattaching || state.role == .unowned { L10n.t("lead.reconnecting") }
+            else if let device { L10n.t("lead.inUseFrom", ["device": device.displayName]) } else { L10n.t("lead.inUseElsewhere") }
+        let hint = !state.reattaching || !state.attachment.claim ? L10n.t("lead.pressToUse") : nil
         terminal.leadCover = (title, hint)
     }
 

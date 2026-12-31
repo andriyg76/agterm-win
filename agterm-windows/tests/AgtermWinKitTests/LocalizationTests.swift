@@ -43,6 +43,14 @@ struct LocalizationTests {
         #expect(localizer.string("rename", ["name": "build"]) == "Rename “build” in {{where}}")
     }
 
+    @Test func englishReadsTheBaseLayerWhateverTheLocale() throws {
+        let localizer = try Localizer(tag: "uk", layers: [Self.catalog(#"{"busy": "{{what}} ще копіюється"}"#),
+                                                          Self.catalog(#"{"busy": "{{what}} is still copying"}"#)])
+        #expect(localizer.string("busy", ["what": "a"]) == "a ще копіюється")
+        #expect(localizer.english("busy", ["what": "a"]) == "a is still copying")
+        #expect(localizer.marked().string("busy", ["what": "a"]) == "⟦a ще копіюється⟧")
+    }
+
     @Test func ukrainianPluralsUseOneFewMany() throws {
         let localizer = try Localizer(tag: "uk", layers: [Self.catalog(
             #"{"sessions_one": "{{count}} сесія", "sessions_few": "{{count}} сесії", "sessions_many": "{{count}} сесій", "sessions_other": "{{count}} сесії"}"#)])
@@ -130,6 +138,37 @@ struct LocalizationTests {
                     #expect(prefixes.contains(key), "\(file.lastPathComponent): no en.json keys start with \(key)")
                 } else {
                     #expect(base.strings[key] != nil || base.strings["\(key)_other"] != nil, "\(file.lastPathComponent): \(key) is not in en.json")
+                }
+            }
+        }
+    }
+
+    @Test func everyKeyTheShimNamesIsInTheBaseCatalogWithTheSameEnglish() throws {
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let base = try LocaleCatalog.load(root.appendingPathComponent("Resources/locales/en.json"))
+        let call = try Regex(#"nt::text\("([A-Za-z0-9_.]+)", L"([^"]*)"\)"#)
+        var named = 0
+        for case let file as URL in FileManager.default.enumerator(at: root.appendingPathComponent("Sources/NativeShim"), includingPropertiesForKeys: nil) ?? .init()
+        where file.pathExtension == "cpp" {
+            for match in try String(contentsOf: file, encoding: .utf8).matches(of: call) {
+                let key = String(match.output[1].substring ?? ""), text = String(match.output[2].substring ?? "")
+                named += 1
+                #expect(key.hasPrefix("shim.") && base.strings[key] == text, "\(file.lastPathComponent): \(key) is not \(text) in en.json")
+            }
+        }
+        #expect(named > 0)
+    }
+
+    @Test func noTextGoesStraightFromTheSourceToWindows() throws {
+        // a sentence written as Array("Some words".utf16) for a Win32 call is on screen and in no catalog
+        let sources = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let literal = try Regex(#"Array\("([A-Z][a-z]+(?: [a-z]+)+[.?…]?|About agterm|Close|Cancel)"\.utf16\)"#)
+        for folder in ["agterm", "AgtermWinUI", "AgtermWinKit"] {
+            for case let file as URL in FileManager.default.enumerator(at: sources.appendingPathComponent(folder), includingPropertiesForKeys: nil) ?? .init()
+            where file.pathExtension == "swift" {
+                for match in try String(contentsOf: file, encoding: .utf8).matches(of: literal) {
+                    Issue.record("\(file.lastPathComponent): \(match.output[1].substring ?? "") is not in the catalog")
                 }
             }
         }

@@ -9,62 +9,69 @@ import agtermCore
 extension SettingsWindow {
     /// cursorStyles are Cursor shape's rows after Default, as macOS lists them. Default is a state of its own, not Block:
     /// it leaves ghostty.conf's `cursor-style` in charge, where Block overrides it.
-    static let cursorStyles: [(style: AppSettings.CursorStyle, title: String)] = [(.block, "Block"), (.bar, "Bar"), (.underline, "Underline")]
+    static var cursorStyles: [(style: AppSettings.CursorStyle, title: String)] {
+        [(.block, L10n.t("value.cursor.block")), (.bar, L10n.t("value.cursor.bar")), (.underline, L10n.t("value.cursor.underline"))]
+    }
     /// cursorBlinks are Cursor blink's rows after Default, which alone lets a program's DEC mode 12 change the blink.
-    static let cursorBlinks: [(blink: Bool, title: String)] = [(true, "Blink"), (false, "Steady")]
+    static var cursorBlinks: [(blink: Bool, title: String)] { [(true, L10n.t("value.cursor.blink")), (false, L10n.t("value.cursor.steady"))] }
     /// toolbarModes are Toolbar's rows, in macOS's order.
-    static let toolbarModes: [(mode: ToolbarMode, title: String)] = [(.normal, "Normal"), (.compact, "Compact"), (.hidden, "Hidden")]
+    static var toolbarModes: [(mode: ToolbarMode, title: String)] {
+        [(.normal, L10n.t("value.toolbar.normal")), (.compact, L10n.t("value.toolbar.compact")), (.hidden, L10n.t("value.toolbar.hidden"))]
+    }
+    /// densityTitle and weightTitle are agtermCore's English displayName as this window shows it
+    static func densityTitle(_ density: SidebarDensity) -> String { L10n.t("value.density.\(density == .standard ? "standard" : density.rawValue)") }
+    static func weightTitle(_ weight: SidebarWorkspaceWeight) -> String { L10n.t("value.weight.\(weight.rawValue)") }
 
     func addAppearance() {
         let appearance = original.appearance
-        add("STATIC", "Theme", 0, 28, 48, 300, 18)
+        add("STATIC", L10n.t("settings.appearance.theme"), 0, 28, 48, 300, 18)
         let themeBox = add("COMBOBOX", "", Self.dropList, 28, 68, 300, 300, id: Control.theme.rawValue)
-        add("STATIC", "Dark mode theme", 0, 28, 104, 300, 18)
+        add("STATIC", L10n.t("settings.appearance.darkTheme"), 0, 28, 104, 300, 18)
         let darkBox = add("COMBOBOX", "", Self.dropList, 28, 124, 300, 300, id: Control.darkTheme.rawValue)
-        let rows = ["Default"] + themes
+        let rows = [L10n.t("value.default")] + themes
         fill(themeBox, rows, selected: row(of: appearance.theme))
         fill(darkBox, rows, selected: row(of: appearance.darkTheme ?? appearance.theme))
-        add("STATIC", "Toolbar", 0, 352, 48, 140, 18)
+        add("STATIC", L10n.t("settings.appearance.toolbar"), 0, 352, 48, 140, 18)
         let toolbar = add("COMBOBOX", "", Self.dropList, 352, 68, 140, 200, id: Control.toolbarMode.rawValue)
         fill(toolbar, Self.toolbarModes.map(\.title), selected: Self.toolbarModes.firstIndex { $0.mode == original.interface.toolbar })
-        let follows = add("BUTTON", "Follow Windows light and dark mode", Self.toggle, 28, 168, 464, 22, id: Control.follows.rawValue)
+        let follows = add("BUTTON", L10n.t("settings.appearance.follows"), Self.toggle, 28, 168, 464, 22, id: Control.follows.rawValue)
         check(follows, appearance.followsSystem)
-        check(add("BUTTON", "Always dark terminal and title bar", Self.toggle, 28, 192, 464, 22, id: Control.alwaysDark.rawValue),
+        check(add("BUTTON", L10n.t("settings.appearance.alwaysDark"), Self.toggle, 28, 192, 464, 22, id: Control.alwaysDark.rawValue),
               appearance.alwaysDark)
         EnableWindow(darkBox, appearance.followsSystem || appearance.alwaysDark ? true : false)
-        add("STATIC", "Font", 0, 28, 226, 300, 18)
+        add("STATIC", L10n.t("settings.appearance.font"), 0, 28, 226, 300, 18)
         let fontBox = add("COMBOBOX", "", Self.dropList, 28, 246, 300, 300, id: Control.fontFamily.rawValue)
-        fill(fontBox, ["Default (Cascadia Mono)"] + fonts, selected: appearance.fontFamily.flatMap { fonts.firstIndex(of: $0) }.map { $0 + 1 })
-        add("STATIC", "Size", 0, 352, 226, 140, 18)
+        fill(fontBox, [L10n.t("settings.appearance.defaultFont", ["font": "Cascadia Mono"])] + fonts, selected: appearance.fontFamily.flatMap { fonts.firstIndex(of: $0) }.map { $0 + 1 })
+        add("STATIC", L10n.t("settings.appearance.size"), 0, 352, 226, 140, 18)
         addSpin(.size, .sizeArrows, 352, 246, width: 80, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
                 value: Int(original.points.rounded()))
-        add("STATIC", "Cursor shape", 0, 28, 290, 220, 18)
+        add("STATIC", L10n.t("settings.appearance.cursorShape"), 0, 28, 290, 220, 18)
         let shapeBox = add("COMBOBOX", "", Self.dropList, 28, 310, 200, 200, id: Control.cursorStyle.rawValue)
-        fill(shapeBox, ["Default"] + Self.cursorStyles.map(\.title),
+        fill(shapeBox, [L10n.t("value.default")] + Self.cursorStyles.map(\.title),
              selected: appearance.effectiveCursorStyle.flatMap { style in Self.cursorStyles.firstIndex { $0.style == style } }.map { $0 + 1 })
-        add("STATIC", "Cursor blink", 0, 272, 290, 220, 18)
+        add("STATIC", L10n.t("settings.appearance.cursorBlink"), 0, 272, 290, 220, 18)
         let blinkBox = add("COMBOBOX", "", Self.dropList, 272, 310, 200, 200, id: Control.cursorBlink.rawValue)
-        fill(blinkBox, ["Default"] + Self.cursorBlinks.map(\.title),
+        fill(blinkBox, [L10n.t("value.default")] + Self.cursorBlinks.map(\.title),
              selected: appearance.cursorBlink.flatMap { blink in Self.cursorBlinks.firstIndex { $0.blink == blink } }.map { $0 + 1 })
-        add("STATIC", "Sidebar density", 0, 28, 354, 120, 18)
+        add("STATIC", L10n.t("settings.appearance.density"), 0, 28, 354, 120, 18)
         let density = add("COMBOBOX", "", Self.dropList, 152, 350, 180, 200, id: Control.sidebarDensity.rawValue)
-        fill(density, SidebarDensity.allCases.map(\.displayName), selected: SidebarDensity.allCases.firstIndex(of: original.interface.density))
-        add("STATIC", "Sidebar font size", 0, 28, 396, 220, 18)
+        fill(density, SidebarDensity.allCases.map(Self.densityTitle), selected: SidebarDensity.allCases.firstIndex(of: original.interface.density))
+        add("STATIC", L10n.t("settings.appearance.sidebarFontSize"), 0, 28, 396, 220, 18)
         addSpin(.sidebarFontSize, .sidebarFontArrows, 28, 416, width: 80,
                 range: Int(AppSettings.sidebarFontSizeRange.lowerBound)...Int(AppSettings.sidebarFontSizeRange.upperBound),
                 value: Int(appearance.effectiveSidebarFontSize.rounded()))
-        add("STATIC", "Palette and switcher font size", 0, 272, 396, 220, 18)
+        add("STATIC", L10n.t("settings.appearance.interfaceFontSize"), 0, 272, 396, 220, 18)
         addSpin(.interfaceFontSize, .interfaceFontArrows, 272, 416, width: 80,
                 range: Int(AppSettings.interfaceFontSizeRange.lowerBound)...Int(AppSettings.interfaceFontSizeRange.upperBound),
                 value: Int(appearance.effectiveInterfaceFontSize.rounded()))
-        add("STATIC", "Inactive pane and backdrop mute", 0, 28, 460, 300, 18)
+        add("STATIC", L10n.t("settings.appearance.paneMute"), 0, 28, 460, 300, 18)
         addSpin(.paneMute, .paneMuteArrows, 28, 480, width: 80, range: 0...10, value: appearance.effectiveInactivePaneMuteStrength)
-        add("STATIC", "Workspace name weight", 0, 28, 524, 220, 18)
+        add("STATIC", L10n.t("settings.appearance.workspaceWeight"), 0, 28, 524, 220, 18)
         let weight = add("COMBOBOX", "", Self.dropList, 28, 544, 200, 200, id: Control.workspaceWeight.rawValue)
-        fill(weight, SidebarWorkspaceWeight.allCases.map(\.displayName),
+        fill(weight, SidebarWorkspaceWeight.allCases.map(Self.weightTitle),
              selected: SidebarWorkspaceWeight.allCases.firstIndex(of: appearance.effectiveSidebarWorkspaceWeight))
         // a Mac's 0...10 slider, each step named as its label names it
-        add("STATIC", "Sidebar tint", 0, 272, 524, 220, 18)
+        add("STATIC", L10n.t("settings.appearance.sidebarTint"), 0, 272, 524, 220, 18)
         let tint = add("COMBOBOX", "", Self.dropList, 272, 544, 200, 300, id: Control.sidebarTint.rawValue)
         fill(tint, (0...10).map(Appearance.sidebarShiftLabel), selected: appearance.effectiveSidebarBackgroundShift)
     }

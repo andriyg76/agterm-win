@@ -13,15 +13,15 @@ extension AppIconColor {
     /// displayName is how Settings names the color.
     public var displayName: String {
         switch self {
-        case .indigo: "Indigo"
-        case .emerald: "Emerald"
-        case .blue: "Blue (original)"
-        case .terracotta: "Terracotta"
-        case .red: "Red"
-        case .crimson: "Crimson"
-        case .navy: "Navy"
-        case .ocean: "Ocean"
-        case .lime: "Lime"
+        case .indigo: L10n.t("menu.appIcon.indigo")
+        case .emerald: L10n.t("menu.appIcon.emerald")
+        case .blue: L10n.t("menu.appIcon.blue")
+        case .terracotta: L10n.t("menu.appIcon.terracotta")
+        case .red: L10n.t("menu.appIcon.red")
+        case .crimson: L10n.t("menu.appIcon.crimson")
+        case .navy: L10n.t("menu.appIcon.navy")
+        case .ocean: L10n.t("menu.appIcon.ocean")
+        case .lime: L10n.t("menu.appIcon.lime")
         }
     }
 }

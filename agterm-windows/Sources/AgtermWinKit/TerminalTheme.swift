@@ -169,8 +169,8 @@ public struct Appearance: Codable, Equatable, Sendable {
     /// sidebarShiftLabel names a Sidebar Tint as a Mac's slider does: None at 5, else the way and how far from it.
     public static func sidebarShiftLabel(_ strength: Int) -> String {
         let offset = min(10, max(0, strength)) - AppSettings.defaultSidebarBackgroundShift
-        if offset == 0 { return "None" }
-        return offset < 0 ? "Lighter \(-offset)" : "Darker \(offset)"
+        if offset == 0 { return L10n.t("value.sidebarTint.none") }
+        return offset < 0 ? L10n.t("value.sidebarTint.lighter", ["steps": "\(-offset)"]) : L10n.t("value.sidebarTint.darker", ["steps": "\(offset)"])
     }
 
     /// effectiveCursorStyle is the Cursor shape Settings shows: nil for Default, and for a shape this version does not offer.

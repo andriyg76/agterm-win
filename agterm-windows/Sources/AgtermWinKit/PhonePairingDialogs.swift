@@ -4,9 +4,32 @@ import agtermCore
 extension PhonePairingHost {
     /// introduction is the core's first step as an app dialog: Continue makes the code, Cancel ends with none made.
     public var introduction: AppDialog {
-        AppDialog(title: introductionTitle, message: introductionMessage,
-                  buttons: [ControlAskButton(id: "continue", label: "Continue", hotkey: "c"), ControlAskButton(id: "cancel", label: "Cancel")],
+        AppDialog(title: L10n.t("phone.pairTitle", ["host": displayName]), message: localizedIntroduction,
+                  buttons: [ControlAskButton(id: "continue", label: L10n.t("phone.continue"), hotkey: "c"),
+                            ControlAskButton(id: "cancel", label: L10n.t("common.cancel"))],
                   defaultID: "continue", cancelID: "cancel")
+    }
+
+    /// displayName is the core's `name` ("this PC", "agterm-server on <server>") in the interface's language.
+    public var displayName: String {
+        switch self {
+        case .local: L10n.t("phone.host.local")
+        case .server(let server): L10n.t("phone.host.server", ["server": server])
+        }
+    }
+
+    /// localizedIntroduction is the core's `introductionMessage` in the interface's language; English reads the same.
+    var localizedIntroduction: String {
+        let reach: String, ends: String
+        switch self {
+        case .local:
+            reach = L10n.t("phone.intro.reachLocal")
+            ends = L10n.t("phone.intro.endsLocal")
+        case .server(let server):
+            reach = L10n.t("phone.intro.reachServer")
+            ends = L10n.t("phone.intro.endsServer", ["server": server])
+        }
+        return L10n.t("phone.intro.message", ["host": displayName, "reach": reach, "ends": ends])
     }
 }
 
@@ -19,7 +42,7 @@ public final class PhonePairingDialogs {
 
     private let flow: any PhonePairingFlow
     private let pairing: PhonePairingHost
-    private var host: String { pairing.name }
+    private var host: String { pairing.displayName }
     private let present: Present
     private let copy: (String) -> Void
     private let ended: () -> Void
@@ -159,41 +182,39 @@ public final class PhonePairingDialogs {
     /// `typed` starts the code's address field with an address other than the code's.
     public static func dialog(_ step: PhonePairingStep, host: String, address: String, port: Int, user: String,
                               problem: String? = nil, typed: String? = nil) -> AppDialog {
-        let title = "Pair a phone with \(host)"
-        let cancel = ControlAskButton(id: "cancel", label: "Cancel")
-        let renew = [ControlAskButton(id: "renew", label: "New Code", hotkey: "n"), ControlAskButton(id: "close", label: "Close")]
+        let title = L10n.t("phone.pairTitle", ["host": host])
+        let cancel = ControlAskButton(id: "cancel", label: L10n.t("common.cancel"))
+        let renew = [ControlAskButton(id: "renew", label: L10n.t("phone.newCode"), hotkey: "n"), ControlAskButton(id: "close", label: L10n.t("common.close"))]
         switch step {
         case .preparing:
-            return AppDialog(title: title, message: "Preparing the code\u{2026}", buttons: [cancel], defaultID: "cancel", cancelID: "cancel")
+            return AppDialog(title: title, message: L10n.t("phone.preparing"), buttons: [cancel], defaultID: "cancel", cancelID: "cancel")
         case let .issued(code, expires):
-            let buttons = [ControlAskButton(id: "copy", label: "Copy Code", hotkey: "c"),
-                           ControlAskButton(id: "address", label: "Update QR", hotkey: "u"), cancel]
+            let buttons = [ControlAskButton(id: "copy", label: L10n.t("phone.copyCode"), hotkey: "c"),
+                           ControlAskButton(id: "address", label: L10n.t("phone.updateQR"), hotkey: "u"), cancel]
             let shown = PairingAddress.text(host: address, port: port)
             // the phone may reach the host by a name, address or port it cannot detect (a VPN, a forwarded port's public one)
-            var dialog = AppDialog(title: title, message: """
-                In the agterm app on the iPhone, tap Add a host and scan this code.
-                It expires at \(clock(expires)) and works once. Anyone who scans it before then can add a phone to your account.
-                It dials the address below as \(user). If the phone reaches this host by another name, address or port, type it as host or host:port and press Update QR.
-                """ + (problem.map { "\n" + $0 } ?? ""), buttons: buttons, defaultID: "address", cancelID: "cancel",
-                field: AskInputForm(mode: .line, value: typed ?? shown, placeholder: "host or host:port"))
+            var dialog = AppDialog(title: title, message: L10n.t("phone.codeMessage", ["time": clock(expires), "user": user])
+                + (problem.map { "\n" + $0 } ?? ""), buttons: buttons, defaultID: "address", cancelID: "cancel",
+                field: AskInputForm(mode: .line, value: typed ?? shown, placeholder: L10n.t("phone.addressPlaceholder")))
             dialog.qr = PairingQR.modules(code.url)
-            dialog.staleQR = AppDialog.StaleQR(text: shown, notice: "Press Update QR for a code for this address.", disables: ["copy"])
+            dialog.staleQR = AppDialog.StaleQR(text: shown, notice: L10n.t("phone.staleQR"), disables: ["copy"])
             return dialog
         case let .confirming(name, digits, _):
-            return AppDialog(title: "\(name) asks to pair with \(host)",
-                             message: "\(digits.prefix(3)) \(digits.dropFirst(3))\n\nAdd it only if the phone shows these digits.",
-                             buttons: [ControlAskButton(id: "add", label: "Add Phone", hotkey: "a"), ControlAskButton(id: "decline", label: "Decline", hotkey: "d")],
+            return AppDialog(title: L10n.t("phone.asks", ["name": name, "host": host]),
+                             message: "\(digits.prefix(3)) \(digits.dropFirst(3))\n\n" + L10n.t("phone.digitsHint"),
+                             buttons: [ControlAskButton(id: "add", label: L10n.t("phone.addButton"), hotkey: "a"),
+                                       ControlAskButton(id: "decline", label: L10n.t("phone.decline"), hotkey: "d")],
                              defaultID: "add", cancelID: "decline")
         case .added(let name):
-            return .notice("\(name) was added. It can now open your sessions on \(host).")
+            return .notice(L10n.t("phone.added", ["name": name, "host": host]))
         case .refused(let reason):
             return AppDialog(title: "No phone was paired: \(reason).", buttons: renew, defaultID: "close", cancelID: "close")
         case .declined(let name):
-            return AppDialog(title: "\(name) was not added.", buttons: renew, defaultID: "close", cancelID: "close")
+            return AppDialog(title: L10n.t("phone.declined", ["name": name]), buttons: renew, defaultID: "close", cancelID: "close")
         case .expired:
-            return AppDialog(title: "This code expired, and no phone was added with it.", buttons: renew, defaultID: "renew", cancelID: "close")
+            return AppDialog(title: L10n.t("phone.expired"), buttons: renew, defaultID: "renew", cancelID: "close")
         case .closed:
-            return AppDialog(title: "This code can no longer be used, and no phone was added with it.", buttons: renew,
+            return AppDialog(title: L10n.t("phone.closed"), buttons: renew,
                              defaultID: "renew", cancelID: "close")
         }
     }

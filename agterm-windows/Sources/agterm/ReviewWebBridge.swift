@@ -383,7 +383,7 @@ final class ReviewWebBridge {
 }
 
 extension ReviewWebBridge: ReviewScreen {
-    var name: String { "this PC" }
+    var name: String { L10n.t("review.thisPC") }
 
     func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) {
         model?.store()

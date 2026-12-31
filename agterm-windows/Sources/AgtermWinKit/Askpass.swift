@@ -96,7 +96,7 @@ public enum Askpass {
 
     /// heldNotice is the strip of a window whose logins wait for Retry after `reason` (AskpassBook.held).
     public static func heldNotice(host: String, reason: String) -> String {
-        reason == untrusted ? "\(host)'s host key was not trusted" : "Login to \(host) cancelled"
+        reason == untrusted ? L10n.t("askpass.heldKey", ["host": host]) : L10n.t("askpass.heldLogin", ["host": host])
     }
 
     /// answered and refused are the first byte of agterm's reply; an answer's bytes follow the first and end with the pipe.
@@ -152,7 +152,7 @@ public final class AskpassWaiting<Question: AnyObject> {
     }
 
     /// footnote is the dialog's line for `count` connections waiting.
-    public static func footnote(count: Int) -> String? { count > 1 ? "\(count) connections wait for it" : nil }
+    public static func footnote(count: Int) -> String? { count > 1 ? L10n.plural("askpass.waiting", count: count) : nil }
 
     private func counted() { footnote?(Self.footnote(count: count)) }
 }

@@ -86,7 +86,7 @@ extension NativeTerminal {
         case .stageHere, .sendToOrigin:
             pasteCopying = true
             let hud = pasteHud?()
-            if let origin { hud?.progress("copying to \(origin)") }
+            if let origin { hud?.progress(L10n.t("paste.copyingTo", ["host": origin])) }
             let wsl = runsInWSL
             return .copying(Task { @MainActor [weak self] in
                 let result = await Task.detached(priority: .userInitiated) { Self.transfer(paste.offer, origin: origin, relayWindow: relay, wsl: wsl) }.value

@@ -28,10 +28,10 @@ extension NativeApp {
     static func togglePerfCounters(owner: NativeShell?) {
         if PerfCounters.on {
             let url = PerfCounters.shared.stop()
-            let text = url.map { "Performance counters written to\n\($0.path.replacingOccurrences(of: "/", with: "\\"))" }
+            let text = url.map { L10n.t("dialog.countersWritten") + "\n\($0.path.replacingOccurrences(of: "/", with: "\\"))" }
                 ?? "The performance counters could not be written."
             if let url { log("performance counters written to \(url.path)") } else { log(.warn, "performance counters could not be written") }
-            AppDialogs.present(AppDialog.notice(text, caption: "Performance Counters"), owner: owner?.window)
+            AppDialogs.present(AppDialog.notice(text, caption: L10n.t("dialog.performanceCounters")), owner: owner?.window)
         } else {
             PerfCounters.shared.start(side: "agterm-win", version: version, directory: stateDirectory)
             log("performance counters on")

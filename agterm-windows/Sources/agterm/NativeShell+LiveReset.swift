@@ -104,7 +104,7 @@ extension NativeShell {
         var asked: LiveReset.Selection?
         switch NativeApp.requestLiveReset(confirm: { asked = $0; return false }) {
         case .refused(let refusal):
-            present(.notice(refusal.userMessage, caption: "Reset Live Sessions"))
+            present(.notice(refusal.userMessage, caption: L10n.t("liveReset.caption")))
         case .cancelled, .confirmed:
             guard let asked else { return }
             let text = WindowsLiveReset.dialogText(asked)

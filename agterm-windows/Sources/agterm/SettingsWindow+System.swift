@@ -15,15 +15,15 @@ extension SettingsWindow {
 
     func addSsh() {
         let general = original.general
-        addCaption("ssh:// links", 28, 48, 464)
+        addCaption(L10n.t("settings.ssh.links"), 28, 48, 464)
         let packaged = SshLinkHandler.state == .packaged
-        let links = add("BUTTON", "Open ssh:// links in agterm", Self.toggle, 28, 72, 464, 22, id: Control.sshLinks.rawValue)
+        let links = add("BUTTON", L10n.t("settings.ssh.openLinks"), Self.toggle, 28, 72, 464, 22, id: Control.sshLinks.rawValue)
         check(links, packaged || original.sshLinks)
         if packaged { EnableWindow(links, false) }
         add("STATIC", Self.sshLinkStateText(SshLinkHandler.state), Int32(SS_NOPREFIX), 28, 98, 340, 36, id: Control.sshLinkState.rawValue)
-        add("BUTTON", "Default Apps…", Self.push, 380, 100, 112, 26, id: Control.sshDefaultApps.rawValue)
+        add("BUTTON", L10n.t("settings.ssh.defaultApps"), Self.push, 380, 100, 112, 26, id: Control.sshDefaultApps.rawValue)
 
-        add("STATIC", "Run ssh in", 0, 28, 144, 240, 18)
+        add("STATIC", L10n.t("settings.ssh.runIn"), 0, 28, 144, 240, 18)
         let runner = general.sshRunner
         let selected: Int = switch runner {
         case .windows: 0
@@ -31,68 +31,76 @@ extension SettingsWindow {
         case .docker: sshRunners.count - 1
         }
         let combo = add("COMBOBOX", "", Self.dropList, 28, 164, 240, 200, id: Control.sshRunIn.rawValue)
-        fill(combo, sshRunners.map { if case .docker = $0 { "Docker container" } else { $0.label } }, selected: selected)
+        fill(combo, sshRunners.map(Self.runnerTitle), selected: selected)
         let container: String = if case .docker(let name) = runner { name } else { "" }
         let field = add("EDIT", container, Int32(ES_AUTOHSCROLL) | Self.tabStop, 280, 164, 212, 24, id: Control.sshContainer.rawValue,
                         exStyle: Int32(WS_EX_CLIENTEDGE))
         // the container field shows only for Docker, the one runner that needs a name typed
         ShowWindow(field, selected == sshRunners.count - 1 ? SW_SHOW : SW_HIDE)
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 198, 340, 36, id: Control.sshClientState.rawValue)
-        add("BUTTON", "Install OpenSSH…", Self.push, 380, 200, 112, 26, id: Control.sshInstallClient.rawValue)
-        add("BUTTON", "How to install ssh", Self.push, 380, 230, 112, 26, id: Control.sshInstallGuide.rawValue)
+        add("BUTTON", L10n.t("settings.ssh.installClient"), Self.push, 380, 200, 112, 26, id: Control.sshInstallClient.rawValue)
+        add("BUTTON", L10n.t("settings.ssh.installGuide"), Self.push, 380, 230, 112, 26, id: Control.sshInstallGuide.rawValue)
 
-        addCaption("Windows SSH agent", 28, 272, 464)
-        check(add("BUTTON", "Offer to turn it on and add my key when a link opens", Self.toggle, 28, 296, 464, 22,
+        addCaption(L10n.t("settings.ssh.agent"), 28, 272, 464)
+        check(add("BUTTON", L10n.t("settings.ssh.agentOffers"), Self.toggle, 28, 296, 464, 22,
                   id: Control.sshAgentOffers.rawValue), general.offersSshAgent)
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 322, 340, 36, id: Control.sshAgentState.rawValue)
-        add("BUTTON", "Turn On Agent…", Self.push, 380, 324, 112, 26, id: Control.sshEnableAgent.rawValue)
-        add("BUTTON", "Which agent?", Self.push, 380, 354, 112, 26, id: Control.sshAgentGuide.rawValue)
+        add("BUTTON", L10n.t("settings.ssh.enableAgent"), Self.push, 380, 324, 112, 26, id: Control.sshEnableAgent.rawValue)
+        add("BUTTON", L10n.t("settings.ssh.agentGuide"), Self.push, 380, 354, 112, 26, id: Control.sshAgentGuide.rawValue)
         // true in every state, also when Windows' own agent is not installed
-        add("STATIC", "1Password, Bitwarden, KeePassXC, Pageant or Gpg4win can be the SSH agent instead.", Int32(SS_NOPREFIX),
+        add("STATIC", L10n.t("settings.ssh.otherAgents"), Int32(SS_NOPREFIX),
             28, 366, 340, 54)
         refreshSshState()
     }
 
     func addSystem() {
-        addCaption("Default terminal", 28, 48, 464)
+        addCaption(L10n.t("settings.system.defaultTerminal"), 28, 48, 464)
         let state = DefaultTerminal.state
-        let terminal = add("BUTTON", "Open console programs in agterm (Windows' default terminal)", Self.toggle, 28, 72, 464, 22,
+        let terminal = add("BUTTON", L10n.t("settings.system.defaultTerminalOn"), Self.toggle, 28, 72, 464, 22,
                            id: Control.defaultTerminal.rawValue)
         check(terminal, original.defaultTerminal)
         if !state.canChoose { EnableWindow(terminal, false) }
         add("STATIC", Self.defaultTerminalText(state), Int32(SS_NOPREFIX), 28, 98, 312, 52, id: Control.defaultTerminalState.rawValue)
         // wider than the other buttons, so its label keeps a margin; the right edge lines up with theirs
-        add("BUTTON", "Windows Settings…", Self.push, 352, 100, 140, 26, id: Control.defaultTerminalSettings.rawValue)
+        add("BUTTON", L10n.t("settings.system.windowsSettings"), Self.push, 352, 100, 140, 26, id: Control.defaultTerminalSettings.rawValue)
 
-        addCaption("Web pages opened by agents and scripts", 28, 166, 464)
+        addCaption(L10n.t("settings.system.webPages"), 28, 166, 464)
         let pages = add("COMBOBOX", "", Self.dropList, 28, 190, 312, 200, id: Control.webPages.rawValue)
         fill(pages, Self.webPageChoices, selected: original.general.webPagesShared == true ? 1 : 0)
-        add("BUTTON", "Clear Saved Data", Self.push, 352, 189, 140, 26, id: Control.webPagesClear.rawValue)
+        add("BUTTON", L10n.t("settings.system.clearWebData"), Self.push, 352, 189, 140, 26, id: Control.webPagesClear.rawValue)
         add("STATIC", Self.webPagesText(shared: original.general.webPagesShared == true), Int32(SS_NOPREFIX), 28, 220, 464, 18,
             id: Control.webPagesState.rawValue)
 
-        addCaption("Agents in local WSL sessions", 28, 262, 464)
-        check(add("BUTTON", "Report their status to this agterm", Self.toggle, 28, 286, 464, 22, id: Control.wslAgentTarget.rawValue),
+        addCaption(L10n.t("settings.system.wslAgents"), 28, 262, 464)
+        check(add("BUTTON", L10n.t("settings.system.wslAgentTarget"), Self.toggle, 28, 286, 464, 22, id: Control.wslAgentTarget.rawValue),
               original.general.wslAgentTarget == true)
-        add("STATIC", "Slows each agent tool call by about 0.15 to 0.3 s. When off, agents report to agterm-server in WSL, if it is "
-            + "installed. Applies to new sessions and panes.", Int32(SS_NOPREFIX), 28, 312, 464, 54)
+        add("STATIC", L10n.t("settings.system.wslAgentHint"), Int32(SS_NOPREFIX), 28, 312, 464, 54)
     }
 
-    static let webPageChoices = ["Separate for each page, nothing kept (default)", "Shared data for all pages (faster)"]
+    static var webPageChoices: [String] { [L10n.t("value.webPages.separate"), L10n.t("value.webPages.shared")] }
     static func webPagesText(shared: Bool) -> String {
-        shared ? "All pages share one browser with your saved sign-ins and site data." : "Links you click always use your saved sign-ins."
+        shared ? L10n.t("settings.system.webPagesShared") : L10n.t("settings.system.webPagesSeparate")
+    }
+    /// runnerTitle names a Run ssh in row; SshRunner.label stays English for the log.
+    static func runnerTitle(_ runner: SshRunner) -> String {
+        switch runner {
+        case .windows: L10n.t("value.sshRunner.windows")
+        case .wsl(let name): L10n.t("value.sshRunner.wsl", ["name": name])
+        case .docker: L10n.t("value.sshRunner.docker")
+        case .remote(let name): L10n.t("value.sshRunner.remote", ["name": name])
+        }
     }
     /// clearWebData empties the saved sign-ins (`browser.clear`); nil or the refusal to show.
     static var clearWebData: (@MainActor () async -> String?)?
 
     static func defaultTerminalText(_ state: DefaultTerminal.State) -> String {
         switch state {
-        case .agterm: "A console program started outside a terminal opens as a session in agterm."
-        case .windows: "Console programs open in Windows' console window."
-        case .other: "Console programs open in another terminal, such as Windows Terminal."
-        case .missing: "This copy has no OpenConsole.exe beside agterm.exe, which the default terminal needs."
-        case .packaged: "The Store copy cannot be the default terminal yet; use the installer or the portable copy."
-        case .unsupported: "Windows 10 opens console programs in its own window; Windows 11 can open them in agterm."
+        case .agterm: L10n.t("settings.system.terminalState.agterm")
+        case .windows: L10n.t("settings.system.terminalState.windows")
+        case .other: L10n.t("settings.system.terminalState.other")
+        case .missing: L10n.t("settings.system.terminalState.missing")
+        case .packaged: L10n.t("settings.system.terminalState.packaged")
+        case .unsupported: L10n.t("settings.system.terminalState.unsupported")
         }
     }
 
@@ -104,10 +112,10 @@ extension SettingsWindow {
 
     static func sshLinkStateText(_ state: SshLinkHandler.State) -> String {
         switch state {
-        case .agterm: "Windows opens ssh:// links in agterm."
-        case .registered(let other): "Windows opens ssh:// links with \(other). Choose agterm in Default Apps."
-        case .off: "Windows does not open ssh:// links in agterm."
-        case .packaged: "The agterm package registers ssh:// links; choose agterm for them in Default Apps."
+        case .agterm: L10n.t("settings.ssh.linkState.agterm")
+        case .registered(let other): L10n.t("settings.ssh.linkState.registered", ["program": other])
+        case .off: L10n.t("settings.ssh.linkState.off")
+        case .packaged: L10n.t("settings.ssh.linkState.packaged")
         }
     }
 
@@ -124,14 +132,14 @@ extension SettingsWindow {
     }
 
     private func showSshState(ssh: String?, agent: SshProbe.Agent?) {
-        let client = ssh.map { "OpenSSH Client: \($0)" } ?? "Windows' OpenSSH Client is not installed."
+        let client = ssh.map { L10n.t("settings.ssh.client", ["version": $0]) } ?? L10n.t("settings.ssh.noClient")
         SetWindowTextW(item(.sshClientState), Array(client.utf16) + [0])
         EnableWindow(item(.sshInstallClient), ssh == nil ? true : false)
         let text = switch agent {
-        case nil, .notInstalled?: "The Windows SSH agent is not installed; it comes with the OpenSSH Client."
-        case .stopped?: "The Windows SSH agent is turned off."
-        case .empty(let hasKey)?: hasKey ? "An SSH agent is running and holds no key yet." : "An SSH agent is running; you have no key yet."
-        case .ready?: "An SSH agent is running."
+        case nil, .notInstalled?: L10n.t("settings.ssh.agentState.notInstalled")
+        case .stopped?: L10n.t("settings.ssh.agentState.stopped")
+        case .empty(let hasKey)?: hasKey ? L10n.t("settings.ssh.agentState.noKeyAdded") : L10n.t("settings.ssh.agentState.noKey")
+        case .ready?: L10n.t("settings.ssh.agentState.ready")
         }
         SetWindowTextW(item(.sshAgentState), Array(text.utf16) + [0])
         EnableWindow(item(.sshEnableAgent), agent == .stopped ? true : false)
@@ -190,7 +198,7 @@ extension SettingsWindow {
             let refusal = await clear()
             guard let self else { return }
             EnableWindow(item(.webPagesClear), true)
-            let text = refusal.map { "Not cleared: \($0)." } ?? "Saved sign-ins and site data cleared."
+            let text = refusal.map { "Not cleared: \($0)." } ?? L10n.t("settings.system.webDataCleared")
             SetWindowTextW(item(.webPagesState), Array(text.utf16) + [0])
         }
     }
