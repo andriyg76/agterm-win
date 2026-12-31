@@ -6,6 +6,14 @@ import agtermCore
 struct ServerShellTests {
     private let integration = "/srv/agterm/resources/shell-integration"
 
+    @MainActor @Test func aServerStartedFromAnotherAgtermsPaneHandsItsShellsNoneOfThatAgterm() throws {
+        let scratch = try ServerScratch()
+        let panes = ServerPanes(configuration: try scratch.configuration(), runner: FakeZmxRunner(), shellPath: "/bin/zsh", catalogID: UUID(),
+                                programVersion: "1", environment: ["PATH": "/usr/bin", "AGTERMCTL": "/mnt/c/agterm/agtermctl.exe",
+                                                                   "AGTERM_SESSION_ID": "outer", "AGTERM_SOCKET": "C:\\agterm\\control.sock"])
+        #expect(panes.baseEnvironment == ["PATH": "/usr/bin"])
+    }
+
     #if os(Windows)
     @Test(arguments: [#"C:\Windows\System32\cmd.exe"#, #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"#,
                       #"C:\Program Files\PowerShell\7\pwsh.exe"#, "CMD.EXE"])

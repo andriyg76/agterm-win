@@ -48,6 +48,7 @@ public final class AgtermServer {
         observer.onRespawn = { [weak actions] session, daemon in actions?.streams.noteRespawn(session: session, daemon: daemon) }
         observer.onApplied = { [weak actions] in actions?.streams.refreshCatalogs() }
         actions.streams.freshListing = { [weak observer] in await observer?.listing() }
+        actions.streams.viewerAdopted = { [weak observer] in observer?.repace() }
         actions.paneExited = { [weak observer] session, identity in observer?.settleExited(session, identity: identity) }
         #if os(Windows)
         // each listing is a zmx.exe start and a Defender scan there (#894): none with no live pane, since a new one comes
@@ -134,6 +135,8 @@ public final class AgtermServer {
             AgentHooksConf.ensure(at: file)
             server.agentHooks = AgentHookEngine(configFile: { file }, lineage: WindowsProcessList.lineage)
         }
+        #elseif os(Linux)
+        ServerProfiles.detect(into: server.actions, environment: environment)
         #endif
         // an operation that committed in an earlier run is answered at a revision this run's viewers can reach
         store.catalogOperations?.adopt(epoch: server.actions.streams.catalogHub.epoch, rev: server.actions.streams.catalogHub.rev)

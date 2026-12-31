@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+PackageIdentifier: andriyg76.agterm-server-win
+PackageVersion: {{Version}}
+MinimumOSVersion: 10.0.17763.0
+InstallerType: inno
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+Commands:
+- agtermctl
+- agterm-server
+ReleaseDate: {{ReleaseDate}}
+AppsAndFeaturesEntries:
+- ProductCode: '{250DBF7C-C2BF-4691-A139-E1F977051D06}_is1'
+# one installer, two scopes: Just me in the profile, All users in Program Files (#610)
+Installers:
+- Architecture: x64
+  Scope: user
+  InstallerUrl: {{ServerSetupUrlX64}}
+  InstallerSha256: {{ServerSetupSha256X64Upper}}
+  InstallerSwitches:
+    Custom: /CURRENTUSER /CHANNEL=winget
+- Architecture: x64
+  Scope: machine
+  InstallerUrl: {{ServerSetupUrlX64}}
+  InstallerSha256: {{ServerSetupSha256X64Upper}}
+  InstallerSwitches:
+    Custom: /ALLUSERS /CHANNEL=winget
+- Architecture: arm64
+  Scope: user
+  InstallerUrl: {{ServerSetupUrlArm64}}
+  InstallerSha256: {{ServerSetupSha256Arm64Upper}}
+  InstallerSwitches:
+    Custom: /CURRENTUSER /CHANNEL=winget
+- Architecture: arm64
+  Scope: machine
+  InstallerUrl: {{ServerSetupUrlArm64}}
+  InstallerSha256: {{ServerSetupSha256Arm64Upper}}
+  InstallerSwitches:
+    Custom: /ALLUSERS /CHANNEL=winget
+ManifestType: installer
+ManifestVersion: 1.12.0

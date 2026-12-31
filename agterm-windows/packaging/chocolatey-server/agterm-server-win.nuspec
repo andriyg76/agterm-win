@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>agterm-server-win</id>
+    <version>{{Version}}</version>
+    <title>agterm-server win</title>
+    <authors>Umputun, andriyg76</authors>
+    <owners>andriyg76</owners>
+    <projectUrl>https://agterm-win.gushuley.com</projectUrl>
+    <packageSourceUrl>https://github.com/andriyg76/agterm-win/tree/v{{Version}}/agterm-windows/packaging/chocolatey-server</packageSourceUrl>
+    <projectSourceUrl>https://github.com/andriyg76/agterm-win/tree/v{{Version}}/agterm-windows</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/andriyg76/agterm-win/issues</bugTrackerUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/andriyg76/agterm-win@v{{Version}}/agterm-windows/Resources/agterm.png</iconUrl>
+    <licenseUrl>https://github.com/andriyg76/agterm-win/blob/v{{Version}}/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <releaseNotes>https://github.com/andriyg76/agterm-win/releases/tag/v{{Version}}</releaseNotes>
+    <tags>agterm terminal ssh server iphone cli foss</tags>
+    <summary>agterm-server for Windows keeps agterm's terminal sessions running on this PC, for the agterm iPhone app and agterm on other computers, over ssh.</summary>
+    <description><![CDATA[agterm-server keeps your terminal sessions running on this PC with no window open, and serves them over ssh to the
+agterm iPhone app and to agterm on other computers. Its icon in the notification area shows its status, stops and
+starts it, and pairs a phone.
+
+## Package notes
+- Installs for all users into Program Files, and sets agterm-server up for the user who runs choco; every other user
+  turns it on from the Start menu (Turn on agterm-server for me).
+- It leaves OpenSSH alone; `--params "'/OpenSSH /DefaultShell'"` installs the OpenSSH Server and makes agterm the shell
+  of every ssh login, which phones need. Uninstalling puts the previous DefaultShell back.
+- Windows 10 1809 or later, x64 or arm64.
+- agterm-win uses the [SignPath Foundation](https://signpath.org) for code signing: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by SignPath Foundation.
+]]></description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

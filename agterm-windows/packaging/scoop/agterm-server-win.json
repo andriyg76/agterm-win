@@ -1,0 +1,50 @@
+{
+    "version": "{{Version}}",
+    "description": "agterm-server for Windows: keeps agterm's terminal sessions running on this PC for the agterm iPhone app and agterm on other computers, over ssh.",
+    "homepage": "https://github.com/andriyg76/agterm-win",
+    "license": "MIT",
+    "notes": [
+        "agterm-server is set up for you and starts when you sign in; its icon in the notification area pairs a phone.",
+        "Before scoop update, quit its icon and stop the server from the icon's menu. Live sessions keep their zmx daemons",
+        "running from the app folder, and scoop update refuses while they run: end them first, or allow it with",
+        "scoop config ignore_running_processes true. Phones also need OpenSSH's DefaultShell, which an administrator sets",
+        "once; agterm-server install prints the command. Uninstalling keeps your sessions' state and paired phones."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "{{ServerZipUrlX64}}",
+            "hash": "{{ServerZipSha256X64}}"
+        },
+        "arm64": {
+            "url": "{{ServerZipUrlArm64}}",
+            "hash": "{{ServerZipSha256Arm64}}"
+        }
+    },
+    "post_install": [
+        "Set-Content -LiteralPath \"$dir\\channel\" -Value 'scoop' -NoNewline -Encoding ascii",
+        "& \"$dir\\agterm-server.exe\" install --here",
+        "# 3: set up, but the agent hooks are incomplete (its lines above say which); anything else is a failed setup",
+        "if ($LASTEXITCODE -eq 3) { Write-Warning 'agterm-server is set up, but its agent hooks are incomplete' } elseif ($LASTEXITCODE -ne 0) { throw \"agterm-server install --here exited with $LASTEXITCODE\" }"
+    ],
+    "pre_uninstall": [
+        "# scoop update runs this too, with $old_version set: the user's setup then stays for the new version's install --here",
+        "if (-not (Get-Variable -Name old_version -ErrorAction Ignore)) { & \"$dir\\agterm-server.exe\" uninstall --here }"
+    ],
+    "checkver": {
+        "github": "https://github.com/andriyg76/agterm-win"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/andriyg76/agterm-win/releases/download/v$version/agterm-server-$version-agw-windows-x86_64.zip"
+            },
+            "arm64": {
+                "url": "https://github.com/andriyg76/agterm-win/releases/download/v$version/agterm-server-$version-agw-windows-aarch64.zip"
+            }
+        },
+        "hash": {
+            "url": "https://github.com/andriyg76/agterm-win/releases/download/v$version/agterm-server.sha256",
+            "regex": "$sha256\\s+$basename"
+        }
+    }
+}

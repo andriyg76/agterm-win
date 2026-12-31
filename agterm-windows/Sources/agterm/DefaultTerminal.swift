@@ -105,6 +105,58 @@ enum DefaultTerminal {
         return waiting
     }
 
+    /// noticeOnce tells the user, once, why the program opened in Windows' console (#928). It is called after `answer` turned
+    /// the hand-over down, so the program already runs and never waits on the banner. It shows again only once agterm has
+    /// held its state in between (`noticeEnded`).
+    static func noticeOnce(held: Bool) {
+        guard Registry.string(saved, value: HandOverNotice.shownValue) == nil else { return }
+        let icon = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
+            .appendingPathComponent("agterm.png")
+        let iconPath = FileManager.default.fileExists(atPath: icon.path) ? icon.path : ""
+        let ready = nt_toast_init(nil, 0, Array(NativeShell.appUserModelID.utf16) + [0], Array("agterm".utf16) + [0],
+                                  Array(iconPath.utf16) + [0]) != 0
+        let shown = ready && nt_toast_show(Array(HandOverNotice.toast(held: held).utf16) + [0], Array("handover".utf16) + [0],
+                                           Array("agterm-default-terminal".utf16) + [0]) != 0
+        // marked only once shown, so a banner Windows would not show (failed, or notifications off) is tried again next time
+        let enabled = shown && nt_toast_enabled() != 0
+        if enabled { Registry.write(saved, value: HandOverNotice.shownValue, "1") }
+        log(.warn, "default terminal: the banner that says why was "
+            + (enabled ? "shown" : shown ? "handed to Windows, which has agterm's notifications turned off" : "not shown"))
+    }
+
+    /// serverHoldsState is whether agterm-server is what holds the state lock this launch found taken: the processes that
+    /// have the lock file open, as the Restart Manager lists them. A holder it cannot name (another user's, or Windows
+    /// would not say) is not taken for the server, so the banner never blames it without seeing it.
+    static func serverHoldsState(_ lockFile: URL) -> Bool {
+        var pids = [UInt32](repeating: 0, count: 16)
+        let path = lockFile.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } ?? "" }
+            .replacingOccurrences(of: "/", with: "\\")
+        let count = nt_file_holders(Array(path.utf16) + [0], &pids, Int32(pids.count))
+        guard count > 0 else {
+            log(.warn, "default terminal: could not tell who holds the state (\(count < 0 ? "Windows would not say" : "nobody listed"))")
+            return false
+        }
+        let images = pids.prefix(Int(min(count, Int32(pids.count)))).compactMap(imagePath)
+        log("default terminal: the state is held by \(images.isEmpty ? "a process agterm cannot name" : images.joined(separator: ", "))")
+        // the lock is exclusive, so only its holder keeps the file open for long; another launch that tried the lock shows
+        // here for a moment as well, and must not hide the server behind it
+        return images.contains(where: HandOverClient.isServer)
+    }
+
+    private static func imagePath(_ pid: UInt32) -> String? {
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return nil }
+        defer { CloseHandle(process) }
+        var buffer = [WCHAR](repeating: 0, count: 32768)
+        var size = DWORD(buffer.count)
+        guard QueryFullProcessImageNameW(process, 0, &buffer, &size) else { return nil }
+        return String(decoding: buffer[..<Int(size)], as: UTF16.self)
+    }
+
+    /// noticeEnded clears the mark of a banner shown, when agterm holds its state again: the next refusal is news again.
+    static func noticeEnded() {
+        if Registry.string(saved, value: HandOverNotice.shownValue) != nil { Registry.deleteValue(saved, value: HandOverNotice.shownValue) }
+    }
+
     /// take is the handoff a session's `commandLine` names, once; nil for any other command, or one taken already.
     static func take(_ commandLine: String) -> ConsoleHandoff? {
         guard commandLine.hasPrefix(marker) else { return nil }
@@ -218,6 +270,8 @@ enum DefaultTerminal {
         // nothing to undo when agterm never registered: shared keys with agterm's values may be another terminal's
         guard Registry.string(saved, value: "DelegationTerminal") != nil else {
             Registry.deleteTree(classes + #"CLSID\"# + clsid)
+            // only the banner's mark can be there (#928)
+            Registry.deleteTree(saved)
             return
         }
         // a terminal the user picked since stays theirs
@@ -245,7 +299,7 @@ enum DefaultTerminal {
         log("default terminal: agterm is no longer the default terminal")
     }
 
-    /// openWindowsSettings opens Windows' own picker, System ▸ For developers ▸ Terminal.
+    /// openWindowsSettings opens Windows' own picker, System ▸ Advanced ▸ Terminal.
     static func openWindowsSettings() {
         ShellExecuteW(nil, Array("open".utf16) + [0], Array("ms-settings:developers".utf16) + [0], nil, nil, SW_SHOWNORMAL)
     }

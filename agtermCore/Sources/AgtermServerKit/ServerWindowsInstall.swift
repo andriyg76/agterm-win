@@ -12,9 +12,11 @@ public enum ServerWindowsInstall {
         /// legacyState is where a server before #637 kept its catalog and daemons, left on disk by the upgrade.
         public let legacyState: String
 
-        public init(profile: String) {
+        /// `program` is a copy installed elsewhere for every user (Program Files) or by a package manager (Scoop), which
+        /// `install --here` set up for this user (#610); nil is the user's own copy in `.local\lib`.
+        public init(profile: String, program: String? = nil) {
             let local = profile + #"\.local"#
-            lib = local + #"\lib\agterm-server"#
+            lib = program.map { $0.hasSuffix("\\") ? String($0.dropLast()) : $0 } ?? local + #"\lib\agterm-server"#
             bin = local + #"\bin"#
             state = local + #"\state\agterm-win"#
             legacyState = local + #"\state\agterm-server"#
@@ -117,6 +119,33 @@ public enum ServerWindowsInstall {
         asked ?? (!hadIcon || runValue)
     }
 
+    /// startsAtLogon is whether install registers the server's logon start and starts it (#610): as `--autostart` or
+    /// `--no-autostart` asks, else as before. An update keeps it while a logon start is there, so a user who turned it off
+    /// keeps that. A first install starts it, unless agterm-win is installed for the user: whichever starts first serves the
+    /// user's sessions, and a started server would take them from agterm (the owner's answer of 2026-12-27).
+    public static func startsAtLogon(asked: Bool?, installedBefore: Bool, hasLogonStart: Bool, agtermWin: Bool) -> Bool {
+        asked ?? (installedBefore ? hasLogonStart : !agtermWin)
+    }
+
+    /// startsServerNow is whether install starts the server when it is done. An update runs the same things as before it
+    /// (28 Dec): a server that ran runs again, with start at sign-in off too, and one that did not run stays stopped, so
+    /// start at sign-in only says what happens at the next sign-in. A first install starts it as start at sign-in says.
+    public static func startsServerNow(installedBefore: Bool, ranBefore: Bool, startsAtLogon: Bool) -> Bool {
+        installedBefore ? ranBefore : startsAtLogon
+    }
+
+    /// startsIconNow is whether install starts the notification-area icon in this session: a shown icon starts where the
+    /// old version had none, and at an update only if it was running; its Run value brings it back at the next sign-in.
+    public static func startsIconNow(shows: Bool, hadIcon: Bool, ranBefore: Bool) -> Bool {
+        shows && (!hadIcon || ranBefore)
+    }
+
+    /// addsToPath is whether install puts .local\\bin on the user's Path: only a first install. An update leaves the Path as
+    /// the user has it, so one who took it off keeps that (an update changes no setting the user has, 28 Dec).
+    public static func addsToPath(installedBefore: Bool) -> Bool {
+        !installedBefore
+    }
+
     /// isInside is whether `path` is `folder` or under it, as Windows compares paths.
     public static func isInside(_ path: String, _ folder: String) -> Bool {
         let path = windowsPath(path).lowercased(), folder = windowsPath(folder).lowercased()
@@ -129,6 +158,20 @@ public enum ServerWindowsInstall {
 
     public static func isRetired(_ name: String) -> Bool { name.range(of: #"\.old-\d+$"#, options: .regularExpression) != nil }
 
+    /// runsImage is whether a process whose image is `path` runs `image`: the file itself, or the same file an installer set
+    /// aside while it ran (an All users update renames the running exes before `install --here` looks for them). Scoop runs
+    /// a copy through `apps\<app>\current`, a junction to the version's folder, and Windows names the process by the folder
+    /// it resolved to, an older version's once `scoop update` relinks current: any version's exe of that app counts.
+    public static func runsImage(_ path: String, _ image: String) -> Bool {
+        let path = path.lowercased(), image = image.lowercased()
+        if path == image || (path.hasPrefix(image) && isRetired(String(path.dropFirst(image.count)))) { return true }
+        let parts = image.split(separator: "\\", omittingEmptySubsequences: false)
+        guard parts.count >= 3, parts[parts.count - 2] == "current" else { return false }
+        let app = parts.dropLast(2).joined(separator: "\\") + "\\", exe = "\\" + parts[parts.count - 1]
+        guard path.count > app.count + exe.count, path.hasPrefix(app), path.hasSuffix(exe) else { return false }
+        return !path.dropFirst(app.count).dropLast(exe.count).contains("\\")
+    }
+
     /// isUnpacked is whether the running installer sits in the unpack directory beside `lib`, the only place it moves from.
     /// Foundation names the executable's directory with `/`.
     public static func isUnpacked(_ directory: String, layout: Layout) -> Bool {
@@ -136,4 +179,76 @@ public enum ServerWindowsInstall {
     }
 
     public static func windowsPath(_ path: String) -> String { path.replacingOccurrences(of: "/", with: "\\") }
+
+    // MARK: a copy installed elsewhere (#610)
+
+    /// programValue, under `pathMarkerKey`, names the folder of the copy `install --here` set up for this user. `start`,
+    /// `autostart`, `uninstall` and the icon read it; `install` from `.local\lib\agterm-server.new` and `uninstall` clear it.
+    public static let programValue = "Program"
+
+    /// program is the copy a user's commands work with: the recorded folder while it still holds agterm-server.exe, else
+    /// nil, the user's own `.local\lib\agterm-server`.
+    public static func program(recorded: String?, exists: (String) -> Bool) -> String? {
+        guard let recorded = recorded?.trimmingCharacters(in: .whitespacesAndNewlines), !recorded.isEmpty else { return nil }
+        let folder = recorded.hasSuffix("\\") ? String(recorded.dropLast()) : recorded
+        return exists(folder + #"\agterm-server.exe"#) ? folder : nil
+    }
+
+    /// registryString is the data of value `name` in what `reg query` printed (`    Name    REG_SZ    data`), nil when absent.
+    public static func registryString(_ output: String, name: String) -> String? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let fields = line.trimmingCharacters(in: .whitespaces)
+            guard fields.lowercased().hasPrefix(name.lowercased() + " ") || fields.lowercased().hasPrefix(name.lowercased() + "\t"),
+                  let type = fields.range(of: #"REG_(EXPAND_)?SZ"#, options: .regularExpression) else { continue }
+            return fields[type.upperBound...].trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+
+    // MARK: agtermctl on Path (#610)
+
+    /// pathMarkerKey records that install put `.local\bin` on the user's Path, so uninstall takes away only what it added.
+    public static let pathMarkerKey = #"HKCU\Software\agterm-server-win"#
+    public static let pathMarkerValue = "AddedToPath"
+
+    /// pathKey is how Windows matches Path entries: case aside, spaces and a trailing backslash aside. `%VAR%` stays as written.
+    static func pathKey(_ entry: Substring) -> String {
+        entry.trimmingCharacters(in: .whitespaces).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "\\"))
+    }
+
+    /// userPath is the user's `Path` with `folder` appended, nil when it already holds it.
+    public static func userPath(_ path: String, adding folder: String) -> String? {
+        let entries = path.split(separator: ";", omittingEmptySubsequences: true)
+        if entries.contains(where: { pathKey($0) == pathKey(Substring(folder)) }) { return nil }
+        return (entries.map(String.init) + [folder]).joined(separator: ";")
+    }
+
+    /// userPath is the user's `Path` without `folder`, every spelling of it, nil when it holds none.
+    public static func userPath(_ path: String, removing folder: String) -> String? {
+        let entries = path.split(separator: ";", omittingEmptySubsequences: true)
+        let kept = entries.filter { pathKey($0) != pathKey(Substring(folder)) }
+        return kept.count == entries.count ? nil : kept.joined(separator: ";")
+    }
+
+    /// shadowing is the agtermctl.exe a new shell or ssh login runs in place of `bin`'s: the first that `exists` finds in
+    /// `entries`, the machine's then the user's Path, expanded, when it is not `bin`'s. nil when `bin`'s comes first.
+    public static func shadowing(entries: [String], bin: String, exists: (String) -> Bool) -> String? {
+        for entry in entries where !entry.trimmingCharacters(in: .whitespaces).isEmpty {
+            if pathKey(Substring(entry)) == pathKey(Substring(bin)) { return nil }
+            let candidate = entry.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\\")) + #"\agtermctl.exe"#
+            if exists(candidate) { return candidate }
+        }
+        return nil
+    }
+
+    /// agtermWinCopies are where agterm-win's own agtermctl.exe sits for this user: its installer's folder (also winget's
+    /// and Chocolatey's) and Scoop's. When one is there, agterm-win's agtermctl keeps the Path and the server's stays off it
+    /// (the owner's rule of 2026-12-21): both come from one release, and agterm-win's installer already put its folder there.
+    public static func agtermWinCopies(_ environment: [String: String]) -> [String] {
+        var copies: [String] = []
+        if let local = environment["LOCALAPPDATA"], !local.isEmpty { copies.append(local + #"\Programs\agterm\agtermctl.exe"#) }
+        let scoop = environment["SCOOP"].flatMap { $0.isEmpty ? nil : $0 } ?? environment["USERPROFILE"].flatMap { $0.isEmpty ? nil : $0 + #"\scoop"# }
+        if let scoop { copies.append(scoop + #"\apps\agterm-win\current\agtermctl.exe"#) }
+        return copies
+    }
 }

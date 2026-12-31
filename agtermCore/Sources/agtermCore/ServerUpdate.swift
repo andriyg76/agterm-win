@@ -23,22 +23,27 @@ public enum ServerUpdate {
         "agterm-server-\(serverVersion)-\(platform.rawValue)-\(architecture).\(platform.archive)"
     }
 
-    /// managerLine is how a copy a package manager or the installer owns updates, by its `channel` file's first word (#610).
-    public static func managerLine(channel: String) -> String {
+    /// manager names who owns a copy and how it updates, by its `channel` file's first word (#610): the installer and the
+    /// three package managers, all under the package id `agterm-server-win`. `inno` and `choco` are earlier spellings.
+    public static func manager(channel: String) -> (name: String, update: String) {
         switch channel.lowercased() {
-        case "winget": "winget upgrade andriyg76.agterm-server"
-        case "choco": "choco upgrade agterm-server"
-        case "scoop": "scoop update agterm-server"
-        case "inno": "the new release's installer, from https://github.com/andriyg76/agterm-win/releases/latest"
-        default: "the tool it names"
+        case "installer", "inno": ("its installer", "the new release's installer, from https://github.com/andriyg76/agterm-win/releases/latest")
+        case "winget": ("winget", "winget upgrade andriyg76.agterm-server-win")
+        case "chocolatey", "choco": ("Chocolatey", "choco upgrade agterm-server-win")
+        case "scoop": ("Scoop", "scoop update agterm-server-win")
+        default: (channel, "the tool it names")
         }
     }
+
+    /// managerLine is how a copy a package manager or the installer owns updates, by its `channel` file's first word.
+    public static func managerLine(channel: String) -> String { manager(channel: channel).update }
 
     /// decide refuses a development build and a copy that a `channel` file says something else updates, naming its
     /// command, and never offers a downgrade.
     public static func decide(installed: String, release: String, channel: String?) -> Decision {
         if let channel = channel?.split(whereSeparator: \.isWhitespace).first.map(String.init), !channel.isEmpty {
-            return .refused("this agterm-server was installed with \(channel.lowercased()); update it with \(managerLine(channel: channel))")
+            let owner = manager(channel: channel)
+            return .refused("this agterm-server was installed with \(owner.name); update it with \(owner.update)")
         }
         let latest = serverVersion(release: release)
         guard let have = base(installed), have != [0, 0, 0] else {

@@ -10,10 +10,19 @@ import agtermCore
 final class ControlSocket: @unchecked Sendable {
     let path: String
     private let listener: Int32
+    /// bound is the identity of the socket file this run bound (volume and file index), which tells it from one bound
+    /// since: a creation time would not, since NTFS gives a file made again under a removed one's name its creation time
+    private let bound: FileIdentity?
+    private let lock = NSLock()
+    private var closed = false
 
     private init(path: String, listener: Int32) {
         self.path = path
         self.listener = listener
+        bound = Self.open(path, access: DWORD(FILE_READ_ATTRIBUTES)).flatMap { handle in
+            defer { CloseHandle(handle) }
+            return Self.identity(handle)
+        }
     }
 
     typealias Handler = @MainActor (ControlRequest) async -> ControlResponse
@@ -46,7 +55,7 @@ final class ControlSocket: @unchecked Sendable {
         while true {
             let client = Int32(bitPattern: UInt32(truncatingIfNeeded: accept(SOCKET(UInt32(bitPattern: listener)), nil, nil)))
             guard client != -1 else {
-                log(.error, "control: accept failed: WSA error \(WSAGetLastError())")
+                if !lock.withLock({ closed }) { log(.error, "control: accept failed: WSA error \(WSAGetLastError())") }
                 return
             }
             // a client that connects and sends nothing would hold every later one
@@ -62,6 +71,48 @@ final class ControlSocket: @unchecked Sendable {
             case .streaming: break
             }
         }
+    }
+
+    /// close stops listening at quit and removes the socket file when it is still the one this run bound. Every install
+    /// meets on one path (ControlResolve.socketPath), and another install's agterm may have bound it since: its file stays.
+    /// The check and the removal go through one handle, so a file bound between them is never the one removed.
+    func close() {
+        guard lock.withLock({ () -> Bool in defer { closed = true }; return !closed }) else { return }
+        UnixSocket.closeSocket(listener)
+        guard let bound else { return }
+        guard let handle = Self.open(path, access: DWORD(DELETE) | DWORD(FILE_READ_ATTRIBUTES)) else { return }
+        defer { CloseHandle(handle) }
+        guard Self.identity(handle) == bound else {
+            log("control: \(path) was bound again since, so it stays")
+            return
+        }
+        var disposition = FILE_DISPOSITION_INFO()
+        withUnsafeMutableBytes(of: &disposition) { $0[0] = 1 }
+        if SetFileInformationByHandle(handle, FileDispositionInfo, &disposition, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size)) {
+            log("control: removed \(path)")
+        } else {
+            log(.warn, "control: could not remove \(path): error \(GetLastError())")
+        }
+    }
+
+    struct FileIdentity: Equatable {
+        let volume: DWORD, high: DWORD, low: DWORD
+    }
+
+    /// open opens the file at `path` itself, a socket's reparse point not followed; nil when there is none.
+    private static func open(_ path: String, access: DWORD) -> HANDLE? {
+        let handle = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil, DWORD(OPEN_EXISTING),
+                        DWORD(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS), nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
+        return handle
+    }
+
+    private static func identity(_ handle: HANDLE) -> FileIdentity? {
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileInformationByHandle(handle, &info) else { return nil }
+        return FileIdentity(volume: info.dwVolumeSerialNumber, high: info.nFileIndexHigh, low: info.nFileIndexLow)
     }
 
     private enum Outcome {

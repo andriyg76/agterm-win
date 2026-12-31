@@ -69,13 +69,15 @@ extension NativeShell {
                 // the card reads these while it is up, so they live through the whole call
                 let name = Array((dialog.fieldName ?? "").utf16) + [0]
                 let footnote = Array((note.text ?? "").utf16) + [0]
+                let alert = Array((dialog.alert ?? "").utf16) + [0]
                 var shown = dialog
                 shown.footnote = nil
-                let answer = name.withUnsafeBufferPointer { name in footnote.withUnsafeBufferPointer { footnote in
-                    nt_ask_dialog_secret(&block, &bytes, &capacity, dialog.fieldName == nil ? nil : name.baseAddress, footnote.baseAddress)
+                let answer = name.withUnsafeBufferPointer { name in footnote.withUnsafeBufferPointer { footnote in alert.withUnsafeBufferPointer { alert in
+                    nt_ask_dialog_secret(&block, &bytes, &capacity, dialog.fieldName == nil ? nil : name.baseAddress, footnote.baseAddress,
+                                         alert.baseAddress)
                     defer { nt_ask_dialog_secret_end() }
                     return AppDialogs.classic(shown, owner: owner, token: token)
-                } }
+                } } }
                 then(answer, SealedSecret.adopt(block, bytes: bytes, capacity: capacity))
             }
             return SecretDialog(dismiss: {
