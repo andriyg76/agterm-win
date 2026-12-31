@@ -648,6 +648,10 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var pdf: String?
     /// folder is the absolute path of the folder `session.overlay.open --folder` shows as a file tree.
     public var folder: String?
+    /// session names the session `session.overlay.open --session` shows in a panel, resolved as a target is.
+    public var session: String?
+    /// titleBar draws a bar with the shown session's title and a close button over a `session.overlay.open` session panel.
+    public var titleBar: Bool?
     /// line is the line, from 1, a `textFile` page opens scrolled to and marks.
     public var line: Int?
     /// tail makes a `textFile` page a log page showing its last N lines; followFile makes it follow the file's
@@ -733,7 +737,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 placeholder: String? = nil, choices: [ControlAskChoice]? = nil, multiple: Bool? = nil,
                 checked: [String]? = nil, other: String? = nil, undoable: Bool? = nil, expectCompanions: [String]? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, recipients: [String]? = nil,
-                identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil, allWindows: Bool? = nil) {
+                identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil, allWindows: Bool? = nil,
+                session: String? = nil, titleBar: Bool? = nil) {
         self.name = name
         self.cwd = cwd
         self.targets = targets
@@ -833,6 +838,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.textFile = textFile
         self.pdf = pdf
         self.folder = folder
+        self.session = session
+        self.titleBar = titleBar
         self.line = line
         self.tail = tail
         self.followFile = followFile
