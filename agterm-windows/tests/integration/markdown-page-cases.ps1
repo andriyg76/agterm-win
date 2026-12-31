@@ -2,6 +2,22 @@
 # show them. The renderer is the one AGTERM_MARKDOWN_RENDERER names in the environment the case's app inherits, native when
 # it names none.
 
+# Get-MarkHeight is the height of the search mark: of the color most of the pixels that a search changed took, below the
+# page's bar and left of its middle, where a heading starts.
+function Get-MarkHeight([System.Drawing.Bitmap]$Plain, [System.Drawing.Bitmap]$Marked) {
+    $colors = @{}
+    for ($y = [int]($Marked.Height / 6); $y -lt $Marked.Height; $y++) {
+        for ($x = 0; $x -lt $Marked.Width / 2; $x += 3) {
+            $color = $Marked.GetPixel($x, $y).ToArgb()
+            if ($color -eq $Plain.GetPixel($x, $y).ToArgb()) { continue }
+            if (-not $colors.ContainsKey($color)) { $colors[$color] = [System.Collections.Generic.List[int]]::new() }
+            $colors[$color].Add($y)
+        }
+    }
+    $rows = ($colors.Values | Sort-Object Count -Descending | Select-Object -First 1) | Measure-Object -Minimum -Maximum
+    if ($rows.Count) { $rows.Maximum - $rows.Minimum + 1 } else { 0 }
+}
+
 $shellCases["markdown-page-shot"] = {
     param($Shell)
     $state = $Shell.State
@@ -91,6 +107,23 @@ $shellCases["markdown-page-shot"] = {
                 $hit = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].markdownView; if ($t.search.matches -gt 0) { $t.search } } 5
                 if (-not $hit -or $hit.matches -ne 1) { $failures += "sink.md: search '$needle' found $(if ($hit) { $hit.matches } else { 0 }), not 1" }
             }
+            # the mark on a heading is as high as its letters, not as the space above its paragraph
+            # the first search scrolls to the heading, so the shots without and with the mark stand at one place
+            Invoke-Ctl $state @("session", "overlay", "search", "Lists", "--target", $id) | Out-Null
+            Wait-Until { (Get-Node $state $id).htmlOverlays[0].markdownView.search.matches -ge 1 } 5 | Out-Null
+            Invoke-Ctl $state @("session", "overlay", "search", "--close", "--target", $id) | Out-Null
+            Start-Sleep -Milliseconds 400
+            $plain = Get-Shot $window
+            Invoke-Ctl $state @("session", "overlay", "search", "Lists", "--target", $id) | Out-Null
+            Wait-Until { (Get-Node $state $id).htmlOverlays[0].markdownView.search.matches -ge 1 } 5 | Out-Null
+            Start-Sleep -Milliseconds 400
+            $marked = Get-Shot $window
+            Save-Snapshot $Shell "md-$renderer-$name-heading-mark"
+            $height = Get-MarkHeight $plain.Bitmap $marked.Bitmap
+            $plain.Bitmap.Dispose(); $marked.Bitmap.Dispose()
+            $most = [int](30 * [AgtermWin32]::GetDpiForWindow($window) / 96)
+            Write-Host "markdown-page-shot: $renderer the mark on a heading is $height px high, at most $most"
+            if ($height -lt 8 -or $height -gt $most) { $failures += "the mark on the heading Lists is $height px high, not up to $most" }
             Invoke-Ctl $state @("session", "overlay", "search", "the", "--target", $id) | Out-Null
         }
         Start-Sleep -Milliseconds 400
