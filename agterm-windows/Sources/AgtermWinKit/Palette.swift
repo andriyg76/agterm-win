@@ -161,7 +161,7 @@ public enum Palette {
             group.store.displayWorkspaces.map { workspace in
                 let count = workspace.sessions.count
                 let subtitle = [group.label, L10n.plural("palette.sessionCount", count: count)].compactMap { $0 }.joined(separator: " · ")
-                return Row(title: workspace.label, subtitle: subtitle, detail: group.store.focusedWorkspaceIDs.contains(workspace.id) ? "\u{2713}" : "",
+                return Row(title: workspace.isRoot ? NativeMenu.rootLabel : workspace.name, subtitle: subtitle, detail: group.store.focusedWorkspaceIDs.contains(workspace.id) ? "\u{2713}" : "",
                            enabled: group.editable, target: .focus(workspace.id))
             }
         }

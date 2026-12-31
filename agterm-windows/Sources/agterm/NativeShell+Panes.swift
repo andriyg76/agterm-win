@@ -340,7 +340,7 @@ extension NativeShell {
         if let row = localStore.session(withID: selected) {
             let shown = !(row.isSplit && (axis == nil || axis == row.splitAxis))
             let split = ControlRequest(cmd: .sessionSplit, target: selected.uuidString, args: ControlArgs(mode: shown ? "on" : "off", axis: axis?.rawValue))
-            if forwardAttached(split, row: selected, action: "Split") { return }
+            if forwardAttached(split, row: selected, action: L10n.t("shell.action.split")) { return }
         }
         localStore.toggleSplit(selected, axis: axis)
         panesChanged(selected)
@@ -710,7 +710,7 @@ extension NativeShell {
             if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
             while !Task.isCancelled, terminal?.launching == true {
                 let waited = Int(Date().timeIntervalSince(began))
-                hud.progress(waited < 1 ? "starting…" : "starting… \(waited) s")
+                hud.progress(waited < 1 ? L10n.t("shell.starting") : L10n.t("shell.startingFor", ["seconds": "\(waited)"]))
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }

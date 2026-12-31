@@ -124,9 +124,9 @@ extension NativeShell {
     /// reconnectCover is what a pane waiting to attach again says: that it waits for the window's Retry while the logins
     /// are paused, which a pane saying only "Reconnecting…" would hide.
     func reconnectCover(_ id: Foundation.UUID) -> (title: String, hint: String?) {
-        guard let logins = server(of: id)?.remote.logins, logins.paused else { return ("Reconnecting…", nil) }
-        if logins.cancelled != nil { return ("Paused", "The login was cancelled: Retry in the notice bar logs in again") }
-        return ("Paused", "The SSH agent refused a login: Retry in the notice bar logs in again")
+        guard let logins = server(of: id)?.remote.logins, logins.paused else { return (L10n.t("lead.reconnecting"), nil) }
+        if logins.cancelled != nil { return (L10n.t("remote.paused"), L10n.t("remote.loginCancelled")) }
+        return (L10n.t("remote.paused"), L10n.t("remote.agentRefused"))
     }
 
     /// releasePanesAfterRetry lets the panes a Retry held probe at once, one server at a time, once its catalog is back.

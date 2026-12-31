@@ -36,7 +36,7 @@ extension NativeShell {
         let rows = entries.map { entry in
             let workspace = entry.store.workspace(forSession: entry.session.id)?.name ?? ""
             let host = entry.store === entry.shell.localStore ? "" : entry.shell.server(of: entry.session.id)?.label ?? ""
-            let mode = entry.owner.id == entry.session.id ? entry.store.snoozeMode(of: entry.owner)?.summary ?? "" : "with its parent"
+            let mode = entry.owner.id == entry.session.id ? entry.store.snoozeMode(of: entry.owner)?.summary ?? "" : L10n.t("shell.snoozedWithParent")
             let back = SnoozeReturnTime(entry.until, now: Date()).inText
             return NativeMenu.SnoozedRow(title: entry.store.listLabel(for: entry.session),
                                          detail: [host, workspace, mode, back].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "),
