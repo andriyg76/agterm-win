@@ -11,5 +11,129 @@
     "yes": "Button of a message box",
     "no": "Button of a message box",
     "find": "Hint in the empty find field"
+  },
+  "about": {
+    "title": "Heading of the About dialog",
+    "versionOf": "About: this build's version and the upstream agterm release it follows",
+    "version": "About: this build's version",
+    "development": "About: a build that no channel installed",
+    "built": "About: build date",
+    "branch": "About: git branch of the build",
+    "website": "About: link button",
+    "licenses": "About: link button"
+  },
+  "dialog": {
+    "detach": {
+      "title": "Question when a session or workspace of a server is closed",
+      "message": "First sentence of that question; one of the Terminate sentences follows",
+      "terminateUndoable": "What Terminate does when the close can be undone",
+      "terminateFinal": "What Terminate does when it cannot be undone",
+      "detach": "Button: hide a server's session here, keep it running there",
+      "terminate": "Button: end a server's session"
+    }
+  },
+  "notice": {
+    "action": {
+      "stop": "Button on the notice bar",
+      "keepWaiting": "Button on the notice bar",
+      "retry": "Button on the notice bar",
+      "install": "Button on the notice bar",
+      "restartDistribution": "Button on the notice bar",
+      "openLog": "Button on the notice bar",
+      "editRemotes": "Button on the notice bar",
+      "openSettings": "Button on the notice bar",
+      "showFile": "Button on the notice bar"
+    },
+    "moveToTop": "Notice bar's menu: show the bar under the title bar",
+    "moveToBottom": "Notice bar's menu: show the bar at the bottom",
+    "dismiss": "Notice bar's menu: close the notice",
+    "more": "How many other notices wait behind the shown one"
+  },
+  "page": {
+    "button": {
+      "back": "Tooltip and accessible name of a button on a page's strip",
+      "forward": "Tooltip and accessible name of a button on a page's strip",
+      "reload": "Tooltip and accessible name of a button on a page's strip",
+      "browser": "Tooltip and accessible name of a button on a page's strip",
+      "reveal": "Tooltip and accessible name of a button on a page's strip",
+      "copyLink": "Tooltip and accessible name of a button on a page's strip",
+      "hide": "Tooltip and accessible name of a button on a page's strip",
+      "close": "Tooltip and accessible name of a button on a page's strip",
+      "collapse": "Tooltip and accessible name of a button on a page's strip",
+      "expand": "Tooltip and accessible name of a button on a page's strip",
+      "more": "Tooltip and accessible name of a button on a page's strip"
+    }
+  },
+  "review": {
+    "changes": "Button on a review's strip; keep it short",
+    "parts": "Button on a review's strip; keep it short",
+    "inbox": "Button on a review's strip; keep it short",
+    "notes": "Button on a review's strip; keep it short",
+    "fileNote": "Button on a review's strip; keep it short",
+    "later": "Button on a review's strip; keep it short",
+    "again": "Button on a review's strip; keep it short",
+    "showNotes": "Button on a review's strip; keep it short",
+    "hideNotes": "Button on a review's strip; keep it short",
+    "tip": {
+      "tooLarge": "Tooltip of a review strip button; the key in brackets stays",
+      "changedParts": "Tooltip of a review strip button; the key in brackets stays",
+      "wholeFiles": "Tooltip of a review strip button; the key in brackets stays",
+      "parts": "Tooltip of a review strip button; the key in brackets stays",
+      "inbox": "Tooltip of a review strip button; the key in brackets stays",
+      "notes": "Tooltip of a review strip button; the key in brackets stays",
+      "showNotes": "Tooltip of a review strip button; the key in brackets stays",
+      "hideNotes": "Tooltip of a review strip button; the key in brackets stays",
+      "fileNote": "Tooltip of a review strip button; the key in brackets stays",
+      "later": "Tooltip of a review strip button; the key in brackets stays",
+      "again": "Tooltip of a review strip button; the key in brackets stays",
+      "cancel": "Tooltip of a review strip button; the key in brackets stays",
+      "open": "Tooltip of a review strip button; the key in brackets stays",
+      "submit": "Tooltip of a review strip button; the key in brackets stays"
+    }
+  },
+  "onboarding": {
+    "look": {
+      "followWindows": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "alwaysDark": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "oneTheme": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "smaller": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "normalSize": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "larger": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "compact": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "normalSidebar": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "classic": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "terminal": "First launch, the look step: a choice in a row of buttons; keep it short",
+      "defaultTheme": "First launch, the look step: the built-in colours in the theme list",
+      "mode": "First launch, the look step: label of a row",
+      "lightTheme": "First launch, the look step: label of a row",
+      "theme": "First launch, the look step: label of a row",
+      "darkTheme": "First launch, the look step: label of a row",
+      "textSize": "First launch, the look step: label of a row",
+      "sidebar": "First launch, the look step: label of a row",
+      "dialogs": "First launch, the look step: label of a row"
+    },
+    "places": {
+      "wslRunning": "First launch, the places step: detail of a row, a running distribution",
+      "wslStopped": "First launch, the places step: detail of a row, a stopped distribution",
+      "wslRunningServer": "First launch, the places step: detail of a row, a running distribution with the server",
+      "wslStoppedServer": "First launch, the places step: detail of a row, a stopped distribution with the server",
+      "looking": "First launch, the places step: detail of a row, Docker is being asked",
+      "notRunning": "First launch, the places step: detail of a row, Docker is not running",
+      "noAnswer": "First launch, the places step: detail of a row, Docker did not answer",
+      "windowsContainers": "First launch, the places step: detail of a row, Docker runs Windows containers",
+      "container": "First launch, the places step: detail of a row, a container",
+      "ssh": "First launch, the places step: detail of a row, a host from the ssh config",
+      "installed": "First launch: how setting up a place went",
+      "hooksIncomplete": "First launch: how setting up a place went",
+      "restartDistribution": "First launch: how setting up a place went",
+      "startsAtLogin": "First launch: how setting up a place went"
+    }
+  },
+  "handOver": {
+    "title": "Notification when agterm, the default terminal, could not take a console program",
+    "held": "Its reason: the server holds the state",
+    "noFolder": "Its reason: the state folder is unusable",
+    "setting": "Its advice; the path is Windows' own",
+    "open": "Its button"
   }
 }

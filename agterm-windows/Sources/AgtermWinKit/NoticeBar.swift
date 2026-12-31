@@ -37,15 +37,15 @@ public enum NoticeBar {
 
         public var title: String {
             switch self {
-            case .stop: "Stop"
-            case .keepWaiting: "Keep Waiting"
-            case .retry: "Retry"
-            case .install: "Install"
-            case .restartDistribution: "Restart WSL"
-            case .openLog: "Open Log"
-            case .editRemotes: "Edit Remotes…"
-            case .openSettings: "Settings…"
-            case .showFile: "Show File"
+            case .stop: L10n.t("notice.action.stop")
+            case .keepWaiting: L10n.t("notice.action.keepWaiting")
+            case .retry: L10n.t("notice.action.retry")
+            case .install: L10n.t("notice.action.install")
+            case .restartDistribution: L10n.t("notice.action.restartDistribution")
+            case .openLog: L10n.t("notice.action.openLog")
+            case .editRemotes: L10n.t("notice.action.editRemotes")
+            case .openSettings: L10n.t("notice.action.openSettings")
+            case .showFile: L10n.t("notice.action.showFile")
             }
         }
     }
@@ -108,9 +108,9 @@ public enum NoticeBar {
         public var title: String {
             switch self {
             case .action(let action): action.title
-            case .moveTo(.top): "Move to Top"
-            case .moveTo(.bottom): "Move to Bottom"
-            case .dismiss: "Dismiss"
+            case .moveTo(.top): L10n.t("notice.moveToTop")
+            case .moveTo(.bottom): L10n.t("notice.moveToBottom")
+            case .dismiss: L10n.t("notice.dismiss")
             case .separator: ""
             }
         }
@@ -126,7 +126,7 @@ public enum NoticeBar {
     }
 
     /// countText is how the bar names the other notices waiting behind the shown one.
-    public static func countText(_ waiting: Int) -> String { waiting > 0 ? "+\(waiting) more" : "" }
+    public static func countText(_ waiting: Int) -> String { waiting > 0 ? L10n.plural("notice.more", count: waiting) : "" }
 
     /// height is the bar's height in pixels at `dpi`.
     public static func height(dpi: UInt32) -> Int32 { scaled(34, dpi) }

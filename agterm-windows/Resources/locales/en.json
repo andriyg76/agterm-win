@@ -11,5 +11,130 @@
     "yes": "Yes",
     "no": "No",
     "find": "Find"
+  },
+  "about": {
+    "title": "agterm for Windows",
+    "versionOf": "Version {{version}} (agterm {{agterm}})",
+    "version": "Version {{version}}",
+    "development": "Development build",
+    "built": "Built {{date}}",
+    "branch": "Branch {{branch}}",
+    "website": "Website",
+    "licenses": "Licenses"
+  },
+  "dialog": {
+    "detach": {
+      "title": "Close {{name}} on {{host}}?",
+      "message": "Detach hides it on this computer and leaves it running on {{host}}; Session > Remote > Detached Sessions brings it back.",
+      "terminateUndoable": "Terminate ends it on {{host}} for every computer showing it; Reopen Closed Item brings it back for a few seconds.",
+      "terminateFinal": "Terminate ends it on {{host}} for every computer showing it, with no undo.",
+      "detach": "Detach",
+      "terminate": "Terminate"
+    }
+  },
+  "notice": {
+    "action": {
+      "stop": "Stop",
+      "keepWaiting": "Keep Waiting",
+      "retry": "Retry",
+      "install": "Install",
+      "restartDistribution": "Restart WSL",
+      "openLog": "Open Log",
+      "editRemotes": "Edit Remotes…",
+      "openSettings": "Settings…",
+      "showFile": "Show File"
+    },
+    "moveToTop": "Move to Top",
+    "moveToBottom": "Move to Bottom",
+    "dismiss": "Dismiss",
+    "more_one": "+{{count}} more",
+    "more_other": "+{{count}} more"
+  },
+  "page": {
+    "button": {
+      "back": "Back",
+      "forward": "Forward",
+      "reload": "Reload",
+      "browser": "Open in Browser",
+      "reveal": "Show in Explorer",
+      "copyLink": "Copy Link",
+      "hide": "Hide",
+      "close": "Close",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "more": "More"
+    }
+  },
+  "review": {
+    "changes": "Changes",
+    "parts": "Contents",
+    "inbox": "Inbox",
+    "notes": "Notes",
+    "fileNote": "File note",
+    "later": "Later",
+    "again": "Not saved, try again",
+    "showNotes": "Show notes",
+    "hideNotes": "Hide notes",
+    "tip": {
+      "tooLarge": "The change is too large to show whole files",
+      "changedParts": "Show only the changed parts (V)",
+      "wholeFiles": "Show whole files (V)",
+      "parts": "The headings (t)",
+      "inbox": "Questions and remarks (i)",
+      "notes": "Your notes (m)",
+      "showNotes": "Show cards and notes (s)",
+      "hideNotes": "Hide cards and notes (s)",
+      "fileNote": "Note on the whole file (Shift+A)",
+      "later": "Answer later, back in the review's own session (Shift+L)",
+      "again": "The disk refused the last change",
+      "cancel": "Cancel the review (Esc)",
+      "open": "Show the questions still open (Ctrl+Enter)",
+      "submit": "Submit the review (Ctrl+Enter)"
+    }
+  },
+  "onboarding": {
+    "look": {
+      "followWindows": "Follow Windows",
+      "alwaysDark": "Always dark",
+      "oneTheme": "One theme",
+      "smaller": "Smaller",
+      "normalSize": "Normal",
+      "larger": "Larger",
+      "compact": "Compact",
+      "normalSidebar": "Normal",
+      "classic": "Classic",
+      "terminal": "Terminal",
+      "defaultTheme": "agterm default",
+      "mode": "Mode",
+      "lightTheme": "Light theme",
+      "theme": "Theme",
+      "darkTheme": "Dark theme",
+      "textSize": "Text size",
+      "sidebar": "Sidebar",
+      "dialogs": "Dialogs"
+    },
+    "places": {
+      "wslRunning": "WSL, running",
+      "wslStopped": "WSL, stopped",
+      "wslRunningServer": "WSL, running, agterm-server {{version}}",
+      "wslStoppedServer": "WSL, stopped, agterm-server {{version}}",
+      "looking": "Looking for containers…",
+      "notRunning": "Not running",
+      "noAnswer": "Did not answer",
+      "windowsContainers": "Windows containers only",
+      "container": "Docker container",
+      "ssh": "ssh config, not contacted",
+      "installed": "{{place}}: agterm-server is installed",
+      "hooksIncomplete": "{{place}}: agterm-server is installed; its agent hooks are incomplete (run agterm-server install-hooks there)",
+      "restartDistribution": "{{place}}: agterm-server is installed; restart the distribution (wsl --terminate {{place}}) to start it",
+      "startsAtLogin": "{{place}}: agterm-server is installed; it starts when you next log in there"
+    }
+  },
+  "handOver": {
+    "title": "A program opened in Windows' console",
+    "held": "agterm-server already serves this PC's sessions, so agterm could not take the program.",
+    "noFolder": "agterm could not use its state folder, so it could not take the program.",
+    "setting": "To choose another default terminal, open Windows Settings > System > Advanced > Terminal.",
+    "open": "Open Windows Settings"
   }
 }

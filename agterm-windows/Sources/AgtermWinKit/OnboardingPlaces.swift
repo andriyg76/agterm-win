@@ -92,31 +92,33 @@ public enum OnboardingPlaces {
         for name in LaunchProfiles.serverDistributions(distributions) {
             let isRunning = running.contains(name)
             let record = existing(.wsl, name)
-            let detail = "WSL, " + (isRunning ? "running" : "stopped") + (serverVersions[name].map { ", agterm-server \($0)" } ?? "")
+            let detail = serverVersions[name].map {
+                L10n.t(isRunning ? "onboarding.places.wslRunningServer" : "onboarding.places.wslStoppedServer", ["version": $0])
+            } ?? L10n.t(isRunning ? "onboarding.places.wslRunning" : "onboarding.places.wslStopped")
             rows.append(Place(id: "wsl:\(name)", label: name, detail: detail,
                               kind: .wsl(running: isRunning), record: record ?? name, existing: record != nil))
         }
         switch docker {
         case .absent: break
         case .looking:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Looking for containers…", kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: L10n.t("onboarding.places.looking"), kind: .docker, enabled: false))
         case .notRunning:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Not running", kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: L10n.t("onboarding.places.notRunning"), kind: .docker, enabled: false))
         case .timedOut:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Did not answer", kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: L10n.t("onboarding.places.noAnswer"), kind: .docker, enabled: false))
         case .windowsContainers:
-            rows.append(Place(id: "docker", label: "Docker", detail: "Windows containers only", kind: .docker, enabled: false))
+            rows.append(Place(id: "docker", label: "Docker", detail: L10n.t("onboarding.places.windowsContainers"), kind: .docker, enabled: false))
         case .containers(let containers):
             for container in containers {
                 let record = existing(.docker, container.name)
                 rows.append(Place(id: "docker:\(container.name)", label: container.name,
-                                  detail: "Docker container",
+                                  detail: L10n.t("onboarding.places.container"),
                                   kind: .docker, record: record ?? container.name, existing: record != nil))
             }
         }
         for host in sshHosts {
             let record = existing(.ssh, host)
-            rows.append(Place(id: "ssh:\(host)", label: host, detail: "ssh config, not contacted", kind: .ssh,
+            rows.append(Place(id: "ssh:\(host)", label: host, detail: L10n.t("onboarding.places.ssh"), kind: .ssh,
                               record: record ?? host, existing: record != nil))
         }
         // a record a tick adds needs a name no record and no other row has, or remotes.conf refuses the second of two
@@ -142,11 +144,11 @@ public enum OnboardingPlaces {
     /// to do instead, since the install never asks either.
     public static func setUpLine(_ place: Place, recordAdded: Bool, exitCode: Int32?, errors: String) -> String {
         switch exitCode {
-        case 0: return "\(place.label): agterm-server is installed"
-        case 3: return "\(place.label): agterm-server is installed; its agent hooks are incomplete (run agterm-server install-hooks there)"
+        case 0: return L10n.t("onboarding.places.installed", ["place": place.label])
+        case 3: return L10n.t("onboarding.places.hooksIncomplete", ["place": place.label])
         case 4 where place.isWSL:
-            return "\(place.label): agterm-server is installed; restart the distribution (wsl --terminate \(place.label)) to start it"
-        case 4: return "\(place.label): agterm-server is installed; it starts when you next log in there"
+            return L10n.t("onboarding.places.restartDistribution", ["place": place.label])
+        case 4: return L10n.t("onboarding.places.startsAtLogin", ["place": place.label])
         default: break
         }
         let kept = recordAdded ? " Its remotes.conf record stays; try again in Session → Remote." : ""

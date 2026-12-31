@@ -38,11 +38,11 @@ public struct OnboardingLook: Equatable, Sendable {
 
     public var size: Size? { Size.allCases.first { $0.points == points } }
 
-    public static let modeLabels = ["Follow Windows", "Always dark", "One theme"]
-    public static let sizeLabels = ["Smaller", "Normal", "Larger"]
-    public static let densityLabels = ["Compact", "Normal"]
-    public static let dialogLabels = ["Classic", "Terminal"]
-    public static let defaultTheme = "agterm default"
+    public static var modeLabels: [String] { [L10n.t("onboarding.look.followWindows"), L10n.t("onboarding.look.alwaysDark"), L10n.t("onboarding.look.oneTheme")] }
+    public static var sizeLabels: [String] { [L10n.t("onboarding.look.smaller"), L10n.t("onboarding.look.normalSize"), L10n.t("onboarding.look.larger")] }
+    public static var densityLabels: [String] { [L10n.t("onboarding.look.compact"), L10n.t("onboarding.look.normalSidebar")] }
+    public static var dialogLabels: [String] { [L10n.t("onboarding.look.classic"), L10n.t("onboarding.look.terminal")] }
+    public static var defaultTheme: String { L10n.t("onboarding.look.defaultTheme") }
 
     /// rows are the step's rows for this look; `themes` are the theme catalog's names, after the built-in colors. Follow
     /// Windows shows a Light theme and a Dark theme row; the other modes show one Theme row, the one they use, and keep the
@@ -52,15 +52,15 @@ public struct OnboardingLook: Equatable, Sendable {
         func index(_ name: String?) -> Int { name.flatMap { themes.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 }
         let follows = mode == .followWindows
         return [
-            AppDialog.Row(id: "mode", kind: .segments, label: "Mode", options: Self.modeLabels, value: mode.rawValue),
-            AppDialog.Row(id: "theme", kind: .list, label: follows ? "Light theme" : "Theme", options: options,
+            AppDialog.Row(id: "mode", kind: .segments, label: L10n.t("onboarding.look.mode"), options: Self.modeLabels, value: mode.rawValue),
+            AppDialog.Row(id: "theme", kind: .list, label: follows ? L10n.t("onboarding.look.lightTheme") : L10n.t("onboarding.look.theme"), options: options,
                           value: index(mode == .alwaysDark ? appearance.darkTheme : appearance.theme)),
-            AppDialog.Row(id: "darkTheme", kind: .list, label: "Dark theme", options: options, value: index(appearance.darkTheme),
+            AppDialog.Row(id: "darkTheme", kind: .list, label: L10n.t("onboarding.look.darkTheme"), options: options, value: index(appearance.darkTheme),
                           hidden: !follows),
-            AppDialog.Row(id: "size", kind: .segments, label: "Text size", options: Self.sizeLabels, value: size?.rawValue ?? -1),
-            AppDialog.Row(id: "sidebar", kind: .segments, label: "Sidebar", options: Self.densityLabels,
+            AppDialog.Row(id: "size", kind: .segments, label: L10n.t("onboarding.look.textSize"), options: Self.sizeLabels, value: size?.rawValue ?? -1),
+            AppDialog.Row(id: "sidebar", kind: .segments, label: L10n.t("onboarding.look.sidebar"), options: Self.densityLabels,
                           value: density == .compact ? 0 : 1),
-            AppDialog.Row(id: "dialogs", kind: .segments, label: "Dialogs", options: Self.dialogLabels, value: dialog == .terminal ? 1 : 0),
+            AppDialog.Row(id: "dialogs", kind: .segments, label: L10n.t("onboarding.look.dialogs"), options: Self.dialogLabels, value: dialog == .terminal ? 1 : 0),
         ]
     }
 
