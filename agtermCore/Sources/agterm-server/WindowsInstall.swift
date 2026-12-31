@@ -239,7 +239,7 @@ enum WindowsInstaller {
         if !hooks.complete { say("the agent hooks are incomplete; run \(layout.server) install-hooks") }
         // the last line is what the setup's finish page shows
         if let notStarted {
-            say("install-server: \(notStarted)")
+            say("install-server: \(notStarted)" + (hooks.complete ? "" : "; the agent hooks are incomplete too"))
             return 4
         }
         return hooks.complete ? 0 : 3
