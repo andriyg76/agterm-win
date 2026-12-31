@@ -757,6 +757,19 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   build 49463721438.
 - **Fix:** #686: `Paste-IntoPage` presses Ctrl+V up to three times, and `PageFileDrop` logs each wait and gesture.
 
+### `text-page-shot`: a fresh search picked match 2, not 3
+
+- **Log:** `text-page-shot` fails after 16 s with `a fresh search picked match 2, not 3, the first whose line is wholly
+  below the bar with line 40 centred as text.js centres it`; the log line before it reads `default search picked 2 of 22`
+  instead of `3 of 22`.
+- **Seen:** once, `integration (x64)` for `release/v0.50` e5e1a0026 (run 52810249634, attempt 1; attempt 2 passed with
+  302 of 302).
+- **Cause, consistent with the code, not demonstrated:** the page opens at `--line 40` and centres it. RichEdit's layout can
+  then snap the view to a line boundary, about 11 px, until `keepHeld` in `NativeText.cpp` puts the line back. A search in
+  that moment reads the view's top one line higher, and match 2 counts as in view.
+- **Fix:** none yet. The case should wait until the view's top line stops changing before it searches. For a user the only
+  effect is that the search starts one match earlier.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:

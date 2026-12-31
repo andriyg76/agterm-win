@@ -580,6 +580,7 @@ enum NativeApp {
         saveBook()
         finishLiveReset()
         stopPerfCountersAtExit()
+        control?.close()
         PostQuitMessage(0)
     }
 
