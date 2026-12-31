@@ -1,3 +1,5 @@
+Update agterm-server along with agterm: the idle CPU fix on Windows and the launch profiles on Linux are in the server.
+
 ## New
 
 - **Agents in a local WSL session can report to agterm** (#890). Settings ▸ System ▸ Agents in local WSL sessions ▸
@@ -24,6 +26,11 @@
 
 ## Fixes
 
+- **An idle agterm-server no longer spends a quarter to half of a CPU core.** On Windows the Swift runtime checks its
+  worker threads once a second with a Windows call that walks every thread on the machine. The server's own
+  once-a-second wake-up landed on that check every time, so it ran in full: an idle server with nobody connected used
+  25–52% of a core. The server now waits on a thread of its own and wakes only when a listing is due, or when a
+  request comes. A server with a window attached gains too: on a test machine from 88% of a core to 18%.
 - **WSL distributions keep their names with `WSL_UTF8=1`.** With that variable set, `wsl.exe --list` writes UTF-8, and
   agterm read it as UTF-16: the profiles and `remotes.conf` got garbled names. Now agterm reads either, and a
   `remotes.conf` it wrote with such names and nobody changed since is rewritten with the right ones.
@@ -36,11 +43,6 @@
 - **The ssh password question marks a wrong answer in red, and a cancelled login in amber.** "That passphrase did not
   work" is a red line under the question, in both dialog styles, instead of plain text among the rest; the strip of a
   window whose login you cancelled or whose host key you refused is amber, not an error's red.
-- **An idle agterm-server no longer spends a quarter to half of a CPU core.** On Windows the Swift runtime checks its
-  worker threads once a second with a Windows call that walks every thread on the machine. The server's own
-  once-a-second wake-up landed on that check every time, so it ran in full: an idle server with nobody connected used
-  25–52% of a core. The server now waits on a thread of its own and wakes only when a listing is due, or when a
-  request comes. A server with a window attached gains too: on a test machine from 88% of a core to 18%.
 - **agterm removes its control socket file when it quits.** A file left by an earlier run stayed in
   `%USERPROFILE%\.local\state\agterm-win` until the next start. A file another install of agterm has bound since is
   left alone.
@@ -49,11 +51,17 @@
 
 ## Store
 
-What's new since 0.50.1
+What's new since 0.50.1. Update agterm-server on your hosts too: its fixes and launch profiles are in it.
 
 New
+- Coding agents in a local WSL session can report their status to agterm. The switch is in Settings, System, and is off by default: it slows each agent tool call by a fraction of a second.
 - A Linux agterm-server offers launch profiles: its bash, zsh and fish, and your own.
-- A program that opens in Windows' console because agterm cannot take it now says why.
+- agterm-server for Windows has an installer of its own, for one user or for all.
 
 Fixes
-- An idle agterm-server no longer uses a quarter to half of a CPU core.
+- An idle agterm-server on Windows no longer uses a quarter to half of a CPU core.
+- WSL distributions keep their names when WSL_UTF8 is set.
+- A narrow window's title bar no longer draws two buttons on top of each other.
+- A wrong ssh password is marked in red, and a cancelled login in amber.
+- agtermctl says why it could not reach agterm.
+- Find on a markdown page marks the word, not the space above it.
