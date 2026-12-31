@@ -54,9 +54,38 @@
         <div class="eyebrow">agterm-win 0.47.1</div>
         <h1>Screens</h1>
         <p class="lede">Every window, menu, dialog and Settings page, with how to open it. Each picture has a link of its own.</p>
-        <p class="toc"><a href="#sessions">Workspaces and sessions</a> · <a href="#status">Agent status and attention</a> · <a href="#agent-clips">Agents in motion</a> · <a href="#agents">Agents talking to each other</a> · <a href="#sidebar">Sidebar views</a> · <a href="#panes">Panes and layers</a> · <a href="#palettes">Palettes</a> · <a href="#dialogs">Dialogs scripts open</a> · <a href="#wsl">WSL and the control API</a> · <a href="#menus">Menus and windows</a> · <a href="#settings">Settings</a></p>
+        <p class="toc"><a href="#first-launch">First launch</a> · <a href="#sessions">Workspaces and sessions</a> · <a href="#status">Agent status and attention</a> · <a href="#agent-clips">Agents in motion</a> · <a href="#agents">Agents talking to each other</a> · <a href="#sidebar">Sidebar views</a> · <a href="#panes">Panes and layers</a> · <a href="#palettes">Palettes</a> · <a href="#dialogs">Dialogs scripts open</a> · <a href="#wsl">WSL and the control API</a> · <a href="#menus">Menus and windows</a> · <a href="#settings">Settings</a></p>
         <p class="toc">Cookbook recipes, natively and in a WSL session, have <a href="cookbook/">pages of their own</a>.</p>
       </div>
+
+      <section id="first-launch">
+        <div class="wrap">
+          <h2><a class="anchor" href="#first-launch">First launch</a></h2>
+          <p class="sub">agterm starts with four short questions: how it should look, where your sessions run, whether your coding agents report to it, and what Windows opens in it. Each can be skipped, and all of it is in Settings later.</p>
+          <div class="gallery">
+          <figure id="onboarding-look">
+            <a href="assets/gallery/onboarding-look.webp"><img src="assets/gallery/onboarding-look.webp" width="1863" height="1020" loading="lazy" alt="The look, tried on the window beside it" /></a>
+            <figcaption><a class="anchor" href="#onboarding-look">The look, tried on the window beside it</a></figcaption>
+          </figure>
+          <figure id="onboarding-places">
+            <a href="assets/gallery/onboarding-places.webp"><img src="assets/gallery/onboarding-places.webp" width="904" height="610" loading="lazy" alt="Where your sessions run: WSL, Docker, your ssh hosts" /></a>
+            <figcaption><a class="anchor" href="#onboarding-places">Where your sessions run: WSL, Docker, your ssh hosts</a></figcaption>
+          </figure>
+          <figure id="onboarding-agents">
+            <a href="assets/gallery/onboarding-agents.webp"><img src="assets/gallery/onboarding-agents.webp" width="688" height="610" loading="lazy" alt="Coding agents: their status hooks and skill" /></a>
+            <figcaption><a class="anchor" href="#onboarding-agents">Coding agents: their status hooks and skill</a></figcaption>
+          </figure>
+          <figure id="onboarding-system">
+            <a href="assets/gallery/onboarding-system.webp"><img src="assets/gallery/onboarding-system.webp" width="688" height="940" loading="lazy" alt="The default terminal and ssh:// links, both off until you say so" /></a>
+            <figcaption><a class="anchor" href="#onboarding-system">The default terminal and ssh:// links, both off until you say so</a></figcaption>
+          </figure>
+          <figure id="onboarding-look-terminal">
+            <a href="assets/gallery/onboarding-look-terminal.webp"><img src="assets/gallery/onboarding-look-terminal.webp" width="1813" height="1020" loading="lazy" alt="The same step in the Terminal dialog style" /></a>
+            <figcaption><a class="anchor" href="#onboarding-look-terminal">The same step in the Terminal dialog style</a><span class="how">Settings ▸ Interface ▸ Dialog style</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
 
       <section id="sessions">
         <div class="wrap">
@@ -76,7 +105,7 @@
             <figcaption><a class="anchor" href="#menu-session">A session&#x27;s menu</a><span class="how">Right-click a session in the sidebar</span></figcaption>
           </figure>
           <figure id="menu-new-session">
-            <a href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="New Session offers each launch profile and agterm-server" /></a>
+            <a href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1813" height="1020" loading="lazy" alt="New Session offers each launch profile and agterm-server" /></a>
             <figcaption><a class="anchor" href="#menu-new-session">New Session offers each launch profile, the default and Edit Profiles…</a><span class="how">Session ▸ New Session</span></figcaption>
           </figure>
           <figure id="tints">
@@ -130,42 +159,56 @@
           <figure id="agents-question-dialog">
             <video controls muted playsinline preload="none" width="1332" height="530" poster="assets/gallery/agents-question-dialog.webp" aria-label="Claude asks, agterm shows the dialog">
               <source src="assets/gallery/agents-question-dialog.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-question-dialog.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-question-dialog.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-question-dialog">Claude asks, agterm shows the dialog</a><span class="how"><a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/claude-question-dialog">Cookbook: claude-question-dialog</a> · the answer goes back to Claude</span></figcaption>
           </figure>
           <figure id="agents-three">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-three.webp" aria-label="Claude, Codex and Grok side by side">
               <source src="assets/gallery/agents-three.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-three.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-three.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-three">Claude, Codex and Grok side by side</a><span class="how">One waits for an approval while the others finish</span></figcaption>
           </figure>
           <figure id="agents-claude">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-claude.webp" aria-label="Claude Code">
               <source src="assets/gallery/agents-claude.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-claude.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-claude.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-claude">Claude Code</a><span class="how">working → waits for an approval → done</span></figcaption>
           </figure>
           <figure id="agents-codex">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-codex.webp" aria-label="Codex">
               <source src="assets/gallery/agents-codex.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-codex.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-codex.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-codex">Codex</a><span class="how">working → waits for an approval → done</span></figcaption>
           </figure>
           <figure id="agents-copilot">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-copilot.webp" aria-label="GitHub Copilot CLI">
               <source src="assets/gallery/agents-copilot.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-copilot.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-copilot.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-copilot">GitHub Copilot CLI</a><span class="how">working → waits for an approval → done</span></figcaption>
           </figure>
           <figure id="agents-grok">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-grok.webp" aria-label="Grok">
               <source src="assets/gallery/agents-grok.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-grok.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-grok.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-grok">Grok</a><span class="how">working → waits for an approval → done</span></figcaption>
           </figure>
           <figure id="agents-agy">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="assets/gallery/agents-agy.webp" aria-label="Antigravity CLI (agy)">
               <source src="assets/gallery/agents-agy.mp4" type="video/mp4" />
+              <track kind="captions" src="assets/captions/agents-agy.en.vtt" srclang="en" label="English" default />
+              <track kind="captions" src="assets/captions/agents-agy.uk.vtt" srclang="uk" label="Українська" />
             </video>
             <figcaption><a class="anchor" href="#agents-agy">Antigravity CLI (agy)</a><span class="how">working → waits for an approval → done</span></figcaption>
           </figure>
@@ -254,7 +297,11 @@
           </figure>
           <figure id="page-overlay">
             <a href="assets/gallery/page-overlay.webp"><img src="assets/gallery/page-overlay.webp" width="1813" height="1020" loading="lazy" alt="A page over a session, with its strip: name, title, Hide and Close" /></a>
-            <figcaption><a class="anchor" href="#page-overlay">A page over a session, with its strip: name, title, Hide and Close</a><span class="how">agtermctl session overlay open --markdown-file · --html · --url · --image</span></figcaption>
+            <figcaption><a class="anchor" href="#page-overlay">A page over a session, with its strip: name, title, Hide and Close</a><span class="how">agtermctl session overlay open --markdown · --html · --url · --image</span></figcaption>
+          </figure>
+          <figure id="markdown-find">
+            <a href="assets/gallery/markdown-find.webp"><img src="assets/gallery/markdown-find.webp" width="1813" height="1020" loading="lazy" alt="Find in a markdown page" /></a>
+            <figcaption><a class="anchor" href="#markdown-find">Find in a markdown page</a><span class="how">Ctrl+F over the page · agtermctl session overlay search</span></figcaption>
           </figure>
           </div>
         </div>
@@ -280,8 +327,12 @@
       <section id="dialogs">
         <div class="wrap">
           <h2><a class="anchor" href="#dialogs">Dialogs scripts open</a></h2>
-          <p class="sub">A script or an agent can ask the user without leaving the terminal: a HUD over its session, a picker, a question with buttons, a checklist or a text field. Each returns the answer to the script.</p>
+          <p class="sub">A script or an agent can ask the user without leaving the terminal: a review of a document, a HUD over its session, a picker, a question with buttons, a checklist or a text field. Each returns the answer to the script.</p>
           <div class="gallery">
+          <figure id="review">
+            <a href="assets/gallery/review.webp"><img src="assets/gallery/review.webp" width="1813" height="1020" loading="lazy" alt="A review of an agent's plan: its question answered, a note on a line" /></a>
+            <figcaption><a class="anchor" href="#review">A review of an agent's plan: its question answered, a note on a line</a><span class="how">agtermctl review open plan.md --cards cards.json</span></figcaption>
+          </figure>
           <figure id="hud">
             <a href="assets/gallery/hud.webp"><img src="assets/gallery/hud.webp" width="1813" height="1020" loading="lazy" alt="A HUD with a spinner" /></a>
             <figcaption><a class="anchor" href="#hud">A HUD with a spinner</a><span class="how">agtermctl session hud</span></figcaption>
@@ -338,27 +389,31 @@
       <section id="menus">
         <div class="wrap">
           <h2><a class="anchor" href="#menus">Menus and windows</a></h2>
-          <p class="sub">Every command is in the title bar&#x27;s menus, with its shortcut beside it. Each window keeps its own workspaces; Navigate and the command palette switch between them.</p>
+          <p class="sub">Every command is in the title bar&#x27;s menus, with its shortcut beside it. Each window keeps its own workspaces; the Window menu and the command palette switch between them.</p>
           <div class="gallery">
-          <figure id="menu-file">
-            <a href="assets/gallery/menu-file.webp"><img src="assets/gallery/menu-file.webp" width="1813" height="1049" loading="lazy" alt="File" /></a>
-            <figcaption><a class="anchor" href="#menu-file">File</a></figcaption>
-          </figure>
-          <figure id="menu-file-settings">
-            <a href="assets/gallery/menu-file-settings.webp"><img src="assets/gallery/menu-file-settings.webp" width="1813" height="1049" loading="lazy" alt="Edit ▸ Preferences: the config files and their reloads" /></a>
-            <figcaption><a class="anchor" href="#menu-file-settings">Edit ▸ Preferences: the config files and their reloads</a></figcaption>
+          <figure id="menu-bar-session">
+            <a href="assets/gallery/menu-bar-session.webp"><img src="assets/gallery/menu-bar-session.webp" width="1813" height="1020" loading="lazy" alt="Session" /></a>
+            <figcaption><a class="anchor" href="#menu-bar-session">Session</a></figcaption>
           </figure>
           <figure id="menu-edit">
             <a href="assets/gallery/menu-edit.webp"><img src="assets/gallery/menu-edit.webp" width="1813" height="1020" loading="lazy" alt="Edit" /></a>
             <figcaption><a class="anchor" href="#menu-edit">Edit</a></figcaption>
           </figure>
+          <figure id="menu-edit-preferences">
+            <a href="assets/gallery/menu-edit-preferences.webp"><img src="assets/gallery/menu-edit-preferences.webp" width="1813" height="1020" loading="lazy" alt="Edit ▸ Preferences: Settings, the config files and their reloads" /></a>
+            <figcaption><a class="anchor" href="#menu-edit-preferences">Edit ▸ Preferences: Settings, the config files and their reloads</a></figcaption>
+          </figure>
           <figure id="menu-view">
-            <a href="assets/gallery/menu-view.webp"><img src="assets/gallery/menu-view.webp" width="1813" height="1020" loading="lazy" alt="View" /></a>
+            <a href="assets/gallery/menu-view.webp"><img src="assets/gallery/menu-view.webp" width="1813" height="1052" loading="lazy" alt="View" /></a>
             <figcaption><a class="anchor" href="#menu-view">View</a></figcaption>
           </figure>
           <figure id="menu-navigate">
             <a href="assets/gallery/menu-navigate.webp"><img src="assets/gallery/menu-navigate.webp" width="1813" height="1020" loading="lazy" alt="Navigate" /></a>
             <figcaption><a class="anchor" href="#menu-navigate">Navigate</a></figcaption>
+          </figure>
+          <figure id="menu-window">
+            <a href="assets/gallery/menu-window.webp"><img src="assets/gallery/menu-window.webp" width="1813" height="1020" loading="lazy" alt="Window: new, rename, tint, and the open windows" /></a>
+            <figcaption><a class="anchor" href="#menu-window">Window: new, rename, tint, and the open windows</a></figcaption>
           </figure>
           <figure id="menu-help">
             <a href="assets/gallery/menu-help.webp"><img src="assets/gallery/menu-help.webp" width="1813" height="1020" loading="lazy" alt="Help" /></a>
@@ -367,10 +422,6 @@
           <figure id="menu-terminal">
             <a href="assets/gallery/menu-terminal.webp"><img src="assets/gallery/menu-terminal.webp" width="1813" height="1020" loading="lazy" alt="The terminal&#x27;s menu" /></a>
             <figcaption><a class="anchor" href="#menu-terminal">The terminal&#x27;s menu</a><span class="how">Right-click in a terminal</span></figcaption>
-          </figure>
-          <figure id="menu-navigate-windows">
-            <a href="assets/gallery/menu-navigate-windows.webp"><img src="assets/gallery/menu-navigate-windows.webp" width="1813" height="1020" loading="lazy" alt="Navigate lists the open windows once two are open" /></a>
-            <figcaption><a class="anchor" href="#menu-navigate-windows">Navigate lists the open windows once two are open</a></figcaption>
           </figure>
           <figure id="window-palette">
             <a href="assets/gallery/window-palette.webp"><img src="assets/gallery/window-palette.webp" width="1813" height="1020" loading="lazy" alt="A row per open window in the command palette" /></a>
@@ -395,7 +446,7 @@
       <section id="settings">
         <div class="wrap">
           <h2><a class="anchor" href="#settings">Settings</a></h2>
-          <p class="sub">Settings (Ctrl+, or Ctrl+Alt+S) has six pages. Select Theme opens the Appearance page.</p>
+          <p class="sub">Settings (Ctrl+, or Ctrl+Alt+S) has nine pages. Select Theme opens the Appearance page.</p>
           <div class="gallery">
           <figure id="settings-general">
             <a href="assets/gallery/settings-general.webp"><img src="assets/gallery/settings-general.webp" width="1000" height="1007" loading="lazy" alt="General: where sessions open and go, restore, links, agterm-server at launch" /></a>
@@ -420,6 +471,18 @@
           <figure id="settings-key-mapping">
             <a href="assets/gallery/settings-key-mapping.webp"><img src="assets/gallery/settings-key-mapping.webp" width="1000" height="1007" loading="lazy" alt="Key Mapping: keyboard layout, the config folder, keymap and hooks diagnostics" /></a>
             <figcaption><a class="anchor" href="#settings-key-mapping">Key Mapping: keyboard layout, the config folder, keymap and hooks diagnostics</a></figcaption>
+          </figure>
+          <figure id="settings-phones">
+            <a href="assets/gallery/settings-phones.webp"><img src="assets/gallery/settings-phones.webp" width="1000" height="1007" loading="lazy" alt="Phones: the paired iPhones, and pairing one" /></a>
+            <figcaption><a class="anchor" href="#settings-phones">Phones: the paired iPhones, and pairing one</a></figcaption>
+          </figure>
+          <figure id="settings-ssh">
+            <a href="assets/gallery/settings-ssh.webp"><img src="assets/gallery/settings-ssh.webp" width="1000" height="1007" loading="lazy" alt="SSH: ssh:// links in agterm, which ssh runs, and the Windows SSH agent" /></a>
+            <figcaption><a class="anchor" href="#settings-ssh">SSH: ssh:// links in agterm, which ssh runs, and the Windows SSH agent</a></figcaption>
+          </figure>
+          <figure id="settings-system">
+            <a href="assets/gallery/settings-system.webp"><img src="assets/gallery/settings-system.webp" width="1000" height="1007" loading="lazy" alt="System: the default terminal, pages' saved data, agents in WSL" /></a>
+            <figcaption><a class="anchor" href="#settings-system">System: the default terminal, pages' saved data, agents in WSL</a></figcaption>
           </figure>
           </div>
         </div>

@@ -54,9 +54,38 @@
         <div class="eyebrow">agterm-win 0.47.1</div>
         <h1>Знімки екрана</h1>
         <p class="lede">Кожне вікно, меню, діалог і сторінка Settings та як їх відкрити. Кожен знімок має власне посилання.</p>
-        <p class="toc"><a href="#sessions">Робочі простори і сесії</a> · <a href="#status">Статус агентів і увага</a> · <a href="#agent-clips">Агенти у русі</a> · <a href="#agents">Агенти спілкуються між собою</a> · <a href="#sidebar">Режими бічної панелі</a> · <a href="#panes">Панелі й шари</a> · <a href="#palettes">Палітри</a> · <a href="#dialogs">Діалоги від скриптів</a> · <a href="#wsl">WSL і API керування</a> · <a href="#menus">Меню і вікна</a> · <a href="#settings">Налаштування</a></p>
+        <p class="toc"><a href="#first-launch">Перший запуск</a> · <a href="#sessions">Робочі простори і сесії</a> · <a href="#status">Статус агентів і увага</a> · <a href="#agent-clips">Агенти у русі</a> · <a href="#agents">Агенти спілкуються між собою</a> · <a href="#sidebar">Режими бічної панелі</a> · <a href="#panes">Панелі й шари</a> · <a href="#palettes">Палітри</a> · <a href="#dialogs">Діалоги від скриптів</a> · <a href="#wsl">WSL і API керування</a> · <a href="#menus">Меню і вікна</a> · <a href="#settings">Налаштування</a></p>
         <p class="toc">Рецепти, нативно і в сесії WSL, мають <a href="cookbook/">окремі сторінки</a>.</p>
       </div>
+
+      <section id="first-launch">
+        <div class="wrap">
+          <h2><a class="anchor" href="#first-launch">Перший запуск</a></h2>
+          <p class="sub">agterm починає з чотирьох коротких запитань: як він має виглядати, де працюють ваші сесії, чи звітують йому ваші агенти і що Windows відкриває в ньому. Кожне можна пропустити, а все це потім є в Settings.</p>
+          <div class="gallery">
+          <figure id="onboarding-look">
+            <a href="../assets/gallery/onboarding-look.webp"><img src="../assets/gallery/onboarding-look.webp" width="1863" height="1020" loading="lazy" alt="Вигляд, який одразу видно на вікні поруч" /></a>
+            <figcaption><a class="anchor" href="#onboarding-look">Вигляд, який одразу видно на вікні поруч</a></figcaption>
+          </figure>
+          <figure id="onboarding-places">
+            <a href="../assets/gallery/onboarding-places.webp"><img src="../assets/gallery/onboarding-places.webp" width="904" height="610" loading="lazy" alt="Де працюють сесії: WSL, Docker, ваші ssh-хости" /></a>
+            <figcaption><a class="anchor" href="#onboarding-places">Де працюють сесії: WSL, Docker, ваші ssh-хости</a></figcaption>
+          </figure>
+          <figure id="onboarding-agents">
+            <a href="../assets/gallery/onboarding-agents.webp"><img src="../assets/gallery/onboarding-agents.webp" width="688" height="610" loading="lazy" alt="Агенти: їхні хуки стану та skill" /></a>
+            <figcaption><a class="anchor" href="#onboarding-agents">Агенти: їхні хуки стану та skill</a></figcaption>
+          </figure>
+          <figure id="onboarding-system">
+            <a href="../assets/gallery/onboarding-system.webp"><img src="../assets/gallery/onboarding-system.webp" width="688" height="940" loading="lazy" alt="Термінал за замовчуванням і посилання ssh://: обидва вимкнені, доки ви не дозволите" /></a>
+            <figcaption><a class="anchor" href="#onboarding-system">Термінал за замовчуванням і посилання ssh://: обидва вимкнені, доки ви не дозволите</a></figcaption>
+          </figure>
+          <figure id="onboarding-look-terminal">
+            <a href="../assets/gallery/onboarding-look-terminal.webp"><img src="../assets/gallery/onboarding-look-terminal.webp" width="1813" height="1020" loading="lazy" alt="Той самий крок у стилі діалогів Terminal" /></a>
+            <figcaption><a class="anchor" href="#onboarding-look-terminal">Той самий крок у стилі діалогів Terminal</a><span class="how">Settings ▸ Interface ▸ Dialog style</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
 
       <section id="sessions">
         <div class="wrap">
@@ -76,7 +105,7 @@
             <figcaption><a class="anchor" href="#menu-session">Меню сесії</a><span class="how">Клацніть правою кнопкою на сесії в бічній панелі</span></figcaption>
           </figure>
           <figure id="menu-new-session">
-            <a href="../assets/gallery/menu-new-session.webp"><img src="../assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="New Session пропонує кожен профіль запуску та agterm-server" /></a>
+            <a href="../assets/gallery/menu-new-session.webp"><img src="../assets/gallery/menu-new-session.webp" width="1813" height="1020" loading="lazy" alt="New Session пропонує кожен профіль запуску та agterm-server" /></a>
             <figcaption><a class="anchor" href="#menu-new-session">New Session пропонує кожен профіль запуску, профіль за замовчуванням і Edit Profiles…</a><span class="how">Session ▸ New Session</span></figcaption>
           </figure>
           <figure id="tints">
@@ -122,50 +151,64 @@
           <p class="sub">Короткі ролики з агентами для програмування в agterm-win, кожен у сесії Windows PowerShell. Дивіться на крапку в рядку сесії: біла, поки агент працює, помаранчева, коли він чекає на вас, зелена, коли закінчив. Статуси дають хуки, які ставить Help ▸ Install Agent Hooks…, у тому вигляді, як вони працюють в agterm-win 0.49.2.</p>
           <div class="gallery">
           <figure id="agents-review">
-            <video controls muted playsinline preload="none" width="1286" height="806" poster="../assets/agterm-win-review-poster.webp" aria-label="Claude просить переглянути свій план">
-              <source src="../assets/agterm-win-review.mp4" type="video/mp4" />
+            <video controls muted playsinline preload="none" width="1286" height="806" poster="../assets/agterm-win-review-uk-poster.webp" aria-label="Claude просить переглянути свій план">
+              <source src="../assets/agterm-win-review-uk.mp4" type="video/mp4" />
             </video>
             <figcaption><a class="anchor" href="#agents-review">Claude просить переглянути свій план</a><span class="how"><a href="reviews">Рецензії</a> · ваша відповідь і нотатка змінюють план; потім на iPhone</span></figcaption>
           </figure>
           <figure id="agents-question-dialog">
             <video controls muted playsinline preload="none" width="1332" height="530" poster="../assets/gallery/agents-question-dialog.webp" aria-label="Claude питає, agterm показує діалог">
               <source src="../assets/gallery/agents-question-dialog.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-question-dialog.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-question-dialog.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-question-dialog">Claude питає, agterm показує діалог</a><span class="how"><a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/claude-question-dialog">Рецепт claude-question-dialog</a> · відповідь повертається до Claude</span></figcaption>
           </figure>
           <figure id="agents-three">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="../assets/gallery/agents-three.webp" aria-label="Claude, Codex і Grok поруч">
               <source src="../assets/gallery/agents-three.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-three.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-three.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-three">Claude, Codex і Grok поруч</a><span class="how">Один чекає на дозвіл, поки інші закінчують</span></figcaption>
           </figure>
           <figure id="agents-claude">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="../assets/gallery/agents-claude.webp" aria-label="Claude Code">
               <source src="../assets/gallery/agents-claude.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-claude.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-claude.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-claude">Claude Code</a><span class="how">працює → чекає на дозвіл → готово</span></figcaption>
           </figure>
           <figure id="agents-codex">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="../assets/gallery/agents-codex.webp" aria-label="Codex">
               <source src="../assets/gallery/agents-codex.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-codex.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-codex.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-codex">Codex</a><span class="how">працює → чекає на дозвіл → готово</span></figcaption>
           </figure>
           <figure id="agents-copilot">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="../assets/gallery/agents-copilot.webp" aria-label="GitHub Copilot CLI">
               <source src="../assets/gallery/agents-copilot.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-copilot.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-copilot.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-copilot">GitHub Copilot CLI</a><span class="how">працює → чекає на дозвіл → готово</span></figcaption>
           </figure>
           <figure id="agents-grok">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="../assets/gallery/agents-grok.webp" aria-label="Grok">
               <source src="../assets/gallery/agents-grok.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-grok.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-grok.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-grok">Grok</a><span class="how">працює → чекає на дозвіл → готово</span></figcaption>
           </figure>
           <figure id="agents-agy">
             <video controls muted playsinline preload="none" width="1286" height="752" poster="../assets/gallery/agents-agy.webp" aria-label="Antigravity CLI (agy)">
               <source src="../assets/gallery/agents-agy.mp4" type="video/mp4" />
+              <track kind="captions" src="../assets/captions/agents-agy.uk.vtt" srclang="uk" label="Українська" default />
+              <track kind="captions" src="../assets/captions/agents-agy.en.vtt" srclang="en" label="English" />
             </video>
             <figcaption><a class="anchor" href="#agents-agy">Antigravity CLI (agy)</a><span class="how">працює → чекає на дозвіл → готово</span></figcaption>
           </figure>
@@ -254,7 +297,11 @@
           </figure>
           <figure id="page-overlay">
             <a href="../assets/gallery/page-overlay.webp"><img src="../assets/gallery/page-overlay.webp" width="1813" height="1020" loading="lazy" alt="Сторінка над сесією зі смугою: назва, заголовок, Hide і Close" /></a>
-            <figcaption><a class="anchor" href="#page-overlay">Сторінка над сесією зі смугою: назва, заголовок, Hide і Close</a><span class="how">agtermctl session overlay open --markdown-file · --html · --url · --image</span></figcaption>
+            <figcaption><a class="anchor" href="#page-overlay">Сторінка над сесією зі смугою: назва, заголовок, Hide і Close</a><span class="how">agtermctl session overlay open --markdown · --html · --url · --image</span></figcaption>
+          </figure>
+          <figure id="markdown-find">
+            <a href="../assets/gallery/markdown-find.webp"><img src="../assets/gallery/markdown-find.webp" width="1813" height="1020" loading="lazy" alt="Пошук на сторінці markdown" /></a>
+            <figcaption><a class="anchor" href="#markdown-find">Пошук на сторінці markdown</a><span class="how">Ctrl+F над сторінкою · agtermctl session overlay search</span></figcaption>
           </figure>
           </div>
         </div>
@@ -280,8 +327,12 @@
       <section id="dialogs">
         <div class="wrap">
           <h2><a class="anchor" href="#dialogs">Діалоги від скриптів</a></h2>
-          <p class="sub">Скрипт або агент може спитати користувача, не виходячи з термінала: HUD над сесією, вікно вибору, запитання з кнопками, список із прапорцями або текстове поле. Кожен повертає відповідь скрипту.</p>
+          <p class="sub">Скрипт або агент може спитати користувача, не виходячи з термінала: рецензія документа, HUD над сесією, вікно вибору, запитання з кнопками, список із прапорцями або текстове поле. Кожен повертає відповідь скрипту.</p>
           <div class="gallery">
+          <figure id="review">
+            <a href="../assets/gallery/review.webp"><img src="../assets/gallery/review.webp" width="1813" height="1020" loading="lazy" alt="Рецензія плану агента: відповідь на запитання й нотатка до рядка" /></a>
+            <figcaption><a class="anchor" href="#review">Рецензія плану агента: відповідь на запитання й нотатка до рядка</a><span class="how">agtermctl review open plan.md --cards cards.json</span></figcaption>
+          </figure>
           <figure id="hud">
             <a href="../assets/gallery/hud.webp"><img src="../assets/gallery/hud.webp" width="1813" height="1020" loading="lazy" alt="HUD з індикатором очікування" /></a>
             <figcaption><a class="anchor" href="#hud">HUD з індикатором очікування</a><span class="how">agtermctl session hud</span></figcaption>
@@ -338,27 +389,31 @@
       <section id="menus">
         <div class="wrap">
           <h2><a class="anchor" href="#menus">Меню і вікна</a></h2>
-          <p class="sub">Кожна команда є в меню заголовка вікна, поруч зі своїм скороченням. Кожне вікно має власні робочі простори; між вікнами перемикають Navigate і палітра команд.</p>
+          <p class="sub">Кожна команда є в меню заголовка вікна, поруч зі своїм скороченням. Кожне вікно має власні робочі простори; між вікнами перемикають меню Window і палітра команд.</p>
           <div class="gallery">
-          <figure id="menu-file">
-            <a href="../assets/gallery/menu-file.webp"><img src="../assets/gallery/menu-file.webp" width="1813" height="1049" loading="lazy" alt="File" /></a>
-            <figcaption><a class="anchor" href="#menu-file">File</a></figcaption>
-          </figure>
-          <figure id="menu-file-settings">
-            <a href="../assets/gallery/menu-file-settings.webp"><img src="../assets/gallery/menu-file-settings.webp" width="1813" height="1049" loading="lazy" alt="Edit ▸ Preferences: файли конфігурації та їх перезавантаження" /></a>
-            <figcaption><a class="anchor" href="#menu-file-settings">Edit ▸ Preferences: файли конфігурації та їх перезавантаження</a></figcaption>
+          <figure id="menu-bar-session">
+            <a href="../assets/gallery/menu-bar-session.webp"><img src="../assets/gallery/menu-bar-session.webp" width="1813" height="1020" loading="lazy" alt="Session" /></a>
+            <figcaption><a class="anchor" href="#menu-bar-session">Session</a></figcaption>
           </figure>
           <figure id="menu-edit">
             <a href="../assets/gallery/menu-edit.webp"><img src="../assets/gallery/menu-edit.webp" width="1813" height="1020" loading="lazy" alt="Edit" /></a>
             <figcaption><a class="anchor" href="#menu-edit">Edit</a></figcaption>
           </figure>
+          <figure id="menu-edit-preferences">
+            <a href="../assets/gallery/menu-edit-preferences.webp"><img src="../assets/gallery/menu-edit-preferences.webp" width="1813" height="1020" loading="lazy" alt="Edit ▸ Preferences: Settings, файли конфігурації та їх перезавантаження" /></a>
+            <figcaption><a class="anchor" href="#menu-edit-preferences">Edit ▸ Preferences: Settings, файли конфігурації та їх перезавантаження</a></figcaption>
+          </figure>
           <figure id="menu-view">
-            <a href="../assets/gallery/menu-view.webp"><img src="../assets/gallery/menu-view.webp" width="1813" height="1020" loading="lazy" alt="View" /></a>
+            <a href="../assets/gallery/menu-view.webp"><img src="../assets/gallery/menu-view.webp" width="1813" height="1052" loading="lazy" alt="View" /></a>
             <figcaption><a class="anchor" href="#menu-view">View</a></figcaption>
           </figure>
           <figure id="menu-navigate">
             <a href="../assets/gallery/menu-navigate.webp"><img src="../assets/gallery/menu-navigate.webp" width="1813" height="1020" loading="lazy" alt="Navigate" /></a>
             <figcaption><a class="anchor" href="#menu-navigate">Navigate</a></figcaption>
+          </figure>
+          <figure id="menu-window">
+            <a href="../assets/gallery/menu-window.webp"><img src="../assets/gallery/menu-window.webp" width="1813" height="1020" loading="lazy" alt="Window: нове вікно, назва, колір і відкриті вікна" /></a>
+            <figcaption><a class="anchor" href="#menu-window">Window: нове вікно, назва, колір і відкриті вікна</a></figcaption>
           </figure>
           <figure id="menu-help">
             <a href="../assets/gallery/menu-help.webp"><img src="../assets/gallery/menu-help.webp" width="1813" height="1020" loading="lazy" alt="Help" /></a>
@@ -367,10 +422,6 @@
           <figure id="menu-terminal">
             <a href="../assets/gallery/menu-terminal.webp"><img src="../assets/gallery/menu-terminal.webp" width="1813" height="1020" loading="lazy" alt="Меню термінала" /></a>
             <figcaption><a class="anchor" href="#menu-terminal">Меню термінала</a><span class="how">Клацніть правою кнопкою в терміналі</span></figcaption>
-          </figure>
-          <figure id="menu-navigate-windows">
-            <a href="../assets/gallery/menu-navigate-windows.webp"><img src="../assets/gallery/menu-navigate-windows.webp" width="1813" height="1020" loading="lazy" alt="Navigate показує відкриті вікна, коли їх щонайменше два" /></a>
-            <figcaption><a class="anchor" href="#menu-navigate-windows">Navigate показує відкриті вікна, коли їх щонайменше два</a></figcaption>
           </figure>
           <figure id="window-palette">
             <a href="../assets/gallery/window-palette.webp"><img src="../assets/gallery/window-palette.webp" width="1813" height="1020" loading="lazy" alt="Окремий рядок для кожного відкритого вікна в палітрі команд" /></a>
@@ -395,7 +446,7 @@
       <section id="settings">
         <div class="wrap">
           <h2><a class="anchor" href="#settings">Налаштування</a></h2>
-          <p class="sub">Settings (Ctrl+, або Ctrl+Alt+S) має шість сторінок. Select Theme відкриває сторінку Appearance.</p>
+          <p class="sub">Settings (Ctrl+, або Ctrl+Alt+S) має дев'ять сторінок. Select Theme відкриває сторінку Appearance.</p>
           <div class="gallery">
           <figure id="settings-general">
             <a href="../assets/gallery/settings-general.webp"><img src="../assets/gallery/settings-general.webp" width="1000" height="1007" loading="lazy" alt="General: де відкриваються сесії і куди переходять, відновлення, посилання, agterm-server під час запуску" /></a>
@@ -420,6 +471,18 @@
           <figure id="settings-key-mapping">
             <a href="../assets/gallery/settings-key-mapping.webp"><img src="../assets/gallery/settings-key-mapping.webp" width="1000" height="1007" loading="lazy" alt="Key Mapping: розкладка клавіатури, тека конфігурації, діагностика keymap і хуків" /></a>
             <figcaption><a class="anchor" href="#settings-key-mapping">Key Mapping: розкладка клавіатури, тека конфігурації, діагностика keymap і хуків</a></figcaption>
+          </figure>
+          <figure id="settings-phones">
+            <a href="../assets/gallery/settings-phones.webp"><img src="../assets/gallery/settings-phones.webp" width="1000" height="1007" loading="lazy" alt="Phones: під'єднані iPhone і під'єднання нового" /></a>
+            <figcaption><a class="anchor" href="#settings-phones">Phones: під'єднані iPhone і під'єднання нового</a></figcaption>
+          </figure>
+          <figure id="settings-ssh">
+            <a href="../assets/gallery/settings-ssh.webp"><img src="../assets/gallery/settings-ssh.webp" width="1000" height="1007" loading="lazy" alt="SSH: посилання ssh:// в agterm, який ssh запускати, і агент SSH від Windows" /></a>
+            <figcaption><a class="anchor" href="#settings-ssh">SSH: посилання ssh:// в agterm, який ssh запускати, і агент SSH від Windows</a></figcaption>
+          </figure>
+          <figure id="settings-system">
+            <a href="../assets/gallery/settings-system.webp"><img src="../assets/gallery/settings-system.webp" width="1000" height="1007" loading="lazy" alt="System: термінал за замовчуванням, збережені дані сторінок, агенти у WSL" /></a>
+            <figcaption><a class="anchor" href="#settings-system">System: термінал за замовчуванням, збережені дані сторінок, агенти у WSL</a></figcaption>
           </figure>
           </div>
         </div>
