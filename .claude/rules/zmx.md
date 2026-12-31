@@ -24,6 +24,10 @@ paths:
   binary's sha256; a patch change reaches them as a zmx-win commit, a release and a pin bump in both scripts.
   The macOS app still builds the plain pin with the series here.
 
+- `ZMX_PACKAGES` are the packages a zmx build takes from codeberg.org, fetched from GitHub first; move them with `ZMX_REV`.
+  zmx's `build.zig.zon` names `translate_c` and the ghostty commit, and the `build.zig.zon` of each leads to its arocc.
+  `ziglang/translate-c` on GitHub is archived and the pinned commit is newer, so GitHub can stop serving it.
+  zig then downloads it from codeberg.org, and so it does for a stale pin.
 - A change to the attach replay is compared with the previous serializer on thousands of random screens, before review:
   include erases, autowrap toggles, wide characters and emoji, and clients that cluster graphemes (mode 2027) or
   have another width.
