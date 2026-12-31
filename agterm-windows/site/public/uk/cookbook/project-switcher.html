@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Перемикач проєктів · рецепти agterm-win</title>
-    <meta name="description" content="Одна клавіша на проєкт: бічна панель показує лише робочі простори, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту." />
+    <meta name="description" content="Одна клавіша на проєкт: бічна панель показує лише воркспейси, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Перемикач проєктів · рецепти agterm-win" />
-    <meta property="og:description" content="Одна клавіша на проєкт: бічна панель показує лише робочі простори, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту." />
+    <meta property="og:description" content="Одна клавіша на проєкт: бічна панель показує лише воркспейси, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту." />
     <meta property="og:image" content="../../assets/cookbook/project-switcher-1.webp" />
     <meta property="og:site_name" content="agterm-win" />
     <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
@@ -45,7 +45,7 @@
       <div class="hero wrap">
         <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
         <h1>Перемикач проєктів</h1>
-        <p class="lede">Одна клавіша на проєкт: бічна панель показує лише робочі простори, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту.</p>
+        <p class="lede">Одна клавіша на проєкт: бічна панель показує лише воркспейси, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту.</p>
         <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування</a> · <a href="#agents">З агентами</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/project-switcher">Рецепт</a></p>
       </div>
       <section id="shots">
@@ -54,13 +54,13 @@
           <p class="sub">Сесії PowerShell у власному вікні agterm-win, рецепт запускається клавішею через Git Bash, тема Nordic Blue Dark.</p>
           <figure class="docshot" id="shot-1">
             <a href="../../assets/cookbook/project-switcher-1.webp"><img src="../../assets/cookbook/project-switcher-1.webp" width="1813" height="1020" loading="lazy"
-              alt="Бічна панель з робочими просторами A / frontend, A / backend, B / billing, B / docs і scratch" /></a>
-            <figcaption>П’ять робочих просторів двох проєктів і один чернетковий.</figcaption>
+              alt="Бічна панель з воркспейсами A / frontend, A / backend, B / billing, B / docs і scratch" /></a>
+            <figcaption>П’ять воркспейсів двох проєктів і один чернетковий.</figcaption>
           </figure>
           <figure class="docshot" id="shot-2">
             <a href="../../assets/cookbook/project-switcher-2.webp"><img src="../../assets/cookbook/project-switcher-2.webp" width="1813" height="1020" loading="lazy"
               alt="Бічна панель, відфільтрована до A / frontend і A / backend" /></a>
-            <figcaption>Ctrl+Alt+1 запускає <code>agt-only.sh A</code>: залишаються лише робочі простори проєкту A, а кнопка фільтра внизу бічної панелі підсвічується.</figcaption>
+            <figcaption>Ctrl+Alt+1 запускає <code>agt-only.sh A</code>: залишаються лише воркспейси проєкту A, а кнопка фільтра внизу бічної панелі підсвічується.</figcaption>
           </figure>
         </div>
       </section>
@@ -81,9 +81,9 @@ command "only B" ctrl+alt+2 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/a
         <div class="wrap">
           <h2><a class="anchor" href="#agents">З агентами</a></h2>
           <ul>
-            <li>Називайте робочий простір кожного агента за його проєктом (<code>A / api</code>, <code>A / web</code>), і одна клавіша звузить бічну панель і MRU-панель до агентів цього проєкту: з версії 0.47.1 MRU-панель враховує фільтр робочих просторів.</li>
+            <li>Називайте воркспейс кожного агента за його проєктом (<code>A / api</code>, <code>A / web</code>), і одна клавіша звузить бічну панель і MRU-панель до агентів цього проєкту: з версії 0.47.1 MRU-панель враховує фільтр воркспейсів.</li>
             <li>Агент може перемкнути фільтр за вас: скіл agterm знає <code>workspace focus</code> і <code>workspace filter</code>, тож «покажи лише проєкт B» — це один запит.</li>
-            <li>Рецепт керує власним вікном ПК: agterm-server у WSL не підтримує фільтр робочих просторів (<a href="https://github.com/andriyg76/agterm-win/issues/336">#336</a>).</li>
+            <li>Рецепт керує власним вікном ПК: agterm-server у WSL не підтримує фільтр воркспейсів (<a href="https://github.com/andriyg76/agterm-win/issues/336">#336</a>).</li>
           </ul>
           <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/umputun/agterm/tree/master/cookbook/project-switcher">cookbook/project-switcher</a>.</p>
           <p class="toc"><a href="./">Усі рецепти</a></p>

@@ -182,7 +182,7 @@
             <li>Виберіть <strong>Session ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
             <li>Першого разу agterm-win запитає, чи запускати його щоразу, коли відкривається agterm-win. Змінити це можна
               згодом у <a href="gallery#settings-general">Settings ▸ General ▸ Start agterm-server at launch in</a>.</li>
-            <li>Відкривається вікно з назвою дистрибутиву. Його бічна панель містить робочі простори й сесії сервера;
+            <li>Відкривається вікно з назвою дистрибутиву. Його бічна панель містить воркспейси й сесії сервера;
               Ctrl+N у ньому запускає там Linux-сесію.</li>
           </ol>
           <h3>Що робить встановлення</h3>
@@ -270,7 +270,7 @@ wsl = 'Debian'</pre>
               <tr><td><code>agtermctl window remote open Ubuntu</code></td><td>Запускає agterm-server у цьому дистрибутиві, за потреби встановлюючи його, і відкриває його вікно</td></tr>
               <tr><td><code>agtermctl window list</code></td><td>Перелічує вікна; серверне вікно показує <code>remote.host</code> і <code>remote.state</code> (<code>connected</code> після під'єднання)</td></tr>
               <tr><td><code>agtermctl session new --remote Ubuntu</code></td><td>Запускає сесію на цьому сервері; назвіть її потім через <code>session rename</code>, бо <code>--remote</code> не приймає <code>--name</code></td></tr>
-              <tr><td><code>agtermctl tree --window &lt;id&gt;</code></td><td>Робочі простори й сесії серверного вікна</td></tr>
+              <tr><td><code>agtermctl tree --window &lt;id&gt;</code></td><td>Воркспейси й сесії серверного вікна</td></tr>
               <tr><td><code>agtermctl server install Ubuntu [--from FILE]</code></td><td>Встановлює чи оновлює там agterm-server, не відкриваючи вікна</td></tr>
               <tr><td><code>agtermctl session new --command "wsl.exe -d Ubuntu --cd ~"</code></td><td>Локальна сесія WSL зі скрипта</td></tr>
             </tbody>

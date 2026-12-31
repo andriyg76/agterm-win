@@ -6,13 +6,13 @@
     <title>agterm-win — просто добрий термінал для Windows з повним API керування</title>
     <meta
       name="description"
-      content="Нативний термінал для Windows з бічною панеллю робочих просторів і сесій та повним API керування — для PowerShell, Command Prompt, Git Bash, WSL, скриптів та агентів для програмування."
+      content="Нативний термінал для Windows з бічною панеллю воркспейсів і сесій та повним API керування — для PowerShell, Command Prompt, Git Bash, WSL, скриптів та агентів для програмування."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="agterm-win — просто добрий термінал для Windows з повним API керування" />
     <meta
       property="og:description"
-      content="Нативний термінал для Windows з бічною панеллю робочих просторів і сесій та повним API керування — для PowerShell, Command Prompt, Git Bash, WSL, скриптів та агентів для програмування."
+      content="Нативний термінал для Windows з бічною панеллю воркспейсів і сесій та повним API керування — для PowerShell, Command Prompt, Git Bash, WSL, скриптів та агентів для програмування."
     />
     <meta property="og:image" content="../assets/screenshot-control-api.webp" />
     <meta property="og:site_name" content="agterm-win" />
@@ -32,7 +32,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "agterm-win",
-        "description": "Нативний термінал для Windows з бічною панеллю робочих просторів і сесій та повним API керування через agtermctl.",
+        "description": "Нативний термінал для Windows з бічною панеллю воркспейсів і сесій та повним API керування через agtermctl.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows 10 1809+",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -75,7 +75,7 @@
           <a href="https://github.com/melonamin">melonamin</a> — порт для Linux на тому самому agtermCore.
         </p>
         <p class="lede">
-          Тримайте сесії PowerShell, Command Prompt, Git Bash і WSL в одній бічній панелі, згруповані в робочі простори й
+          Тримайте сесії PowerShell, Command Prompt, Git Bash і WSL в одній бічній панелі, згруповані у воркспейси й
           названі за тим, що вони роблять, і керуйте кожною зі скриптів та агентів для програмування через <code>agtermctl</code>.
         </p>
         <div class="cta">
@@ -87,7 +87,7 @@
         <div class="shot">
           <video autoplay muted loop playsinline preload="metadata" width="1920" height="1080"
             poster="../assets/agterm-win-screencast-poster.webp"
-            aria-label="agterm-win: робочий простір із розділеними панелями, статусом агентів у бічній панелі, рецензією плану, HUD, живими темами й сесією WSL">
+            aria-label="agterm-win: воркспейс із розділеними панелями, статусом агентів у бічній панелі, рецензією плану, HUD, живими темами й сесією WSL">
             <source src="../assets/agterm-win-screencast.mp4" type="video/mp4" />
             <source src="../assets/agterm-win-screencast.webm" type="video/webm" />
             <track kind="captions" src="../assets/captions/agterm-win-screencast.uk.vtt" srclang="uk" label="Українська" default />
@@ -144,14 +144,14 @@
       <section id="features">
         <div class="wrap">
           <h2>Невелика структура — і команда для кожної її частини</h2>
-          <p class="sub">Робочі простори й сесії — це вся модель. Усе, що в них є, API керування також може створити, перемістити й прочитати, тож екран з оболонками, серверами й агентами для програмування легко охопити поглядом.</p>
+          <p class="sub">Воркспейси й сесії — це вся модель. Усе, що в них є, API керування також може створити, перемістити й прочитати, тож екран з оболонками, серверами й агентами для програмування легко охопити поглядом.</p>
           <div class="strip">
             <h3>Бічна панель</h3>
-            <div role="group" aria-label="Бічна панель"><button type="button" aria-pressed="true">Робочі простори</button><button type="button" aria-pressed="false">Статус агентів</button><button type="button" aria-pressed="false">Інформація й прогрес</button><button type="button" aria-pressed="false">Меню сесії</button></div>
+            <div role="group" aria-label="Бічна панель"><button type="button" aria-pressed="true">Воркспейси</button><button type="button" aria-pressed="false">Статус агентів</button><button type="button" aria-pressed="false">Інформація й прогрес</button><button type="button" aria-pressed="false">Меню сесії</button></div>
             <div aria-live="polite">
               <figure>
-                <a class="stage" href="../assets/crops/sidebar.webp"><img class="crop" src="../assets/crops/sidebar.webp" width="221" height="287" loading="lazy" alt="Робочі простори api і web з їхніми сесіями, супутниками й кольоровими мітками" /></a>
-                <figcaption><p>Сесії розташовані під іменованими робочими просторами, а супутники — під сесією, до якої належать. Перетягуйте їх між робочими просторами, позначайте кольором ті, що пов'язані, зосереджуйте бічну панель на тому, над чим працюєте зараз.</p><p class="where">Session ▸ New Workspace · View ▸ Focus</p></figcaption>
+                <a class="stage" href="../assets/crops/sidebar.webp"><img class="crop" src="../assets/crops/sidebar.webp" width="221" height="287" loading="lazy" alt="Воркспейси api і web з їхніми сесіями, компаньйонами й кольоровими мітками" /></a>
+                <figcaption><p>Сесії розташовані під іменованими воркспейсами, а компаньйони — під сесією, до якої належать. Перетягуйте їх між воркспейсами, позначайте кольором ті, що пов'язані, зосереджуйте бічну панель на тому, над чим працюєте зараз.</p><p class="where">Session ▸ New Workspace · View ▸ Focus</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="../assets/crops/sidebar-status.webp"><img class="crop" src="../assets/crops/sidebar-status.webp" width="221" height="213" loading="lazy" alt="Сесії зі статусами active, blocked і completed" /></a>
@@ -163,7 +163,7 @@
               </figure>
               <figure hidden>
                 <a class="stage" href="../assets/crops/menu-session.webp"><img class="crop" src="../assets/crops/menu-session.webp" width="283" height="539" loading="lazy" alt="Меню сесії в бічній панелі" /></a>
-                <figcaption><p>Усе про одну сесію в одному меню: перейменувати, позначити прапорцем, розфарбувати, додати супутника, дублювати чи перемістити.</p><p class="where">Клацніть сесію правою кнопкою в бічній панелі</p></figcaption>
+                <figcaption><p>Усе про одну сесію в одному меню: перейменувати, позначити прапорцем, розфарбувати, додати компаньйона, дублювати чи перемістити.</p><p class="where">Клацніть сесію правою кнопкою в бічній панелі</p></figcaption>
               </figure>
             </div>
           </div>
@@ -177,7 +177,7 @@
               </figure>
               <figure hidden>
                 <a class="stage" href="../assets/crops/session-palette.webp"><img class="crop" src="../assets/crops/session-palette.webp" width="639" height="261" loading="lazy" alt="Палітра сесій" /></a>
-                <figcaption><p>Переходьте до будь-якої сесії за назвою, разом із супутниками, з її робочим простором поруч.</p><p class="where">Navigate ▸ Go to Session… (Ctrl+P)</p></figcaption>
+                <figcaption><p>Переходьте до будь-якої сесії за назвою, разом із компаньйонами, з її воркспейсом поруч.</p><p class="where">Navigate ▸ Go to Session… (Ctrl+P)</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="../assets/crops/command-palette.webp"><img class="crop" src="../assets/crops/command-palette.webp" width="639" height="351" loading="lazy" alt="Палітра команд із командами та їхніми скороченнями" /></a>
@@ -223,7 +223,7 @@
                 <figcaption><p>Коли живі сесії ввімкнено, локальні оболонки продовжують працювати після закриття agterm-win — навіть агент посеред ходу — і повертаються зі своїм екраном. Закрили одну випадково — Session ▸ Reopen Last Closed Item поверне ту саму оболонку.</p><p class="where">Settings ▸ General ▸ Restore sessions</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="../assets/cookbook/new-session-in-workspace-3.webp"><img src="../assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="Вікно agterm-server в Ubuntu з його робочими просторами й сесіями" /></a>
+                <a class="stage" href="../assets/cookbook/new-session-in-workspace-3.webp"><img src="../assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="Вікно agterm-server в Ubuntu з його воркспейсами й сесіями" /></a>
                 <figcaption><p>agterm-server, той самий сервер, який agterm використовує для хостів Linux, працює всередині дистрибутива. Його сесії продовжують працювати після закриття agterm-win, в окремому вікні.</p><p class="where">Session ▸ New Session ▸ Start agterm-server in</p></figcaption>
               </figure>
               <figure hidden>
@@ -238,10 +238,10 @@
       <section id="surfaces">
         <div class="wrap">
           <h2>Одна сесія, багато поверхонь</h2>
-          <p class="sub">Сесія — це ніколи не просто одна оболонка. Розділіть її, закріпіть під нею супутників, накрийте її терміналом або запустіть програму поверх. Кожна додаткова поверхня живе, навіть коли прихована.</p>
+          <p class="sub">Сесія — це ніколи не просто одна оболонка. Розділіть її, закріпіть під нею компаньйонів, накрийте її терміналом або запустіть програму поверх. Кожна додаткова поверхня живе, навіть коли прихована.</p>
           <div class="strip">
             <h3>У сесії</h3>
-            <div role="group" aria-label="У сесії"><button type="button" aria-pressed="true">Розділені панелі</button><button type="button" aria-pressed="false">Чернетка</button><button type="button" aria-pressed="false">Швидкий термінал</button><button type="button" aria-pressed="false">Супутники</button></div>
+            <div role="group" aria-label="У сесії"><button type="button" aria-pressed="true">Розділені панелі</button><button type="button" aria-pressed="false">Чернетка</button><button type="button" aria-pressed="false">Швидкий термінал</button><button type="button" aria-pressed="false">Компаньйони</button></div>
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="../assets/gallery/split-horizontal.webp"><img src="../assets/gallery/split-horizontal.webp" width="1813" height="1020" loading="lazy" alt="Сесія, розділена згори й знизу" /></a>
@@ -256,8 +256,8 @@
                 <figcaption><p>Одна допоміжна оболонка на весь застосунок на панелі поверх вікна, що відкривається в теці активної сесії.</p><p class="where">View ▸ Quick Terminal (Ctrl+`)</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="../assets/gallery/companions.webp"><img src="../assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Супутники під сесією, до якої належать" /></a>
-                <figcaption><p>Закріпіть під сесією перегляд логу, вотчер, другу оболонку чи сторінку. Супутники переміщуються, згортаються й закриваються разом із нею.</p><p class="where">Session ▸ New Companion · agtermctl session new --parent</p></figcaption>
+                <a class="stage" href="../assets/gallery/companions.webp"><img src="../assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Компаньйони під сесією, до якої належать" /></a>
+                <figcaption><p>Закріпіть під сесією перегляд логу, вотчер, другу оболонку чи сторінку. Компаньйони переміщуються, згортаються й закриваються разом із нею.</p><p class="where">Session ▸ New Companion · agtermctl session new --parent</p></figcaption>
               </figure>
             </div>
           </div>
@@ -279,7 +279,7 @@
               </figure>
               <figure hidden>
                 <a class="stage" href="../assets/gallery/window-palette.webp"><img src="../assets/gallery/window-palette.webp" width="1813" height="1020" loading="lazy" alt="Рядок для кожного відкритого вікна в палітрі команд" /></a>
-                <figcaption><p>Вікно — це іменований набір робочих просторів і сесій: «робота» на одному екрані, «особисте» на іншому. Меню Window і палітри показують усі відкриті вікна.</p><p class="where">Window ▸ New Window · Command Palette, потім введіть Window:</p></figcaption>
+                <figcaption><p>Вікно — це іменований набір воркспейсів і сесій: «робота» на одному екрані, «особисте» на іншому. Меню Window і палітри показують усі відкриті вікна.</p><p class="where">Window ▸ New Window · Command Palette, потім введіть Window:</p></figcaption>
               </figure>
             </div>
           </div>
@@ -415,7 +415,7 @@
             <div role="group" aria-label="Ізольовані середовища"><button type="button" aria-pressed="true">Дистрибутив WSL</button><button type="button" aria-pressed="false">Контейнер Linux</button><button type="button" aria-pressed="false">Попросіть агента</button><button type="button" aria-pressed="false">Перестворення</button><button type="button" aria-pressed="false">Контейнер Windows</button></div>
             <div aria-live="polite">
               <figure>
-                <a class="stage" href="../assets/cookbook/new-session-in-workspace-3.webp"><img src="../assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="Вікно agterm-server в Ubuntu з його робочими просторами й сесіями" /></a>
+                <a class="stage" href="../assets/cookbook/new-session-in-workspace-3.webp"><img src="../assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="Вікно agterm-server в Ubuntu з його воркспейсами й сесіями" /></a>
                 <figcaption><p>Дистрибутив із власними пакетами й тулчейнами розміщує agterm-server. agterm-win встановлює сервер, якщо його немає, з перевіркою за хешем, вбудованим у застосунок, а його сесії продовжують працювати після закриття agterm-win, в окремому вікні.</p><p class="where">Session ▸ New Session ▸ Start agterm-server in</p></figcaption>
               </figure>
               <figure hidden>
@@ -558,8 +558,8 @@ putty = &#x27;lab&#x27;        # a saved PuTTY session</pre></div>
           <p class="sub">Повноекранні програми, редактори й файлові менеджери працюють так само, як у будь-якому доброму терміналі. <a href="gallery">Подивіться всі вікна, меню й сторінки налаштувань</a>.</p>
           <div class="gallery">
             <figure>
-              <img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Сесії у двох робочих просторах зі станом їхніх агентів, одна розділена на дві панелі PowerShell" />
-              <figcaption>Робочий простір із розділеною сесією</figcaption>
+              <img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Сесії у двох воркспейсах зі станом їхніх агентів, одна розділена на дві панелі PowerShell" />
+              <figcaption>Воркспейс із розділеною сесією</figcaption>
             </figure>
             <figure>
               <img src="../assets/screenshot-wsl-editor.webp" width="1920" height="1080" loading="lazy" alt="Текстовий редактор у сесії WSL" />
