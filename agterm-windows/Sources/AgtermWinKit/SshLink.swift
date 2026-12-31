@@ -217,7 +217,7 @@ public enum SshRunner: Equatable, Sendable {
         case .windows: "Windows (OpenSSH)"
         case .wsl(let name): "WSL: \(name)"
         case .docker(let name): "Docker: \(name)"
-        case .remote(let name): "Remote: \(name)"
+        case .remote(let name): L10n.t("ssh.runner.remote", ["name": name])
         }
     }
 }
@@ -256,35 +256,33 @@ public enum SshTools {
 public enum SshLinkDialogs {
     /// noClient asks what to do when Windows has no ssh.exe: install the OpenSSH Client, or run ssh elsewhere.
     public static func noClient(_ link: SshLink) -> AppDialog {
-        AppDialog(title: "ssh is not installed",
-                  message: "To open \(link.title), agterm needs ssh. Install Windows' OpenSSH Client (asks for administrator rights), "
-                      + "or run ssh in a WSL distribution, a Docker container or a remote from Settings > SSH.",
-                  buttons: [ControlAskButton(id: "install", label: "Install OpenSSH Client"),
-                            ControlAskButton(id: "settings", label: "Run It Elsewhere…"),
-                            ControlAskButton(id: "cancel", label: "Cancel")],
+        AppDialog(title: L10n.t("ssh.missing.title"),
+                  message: L10n.t("ssh.missing.message", ["link": link.title]),
+                  buttons: [ControlAskButton(id: "install", label: L10n.t("ssh.missing.install")),
+                            ControlAskButton(id: "settings", label: L10n.t("ssh.missing.elsewhere")),
+                            ControlAskButton(id: "cancel", label: L10n.t("common.cancel"))],
                   defaultID: "install", cancelID: "cancel",
-                  links: [AppDialog.Link(label: "How to Install ssh", target: SshTools.guide + "#install")])
+                  links: [AppDialog.Link(label: L10n.t("ssh.missing.guide"), target: SshTools.guide + "#install")])
     }
 
     /// noAgent offers to start Windows' SSH agent, which keeps an unlocked key so logins stop asking.
     public static func noAgent() -> AppDialog {
-        AppDialog(title: "Turn on the Windows SSH agent?",
-                  message: "The SSH agent keeps your unlocked keys, so ssh logs in without asking for a password or passphrase every time. "
-                      + "Windows ships it turned off; turning it on asks for administrator rights once.",
-                  buttons: [ControlAskButton(id: "enable", label: "Turn On"), ControlAskButton(id: "skip", label: "Not Now")],
-                  defaultID: "enable", cancelID: "skip", check: "Don't ask again",
-                  links: [AppDialog.Link(label: "Which Agent to Use", target: SshTools.guide + "#agents")])
+        AppDialog(title: L10n.t("ssh.agent.title"),
+                  message: L10n.t("ssh.agent.message"),
+                  buttons: [ControlAskButton(id: "enable", label: L10n.t("ssh.agent.turnOn")), ControlAskButton(id: "skip", label: L10n.t("ssh.notNow"))],
+                  defaultID: "enable", cancelID: "skip", check: L10n.t("common.dontAskAgain"),
+                  links: [AppDialog.Link(label: L10n.t("ssh.agent.guide"), target: SshTools.guide + "#agents")])
     }
 
     /// noKeys offers to put a key in the agent: the one in `.ssh` at the next login, or a new one when there is none.
     public static func noKeys(hasKey: Bool) -> AppDialog {
         let buttons = hasKey
-            ? [ControlAskButton(id: "add", label: "Add My Key"), ControlAskButton(id: "skip", label: "Not Now")]
-            : [ControlAskButton(id: "create", label: "Create a Key"), ControlAskButton(id: "skip", label: "Not Now")]
+            ? [ControlAskButton(id: "add", label: L10n.t("ssh.key.add")), ControlAskButton(id: "skip", label: L10n.t("ssh.notNow"))]
+            : [ControlAskButton(id: "create", label: L10n.t("ssh.key.create")), ControlAskButton(id: "skip", label: L10n.t("ssh.notNow"))]
         let message = hasKey
-            ? "The SSH agent holds no keys. Add your key, and the passphrase you type at this login is kept for the next ones."
-            : "You have no SSH key yet. agterm can create one in a new session and show the line to add to the host's authorized_keys."
-        return AppDialog(title: hasKey ? "Add your key to the SSH agent?" : "Create an SSH key?", message: message,
-                         buttons: buttons, defaultID: hasKey ? "add" : "create", cancelID: "skip", check: "Don't ask again")
+            ? L10n.t("ssh.key.addMessage")
+            : L10n.t("ssh.key.createMessage")
+        return AppDialog(title: hasKey ? L10n.t("ssh.key.addTitle") : L10n.t("ssh.key.createTitle"), message: message,
+                         buttons: buttons, defaultID: hasKey ? "add" : "create", cancelID: "skip", check: L10n.t("common.dontAskAgain"))
     }
 }

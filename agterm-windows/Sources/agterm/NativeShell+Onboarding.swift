@@ -24,7 +24,7 @@ extension NativeShell {
     private func footnote(_ step: OnboardingStep) -> String? {
         let steps = Self.onboardingSteps
         guard steps.count > 1, let index = steps.firstIndex(of: step) else { return nil }
-        return "Step \(index + 1) of \(steps.count)"
+        return L10n.t("onboarding.step", ["step": "\(index + 1)", "count": "\(steps.count)"])
     }
 
     /// onboardingSteps are the steps left when this launch first continued the onboarding.
@@ -46,26 +46,25 @@ extension NativeShell {
         let offerTerminal = terminal != .agterm && terminal.canChoose
         let offerLinks = links == .off
         var buttons: [ControlAskButton] = []
-        if offerTerminal && offerLinks { buttons.append(ControlAskButton(id: "both", label: "Use agterm for both")) }
-        if offerTerminal { buttons.append(ControlAskButton(id: "terminal", label: offerLinks ? "Default terminal only" : "Use as default terminal")) }
-        if offerLinks { buttons.append(ControlAskButton(id: "links", label: offerTerminal ? "ssh:// links only" : "Open ssh:// links")) }
+        if offerTerminal && offerLinks { buttons.append(ControlAskButton(id: "both", label: L10n.t("onboarding.system.both"))) }
+        if offerTerminal { buttons.append(ControlAskButton(id: "terminal", label: offerLinks ? L10n.t("onboarding.system.terminalOnly") : L10n.t("onboarding.system.terminal"))) }
+        if offerLinks { buttons.append(ControlAskButton(id: "links", label: offerTerminal ? L10n.t("onboarding.system.linksOnly") : L10n.t("onboarding.system.links"))) }
         // nothing left to offer (both on, or neither possible here): the step is done without a screen
         guard !buttons.isEmpty else {
             settle(.system)
             continueOnboarding()
             return
         }
-        buttons.append(ControlAskButton(id: "skip", label: "Not now"))
-        var notes = ["You can change them later in Settings → SSH (ssh:// links) and Settings → System (default terminal)."]
-        if offerLinks { notes.insert("Windows may ask once which app opens ssh:// links; pick agterm there.", at: 0) }
-        if offerTerminal { notes.insert("Programs started as administrator keep their own console window.", at: 0) }
-        var dialog = AppDialog(title: "agterm and Windows",
+        buttons.append(ControlAskButton(id: "skip", label: L10n.t("onboarding.system.notNow")))
+        var notes = [L10n.t("onboarding.system.later")]
+        if offerLinks { notes.insert(L10n.t("onboarding.system.linksNote"), at: 0) }
+        if offerTerminal { notes.insert(L10n.t("onboarding.system.adminNote"), at: 0) }
+        var dialog = AppDialog(title: L10n.t("onboarding.system.title"),
             message: """
-            agterm can open console programs started outside a terminal (a .bat file, cmd from Run) as sessions, \
-            and open ssh:// links in a new session running ssh.
+            \(L10n.t("onboarding.system.message"))
 
-            Default terminal: \(SettingsWindow.defaultTerminalText(terminal))
-            ssh:// links: \(SettingsWindow.sshLinkStateText(links))
+            \(L10n.t("onboarding.system.terminalState", ["state": SettingsWindow.defaultTerminalText(terminal)]))
+            \(L10n.t("onboarding.system.linksState", ["state": SettingsWindow.sshLinkStateText(links)]))
 
             \(notes.joined(separator: "\n"))
             """, buttons: buttons, defaultID: nil, cancelID: "skip")
@@ -94,19 +93,18 @@ extension NativeShell {
     private func showWelcome() {
         // the look step opens a new profile's onboarding now, so the agents step keeps its own title
         let firstRun = NativeApp.settings.onboarding.map { $0.isNew && !$0.isSettled(.look) } == true
-        var dialog = AppDialog(title: firstRun ? FirstRunWelcome.title : "Agent hooks and skill",
+        var dialog = AppDialog(title: firstRun ? L10n.t("onboarding.agents.firstTitle") : L10n.t("onboarding.agents.title"),
             message: """
-            Status hooks update agent settings and shell profiles so the sidebar can show agent activity. \
-            Codex runs new hooks only once you approve them: type /hooks in Codex.
+            \(L10n.t("onboarding.agents.hooksText"))
 
-            The skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.
+            \(L10n.t("onboarding.agents.skillText"))
 
-            You can install either later in Settings → Agent Status.
+            \(L10n.t("onboarding.agents.later"))
             """, buttons: [
-                ControlAskButton(id: "both", label: "Install both"),
-                ControlAskButton(id: "hooks", label: "Hooks only"),
-                ControlAskButton(id: "skill", label: "Skill only"),
-                ControlAskButton(id: "skip", label: "Skip"),
+                ControlAskButton(id: "both", label: L10n.t("onboarding.agents.both")),
+                ControlAskButton(id: "hooks", label: L10n.t("onboarding.agents.hooks")),
+                ControlAskButton(id: "skill", label: L10n.t("onboarding.agents.skill")),
+                ControlAskButton(id: "skip", label: L10n.t("onboarding.skip")),
             ], defaultID: "both", cancelID: "skip")
         dialog.footnote = footnote(.agents)
         present(dialog) { [weak self] answer in
@@ -158,9 +156,9 @@ extension NativeShell {
     private func presentLook(kept: OnboardingLook, look start: OnboardingLook, themeRow startRow: String?, focus: String?) {
         let themes = TerminalAppearance.themes.catalog.names
         var look = start
-        var dialog = AppDialog(title: "Make it look right",
-                               message: "The window behind shows each change.\nFonts, cursor and colors are in Settings → Appearance.",
-                               buttons: [ControlAskButton(id: "skip", label: "Skip"), ControlAskButton(id: "next", label: "Next")],
+        var dialog = AppDialog(title: L10n.t("onboarding.look.title"),
+                               message: L10n.t("onboarding.look.message"),
+                               buttons: [ControlAskButton(id: "skip", label: L10n.t("onboarding.skip")), ControlAskButton(id: "next", label: L10n.t("onboarding.next"))],
                                defaultID: "next", cancelID: "skip")
         dialog.rows = look.rows(themes: themes)
         dialog.placement = .aside
@@ -232,14 +230,12 @@ extension NativeShell {
         let hosts = found.sshHosts + extraHosts.filter { !found.sshHosts.contains($0) }
         let places = OnboardingPlaces.places(distributions: found.distributions, running: found.running, serverVersions: found.serverVersions,
                                              docker: found.docker, sshHosts: hosts, conf: conf)
-        var dialog = AppDialog(title: "Where do you work?", message: """
-            agterm runs sessions on this PC and in the places you tick here, and installs agterm-server where a ticked place \
-            lacks it. With agterm-server, sessions keep running when you close agterm, and you can come back to them from \
-            another PC.
+        var dialog = AppDialog(title: L10n.t("onboarding.places.title"), message: """
+            \(L10n.t("onboarding.places.message"))
 
-            Change this later in Session → Remote.
-            """, buttons: [ControlAskButton(id: "add", label: "Add another ssh server…"), ControlAskButton(id: "skip", label: "Skip"),
-                           ControlAskButton(id: "setup", label: "Set up and continue")], defaultID: "setup", cancelID: "skip")
+            \(L10n.t("onboarding.places.later"))
+            """, buttons: [ControlAskButton(id: "add", label: L10n.t("onboarding.places.add")), ControlAskButton(id: "skip", label: L10n.t("onboarding.skip")),
+                           ControlAskButton(id: "setup", label: L10n.t("onboarding.places.setUp"))], defaultID: "setup", cancelID: "skip")
         func rows(_ places: [OnboardingPlaces.Place], values: [String: Int]) -> [AppDialog.Row] {
             places.map { place in
                 AppDialog.Row(id: place.id, kind: .check, label: place.label, detail: place.detail,
@@ -282,7 +278,7 @@ extension NativeShell {
 
     /// askForSshHost asks for one more ssh destination, as `user@host` or a config name; nil when cancelled or blank.
     private func askForSshHost(_ then: @escaping (String?) -> Void) {
-        present(.prompt(caption: "Add an ssh server", label: "ssh destination (user@host or a name from your ssh config)", initial: "")) { answer in
+        present(.prompt(caption: L10n.t("onboarding.places.addCaption"), label: L10n.t("onboarding.places.addLabel"), initial: "")) { answer in
             let host = answer.buttonID == "ok" ? answer.text?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
             then(host.flatMap { $0.isEmpty || $0.contains(where: \.isWhitespace) ? nil : $0 })
         }
@@ -305,7 +301,7 @@ extension NativeShell {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { [weak self] in
                     for shell in NativeApp.shells { shell.rebuild() }
-                    self?.present(.notice("agterm-server setup\n\n" + lines.joined(separator: "\n")))
+                    self?.present(.notice(L10n.t("onboarding.places.result") + "\n\n" + lines.joined(separator: "\n")))
                 }
             }
         }

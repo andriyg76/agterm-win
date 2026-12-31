@@ -2,6 +2,7 @@
 #include "NativeChrome.h"
 #include "NativeDraw.h"
 #include "NativeShim.h"
+#include "NativeStrings.h"
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -432,7 +433,7 @@ public:
         SIZE label{};
         if (barFont) {
             HDC dc = GetDC(window);
-            label = barExtent(dc, barFont, L"Wrap: off");
+            label = barExtent(dc, barFont, nt::text("shim.wrapOff", L"Wrap: off"));
             ReleaseDC(window, dc);
         }
         int buttonHeight = css(22), buttonTop = (height - 1 - buttonHeight) / 2;
@@ -495,7 +496,7 @@ public:
         }
     }
 
-    const wchar_t *followCaption() const { return following ? L"Follow: on" : L"Follow: paused - Resume"; }
+    const wchar_t *followCaption() const { return following ? nt::text("shim.followOn", L"Follow: on") : nt::text("shim.followPaused", L"Follow: paused - Resume"); }
 
     int buttonAt(int x, int y) const {
         for (int button = kWrap; button <= kHeadings; button++) {
@@ -548,7 +549,7 @@ public:
                 labels[count++] = {font, color, text, rect, format | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX};
             }
         };
-        if (!markdown) add(barFont, foreground, wrapped ? L"Wrap: on" : L"Wrap: off", buttons[kWrap], DT_CENTER);
+        if (!markdown) add(barFont, foreground, wrapped ? nt::text("shim.wrapOn", L"Wrap: on") : nt::text("shim.wrapOff", L"Wrap: off"), buttons[kWrap], DT_CENTER);
         if (expandCaption[0]) add(barFont, foreground, expandCaption, buttons[kExpand], DT_CENTER);
         if (enabled(kHeadings)) {
             const RECT &button = buttons[kHeadings];

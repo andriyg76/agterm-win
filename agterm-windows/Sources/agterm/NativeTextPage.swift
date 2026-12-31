@@ -372,7 +372,7 @@ final class NativeTextPage: OverlayPage {
     /// bar draws the Wrap button's state and the search counter as text.js does.
     func bar(wrapped: Bool, query: String, matches: Int, current: Int) {
         guard let handle else { return }
-        let counter = query.isEmpty ? "" : matches == 0 ? "no matches" : "\(current) of \(matches)"
+        let counter = query.isEmpty ? "" : matches == 0 ? L10n.t("textPage.noMatches") : L10n.t("textPage.match", ["current": "\(current)", "count": "\(matches)"])
         let units = Array(counter.utf16) + [0]
         units.withUnsafeBufferPointer {
             nt_text_bar(handle, wrapped ? 1 : 0, $0.baseAddress, matches > 0 ? 1 : 0, query.isEmpty ? 0 : 1)
@@ -476,8 +476,8 @@ final class NativeTextPage: OverlayPage {
     func logBar(following: Bool, report: TextLogReport?) {
         guard let handle else { return }
         var notes: [String] = []
-        if report?.clipped == true { notes.append("first line clipped") }
-        if report?.waiting == true { notes.append("waiting for file") }
+        if report?.clipped == true { notes.append(L10n.t("textPage.clipped")) }
+        if report?.waiting == true { notes.append(L10n.t("textPage.waiting")) }
         if report?.unreadable == true { notes.append("unreadable data") }
         let units = Array(notes.joined(separator: " · ").utf16) + [0]
         units.withUnsafeBufferPointer { nt_text_log_bar(handle, following ? 1 : 0, $0.baseAddress, amber) }

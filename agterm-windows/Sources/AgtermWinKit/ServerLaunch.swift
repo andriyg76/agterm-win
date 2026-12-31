@@ -12,9 +12,9 @@ public enum ServerLaunch: String, Codable, Equatable, Sendable {
 
         public var title: String {
             switch self {
-            case .atLaunch: "Yes, start it at launch"
-            case .notNow: "No"
-            case .neverAsk: "No, and don't ask again"
+            case .atLaunch: L10n.t("serverLaunch.yes")
+            case .notNow: L10n.t("serverLaunch.no")
+            case .neverAsk: L10n.t("serverLaunch.never")
             }
         }
     }
@@ -56,7 +56,7 @@ public enum ServerLaunch: String, Codable, Equatable, Sendable {
     }
 
     public static func question(server: String) -> (title: String, text: String) {
-        ("Start agterm-server in \(server) whenever agterm opens?",
-         "It starts now either way. You can change this later in Settings ▸ General.")
+        (L10n.t("serverLaunch.title", ["server": server]),
+         L10n.t("serverLaunch.text"))
     }
 }

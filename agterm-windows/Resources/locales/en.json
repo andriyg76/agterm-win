@@ -3,14 +3,23 @@
     "ok": "OK",
     "cancel": "Cancel",
     "save": "Save",
-    "close": "Close"
+    "close": "Close",
+    "dontAskAgain": "Don't ask again"
   },
   "shim": {
     "ok": "OK",
     "cancel": "Cancel",
     "yes": "Yes",
     "no": "No",
-    "find": "Find"
+    "find": "Find",
+    "allFiles": "All files",
+    "htmlOverlay": "HTML overlay",
+    "programOverlay": "Program overlay",
+    "hud": "HUD",
+    "followOn": "Follow: on",
+    "followPaused": "Follow: paused - Resume",
+    "wrapOn": "Wrap: on",
+    "wrapOff": "Wrap: off"
   },
   "about": {
     "title": "agterm for Windows",
@@ -90,7 +99,8 @@
       "cancel": "Cancel the review (Esc)",
       "open": "Show the questions still open (Ctrl+Enter)",
       "submit": "Submit the review (Ctrl+Enter)"
-    }
+    },
+    "thisPC": "this PC"
   },
   "onboarding": {
     "look": {
@@ -111,7 +121,9 @@
       "darkTheme": "Dark theme",
       "textSize": "Text size",
       "sidebar": "Sidebar",
-      "dialogs": "Dialogs"
+      "dialogs": "Dialogs",
+      "title": "Make it look right",
+      "message": "The window behind shows each change.\nFonts, cursor and colors are in Settings → Appearance."
     },
     "places": {
       "wslRunning": "WSL, running",
@@ -127,7 +139,43 @@
       "installed": "{{place}}: agterm-server is installed",
       "hooksIncomplete": "{{place}}: agterm-server is installed; its agent hooks are incomplete (run agterm-server install-hooks there)",
       "restartDistribution": "{{place}}: agterm-server is installed; restart the distribution (wsl --terminate {{place}}) to start it",
-      "startsAtLogin": "{{place}}: agterm-server is installed; it starts when you next log in there"
+      "startsAtLogin": "{{place}}: agterm-server is installed; it starts when you next log in there",
+      "title": "Where do you work?",
+      "message": "agterm runs sessions on this PC and in the places you tick here, and installs agterm-server where a ticked place lacks it. With agterm-server, sessions keep running when you close agterm, and you can come back to them from another PC.",
+      "later": "Change this later in Session → Remote.",
+      "add": "Add another ssh server…",
+      "setUp": "Set up and continue",
+      "addCaption": "Add an ssh server",
+      "addLabel": "ssh destination (user@host or a name from your ssh config)",
+      "result": "agterm-server setup"
+    },
+    "step": "Step {{step}} of {{count}}",
+    "skip": "Skip",
+    "next": "Next",
+    "system": {
+      "both": "Use agterm for both",
+      "terminalOnly": "Default terminal only",
+      "terminal": "Use as default terminal",
+      "linksOnly": "ssh:// links only",
+      "links": "Open ssh:// links",
+      "notNow": "Not now",
+      "later": "You can change them later in Settings → SSH (ssh:// links) and Settings → System (default terminal).",
+      "linksNote": "Windows may ask once which app opens ssh:// links; pick agterm there.",
+      "adminNote": "Programs started as administrator keep their own console window.",
+      "title": "agterm and Windows",
+      "message": "agterm can open console programs started outside a terminal (a .bat file, cmd from Run) as sessions, and open ssh:// links in a new session running ssh.",
+      "terminalState": "Default terminal: {{state}}",
+      "linksState": "ssh:// links: {{state}}"
+    },
+    "agents": {
+      "firstTitle": "Welcome to agterm",
+      "title": "Agent hooks and skill",
+      "hooksText": "Status hooks update agent settings and shell profiles so the sidebar can show agent activity. Codex runs new hooks only once you approve them: type /hooks in Codex.",
+      "skillText": "The skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.",
+      "later": "You can install either later in Settings → Agent Status.",
+      "both": "Install both",
+      "hooks": "Hooks only",
+      "skill": "Skill only"
     }
   },
   "handOver": {
@@ -534,5 +582,176 @@
     "restartAgents": "A skills folder was created for the first time; restart any running agent so it picks up the skill.",
     "notInstalledTitle": "Skill Not Installed",
     "installedTitle": "Agent Skill Installed"
+  },
+  "updates": {
+    "channel": {
+      "store": "Installed from Microsoft Store",
+      "winget": "Installed with winget",
+      "choco": "Installed with Chocolatey",
+      "scoop": "Installed with Scoop",
+      "github": "Installed with the GitHub installer",
+      "zip": "Portable zip"
+    },
+    "release": "Release",
+    "install": "Install Update",
+    "copyCommand": "Copy Command",
+    "openPage": "Open Release Page",
+    "later": "Remind Me Later",
+    "skip": "Skip This Version",
+    "available": "agterm-win {{version}} is available",
+    "updateTo": "Update to {{version}}…",
+    "youHave": "You have agterm-win {{version}}.",
+    "fromShell": "Update it from a shell with:",
+    "upToDate": "You're up to date!",
+    "newest": "agterm-win {{version}} is currently the newest version available.",
+    "checkAutomatically": "Check Automatically",
+    "dontCheck": "Don't Check",
+    "permissionTitle": "Check for updates automatically?",
+    "permissionText": "Should agterm-win automatically check for updates? You can always check for updates manually from the Help menu.",
+    "caption": "Software Update",
+    "downloading": "Downloading agterm-win {{version}}…"
+  },
+  "liveReset": {
+    "notLive": "Reset Live Sessions needs Live sessions mode for this launch and the next.",
+    "listingFailed": "The live session list could not be read. Nothing was reset.",
+    "inventoryIncomplete": "The saved sessions could not be verified. Nothing was reset.",
+    "nothingToReset": "No live sessions could be selected for reset.",
+    "dialog": {
+      "title": "Reset Live Sessions?",
+      "willReset_one": "{{count}} live session will be reset.",
+      "willReset_other": "{{count}} live sessions will be reset.",
+      "allOutdated_one": "It predates the last Live sessions update and will be recreated on the current one.",
+      "allOutdated_other": "They all predate the last Live sessions update and will be recreated on the current one.",
+      "someOutdated_one": "{{count}} of them predates the last Live sessions update and will be recreated on the current one.",
+      "someOutdated_other": "{{count}} of them predate the last Live sessions update and will be recreated on the current one.",
+      "relaunch": "agterm quits and reopens itself right away with your sessions and layout. Commands that were running in those sessions are started again where possible; other work running in them stops, and agent conversations may need to be resumed by hand."
+    },
+    "caption": "Reset Live Sessions"
+  },
+  "serverLaunch": {
+    "title": "Start agterm-server in {{server}} whenever agterm opens?",
+    "text": "It starts now either way. You can change this later in Settings ▸ General.",
+    "yes": "Yes, start it at launch",
+    "no": "No",
+    "never": "No, and don't ask again"
+  },
+  "ssh": {
+    "runner": {
+      "remote": "Remote: {{name}}"
+    },
+    "missing": {
+      "title": "ssh is not installed",
+      "message": "To open {{link}}, agterm needs ssh. Install Windows' OpenSSH Client (asks for administrator rights), or run ssh in a WSL distribution, a Docker container or a remote from Settings > SSH.",
+      "install": "Install OpenSSH Client",
+      "elsewhere": "Run It Elsewhere…",
+      "guide": "How to Install ssh"
+    },
+    "notNow": "Not Now",
+    "agent": {
+      "title": "Turn on the Windows SSH agent?",
+      "message": "The SSH agent keeps your unlocked keys, so ssh logs in without asking for a password or passphrase every time. Windows ships it turned off; turning it on asks for administrator rights once.",
+      "turnOn": "Turn On",
+      "guide": "Which Agent to Use"
+    },
+    "key": {
+      "add": "Add My Key",
+      "create": "Create a Key",
+      "addMessage": "The SSH agent holds no keys. Add your key, and the passphrase you type at this login is kept for the next ones.",
+      "createMessage": "You have no SSH key yet. agterm can create one in a new session and show the line to add to the host's authorized_keys.",
+      "addTitle": "Add your key to the SSH agent?",
+      "createTitle": "Create an SSH key?"
+    }
+  },
+  "askpass": {
+    "heldKey": "{{host}}'s host key was not trusted",
+    "heldLogin": "Login to {{host}} cancelled",
+    "passphrase": {
+      "title": "{{host}} asks for a key passphrase",
+      "note": "Kept in memory, encrypted, for this window only, until it closes; never saved. Loading the key into ssh-agent (ssh-add) avoids this question.",
+      "wrong": "That passphrase did not work. Type it again."
+    },
+    "password": {
+      "title": "{{host}} asks for a password",
+      "note": "Kept in memory, encrypted, for this window only, until it closes; never saved. A key in ssh-agent avoids this question.",
+      "wrong": "That password did not work. Type it again."
+    },
+    "other": {
+      "title": "{{host}} asks",
+      "note": "This answer is not kept.",
+      "wrong": "That answer did not work. Type it again."
+    },
+    "connect": "Connect",
+    "hostKey": {
+      "note": "Compare the fingerprint with the host's own (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub there). Trust adds it to your known_hosts; it is never trusted on its own.",
+      "title": "ssh has not seen {{host}} before",
+      "trust": "Trust and Connect",
+      "dont": "Don't Connect"
+    },
+    "waiting_one": "{{count}} connection waits for it",
+    "waiting_other": "{{count}} connections wait for it"
+  },
+  "server": {
+    "install": {
+      "title": "Install agterm-server on {{place}}?",
+      "message": "{{place}}: {{found}}. Install agterm-server {{version}}, the version this agterm-win ships?",
+      "install": "Install"
+    },
+    "installing": "installing agterm-server {{version}}…",
+    "linux": {
+      "title": "agterm-linux is not running on {{place}}",
+      "message": "agterm-linux is installed on {{place}} but not running. Start agterm-server, or wait for the terminal?",
+      "start": "Start agterm-server",
+      "wait": "Wait",
+      "waiting": "{{place}}: waiting for agterm-linux… {{seconds}} s",
+      "notRunning": "{{place}}: agterm-linux is installed but not running"
+    },
+    "updating": "agterm-server {{installed}} is installed; updating to {{expected}}",
+    "version": {
+      "older": "The installed server is older.",
+      "newer": "The installed server is newer.",
+      "builds": "They are different builds ({{installed}} and {{expected}}).",
+      "noSuffix": "no suffix",
+      "title": "Update agterm-server on {{place}}?",
+      "message": "{{place}} has agterm-server {{installed}} installed; this agterm-win ships {{expected}}.",
+      "fromNowOn": "From now on, when a remote's agterm-server version differs:",
+      "update": "Update",
+      "keep": "Keep installed",
+      "policy": {
+        "ask": "Keep asking",
+        "replace": "Always replace",
+        "older": "Update older"
+      }
+    },
+    "healing": "{{place}}: WSLg hides the systemd user bus; restoring it…",
+    "waitingForManager": "{{place}}: waiting for the systemd user manager… {{seconds}} s",
+    "retrying": "agterm-server did not install; retrying ({{attempt}}/{{attempts}})…",
+    "noAnswer": "agterm-server did not answer ({{detail}})",
+    "notInstalled": "agterm-server is not installed",
+    "checking": "Checking {{place}}…",
+    "starting": "{{place}}: starting agterm-server…",
+    "differs": "{{place}}: agterm-server {{installed}} is installed; this build ships {{expected}}",
+    "installed": "{{place}}: agterm-server installed.",
+    "installedHooks": "{{place}}: agterm-server installed; agent hooks are incomplete (run agterm-server install-hooks in WSL).",
+    "installedBus": "{{place}}: agterm-server installed, but WSLg hides the systemd user bus; restart the distribution to start it."
+  },
+  "clipboard": {
+    "title": "Allow a program to set the clipboard?",
+    "message": "A program running in the terminal is trying to replace your clipboard contents.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "dontAsk": "Don't ask again this session"
+  },
+  "paste": {
+    "copyingTo": "copying to {{host}}"
+  },
+  "textPage": {
+    "noMatches": "no matches",
+    "match": "{{current}} of {{count}}",
+    "clipped": "first line clipped",
+    "waiting": "waiting for file",
+    "columnsOn": "Columns: on",
+    "columnsOff": "Columns: off",
+    "expandOn": "Expand: on",
+    "expandOff": "Expand: off"
   }
 }

@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeStrings.h"
 #include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -51,7 +52,7 @@ void cover(HWND window, HDC dc, const RECT &card, uint32_t dpi, const nt_dashboa
     draw::label(dc, draw::glyphs(window, 24), foreground, glyph, row, line | DT_VCENTER);
     row.top = row.bottom + gap;
     row.bottom = row.top + kind;
-    draw::label(dc, fonts.kind, foreground, entry.cover == 1 ? L"HTML overlay" : L"Program overlay", row, line | DT_VCENTER);
+    draw::label(dc, fonts.kind, foreground, entry.cover == 1 ? nt::text("shim.htmlOverlay", L"HTML overlay") : nt::text("shim.programOverlay", L"Program overlay"), row, line | DT_VCENTER);
     // a page's title first, then its source dimmed under it (upstream cc06e1871); untitled, the source alone in full
     if (titled) {
         row.top = row.bottom;

@@ -3,14 +3,23 @@
     "ok": "Button that accepts a dialog.",
     "cancel": "Button that closes a dialog without applying it.",
     "save": "Button that saves a dialog's changes and closes it.",
-    "close": "Button that closes a window that has nothing to apply."
+    "close": "Button that closes a window that has nothing to apply.",
+    "dontAskAgain": "Check box of a question"
   },
   "shim": {
     "ok": "Button of a message box",
     "cancel": "Button of a message box",
     "yes": "Button of a message box",
     "no": "Button of a message box",
-    "find": "Hint in the empty find field"
+    "find": "Hint in the empty find field",
+    "allFiles": "File dialog's filter",
+    "htmlOverlay": "Dashboard: what covers a pane",
+    "programOverlay": "Dashboard: what covers a pane",
+    "hud": "What a screen reader calls a HUD",
+    "followOn": "Button on a log page's bar",
+    "followPaused": "Button on a log page's bar",
+    "wrapOn": "Button on a text page's bar",
+    "wrapOff": "Button on a text page's bar"
   },
   "about": {
     "title": "Heading of the About dialog",
@@ -89,7 +98,8 @@
       "cancel": "Tooltip of a review strip button; the key in brackets stays",
       "open": "Tooltip of a review strip button; the key in brackets stays",
       "submit": "Tooltip of a review strip button; the key in brackets stays"
-    }
+    },
+    "thisPC": "Where a review is shown, inside a sentence"
   },
   "onboarding": {
     "look": {
@@ -110,7 +120,9 @@
       "darkTheme": "First launch, the look step: label of a row",
       "textSize": "First launch, the look step: label of a row",
       "sidebar": "First launch, the look step: label of a row",
-      "dialogs": "First launch, the look step: label of a row"
+      "dialogs": "First launch, the look step: label of a row",
+      "title": "Step's title",
+      "message": "Step's text, two lines"
     },
     "places": {
       "wslRunning": "First launch, the places step: detail of a row, a running distribution",
@@ -126,7 +138,43 @@
       "installed": "First launch: how setting up a place went",
       "hooksIncomplete": "First launch: how setting up a place went",
       "restartDistribution": "First launch: how setting up a place went",
-      "startsAtLogin": "First launch: how setting up a place went"
+      "startsAtLogin": "First launch: how setting up a place went",
+      "title": "Step's title",
+      "message": "Step's text",
+      "later": "Step's text",
+      "add": "Button",
+      "setUp": "Button",
+      "addCaption": "Title bar of a small dialog",
+      "addLabel": "Its field's label",
+      "result": "Heading of the results"
+    },
+    "step": "First launch: small text by the buttons",
+    "skip": "Button",
+    "next": "Button",
+    "system": {
+      "both": "Button",
+      "terminalOnly": "Button",
+      "terminal": "Button",
+      "linksOnly": "Button",
+      "links": "Button",
+      "notNow": "Button",
+      "later": "A line of the system step",
+      "linksNote": "A line of the system step",
+      "adminNote": "A line of the system step",
+      "title": "Step's title",
+      "message": "Step's text",
+      "terminalState": "The state is a sentence from Settings, System",
+      "linksState": "The state is a sentence from Settings, SSH"
+    },
+    "agents": {
+      "firstTitle": "Step's title when it opens the first launch",
+      "title": "Step's title",
+      "hooksText": "Step's text",
+      "skillText": "Step's text",
+      "later": "Step's text",
+      "both": "Button",
+      "hooks": "Button",
+      "skill": "Button"
     }
   },
   "handOver": {
@@ -532,5 +580,172 @@
     "restartAgents": "Line of the Install Agent Skill result.",
     "notInstalledTitle": "Title of the Install Agent Skill result.",
     "installedTitle": "Title of the Install Agent Skill result."
+  },
+  "updates": {
+    "channel": {
+      "store": "About: how this copy was installed",
+      "winget": "About: how this copy was installed",
+      "choco": "About: how this copy was installed",
+      "scoop": "About: how this copy was installed",
+      "github": "About: how this copy was installed",
+      "zip": "About: how this copy was installed"
+    },
+    "release": "About: link button to this version's page on GitHub",
+    "install": "Button",
+    "copyCommand": "Button: copy the package manager's update command",
+    "openPage": "Button",
+    "later": "Button",
+    "skip": "Button",
+    "available": "Heading of the update dialog, and a line in About",
+    "updateTo": "About: button that opens the update dialog",
+    "youHave": "Update dialog: the version in use",
+    "fromShell": "Update dialog: a command follows on its own line",
+    "upToDate": "Heading when there is no update",
+    "newest": "Text when there is no update",
+    "checkAutomatically": "Button",
+    "dontCheck": "Button",
+    "permissionTitle": "First question about updates",
+    "permissionText": "Its text",
+    "caption": "Title bar of the update dialogs",
+    "downloading": "Notice while the installer downloads"
+  },
+  "liveReset": {
+    "notLive": "Why Reset Live Sessions did nothing",
+    "listingFailed": "Why Reset Live Sessions did nothing",
+    "inventoryIncomplete": "Why Reset Live Sessions did nothing",
+    "nothingToReset": "Why Reset Live Sessions did nothing",
+    "dialog": {
+      "title": "Question's title",
+      "willReset": "First sentence of the question",
+      "allOutdated": "Second sentence when every session is outdated",
+      "someOutdated": "Second sentence when some sessions are outdated",
+      "relaunch": "Last sentences of the question"
+    },
+    "caption": "Title bar of its messages"
+  },
+  "serverLaunch": {
+    "title": "Question at a WSL server's first start",
+    "text": "Its text",
+    "yes": "Answer",
+    "no": "Answer",
+    "never": "Answer"
+  },
+  "ssh": {
+    "runner": {
+      "remote": "Where ssh runs: one of the user's remotes"
+    },
+    "missing": {
+      "title": "Dialog's title",
+      "message": "Its text",
+      "install": "Button",
+      "elsewhere": "Button: opens Settings, SSH",
+      "guide": "Link button to the guide"
+    },
+    "notNow": "Button",
+    "agent": {
+      "title": "Question's title",
+      "message": "Its text",
+      "turnOn": "Button",
+      "guide": "Link button to the guide"
+    },
+    "key": {
+      "add": "Button",
+      "create": "Button",
+      "addMessage": "Question's text",
+      "createMessage": "Question's text",
+      "addTitle": "Question's title",
+      "createTitle": "Question's title"
+    }
+  },
+  "askpass": {
+    "heldKey": "Notice: the window's logins wait for Retry",
+    "heldLogin": "Notice: the window's logins wait for Retry",
+    "passphrase": {
+      "title": "Question's title",
+      "note": "Its text",
+      "wrong": "Red line when it is asked again"
+    },
+    "password": {
+      "title": "Question's title",
+      "note": "Its text",
+      "wrong": "Red line when it is asked again"
+    },
+    "other": {
+      "title": "Title of a server's own question",
+      "note": "Its text",
+      "wrong": "Red line when it is asked again"
+    },
+    "connect": "Button",
+    "hostKey": {
+      "note": "Under ssh's own text with the fingerprint",
+      "title": "Question's title",
+      "trust": "Button",
+      "dont": "Button"
+    },
+    "waiting": "Small text by the buttons; shown from two on"
+  },
+  "server": {
+    "install": {
+      "title": "Question's title",
+      "message": "Its text; found is what was seen there",
+      "install": "Button"
+    },
+    "installing": "Progress, after the place's name",
+    "linux": {
+      "title": "Question's title",
+      "message": "Its text",
+      "start": "Button",
+      "wait": "Button",
+      "waiting": "Progress",
+      "notRunning": "Notice"
+    },
+    "updating": "Progress, after the place's name",
+    "version": {
+      "older": "A sentence of the version question",
+      "newer": "A sentence of the version question",
+      "builds": "A sentence of the version question",
+      "noSuffix": "A build without a suffix, in that sentence",
+      "title": "Question's title",
+      "message": "Its first sentence",
+      "fromNowOn": "Heading of the choices under it",
+      "update": "Button",
+      "keep": "Button",
+      "policy": {
+        "ask": "Choice",
+        "replace": "Choice",
+        "older": "Choice"
+      }
+    },
+    "healing": "Progress",
+    "waitingForManager": "Progress",
+    "retrying": "Progress",
+    "noAnswer": "What was seen, inside the install question",
+    "notInstalled": "What was seen, inside the install question",
+    "checking": "Progress",
+    "starting": "Progress",
+    "differs": "Notice",
+    "installed": "Notice",
+    "installedHooks": "Notice",
+    "installedBus": "Notice"
+  },
+  "clipboard": {
+    "title": "Question's title",
+    "message": "Its text",
+    "allow": "Button",
+    "deny": "Button",
+    "dontAsk": "Check box"
+  },
+  "paste": {
+    "copyingTo": "HUD while pasted files are copied to a host"
+  },
+  "textPage": {
+    "noMatches": "Find on a page",
+    "match": "Find on a page: which match is shown",
+    "clipped": "Log page's bar",
+    "waiting": "Log page's bar",
+    "columnsOn": "Button on a text page's bar with its state",
+    "columnsOff": "Button on a text page's bar with its state",
+    "expandOn": "Button on a text page's bar with its state",
+    "expandOff": "Button on a text page's bar with its state"
   }
 }

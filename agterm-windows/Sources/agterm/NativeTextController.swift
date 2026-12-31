@@ -119,7 +119,8 @@ final class NativeTextController: NativePageDriver {
         let expand = overlay.textLog == nil && overlay.textExpand && TextPage.isExpandable(file: path)
         let language = TextPage.language(forFile: path)
         let expandCaption = overlay.textLog == nil && TextPage.isExpandable(file: path)
-            ? "\(TextPage.isTable(file: path) ? "Columns" : "Expand"): \(overlay.textExpand ? "on" : "off")" : nil
+            ? (TextPage.isTable(file: path) ? L10n.t(overlay.textExpand ? "textPage.columnsOn" : "textPage.columnsOff")
+                : L10n.t(overlay.textExpand ? "textPage.expandOn" : "textPage.expandOff")) : nil
         // a long static file shows its head before the whole is parsed, so the first screen waits for 64K characters and
         // not for every SGR code in 4 MB; the rest is appended when the whole parse ends (#862)
         var partial = false
