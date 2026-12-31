@@ -35,6 +35,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// `freshListingLimit`: a phone resubscribes right after an attach exits to learn whether the pane is gone, and
     /// a listing from before the exit still shows its daemon.
     var freshListing: (@MainActor () async -> Void)?
+    /// viewerAdopted hears that a catalog or presentation stream was adopted, which shortens the observer's pacing.
+    var viewerAdopted: (@MainActor () -> Void)?
     var freshListingLimit: Duration = .seconds(1)
     private var stopped = false
     var catalogHeartbeat: Task<Void, Never>?
@@ -302,11 +304,13 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         case .zmxPresent:
             guard written, response.ok, let session = response.result?.id.flatMap(UUID.init(uuidString:)) else { return false }
             adoptPresentationStream(descriptor: conn, session: session, peer: request.args?.peer)
+            viewerAdopted?()
         case .catalogSubscribe:
             guard written, response.ok else { return false }
             let peer = request.args?.peer
             guard let freshListing else {
                 adoptCatalogStream(descriptor: conn, peer: peer)
+                viewerAdopted?()
                 break
             }
             let limit = freshListingLimit
@@ -314,6 +318,7 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
                 await Self.within(limit, freshListing)
                 guard let self, !self.stopped else { return UnixSocket.closeSocket(conn) }
                 adoptCatalogStream(descriptor: conn, peer: peer)
+                viewerAdopted?()
             }
         case .sessionOverlayJobRun:
             guard response.ok, let job = response.result?.id else { return false }

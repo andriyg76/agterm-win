@@ -48,6 +48,7 @@ public final class AgtermServer {
         observer.onRespawn = { [weak actions] session, daemon in actions?.streams.noteRespawn(session: session, daemon: daemon) }
         observer.onApplied = { [weak actions] in actions?.streams.refreshCatalogs() }
         actions.streams.freshListing = { [weak observer] in await observer?.listing() }
+        actions.streams.viewerAdopted = { [weak observer] in observer?.repace() }
         actions.paneExited = { [weak observer] session, identity in observer?.settleExited(session, identity: identity) }
         #if os(Windows)
         // each listing is a zmx.exe start and a Defender scan there (#894): none with no live pane, since a new one comes
