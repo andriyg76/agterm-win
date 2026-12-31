@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <vector>
 
 extern "C" void nt_process_snapshot(nt_process_fn each, void *context) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -58,12 +57,14 @@ extern "C" int32_t nt_file_holders(const uint16_t *path, uint32_t *pids, int32_t
         if (result == ERROR_SUCCESS) {
             count = 0;
         } else if (result == ERROR_MORE_DATA) {
-            std::vector<RM_PROCESS_INFO> info(needed);
+            // No STL here: the runners' MSVC headers refuse the Swift toolchain's clang (STL1000).
+            RM_PROCESS_INFO *info = static_cast<RM_PROCESS_INFO *>(calloc(needed, sizeof(RM_PROCESS_INFO)));
             have = needed;
-            if (RmGetList(session, &needed, &have, info.data(), &reasons) == ERROR_SUCCESS) {
+            if (info && RmGetList(session, &needed, &have, info, &reasons) == ERROR_SUCCESS) {
                 count = static_cast<int32_t>(have);
                 for (UINT i = 0; i < have && static_cast<int32_t>(i) < capacity; i++) pids[i] = info[i].Process.dwProcessId;
             }
+            free(info);
         }
     }
     RmEndSession(session);
