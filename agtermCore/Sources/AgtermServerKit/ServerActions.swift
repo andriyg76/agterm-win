@@ -143,7 +143,9 @@ public final class ServerActions: ControlActions {
     /// tree is the catalog's tree with each pane's foreground program read through its shell's pid, from one scan.
     func tree() -> ControlTree {
         let shells = panes.daemonShells() ?? [:]
-        return store.controlTree(paneForeground: { self.foreground(of: $0.paneIdentity, in: $0, shells: shells) },
+        return store.controlTree(paneForeground: { session in
+            session.terminalIdentity.flatMap { self.foreground(of: $0, in: session, shells: shells) }
+        },
                                  splitPaneForeground: { session in
                                      session.hasSplit ? session.splitPaneIdentity.flatMap { self.foreground(of: $0, in: session, shells: shells) } : nil
                                  }, app: identity)
