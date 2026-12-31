@@ -51,24 +51,24 @@ extension NativeMenu {
     /// snoozed is the Snoozed button's list: each row a submenu that opens it, unsnoozes it, snoozes it again or sets
     /// its wake mode; a Win32 menu row cannot both run and open a submenu, so Open leads it.
     public static func snoozed(_ rows: [SnoozedRow]) -> [Entry] {
-        guard !rows.isEmpty else { return [Entry(title: "No snoozed sessions", shortcut: "", pick: nil, enabled: false, children: [])] }
+        guard !rows.isEmpty else { return [Entry(title: L10n.t("menu.snoozed.none"), shortcut: "", pick: nil, enabled: false, children: [])] }
         return rows.enumerated().map { index, row in
             let presets = SessionSnooze.presets.map { preset in
-                Entry(title: SessionSnooze.presetTitle(preset.name), shortcut: "", pick: .snoozed(index, .snoozeFor(preset.name)), enabled: true,
+                Entry(title: NativeMenu.snoozeDuration(preset.name), shortcut: "", pick: .snoozed(index, .snoozeFor(preset.name)), enabled: true,
                       children: [])
             }
             let modes = SnoozeWakeMode.allCases.map { mode in
-                var entry = Entry(title: mode.title, shortcut: "", pick: .snoozed(index, .wakeMode(mode)), enabled: true, children: [])
+                var entry = Entry(title: L10n.t("menu.snoozed.mode.\(mode)"), shortcut: "", pick: .snoozed(index, .wakeMode(mode)), enabled: true, children: [])
                 entry.checked = mode == row.mode
                 return entry
             }
             return Entry(title: row.title, shortcut: row.detail, pick: nil, enabled: true, children: [
-                Entry(title: "Open", shortcut: "", pick: .snoozed(index, .open), enabled: true, children: []),
-                Entry(title: SessionSnooze.unsnoozeTitle(wakesParent: row.wakesParent), shortcut: "", pick: .snoozed(index, .unsnooze),
+                Entry(title: L10n.t("menu.snoozed.open"), shortcut: "", pick: .snoozed(index, .open), enabled: true, children: []),
+                Entry(title: L10n.t(row.wakesParent ? "menu.snoozed.unsnoozeWithParent" : "menu.snoozed.unsnooze"), shortcut: "", pick: .snoozed(index, .unsnooze),
                       enabled: true, children: []),
                 .separator,
-                Entry(title: SessionSnooze.snoozeForTitle(editsParent: row.editsParent), shortcut: "", pick: nil, enabled: true, children: presets),
-                Entry(title: SessionSnooze.wakeModeTitle(editsParent: row.editsParent), shortcut: "", pick: nil, enabled: true, children: modes),
+                Entry(title: L10n.t(row.editsParent ? "menu.snoozed.snoozeParentFor" : "menu.snoozed.snoozeFor"), shortcut: "", pick: nil, enabled: true, children: presets),
+                Entry(title: L10n.t(row.editsParent ? "menu.snoozed.parentWakeMode" : "menu.snoozed.wakeMode"), shortcut: "", pick: nil, enabled: true, children: modes),
             ])
         }
     }

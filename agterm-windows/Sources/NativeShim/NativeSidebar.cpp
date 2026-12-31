@@ -2,6 +2,7 @@
 // pixels and reports clicks by entry. Layout, hits and clipping are Swift's; this file only draws and forwards input.
 #include "NativeShim.h"
 #include "NativeChrome.h"
+#include "NativeStrings.h"
 #include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -848,7 +849,7 @@ public:
         VariantInit(value);
         switch (property) {
         case UIA_ControlTypePropertyId: *value = integer(UIA_TreeControlTypeId); break;
-        case UIA_NamePropertyId: *value = bstr(L"Sessions"); break;
+        case UIA_NamePropertyId: *value = bstr(nt::text("shim.sidebar.sessions", L"Sessions")); break;
         case UIA_AutomationIdPropertyId: *value = bstr(L"agterm-sidebar"); break;
         case UIA_IsKeyboardFocusablePropertyId: *value = boolean(true); break;
         case UIA_HasKeyboardFocusPropertyId: *value = boolean(::GetFocus() == window); break;
