@@ -873,12 +873,9 @@
       "snoozeFor": "Menu item that hides a session for a while; {{duration}} is a menu.snooze text such as \"1 Hour\"."
     },
     "snooze": {
-      "hours_one": "A snooze length in hours, in the Snooze for menu.",
-      "hours_other": "A snooze length in hours, in the Snooze for menu.",
-      "days_one": "A snooze length in days, in the Snooze for menu.",
-      "days_other": "A snooze length in days, in the Snooze for menu.",
-      "weeks_one": "A snooze length in weeks, in the Snooze for menu.",
-      "weeks_other": "A snooze length in weeks, in the Snooze for menu."
+      "hours": "A snooze length in hours, in the Snooze for menu.",
+      "days": "A snooze length in days, in the Snooze for menu.",
+      "weeks": "A snooze length in weeks, in the Snooze for menu."
     },
     "preferences": "Submenu of the title-bar menu that holds Settings, the keymap and the config files.",
     "palette": {
@@ -891,8 +888,7 @@
     "localProfiles": "Submenu of the launch profiles on this PC.",
     "defaultLocalProfile": "Submenu that picks the launch profile a new local session uses.",
     "clearStatuses": "Menu item for several selected sessions: clears their agent status.",
-    "closeSessions_one": "Menu item for several selected sessions.",
-    "closeSessions_other": "Menu item for several selected sessions.",
+    "closeSessions": "Menu item for several selected sessions.",
     "remote": "Submenu of the commands for sessions on other computers.",
     "snoozeMenu": "Submenu of how long to hide a session.",
     "defaultProfile": "Submenu that picks the launch profile a new session uses.",
@@ -906,8 +902,7 @@
     "unflagAllSessions": "Menu item.",
     "unflagSessions": "Menu item for several selected sessions.",
     "flagSessions": "Menu item for several selected sessions.",
-    "snoozeSessions_one": "Submenu for several selected sessions.",
-    "snoozeSessions_other": "Submenu for several selected sessions.",
+    "snoozeSessions": "Submenu for several selected sessions.",
     "moveTo": "Submenu of the workspaces a session can move to.",
     "moveUnder": "Submenu of the sessions a companion can move under.",
     "notSet": "Disabled item in place of a default folder that is not set.",
@@ -922,13 +917,11 @@
     "view": "Submenu of the title-bar menu.",
     "question": {
       "closeSession": "Question before closing a local session; {{name}} is the session's name.",
-      "closeSessions_one": "Question before closing several marked local sessions; English keeps the plural even for one, as before.",
-      "closeSessions_other": "Question before closing several marked local sessions; English keeps the plural even for one, as before.",
+      "closeSessions": "Question before closing several marked local sessions; English keeps the plural even for one, as before.",
       "dontAsk": "Check box of the quit and close questions.",
       "quit": "Question before quitting while local sessions run.",
       "closeWindow": "Question before closing a window while local sessions run; {{name}} is the window's name.",
-      "ending_one": "What the quit or close question warns of.",
-      "ending_other": "What the quit or close question warns of.",
+      "ending": "What the quit or close question warns of.",
       "turnBackOn": "Second paragraph of the quit and close questions."
     },
     "jumpList": {
@@ -1002,8 +995,7 @@
     },
     "exited": "Detail of a palette row whose program exited.",
     "ended": "Detail of a palette row whose session ended.",
-    "sessionCount_one": "How many sessions a workspace holds, in the focus editor.",
-    "sessionCount_other": "How many sessions a workspace holds, in the focus editor.",
+    "sessionCount": "How many sessions a workspace holds, in the focus editor.",
     "status": {
       "active": "Agent status in the attention palette's row.",
       "completed": "Agent status in the attention palette's row.",
