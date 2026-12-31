@@ -1,5 +1,6 @@
 {
   "locales": [
-    {"tag": "en", "endonym": "English", "tier": "base", "file": "en.json"}
+    {"tag": "en", "endonym": "English", "tier": "base", "file": "en.json"},
+    {"tag": "uk", "endonym": "Українська", "tier": "core", "file": "uk.json"}
   ]
 }

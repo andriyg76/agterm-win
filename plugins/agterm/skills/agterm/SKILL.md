@@ -789,6 +789,8 @@ shorter rows and a smaller indent; app-wide, no `--window`, echoes the result; r
 `dialog style [classic|terminal|toggle]` (agterm for Windows: app dialogs as cards or terminal asks; read back from
 `dialogStyle`) ·
 `app icon <indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime>` (agterm for Windows: the app icon's color in every window; read back from `appIcon`) ·
+`app language <tag|system>` (agterm for Windows: the interface language of windows opened from now on; read back from `language`) ·
+`locale list` (agterm for Windows: the bundled interface languages, the shown one marked) ·
 `sidebar expand [--window W]` (expand every workspace) ·
 `sidebar collapse [--window W]` (collapse all workspaces except the current one, shown open when listed, with its saved fold kept) ·
 `sidebar width <points> [--window W]` (move the divider, clamped to 160...560pt; prints the stored width

@@ -9,6 +9,26 @@ using System.Runtime.InteropServices;
 using System.Text;
 public static class AgtermWin32 {
     [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct Size { public int X, Y; }
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateFontW(int height, int width, int escapement, int orientation,
+        int weight, uint italic, uint underline, uint strike, uint charset, uint precision, uint clip, uint quality, uint pitch, string face);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr item);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern bool GetTextExtentPoint32W(IntPtr dc, string text, int length, out Size size);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    // MenuTextWidth is a menu tab label's width as nt_title_bar_text_width measures it: 13 px Segoe UI at `dpi`
+    public static int MenuTextWidth(string text, uint dpi) {
+        IntPtr font = CreateFontW(-(int)Math.Round(13.0 * dpi / 96, MidpointRounding.AwayFromZero), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");
+        IntPtr dc = GetDC(IntPtr.Zero);
+        IntPtr previous = SelectObject(dc, font);
+        Size size;
+        GetTextExtentPoint32W(dc, text, text.Length, out size);
+        SelectObject(dc, previous);
+        ReleaseDC(IntPtr.Zero, dc);
+        DeleteObject(font);
+        return size.X;
+    }
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
     public delegate bool EnumProc(IntPtr window, IntPtr data);
@@ -137,8 +157,9 @@ function Get-ServerShellWindow($Shell, [int]$Seconds = 30) {
 }
 
 # Get-Bar is TitleBar's layout at the window's size and dpi: each part's horizontal centre, in client pixels. The overlay
-# toggle is hidden by default, as Settings ▸ Interface leaves it on macOS; `$Overlays` is a bar that shows it.
-function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overlays) {
+# toggle is hidden by default, as Settings ▸ Interface leaves it on macOS; `$Overlays` is a bar that shows it. `$Names` are
+# the tabs' shown names by their English key (session, edit, …), for a bar in another language; the keys stay English.
+function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overlays, [hashtable]$Names = @{}) {
     $dpi = [AgtermWin32]::GetDpiForWindow($Window)
     $scaled = { param($v) [int][Math]::Floor(($v * $dpi + 48) / 96) }
     $client = New-Object AgtermWin32+Rect
@@ -151,8 +172,9 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     $edge = $width - 3 * $caption
     $actions = @("recent", "scratch", "split") + $(if ($Overlays) { @("overlays") } else { @() }) + @("zoom")
     $n = $actions.Count + 3
-    $labelW = { param($t) & $scaled ($t.Length * 7 + 20) }
-    $menuGap = [Math]::Floor((& $labelW " ") / 5)
+    # MenuBarLayout measures a tab in the strip's font; the gap between tabs keeps the 7 px a letter estimate
+    $labelW = { param($t) [AgtermWin32]::MenuTextWidth($t, $dpi) + (& $scaled 20) }
+    $menuGap = [Math]::Floor((& $scaled 27) / 5)
     # MenuBarLayout: the tabs that leave 120 px of title before the actions; the rest go under a closing "…" tab
     $all = @("Session", "Edit", "View", "Navigate", "Window", "Help")
     $end = $edge - $n * $action - 2 * $gap - (& $scaled 120)
@@ -160,7 +182,7 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
         $labels = @($all | Select-Object -First $count) + $(if ($count -lt $all.Count) { @("…") } else { @() })
         $menus = [ordered]@{}; $x = $start
         foreach ($label in $labels) {
-            $w = & $labelW $label
+            $w = & $labelW $(if ($Names[$label.ToLowerInvariant()]) { $Names[$label.ToLowerInvariant()] } else { $label })
             $menus[$(if ($label -eq "…") { "more" } else { $label.ToLowerInvariant() })] = @($x, ($x + $w))
             $x += $w + $menuGap
         }

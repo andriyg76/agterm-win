@@ -80,7 +80,11 @@ $cases = @(
                   "[process exited with code 0]") }
 )
 
-function Test-Selected([string]$Name) { [bool]($casePatterns | ? { $Name -like $_ }) }
+# Test-Selected is a case `-Case` picks; a case of $shellOnRequest only by its full name, never by a wildcard
+function Test-Selected([string]$Name) {
+    if ($shellOnRequest -and $shellOnRequest.Contains($Name)) { return [bool]($casePatterns | ? { $_ -eq $Name }) }
+    [bool]($casePatterns | ? { $Name -like $_ })
+}
 
 $outcomes = foreach ($item in $cases | ? { Test-Selected $_.Name }) {
     $clock = [Diagnostics.Stopwatch]::StartNew()

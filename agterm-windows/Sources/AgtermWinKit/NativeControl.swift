@@ -161,6 +161,12 @@ public protocol NativeControlHost: AnyObject {
     /// appIcon is Settings ▸ Interface ▸ App icon, every window's.
     var appIcon: AppIconColor { get }
     func setAppIcon(_ color: AppIconColor)
+    /// language is Settings ▸ Language's tag, nil to follow Windows; windows opened after a change show it.
+    var language: String? { get }
+    func setLanguage(_ tag: String?)
+    /// localeManifest is the bundled languages; activeLocale is the one new windows show.
+    var localeManifest: LocaleManifest { get }
+    var activeLocale: String { get }
     /// updateStatus is the update schedule `version` reports, nil for a build with no install channel.
     var updateStatus: ControlUpdateStatus? { get }
     func checkForUpdates() async -> ControlResponse
@@ -470,6 +476,8 @@ public enum NativeControl {
                                              serverUpdates: host.serverUpdates)
                 // the panel is this PC's own, so its paths go out in wire form as the local window's do
                 tree.sidebarPanel = tree.sidebarPanel.map(wirePanel)
+                // and the language is the app's, as the icon is
+                tree.language = host.language ?? "system"
                 return ControlResponse(ok: true, result: ControlResult(tree: tree))
             }
         case .version:
@@ -796,6 +804,17 @@ public enum NativeControl {
             }
             host.setAppIcon(color)
             return ControlResponse(ok: true, result: ControlResult(text: color.rawValue))
+        case .appLanguage:
+            switch LocaleControl.choice(request.args?.mode, manifest: host.localeManifest) {
+            case .invalid(let message): return failure(message)
+            case .system: host.setLanguage(nil)
+            case .tag(let tag): host.setLanguage(tag)
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.language ?? "system"))
+        case .localeList:
+            var result = ControlResult()
+            result.locales = LocaleControl.list(host.localeManifest, active: host.activeLocale)
+            return ControlResponse(ok: true, result: result)
         case .sidebarFlaggedLayout:
             let layout: FlaggedViewLayout
             switch ControlFlaggedLayoutMode.parse(request.args?.mode) {
@@ -1062,7 +1081,7 @@ public enum NativeControl {
                                  defaultDir: workspace.defaultDir, sessions: workspace.sessions.map { node in locals[node.id].map { sessionNode($0, shape: node, host: host) } ?? node })
         }
         let dashboard = host.dashboard
-        return ControlTree(workspaces: workspaces, idleMs: shape.idleMs, autoFollowMs: shape.autoFollowMs,
+        var tree = ControlTree(workspaces: workspaces, idleMs: shape.idleMs, autoFollowMs: shape.autoFollowMs,
                            attentionIncludesActive: shape.attentionIncludesActive,
                            attentionNavigationAcrossWindows: shape.attentionNavigationAcrossWindows,
                            sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
@@ -1080,6 +1099,8 @@ public enum NativeControl {
                            sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode,
                            activeProjection: shape.activeProjection, projections: shape.projections,
                            sidebarSelection: shape.sidebarSelection)
+        tree.language = host.language ?? "system"
+        return tree
     }
 
     /// wirePanel reports the panel's file and cwd in wire form, as every path a reply carries.

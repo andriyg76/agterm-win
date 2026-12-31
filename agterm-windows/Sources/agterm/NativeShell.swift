@@ -1373,7 +1373,9 @@ final class NativeShell {
                                 settings.phoneIdleMinutes = kept.phoneIdleMinutes
                                 settings.pairingSshd = kept.pairingSshd
                                 settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
+                                let relanguage = kept.general.language != settings.general.language
                                 settings.general = kept.general
+                                if relanguage { useLocale(settings.general.language) }
                                 // Settings ▸ SSH registers agterm for ssh:// links or takes it off (#909)
                                 if kept.sshLinks != openedSshLinks, SshLinkHandler.state != .packaged {
                                     if kept.sshLinks { SshLinkHandler.register() } else { SshLinkHandler.unregister() }
@@ -6497,6 +6499,22 @@ extension NativeShell: NativeControlHost {
     }
 
     var appIcon: AppIconColor { settings.interface.icon(installed: NativeApp.installedIcon) }
+
+    var language: String? { settings.general.language }
+
+    /// setLanguage is Settings ▸ Language: windows opened from now on show it, and this window's drawn texts follow.
+    func setLanguage(_ tag: String?) {
+        guard tag != settings.general.language else { return }
+        settings.general.language = tag
+        saveSettings()
+        useLocale(tag)
+        settingsApplied()
+        NativeApp.settingsChanged(from: self)
+    }
+
+    var localeManifest: LocaleManifest { L10n.manifest }
+
+    var activeLocale: String { L10n.current.tag }
 
     /// setAppIcon is Settings ▸ Interface ▸ App icon; every window shows it at once, while shortcuts keep the installer's.
     func setAppIcon(_ color: AppIconColor) {

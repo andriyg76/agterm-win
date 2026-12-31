@@ -82,6 +82,15 @@ and reads the outcome back; a unit test of its logic alone does not cover it.
 Overlay and presentation stages **A → B → E → D**, each with its own CI gate, are defined in
 `docs/plans/20261123-windows-naming-keys-notifications-settings.md` (section **Presentation and overlays**).
 
+## Cases on request
+
+A case in `$shellOnRequest` runs only when named in full (`run.ps1 -Case`, `ci-run.ps1 -Only`, `prepare.ps1 -Cases`);
+a wildcard, CI's run of every case included, never picks it. The localized cases (`localized-cases.ps1`:
+`localized-title-bar`, `localized-settings`, `localized-palette`) are such: they switch the app to the language
+`AGTERM_WIN_TEST_LANGUAGE` names (`uk` when unset) and photograph the title bar's menus, every Settings tab and the
+palettes, for a review of texts cut short. Run them when a catalog or what they draw changes, and before a release for
+every language `manifest.json` lists.
+
 ## Architecture skips
 
 `run.ps1` may skip a shell case on a host whose native `PROCESSOR_ARCHITECTURE` makes it unreliable. Skips count as

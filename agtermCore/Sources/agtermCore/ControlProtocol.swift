@@ -112,6 +112,10 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case dialogStyle = "dialog.style"
     /// appIcon sets the app icon's color; fork delta, served only by agterm-win.
     case appIcon = "app.icon"
+    /// appLanguage sets the interface language new windows show; fork delta, served only by agterm-win.
+    case appLanguage = "app.language"
+    /// localeList lists the bundled interface languages; fork delta, served only by agterm-win.
+    case localeList = "locale.list"
     case sidebarPanelOpen = "sidebar.panel.open"
     case sidebarPanelClose = "sidebar.panel.close"
     case sidebarPanelReload = "sidebar.panel.reload"
@@ -875,5 +879,28 @@ public struct ControlAgentHook: Codable, Sendable, Equatable {
         self.ppid = ppid
         self.payload = payload
         self.env = env
+    }
+}
+
+/// ControlLocale is one interface language a host bundles, for `locale.list`; fork delta, served only by agterm-win.
+public struct ControlLocale: Codable, Sendable, Equatable {
+    public let tag: String
+    /// parent is the language whose strings fill this one's gaps; nil for the base, which ends every chain.
+    public let parent: String?
+    public let endonym: String
+    /// tier is one of base, core, regional, dialect, community or fun; only the first three follow the system language.
+    public let tier: String
+    /// overlay is true for a language that carries only the strings it changes.
+    public let overlay: Bool
+    /// active is true for the language the running app shows.
+    public let active: Bool
+
+    public init(tag: String, parent: String?, endonym: String, tier: String, overlay: Bool, active: Bool) {
+        self.tag = tag
+        self.parent = parent
+        self.endonym = endonym
+        self.tier = tier
+        self.overlay = overlay
+        self.active = active
     }
 }

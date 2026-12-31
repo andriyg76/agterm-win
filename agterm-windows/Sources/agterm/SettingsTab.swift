@@ -5,6 +5,7 @@ enum SettingsTab: String, CaseIterable {
     case general
     case appearance
     case interface
+    case language
     case notifications
     case agentStatus
     case keyMapping

@@ -58,6 +58,15 @@ struct SidebarCommandsTests {
         #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "icon", "violet"]) }
     }
 
+    @Test func appLanguageTakesATagOrSystemAndLocaleListTakesNone() throws {
+        #expect(try request(["app", "language", "uk"]) == ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: "uk")))
+        #expect(try request(["app", "language", "system"]) == ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: "system")))
+        #expect(try request(["locale", "list"]) == ControlRequest(cmd: .localeList))
+        #expect(try request(["locale"]) == ControlRequest(cmd: .localeList))
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "language"]) }
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "language", "uk UA"]) }
+    }
+
     @Test func sidebarDensityDefaultsToggle() throws {
         #expect(try request(["sidebar", "density"]) == ControlRequest(cmd: .sidebarDensity, args: ControlArgs(mode: "toggle")))
     }
