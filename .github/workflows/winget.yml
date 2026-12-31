@@ -1,4 +1,6 @@
 name: winget
+# version-winget-server/v<version> (one-off): submits agterm-server-win's manifests (packaging\winget-server) instead, for its
+# first winget-pkgs PR (#610); the release workflow keeps submitting agterm-win only.
 
 # Submits agterm-win's manifests for a published release, rendered from this ref's packaging\winget, as a
 # microsoft/winget-pkgs PR, or as a new commit on the pending new-package PR while the package is not in winget yet.
@@ -31,8 +33,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:INPUT_VERSION) { $env:VERSION = $env:INPUT_VERSION }
-          elseif ($env:BRANCH -match '^version-winget/v(\d+\.\d+\.\d+)$') { $env:VERSION = $Matches[1] }
-          else { throw "run by hand on version-winget/v<version>, not $env:BRANCH" }
+          elseif ($env:BRANCH -match '^version-winget-server/v(\d+\.\d+\.\d+)$') { $env:VERSION = $Matches[1] }
+          else { throw "run by hand on version-winget-server/v<version>, not $env:BRANCH" }
           "VERSION=$env:VERSION" >> $env:GITHUB_ENV
           ./agterm-windows/scripts/package-managers.ps1 -Version $env:VERSION
       - name: Submit WinGet manifests
@@ -44,9 +46,9 @@ jobs:
           $token = $env:WINGET_CREATE_GITHUB_TOKEN
           if (-not $token) { throw 'Set the WINGET_CREATE_GITHUB_TOKEN repository secret.' }
           $env:GH_TOKEN = $token
-          $id = 'andriyg76.agterm-win'
-          $pkgPath = 'manifests/a/andriyg76/agterm-win'
-          $manifests = "agterm-windows/build/package-managers/$env:VERSION/winget"
+          $id = 'andriyg76.agterm-server-win'
+          $pkgPath = 'manifests/a/andriyg76/agterm-server-win'
+          $manifests = "agterm-windows/build/package-managers/$env:VERSION/winget-server"
           $login = gh api user --jq .login
           if ($LASTEXITCODE) { throw 'WINGET_CREATE_GITHUB_TOKEN cannot read its own user' }
 
@@ -94,6 +96,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: winget-manifests
-          path: agterm-windows/build/package-managers/${{ env.VERSION }}/winget
+          name: winget-server-manifests
+          path: agterm-windows/build/package-managers/${{ env.VERSION }}/winget-server
           if-no-files-found: ignore
