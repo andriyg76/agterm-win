@@ -217,7 +217,7 @@ public enum NativeDashboard {
 
     /// title is the stripped title bar's text: "Dashboard", and the window's own name when it has one.
     public static func title(windowName: String?) -> String {
-        windowName.map { "Dashboard \u{2014} \($0)" } ?? "Dashboard"
+        windowName.map { "\(L10n.t("shell.dashboard")) \u{2014} \($0)" } ?? L10n.t("shell.dashboard")
     }
 
     private static func relativeLuminance(_ rgb: UInt32) -> Double {

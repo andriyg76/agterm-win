@@ -39,7 +39,7 @@ extension SettingsWindow {
         addCaption(L10n.t("settings.agentStatus.sound"), 28, 282, 464)
         add("STATIC", L10n.t("settings.agentStatus.blockedSound"), 0, 28, 310, 120, 18)
         let blockedSound = add("COMBOBOX", "", Self.dropList, 152, 306, 220, 300, id: Control.blockedSound.rawValue)
-        fill(blockedSound, [L10n.t("value.none")] + StatusSound.names.map(\.name),
+        fill(blockedSound, [L10n.t("value.none")] + StatusSound.names.map { StatusSound.label($0.name) },
              selected: original.blockedStatusSound.flatMap { name in StatusSound.names.firstIndex { $0.name == name } }.map { $0 + 1 })
         addCaption(L10n.t("settings.agentStatus.typing"), 28, 348, 464)
         add("STATIC", L10n.t("settings.agentStatus.statusReset"), 0, 28, 376, 120, 18)

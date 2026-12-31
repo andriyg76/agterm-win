@@ -1069,5 +1069,8 @@
     "window": "Command palette row; {{color}} is a tint.color text or tint.none.",
     "windowShowOn": "Command palette row; {{part}} is tint.icon, tint.name or tint.iconAndName.",
     "session": "Command palette row; {{color}} is a tint.color text or tint.none."
+  },
+  "shell": {
+    "dashboard": "Title of the dashboard, which shows every pane at once"
   }
 }

@@ -22,7 +22,7 @@ extension SettingsWindow {
         // the sound rides the banner, as a Mac's does, so it is chosen only while banners show
         add("STATIC", L10n.t("settings.notifications.sound"), 0, 28, 104, 220, 18)
         let sound = add("COMBOBOX", "", Self.dropList, 28, 124, 220, 200, id: Control.sound.rawValue)
-        fill(sound, [L10n.t("value.none")] + NotificationSound.choices.map(\.name), selected: soundRow(original.notifications))
+        fill(sound, [L10n.t("value.none")] + NotificationSound.choices.map { NotificationSound.label($0.name) }, selected: soundRow(original.notifications))
         EnableWindow(sound, notifications.banners ? true : false)
         add("STATIC", L10n.t("settings.notifications.badgeReset"), 0, 272, 104, 220, 18)
         let badgeReset = add("COMBOBOX", "", Self.dropList, 272, 124, 220, 200, id: Control.badgeReset.rawValue)

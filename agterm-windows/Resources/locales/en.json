@@ -1083,5 +1083,8 @@
     "window": "Tint Window: {{color}}",
     "windowShowOn": "Tint Window: Show On {{part}}",
     "session": "Tint Session: {{color}}"
+  },
+  "shell": {
+    "dashboard": "Dashboard"
   }
 }
