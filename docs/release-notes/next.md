@@ -18,6 +18,9 @@
   puts the previous shell back. Updates keep your choices, and uninstalling keeps your sessions, state and paired
   phones. `scoop install agterm/agterm-server-win` installs it too, and `agterm-server autostart --on|--off` turns the
   sign-in start on or off. [Install agterm-server on a Windows PC](https://agterm-win.gushuley.com/docs#server-windows-install).
+- **A program agterm cannot take says why** (#928). With agterm as Windows' default terminal and agterm-server serving
+  this PC's sessions, a console program opens in Windows' own console, as agterm cannot start beside the server; a
+  notification now says so once, and its button opens Windows' own default terminal setting.
 
 ## Fixes
 
@@ -48,6 +51,7 @@ What's new since 0.50.1
 
 New
 - A Linux agterm-server offers launch profiles: its bash, zsh and fish, and your own.
+- A program that opens in Windows' console because agterm cannot take it now says why.
 
 Fixes
 - An idle agterm-server no longer uses a quarter to half of a CPU core.

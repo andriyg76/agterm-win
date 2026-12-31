@@ -157,6 +157,13 @@ extern "C" int32_t nt_toast_show(const uint16_t *xml, const uint16_t *tag, const
     return SUCCEEDED(notifier->Show(toast.pointer));
 }
 
+// nt_toast_enabled is 1 when Windows lets this app's toasts show: notifications on for it, for the user and by policy
+extern "C" int32_t nt_toast_enabled(void) {
+    if (!notifier) return 0;
+    NotificationSetting setting = NotificationSetting_DisabledForUser;
+    return SUCCEEDED(notifier->get_Setting(&setting)) && setting == NotificationSetting_Enabled;
+}
+
 extern "C" void nt_toast_remove_group(const uint16_t *group) {
     Ref<IToastNotificationManagerStatics2> statics;
     Ref<IToastNotificationHistory> history;

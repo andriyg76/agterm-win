@@ -257,6 +257,8 @@ begin
   // nothing to undo when agterm never registered: shared keys with agterm's values may be another terminal's
   if not RegValueExists(HKCU, Saved, 'DelegationTerminal') then begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + AgtermClsid);
+    // only the mark of the banner a refused hand-over showed can be there (#928)
+    RegDeleteKeyIncludingSubkeys(HKCU, Saved);
     Exit;
   end;
   SharedKeys(Keys, Data);
