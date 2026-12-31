@@ -55,19 +55,21 @@ public struct TitleBar: Equatable, Sendable {
 
         /// tip is the tooltip of an action button, with the keymap's chord for its command.
         public func tip(_ shortcuts: NativeMenu.Shortcuts = [:]) -> String? {
-            if self == .update { return "Update Available" }
-            if self == .recent { return "Recent sessions (Ctrl+Tab)" }
+            if self == .update { return L10n.t("titleBar.updateAvailable") }
+            if self == .recent { return L10n.t("titleBar.withChord", ["title": L10n.t("titleBar.recentSessions"), "chord": WindowsKeymap.label(.init(mods: [.control], key: "tab"))]) }
             if self == .snoozed {
                 let chord = shortcuts[.goToSnoozed] ?? NativeMenu.Command.goToSnoozed.shortcut
-                return chord.isEmpty ? "Snoozed sessions" : "Snoozed sessions (\(chord))"
+                let title = L10n.t("titleBar.snoozedSessions")
+                return chord.isEmpty ? title : L10n.t("titleBar.withChord", ["title": title, "chord": chord])
             }
             if self == .customCommands {
                 let chord = shortcuts[.customCommandPalette] ?? NativeMenu.Command.customCommandPalette.shortcut
-                return chord.isEmpty ? "Custom commands" : "Custom commands (\(chord))"
+                let title = L10n.t("titleBar.customCommands")
+                return chord.isEmpty ? title : L10n.t("titleBar.withChord", ["title": title, "chord": chord])
             }
             guard let command else { return nil }
             let chord = shortcuts[command] ?? command.shortcut
-            return chord.isEmpty ? command.title : "\(command.title) (\(chord))"
+            return chord.isEmpty ? command.title : L10n.t("titleBar.withChord", ["title": command.title, "chord": chord])
         }
     }
 

@@ -11,13 +11,13 @@ public enum Palette {
 
         public var cue: String {
             switch self {
-            case .sessions: "Go to session"
-            case .commands: "Run a command"
-            case .attention: "Go to attention"
-            case .flagEditor: "Flag or unflag sessions"
-            case .focusEditor: "Focus or unfocus workspaces"
-            case .customCommands: "Run a custom command…"
-            case .headings: "Filter headings"
+            case .sessions: L10n.t("palette.cue.sessions")
+            case .commands: L10n.t("palette.cue.commands")
+            case .attention: L10n.t("palette.cue.attention")
+            case .flagEditor: L10n.t("palette.cue.flagEditor")
+            case .focusEditor: L10n.t("palette.cue.focusEditor")
+            case .customCommands: L10n.t("palette.cue.customCommands")
+            case .headings: L10n.t("palette.cue.headings")
             }
         }
     }
@@ -119,7 +119,7 @@ public enum Palette {
     private static func state(exited: Bool, ended: Bool, attention: Bool, unseen: Int) -> String {
         if unseen > 0 { return "● \(NotificationRules.countLabel(unseen))" }
         if attention { return "●" }
-        return exited ? "exited" : ended ? "ended" : ""
+        return exited ? L10n.t("palette.exited") : ended ? L10n.t("palette.ended") : ""
     }
 
     /// Match macOS Attention order across the supplied local and server sessions.
@@ -128,7 +128,7 @@ public enum Palette {
             if lhs.status != rhs.status { return lhs.status.attentionRank < rhs.status.attentionRank }
             return (lhs.changedAt ?? .distantPast) > (rhs.changedAt ?? .distantPast)
         }.map { session in
-            Row(title: session.title, subtitle: session.subtitle, detail: session.status.rawValue.capitalized, target: .session(session.id))
+            Row(title: session.title, subtitle: session.subtitle, detail: L10n.t("palette.status.\(session.status.rawValue)"), target: .session(session.id))
         }
     }
 
@@ -160,8 +160,8 @@ public enum Palette {
         groups.flatMap { group in
             group.store.displayWorkspaces.map { workspace in
                 let count = workspace.sessions.count
-                let subtitle = [group.label, count == 1 ? "1 session" : "\(count) sessions"].compactMap { $0 }.joined(separator: " · ")
-                return Row(title: workspace.label, subtitle: subtitle, detail: group.store.focusedWorkspaceIDs.contains(workspace.id) ? "\u{2713}" : "",
+                let subtitle = [group.label, L10n.plural("palette.sessionCount", count: count)].compactMap { $0 }.joined(separator: " · ")
+                return Row(title: workspace.isRoot ? NativeMenu.rootLabel : workspace.name, subtitle: subtitle, detail: group.store.focusedWorkspaceIDs.contains(workspace.id) ? "\u{2713}" : "",
                            enabled: group.editable, target: .focus(workspace.id))
             }
         }

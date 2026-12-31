@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeStrings.h"
 
 #include <windows.h>
 #include <ole2.h>
@@ -202,7 +203,7 @@ public:
         case UIA_ControlTypePropertyId: *value = integer(UIA_GroupControlTypeId); break;
         case UIA_NamePropertyId: if (content) *value = text(content->name); break;
         case UIA_AutomationIdPropertyId: *value = text(L"agterm-hud"); break;
-        case UIA_LocalizedControlTypePropertyId: *value = text(L"HUD"); break;
+        case UIA_LocalizedControlTypePropertyId: *value = text(nt::text("shim.hud", L"HUD")); break;
         case UIA_IsKeyboardFocusablePropertyId: *value = flag(false); break;
         case UIA_IsOffscreenPropertyId: *value = flag(!IsWindowVisible(window)); break;
         default: break;

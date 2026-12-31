@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeStrings.h"
 #include "NativeChrome.h"
 #include "NativeDraw.h"
 #include "NativeMica.h"
@@ -1130,18 +1131,18 @@ extern "C" int32_t nt_message_box(void *owner, const uint16_t *text, const uint1
     };
     switch (type & MB_TYPEMASK) {
     case MB_OKCANCEL:
-        button(L"OK", IDOK), button(L"Cancel", IDCANCEL);
+        button(nt::text("shim.ok", L"OK"), IDOK), button(nt::text("shim.cancel", L"Cancel"), IDCANCEL);
         spec.cancel = 1;
         break;
     case MB_YESNO:
-        button(L"Yes", IDYES), button(L"No", IDNO);
+        button(nt::text("shim.yes", L"Yes"), IDYES), button(nt::text("shim.no", L"No"), IDNO);
         break;
     case MB_YESNOCANCEL:
-        button(L"Yes", IDYES), button(L"No", IDNO), button(L"Cancel", IDCANCEL);
+        button(nt::text("shim.yes", L"Yes"), IDYES), button(nt::text("shim.no", L"No"), IDNO), button(nt::text("shim.cancel", L"Cancel"), IDCANCEL);
         spec.cancel = 2;
         break;
     default:
-        button(L"OK", IDOK);
+        button(nt::text("shim.ok", L"OK"), IDOK);
         spec.cancel = 0;
         break;
     }

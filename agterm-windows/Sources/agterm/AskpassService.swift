@@ -313,19 +313,19 @@ final class AskpassService {
         let kind = Askpass.kind(of: prompt)
         let (title, note, wrong): (String, String, String) = switch kind {
         case .passphrase:
-            ("\(host) asks for a key passphrase",
-             "Kept in memory, encrypted, for this window only, until it closes; never saved. Loading the key into ssh-agent (ssh-add) avoids this question.",
-             "That passphrase did not work. Type it again.")
+            (L10n.t("askpass.passphrase.title", ["host": host]),
+             L10n.t("askpass.passphrase.note"),
+             L10n.t("askpass.passphrase.wrong"))
         case .password:
-            ("\(host) asks for a password",
-             "Kept in memory, encrypted, for this window only, until it closes; never saved. A key in ssh-agent avoids this question.",
-             "That password did not work. Type it again.")
+            (L10n.t("askpass.password.title", ["host": host]),
+             L10n.t("askpass.password.note"),
+             L10n.t("askpass.password.wrong"))
         case .hostKey, .other:
-            ("\(host) asks", "This answer is not kept.", "That answer did not work. Type it again.")
+            (L10n.t("askpass.other.title", ["host": host]), L10n.t("askpass.other.note"), L10n.t("askpass.other.wrong"))
         }
         let message = Askpass.shown(prompt) + "\n\n" + note
         var dialog = AppDialog(caption: host, title: title, message: message,
-                               buttons: [ControlAskButton(id: "connect", label: "Connect"), ControlAskButton(id: "cancel", label: "Cancel")],
+                               buttons: [ControlAskButton(id: "connect", label: L10n.t("askpass.connect")), ControlAskButton(id: "cancel", label: L10n.t("common.cancel"))],
                                defaultID: "connect", cancelID: "cancel", field: AskInputForm(mode: .line))
         dialog.fieldName = Askpass.shown(prompt)
         if again { dialog.alert = wrong }
@@ -336,10 +336,9 @@ final class AskpassService {
         let lines = Askpass.shown(prompt).split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.contains("Are you sure you want to continue connecting") }
         let message = lines.joined(separator: "\n")
-            + "\n\nCompare the fingerprint with the host's own (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub there). "
-            + "Trust adds it to your known_hosts; it is never trusted on its own."
-        return AppDialog(caption: host, title: "ssh has not seen \(host) before", message: message,
-                         buttons: [ControlAskButton(id: "trust", label: "Trust and Connect"), ControlAskButton(id: "no", label: "Don't Connect")],
+            + "\n\n" + L10n.t("askpass.hostKey.note")
+        return AppDialog(caption: host, title: L10n.t("askpass.hostKey.title", ["host": host]), message: message,
+                         buttons: [ControlAskButton(id: "trust", label: L10n.t("askpass.hostKey.trust")), ControlAskButton(id: "no", label: L10n.t("askpass.hostKey.dont"))],
                          defaultID: "no", cancelID: "no")
     }
 }

@@ -23,6 +23,18 @@ public enum NotificationSound {
         ("Reminder", "Notification.Reminder"), ("Text message", "Notification.SMS"),
     ]
 
+    /// label is how Settings shows a choice's stored `name`, which stays English on disk.
+    public static func label(_ name: String) -> String {
+        switch name {
+        case "Default": L10n.t("sound.notification.default")
+        case "Message": L10n.t("sound.notification.message")
+        case "Mail": L10n.t("sound.notification.mail")
+        case "Reminder": L10n.t("sound.notification.reminder")
+        case "Text message": L10n.t("sound.notification.textMessage")
+        default: name
+        }
+    }
+
     /// macNames maps each macOS system sound a Mac's picker stores to the choice that plays here.
     public static let macNames: [String: String] = [
         "Basso": "Reminder", "Blow": "Default", "Bottle": "Message", "Frog": "Text message", "Funk": "Reminder", "Glass": "Default",

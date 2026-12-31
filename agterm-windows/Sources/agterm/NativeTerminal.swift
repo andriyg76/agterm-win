@@ -506,8 +506,8 @@ final class NativeTerminal {
         if loginTurn != nil, let gate = loginGate?(),
            RemotePresentationConnection.refusedByAgent(exitStatus: Int32(bitPattern: code), stderr: [screenLine()]) { gate.hold() }
         passLoginTurn()
-        feed(Data("\r\n\u{1b}[2m[process exited with code \(code)]\u{1b}[0m\r\n".utf8))
-        if onCloseKey != nil { feed(Data("\u{1b}[2mPress any key to close.\u{1b}[0m\r\n".utf8)) }
+        feed(Data("\r\n\u{1b}[2m[\(L10n.t("terminal.exited", ["code": "\(code)"]))]\u{1b}[0m\r\n".utf8))
+        if onCloseKey != nil { feed(Data("\u{1b}[2m\(L10n.t("terminal.pressAnyKey"))\u{1b}[0m\r\n".utf8)) }
         console?.close()
         console = nil
         onExit?(Int(Int32(bitPattern: code)))

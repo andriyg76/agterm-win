@@ -80,7 +80,7 @@ extension NativeShell {
                 case "create":
                     startSsh(link, runner: .windows, ssh: ssh)
                     // after the login's session, so the key's own session, which asks for a passphrase, is the one in front
-                    newLocal(command: SshTools.createKeyCommand(keyPath: SshProbe.keyDirectory + "\\id_ed25519"), name: "New SSH key")
+                    newLocal(command: SshTools.createKeyCommand(keyPath: SshProbe.keyDirectory + "\\id_ed25519"), name: L10n.t("shell.newSshKey"))
                 default:
                     startSsh(link, runner: .windows, ssh: ssh)
                 }

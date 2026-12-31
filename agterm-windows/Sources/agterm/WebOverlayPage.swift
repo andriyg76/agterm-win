@@ -475,7 +475,7 @@ final class WebOverlayPage: OverlayPage {
     static func failureCard(_ error: String, theme: HtmlOverlayTheme)
         -> (title: String, detail: String, button: String, foreground: UInt32, background: UInt32) {
         let color = { (hex: String, fallback: UInt32) in UInt32(hex.dropFirst(), radix: 16) ?? fallback }
-        return ("The page could not be loaded", error.prefix(1).uppercased() + error.dropFirst(), "Reload",
+        return ("The page could not be loaded", error.prefix(1).uppercased() + error.dropFirst(), L10n.t("page.button.reload"),
                 color(theme.foreground, theme.dark ? 0xFFFFFF : 0x1A1A1A), color(theme.background, theme.dark ? 0x1E1E1E : 0xFFFFFF))
     }
 

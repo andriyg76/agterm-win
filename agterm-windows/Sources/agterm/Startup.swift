@@ -1,3 +1,4 @@
+import AgtermWinKit
 import Foundation
 import NativeShim
 import WinSDK
@@ -18,10 +19,11 @@ enum Startup {
     }
 
     /// phase ends the running step in the log and names the next one on the banner.
-    static func phase(_ name: String) {
+    /// `key` names the step's text: the log keeps its English.
+    static func phase(_ key: String) {
         finishStep()
-        step = (name, Date())
-        if bannerShown { nt_splash_status(Array("\(name)\u{2026}".utf16) + [0]) }
+        step = (L10n.english(key), Date())
+        if bannerShown { nt_splash_status(Array(L10n.t("startup.step", ["step": L10n.t(key)]).utf16) + [0]) }
     }
 
     /// windowShown closes the banner once a window has painted; later calls only log.

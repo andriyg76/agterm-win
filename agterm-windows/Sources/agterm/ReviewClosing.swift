@@ -54,7 +54,7 @@ struct ReviewClosing {
     func save(orAsk title: String, present: (AppDialog, @escaping (AppDialog.Answer) -> Void) -> Void) async -> Bool? {
         guard let problem = await save() else { return true }
         let dialog = AppDialog(title: "A review is not saved", message: problem,
-                               buttons: [ControlAskButton(id: "keep", label: "Keep Open"), ControlAskButton(id: "go", label: title)],
+                               buttons: [ControlAskButton(id: "keep", label: L10n.t("review.keepOpen")), ControlAskButton(id: "go", label: title)],
                                defaultID: "keep", cancelID: "keep", destructiveID: "go")
         let going = await withCheckedContinuation { continuation in
             present(dialog) { continuation.resume(returning: $0.buttonID == "go") }

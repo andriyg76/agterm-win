@@ -81,7 +81,7 @@ public final class AddPhoneWindow {
         let x = owner == nil ? CW_USEDEFAULT : ownerFrame.left + (ownerFrame.right - ownerFrame.left - width) / 2
         let y = owner == nil ? CW_USEDEFAULT : ownerFrame.top + (ownerFrame.bottom - ownerFrame.top - height) / 2
         guard let window = CreateWindowExW(DWORD(WS_EX_DLGMODALFRAME) | DWORD(WS_EX_CONTROLPARENT), className,
-                                           Array("Add Phone".utf16) + [0], style, x, y, width, height, owner, nil, instance, nil) else {
+                                           Array(L10n.t("phone.addButton").utf16) + [0], style, x, y, width, height, owner, nil, instance, nil) else {
             Self.log(.error, "add phone: CreateWindowExW failed: \(GetLastError())")
             Self.current = nil
             return
@@ -92,22 +92,22 @@ public final class AddPhoneWindow {
 
         let skinned = nt_skin_controls_begin()
         let centered = Int32(SS_CENTER) | Int32(SS_NOPREFIX)
-        add("STATIC", "Open agterm on your iPhone, tap +, and point the camera at this code.", centered, 20, 20, 380, 40, id: .prompt)
+        add("STATIC", L10n.t("phone.window.prompt"), centered, 20, 20, 380, 40, id: .prompt)
         add("STATIC", "\u{2714}", centered, 20, 150, 380, 40, id: .check, face: .heading)
         add("STATIC", "", centered, 20, 196, 380, 60, id: .added)
-        add("STATIC", "Connects to", Int32(SS_NOPREFIX), 40, 322, 80, 20, id: .connects)
+        add("STATIC", L10n.t("phone.window.connects"), Int32(SS_NOPREFIX), 40, 322, 80, 20, id: .connects)
         // editable: the phone may dial a name, address or port this PC cannot detect (a VPN, a forwarded port)
         let address = add("COMBOBOX", "", Self.editableList, 122, 318, 150, 200, id: .address)
         add("STATIC", "", Int32(SS_NOPREFIX), 280, 322, 130, 20, id: .endpoint)
         add("STATIC", "", centered, 20, 354, 380, 20, id: .status)
         add("STATIC", "", centered, 20, 376, 380, 36, id: .caution, face: .caption)
-        add("STATIC", "Press Update QR for a code for this address.", centered, 110, 170, 200, 48, id: .stale)
-        add("BUTTON", "Show New Code", DialogButton.push, 150, 414, 120, 28, id: .renew)
-        add("BUTTON", "Copy Code", DialogButton.push, 100, 458, 100, 28, id: .copy)
-        add("BUTTON", "Update QR", DialogButton.push, 208, 458, 100, 28, id: .update)
-        add("BUTTON", "Cancel", DialogButton.push, 316, 458, 92, 28, id: .cancel)
-        add("BUTTON", "Decline", DialogButton.push, 208, 458, 100, 28, id: .decline)
-        add("BUTTON", "Add Phone", DialogButton.push, 316, 458, 92, 28, id: .confirm)
+        add("STATIC", L10n.t("phone.staleQR"), centered, 110, 170, 200, 48, id: .stale)
+        add("BUTTON", L10n.t("phone.window.showNewCode"), DialogButton.push, 150, 414, 120, 28, id: .renew)
+        add("BUTTON", L10n.t("phone.copyCode"), DialogButton.push, 100, 458, 100, 28, id: .copy)
+        add("BUTTON", L10n.t("phone.updateQR"), DialogButton.push, 208, 458, 100, 28, id: .update)
+        add("BUTTON", L10n.t("common.cancel"), DialogButton.push, 316, 458, 92, 28, id: .cancel)
+        add("BUTTON", L10n.t("phone.decline"), DialogButton.push, 208, 458, 100, 28, id: .decline)
+        add("BUTTON", L10n.t("phone.addButton"), DialogButton.push, 316, 458, 92, 28, id: .confirm)
         nt_skin_controls_end(skinned)
         nt_skin_window(UnsafeMutableRawPointer(window))
         if let address { setEditMargins(address) }
@@ -244,7 +244,7 @@ public final class AddPhoneWindow {
                 SetWindowTextW(combo, Array(model.address.utf16) + [0])
             }
         }
-        setText(.endpoint, model.address.isEmpty ? "" : "port \(model.port) as \(model.user)")
+        setText(.endpoint, model.address.isEmpty ? "" : L10n.t("phone.window.endpoint", ["port": "\(model.port)", "user": model.user]))
     }
 
     /// render shows the model's step: the code and its countdown, why there is none, the phone asking to be added, or
@@ -260,12 +260,12 @@ public final class AddPhoneWindow {
             added = true
             qr = nil
             setText(.check, "\u{2714}")
-            setText(.added, "\(name) was added. It can now open your sessions.")
+            setText(.added, L10n.t("phone.window.added", ["name": name]))
         case let .confirming(name, digits, _):
             asking = true
             qr = nil
             setText(.check, "\(digits.prefix(3)) \(digits.suffix(3))")
-            setText(.added, "\(name) asks to pair. Add it only if the phone shows these digits.")
+            setText(.added, L10n.t("phone.window.asks", ["name": name]))
         default:
             qr = nil
         }
@@ -282,7 +282,7 @@ public final class AddPhoneWindow {
         stale = false
         ShowWindow(item(.stale), SW_HIDE)
         EnableWindow(item(.copy), qr != nil)
-        setText(.cancel, added ? "Done" : "Cancel")
+        setText(.cancel, added ? L10n.t("phone.window.done") : L10n.t("common.cancel"))
         ShowWindow(item(.renew), ended ? SW_SHOW : SW_HIDE)
         tick()
         var area = qrPixels
@@ -294,24 +294,24 @@ public final class AddPhoneWindow {
     private func tick() {
         switch model.step {
         case .issued(_, let expires):
-            setText(.status, "Code expires in \(AddPhoneModel.remaining(until: expires, now: Date())) and works once.")
-            setText(.caution, model.refusedAttempt.map { "\($0); the code still works." }
-                ?? model.hostProblem.map { $0.summary + " Settings \u{25B8} Phones shows the fix." }
-                ?? "Anyone who scans it before then can add a phone to your account.")
+            setText(.status, L10n.t("phone.window.expiresIn", ["time": AddPhoneModel.remaining(until: expires, now: Date())]))
+            setText(.caution, model.refusedAttempt.map { L10n.t("phone.window.stillWorks", ["problem": $0]) }
+                ?? model.hostProblem.map { L10n.t("phone.window.hostProblem", ["problem": $0.summary]) }
+                ?? L10n.t("phone.window.anyone"))
         case .preparing:
-            setText(.status, "Preparing the code\u{2026}")
+            setText(.status, L10n.t("phone.preparing"))
             setText(.caution, "")
         case .refused(let reason):
-            setText(.status, "No phone was paired:")
+            setText(.status, L10n.t("phone.window.refused"))
             setText(.caution, "\(reason).")
         case .expired:
-            setText(.status, "This code expired.")
+            setText(.status, L10n.t("phone.window.expired"))
             setText(.caution, "")
         case .closed:
-            setText(.status, "This code can no longer be used, and no phone was added with it.")
+            setText(.status, L10n.t("phone.closed"))
             setText(.caution, "")
         case .declined(let name):
-            setText(.status, "\(name) was not added.")
+            setText(.status, L10n.t("phone.declined", ["name": name]))
             setText(.caution, "")
         case .added, .confirming:
             break

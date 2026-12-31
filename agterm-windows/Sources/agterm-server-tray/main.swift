@@ -20,6 +20,11 @@ func log(_ level: LogLevel, _ message: @autoclosure () -> String) {
     try? handle.write(contentsOf: Data("\(ISO8601DateFormatter().string(from: Date())) [\(level.rawValue)] \(message())\n".utf8))
 }
 
+// the pairing window it shares with the app reads its texts from the catalog; everything of the server stays English
+let texts = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
+    .appendingPathComponent("resources/locales/en.json")
+if let english = try? LocaleCatalog.load(texts) { L10n.current = Localizer(tag: LocaleManifest.base, layers: [english]) }
+
 LogState.level = LogLevel.starting(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment, settings: nil)
 
 // one icon per user session: a second start opens the first one's menu, or with --open its window, and leaves

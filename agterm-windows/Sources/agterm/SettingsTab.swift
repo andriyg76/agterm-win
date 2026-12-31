@@ -1,3 +1,5 @@
+import AgtermWinKit
+
 /// SettingsTab is a Settings tab, in the order the window shows them.
 enum SettingsTab: String, CaseIterable {
     case general
@@ -11,12 +13,5 @@ enum SettingsTab: String, CaseIterable {
     case ssh
     case system
 
-    var title: String {
-        switch self {
-        case .agentStatus: "Agent Status"
-        case .keyMapping: "Key Mapping"
-        case .ssh: "SSH"
-        default: rawValue.capitalized
-        }
-    }
+    var title: String { L10n.t("settings.tab.\(rawValue)") }
 }

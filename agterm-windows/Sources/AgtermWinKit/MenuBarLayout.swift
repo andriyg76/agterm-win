@@ -1,6 +1,8 @@
 /// MenuBarLayout is the agwinterm-style menu row in the title bar: Session, Edit, View, Navigate, Window, Help.
 public enum MenuBarLayout: Sendable {
-    public static let titles = ["Session", "Edit", "View", "Navigate", "Window", "Help"]
+    public static var titles: [String] {
+        ["session", "edit", "view", "navigate", "window", "help"].map { L10n.t("menuBar.\($0)") }
+    }
 
     /// overflow is the index of the "…" tab that holds the menus a narrow bar has no room for, as VS Code's does.
     public static let overflow = titles.count

@@ -20,41 +20,41 @@ extension SettingsWindow {
             let elements = InterfaceSettings.elements(in: section)
             for (index, element) in elements.enumerated() {
                 // rows 22 apart keep both sections and the rows under them above the Save button
-                let box = add("BUTTON", element.displayName, Self.toggle, 28 + Int32(index % 2) * 244, top + 24 + Int32(index / 2) * 22, 220, 22,
+                let box = add("BUTTON", Self.elementTitle(element), Self.toggle, 28 + Int32(index % 2) * 244, top + 24 + Int32(index / 2) * 22, 220, 22,
                               id: Self.elementId(element))
                 check(box, !original.interface.hidden.contains(element))
             }
             return top + 24 + Int32((elements.count + 1) / 2) * 22
         }
-        let sidebarTop = elementBoxes("Title Bar", .titleBar, top: 48) + 16
+        let sidebarTop = elementBoxes(L10n.t("settings.interface.titleBar"), .titleBar, top: 48) + 16
         // Active window only takes the next cell after the sidebar's elements, as on macOS
         let sidebarCount = InterfaceSettings.elements(in: .sidebar).count
-        _ = elementBoxes("Sidebar", .sidebar, top: sidebarTop)
-        let activeOnly = add("BUTTON", "Active window only", Self.toggle, 28 + Int32(sidebarCount % 2) * 244, sidebarTop + 24 + Int32(sidebarCount / 2) * 24,
+        _ = elementBoxes(L10n.t("settings.interface.sidebar"), .sidebar, top: sidebarTop)
+        let activeOnly = add("BUTTON", L10n.t("settings.interface.activeWindowOnly"), Self.toggle, 28 + Int32(sidebarCount % 2) * 244, sidebarTop + 24 + Int32(sidebarCount / 2) * 24,
                              220, 22, id: Control.activeWindowOnly.rawValue)
         check(activeOnly, original.interface.activeWindowOnly)
         let infoTop = sidebarTop + 24 + Int32(sidebarCount / 2 + 1) * 24 + 8
-        add("STATIC", "Session info", 0, 28, infoTop + 4, 120, 18)
+        add("STATIC", L10n.t("settings.interface.sessionInfo"), 0, 28, infoTop + 4, 120, 18)
         let sessionInfo = add("COMBOBOX", "", Self.dropList, 152, infoTop, 220, 200, id: Control.sessionInfo.rawValue)
-        fill(sessionInfo, SessionInfoDisplay.allCases.map(\.displayName),
+        fill(sessionInfo, SessionInfoDisplay.allCases.map { L10n.t("value.sessionInfo.\($0.rawValue)") },
              selected: SessionInfoDisplay.allCases.firstIndex(of: original.interface.infoDisplay))
-        addCaption("Dialogs", 28, infoTop + 46, 464)
-        add("STATIC", "Style", 0, 28, infoTop + 74, 120, 18)
+        addCaption(L10n.t("settings.interface.dialogs"), 28, infoTop + 46, 464)
+        add("STATIC", L10n.t("settings.interface.dialogStyle"), 0, 28, infoTop + 74, 120, 18)
         let dialogStyle = add("COMBOBOX", "", Self.dropList, 152, infoTop + 70, 220, 200, id: Control.dialogStyle.rawValue)
         fill(dialogStyle, DialogStyle.allCases.map(Self.dialogStyleName), selected: DialogStyle.allCases.firstIndex(of: original.interface.dialog))
-        addCaption("App Icon", 28, infoTop + 112, 464)
-        add("STATIC", "Color", 0, 28, infoTop + 140, 120, 18)
+        addCaption(L10n.t("settings.interface.appIcon"), 28, infoTop + 112, 464)
+        add("STATIC", L10n.t("settings.interface.appIconColor"), 0, 28, infoTop + 140, 120, 18)
         let appIcon = add("COMBOBOX", "", Self.dropList, 152, infoTop + 136, 220, 260, id: Control.appIcon.rawValue)
         fill(appIcon, AppIconColor.allCases.map(\.displayName),
              selected: AppIconColor.allCases.firstIndex(of: original.interface.icon(installed: NativeApp.installedIcon)))
     }
 
+    /// elementTitle is agtermCore's English InterfaceElement.displayName as this window shows it.
+    static func elementTitle(_ element: InterfaceElement) -> String { L10n.t("value.element.\(element.rawValue)") }
+
     /// dialogStyleName is how Settings names a dialog style: the classic card, or drawn over the window like a terminal ask.
     static func dialogStyleName(_ style: DialogStyle) -> String {
-        switch style {
-        case .classic: "Classic"
-        case .terminal: "Terminal"
-        }
+        L10n.t("value.dialogStyle.\(style.rawValue)")
     }
 
     /// interface reads Interface's elements, session info, quick terminal size, dialog style and app icon, and Appearance's

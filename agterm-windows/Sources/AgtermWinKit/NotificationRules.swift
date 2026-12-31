@@ -9,11 +9,7 @@ public enum TaskbarFlash: String, Codable, CaseIterable, Sendable {
     case untilFocused
 
     public var title: String {
-        switch self {
-        case .off: "Off"
-        case .once: "Once"
-        case .untilFocused: "Until agterm is in front"
-        }
+        L10n.t("value.flash.\(rawValue)")
     }
 }
 

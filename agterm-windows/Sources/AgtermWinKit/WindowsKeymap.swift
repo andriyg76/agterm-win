@@ -268,13 +268,12 @@ public struct WindowsKeymap: Sendable {
     /// label is a chord as Windows menus write one: Ctrl+Shift+T, Win+Left, F2.
     public static func label(_ chord: Chord) -> String {
         var parts: [String] = []
-        if chord.mods.contains(.control) { parts.append("Ctrl") }
-        if chord.mods.contains(.command) { parts.append("Win") }
-        if chord.mods.contains(.option) { parts.append("Alt") }
-        if chord.mods.contains(.shift) { parts.append("Shift") }
-        let names = ["tab": "Tab", "space": "Space", "return": "Enter", "delete": "Backspace", "left": "Left", "right": "Right",
-                     "up": "Up", "down": "Down", "insert": "Insert"]
-        parts.append(names[chord.key] ?? chord.key.uppercased())
+        if chord.mods.contains(.control) { parts.append(L10n.t("key.ctrl")) }
+        if chord.mods.contains(.command) { parts.append(L10n.t("key.win")) }
+        if chord.mods.contains(.option) { parts.append(L10n.t("key.alt")) }
+        if chord.mods.contains(.shift) { parts.append(L10n.t("key.shift")) }
+        let named: Set = ["tab", "space", "return", "delete", "left", "right", "up", "down", "insert"]
+        parts.append(named.contains(chord.key) ? L10n.t("key.\(chord.key)") : chord.key.uppercased())
         return parts.joined(separator: "+")
     }
 }

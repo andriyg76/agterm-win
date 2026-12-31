@@ -9,7 +9,7 @@ extension NativeShell {
             LogState.level = level
             guard let self, let selected else { return }
             _ = NativeStructure(store: localStore, huds: self)
-                .openHud(selected.uuidString, window: nil, spec: HudSpec(message: "Log level: \(level.rawValue), until agterm restarts", hideAfter: 4))
+                .openHud(selected.uuidString, window: nil, spec: HudSpec(message: L10n.t("shell.logLevel", ["level": level.rawValue]), hideAfter: 4))
         }
     }
 }
