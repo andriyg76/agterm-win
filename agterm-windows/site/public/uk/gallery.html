@@ -54,7 +54,7 @@
         <div class="eyebrow">agterm-win 0.47.1</div>
         <h1>Знімки екрана</h1>
         <p class="lede">Кожне вікно, меню, діалог і сторінка Settings та як їх відкрити. Кожен знімок має власне посилання.</p>
-        <p class="toc"><a href="#first-launch">Перший запуск</a> · <a href="#sessions">Робочі простори і сесії</a> · <a href="#status">Статус агентів і увага</a> · <a href="#agent-clips">Агенти у русі</a> · <a href="#agents">Агенти спілкуються між собою</a> · <a href="#sidebar">Режими бічної панелі</a> · <a href="#panes">Панелі й шари</a> · <a href="#palettes">Палітри</a> · <a href="#dialogs">Діалоги від скриптів</a> · <a href="#wsl">WSL і API керування</a> · <a href="#menus">Меню і вікна</a> · <a href="#settings">Налаштування</a></p>
+        <p class="toc"><a href="#first-launch">Перший запуск</a> · <a href="#sessions">Воркспейси і сесії</a> · <a href="#status">Статус агентів і увага</a> · <a href="#agent-clips">Агенти у русі</a> · <a href="#agents">Агенти спілкуються між собою</a> · <a href="#sidebar">Режими бічної панелі</a> · <a href="#panes">Панелі й шари</a> · <a href="#palettes">Палітри</a> · <a href="#dialogs">Діалоги від скриптів</a> · <a href="#wsl">WSL і API керування</a> · <a href="#menus">Меню і вікна</a> · <a href="#settings">Налаштування</a></p>
         <p class="toc">Рецепти, нативно і в сесії WSL, мають <a href="cookbook/">окремі сторінки</a>.</p>
       </div>
 
@@ -89,16 +89,16 @@
 
       <section id="sessions">
         <div class="wrap">
-          <h2><a class="anchor" href="#sessions">Робочі простори і сесії</a></h2>
-          <p class="sub">Бічна панель містить робочі простори, а кожен робочий простір — сесії: оболонку PowerShell, Command Prompt, Git Bash або WSL з власною назвою і текою. Супутник — це сесія, вкладена в іншу, для її логів, вотчерів і серверів. Ctrl+N відкриває сесію в робочому просторі вибраної сесії, Ctrl+Shift+N — новий робочий простір, а контекстне меню сесії містить усе, що з нею можна зробити.</p>
+          <h2><a class="anchor" href="#sessions">Воркспейси і сесії</a></h2>
+          <p class="sub">Бічна панель містить воркспейси, а кожен воркспейс — сесії: оболонку PowerShell, Command Prompt, Git Bash або WSL з власною назвою і текою. Компаньйон — це сесія, вкладена в іншу, для її логів, вотчерів і серверів. Ctrl+N відкриває сесію у воркспейсі вибраної сесії, Ctrl+Shift+N — новий воркспейс, а контекстне меню сесії містить усе, що з нею можна зробити.</p>
           <div class="gallery">
           <figure id="workspace">
-            <a href="../assets/screenshot-workspace.webp"><img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Робочий простір із розділеною сесією" /></a>
-            <figcaption><a class="anchor" href="#workspace">Робочий простір із розділеною сесією</a><span class="how">Session ▸ New Session (Ctrl+N), View ▸ Split Side by Side (Ctrl+Shift+D)</span></figcaption>
+            <a href="../assets/screenshot-workspace.webp"><img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Воркспейс із розділеною сесією" /></a>
+            <figcaption><a class="anchor" href="#workspace">Воркспейс із розділеною сесією</a><span class="how">Session ▸ New Session (Ctrl+N), View ▸ Split Side by Side (Ctrl+Shift+D)</span></figcaption>
           </figure>
           <figure id="companions">
-            <a href="../assets/gallery/companions.webp"><img src="../assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Супутники під своєю сесією" /></a>
-            <figcaption><a class="anchor" href="#companions">Супутники під своєю сесією</a><span class="how">Session ▸ New Companion · agtermctl session new --parent</span></figcaption>
+            <a href="../assets/gallery/companions.webp"><img src="../assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Компаньйони під своєю сесією" /></a>
+            <figcaption><a class="anchor" href="#companions">Компаньйони під своєю сесією</a><span class="how">Session ▸ New Companion · agtermctl session new --parent</span></figcaption>
           </figure>
           <figure id="menu-session">
             <a href="../assets/gallery/menu-session.webp"><img src="../assets/gallery/menu-session.webp" width="1813" height="1020" loading="lazy" alt="Меню сесії" /></a>
@@ -240,7 +240,7 @@
       <section id="sidebar">
         <div class="wrap">
           <h2><a class="anchor" href="#sidebar">Режими бічної панелі</a></h2>
-          <p class="sub">Позначте прапорцем сесії, з якими працюєте, і показуйте лише їх, зосередьте бічну панель на кількох робочих просторах або зробіть записи компактними, коли їх багато.</p>
+          <p class="sub">Позначте прапорцем сесії, з якими працюєте, і показуйте лише їх, зосередьте бічну панель на кількох воркспейсах або зробіть записи компактними, коли їх багато.</p>
           <div class="gallery">
           <figure id="flagged">
             <a href="../assets/gallery/flagged.webp"><img src="../assets/gallery/flagged.webp" width="1813" height="1020" loading="lazy" alt="Перегляд позначених сесій" /></a>
@@ -251,8 +251,8 @@
             <figcaption><a class="anchor" href="#edit-flagged">Edit Flagged Sessions</a><span class="how">View ▸ Edit Flagged Sessions…</span></figcaption>
           </figure>
           <figure id="workspace-focus">
-            <a href="../assets/gallery/workspace-focus.webp"><img src="../assets/gallery/workspace-focus.webp" width="1813" height="1020" loading="lazy" alt="Бічна панель, відфільтрована до робочого простору у фокусі" /></a>
-            <figcaption><a class="anchor" href="#workspace-focus">Бічна панель, відфільтрована до робочого простору у фокусі</a><span class="how">View ▸ Focus · кнопка фільтра внизу бічної панелі</span></figcaption>
+            <a href="../assets/gallery/workspace-focus.webp"><img src="../assets/gallery/workspace-focus.webp" width="1813" height="1020" loading="lazy" alt="Бічна панель, відфільтрована до воркспейсу у фокусі" /></a>
+            <figcaption><a class="anchor" href="#workspace-focus">Бічна панель, відфільтрована до воркспейсу у фокусі</a><span class="how">View ▸ Focus · кнопка фільтра внизу бічної панелі</span></figcaption>
           </figure>
           <figure id="edit-focused">
             <a href="../assets/gallery/edit-focused.webp"><img src="../assets/gallery/edit-focused.webp" width="1813" height="1020" loading="lazy" alt="Edit Focused Workspaces" /></a>
@@ -269,15 +269,15 @@
       <section id="panes">
         <div class="wrap">
           <h2><a class="anchor" href="#panes">Панелі й шари</a></h2>
-          <p class="sub">Сесію можна розділити на дві панелі, поруч або одна над одною, і тримати над її терміналом чорнеткову оболонку та оверлей. Швидкий термінал випадає згори вікна, а dashboard показує всі панелі одночасно.</p>
+          <p class="sub">Сесію можна розділити на дві панелі, поруч або одна над одною, і відкрити поверх неї scratch-термінал та оверлей. Швидкий термінал випадає згори вікна, а dashboard показує всі панелі одночасно.</p>
           <div class="gallery">
           <figure id="split-horizontal">
             <a href="../assets/gallery/split-horizontal.webp"><img src="../assets/gallery/split-horizontal.webp" width="1813" height="1020" loading="lazy" alt="Сесія, розділена згори донизу" /></a>
             <figcaption><a class="anchor" href="#split-horizontal">Сесія, розділена згори донизу</a><span class="how">View ▸ Split Top and Bottom</span></figcaption>
           </figure>
           <figure id="scratch">
-            <a href="../assets/gallery/scratch.webp"><img src="../assets/gallery/scratch.webp" width="1813" height="1020" loading="lazy" alt="Чорнеткова оболонка над сесією" /></a>
-            <figcaption><a class="anchor" href="#scratch">Чорнеткова оболонка над сесією</a><span class="how">View ▸ Scratch · agtermctl session scratch</span></figcaption>
+            <a href="../assets/gallery/scratch.webp"><img src="../assets/gallery/scratch.webp" width="1813" height="1020" loading="lazy" alt="Scratch-термінал над сесією" /></a>
+            <figcaption><a class="anchor" href="#scratch">Scratch-термінал над сесією</a><span class="how">View ▸ Scratch · agtermctl session scratch</span></figcaption>
           </figure>
           <figure id="overlay">
             <a href="../assets/gallery/overlay.webp"><img src="../assets/gallery/overlay.webp" width="1813" height="1020" loading="lazy" alt="Програма в оверлеї" /></a>
@@ -389,7 +389,7 @@
       <section id="menus">
         <div class="wrap">
           <h2><a class="anchor" href="#menus">Меню і вікна</a></h2>
-          <p class="sub">Кожна команда є в меню заголовка вікна, поруч зі своїм скороченням. Кожне вікно має власні робочі простори; між вікнами перемикають меню Window і палітра команд.</p>
+          <p class="sub">Кожна команда є в меню заголовка вікна, поруч зі своїм скороченням. Кожне вікно має власні воркспейси; між вікнами перемикають меню Window і палітра команд.</p>
           <div class="gallery">
           <figure id="menu-bar-session">
             <a href="../assets/gallery/menu-bar-session.webp"><img src="../assets/gallery/menu-bar-session.webp" width="1813" height="1020" loading="lazy" alt="Session" /></a>

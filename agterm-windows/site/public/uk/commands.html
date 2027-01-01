@@ -70,7 +70,7 @@
           <div class="table-scroll"><table>
             <thead><tr><th>Команда</th><th>Що робить</th></tr></thead>
             <tbody>
-              <tr><td><code>agtermctl workspace default-dir &lt;FOLDER|--clear&gt; [--target W] [--window W]</code></td><td>Задає або очищає теку, в якій стартують нові сесії робочого простору, як Default Folder робочого простору.</td></tr>
+              <tr><td><code>agtermctl workspace default-dir &lt;FOLDER|--clear&gt; [--target W] [--window W]</code></td><td>Задає або очищає теку, в якій стартують нові сесії воркспейсу, як Default Folder воркспейсу.</td></tr>
               <tr><td><code>agtermctl window tint [id] &lt;COLOR|#rrggbb|clear&gt; [--on icon|name|icon,name]</code></td><td>Фарбує назву вікна, його іконку або обидві в заголовку; <code>window new --tint</code> задає колір під час створення. Зчитується як <code>tint</code> і <code>tintOn</code> у <code>window list</code>. Вікна agterm-server теж це підтримують.</td></tr>
               <tr><td><code>agtermctl dialog style [classic|terminal|toggle]</code></td><td>Як показуються власні підтвердження і запитання agterm-win: картки <code>classic</code> або діалоги <code>terminal</code> поверх вікна. Зчитується як <code>dialogStyle</code> у дереві.</td></tr>
               <tr><td><code>agtermctl app icon &lt;indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime&gt;</code></td><td>Колір іконки застосунку в кожному заголовку вікна, кнопці на панелі завдань і в Alt+Tab. Зчитується як <code>appIcon</code> у дереві.</td></tr>
@@ -89,7 +89,7 @@
           <div class="table-scroll"><table>
             <thead><tr><th>Команда</th><th>У Windows</th></tr></thead>
             <tbody>
-              <tr><td><a href="https://agterm.com/commands#session"><code>session new</code></a></td><td><code>--command</code> — це командний рядок Windows, що запускається без оболонки: обгортайте bash як <code>"C:\Program Files\Git\bin\bash.exe" -lc '…'</code> а PowerShell — як <code>powershell -NoProfile -Command "…"</code>. Додає <code>--profile NAME</code> (профіль запуску: PowerShell, Command Prompt, Git Bash, дистрибутив WSL; на Linux agterm-server — його bash, zsh чи fish). Без <code>--cwd</code> сесія стартує в папці робочого простору за замовчуванням, далі — в папці з Settings ▸ General, а не в <code>$HOME</code>. Те саме стосується <code>session new --parent</code>.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session new</code></a></td><td><code>--command</code> — це командний рядок Windows, що запускається без оболонки: обгортайте bash як <code>"C:\Program Files\Git\bin\bash.exe" -lc '…'</code> а PowerShell — як <code>powershell -NoProfile -Command "…"</code>. Додає <code>--profile NAME</code> (профіль запуску: PowerShell, Command Prompt, Git Bash, дистрибутив WSL; на Linux agterm-server — його bash, zsh чи fish). Без <code>--cwd</code> сесія стартує в папці воркспейсу за замовчуванням, далі — в папці з Settings ▸ General, а не в <code>$HOME</code>. Те саме стосується <code>session new --parent</code>.</td></tr>
               <tr><td><a href="https://agterm.com/commands#session"><code>session new --remote</code></a></td><td>HOST — це назва з <code>remotes.conf</code> (ssh, PuTTY, WSL, docker або cmd) або адреса ssh, до якої підключається Windows OpenSSH. Так само для <code>window remote open</code>, яка ще додає <code>--timeout N</code>, і для <code>zmx tree</code>, <code>zmx attach</code> та <code>zmx attach --companions</code>, які підключаються лише в локальне вікно.</td></tr>
               <tr><td><a href="https://agterm.com/commands#session"><code>session restart</code></a></td><td>У локальній сесії <code>--command</code>, <code>--pane</code> і <code>--pane-id</code> ігноруються: знову запускається власна програма сесії, а у відповіді немає полів <code>restart.*</code>. Сесії agterm-server перезапускаються як на Mac.</td></tr>
               <tr><td><a href="https://agterm.com/commands#session"><code>session type</code></a></td><td><code>--pane-id</code> і <code>--select</code> ігноруються; текст іде в <code>--pane</code>, за замовчуванням — у головну панель. <code>session text</code> теж ігнорує <code>--pane-id</code>.</td></tr>
@@ -108,7 +108,7 @@
               <tr><td><a href="https://agterm.com/commands#window"><code>window fullscreen</code></a></td><td>Повний екран без рамки на моніторі вікна.</td></tr>
             </tbody>
           </table></div>
-          <p>Mac, підключений до agterm-win, поки не може підключати його сторінки-супутники.</p>
+          <p>Mac, підключений до agterm-win, поки не може підключати його сторінки-компаньйони.</p>
         </div>
       </section>
 
