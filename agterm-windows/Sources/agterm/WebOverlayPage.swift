@@ -91,7 +91,7 @@ final class WebOverlayPage: OverlayPage {
         switch overlay.source {
         case _ where usesSavedStore: mode = NT_PAGE_SAVED
         case .file, .url, .document, .replica: mode = NT_PAGE_ISOLATED
-        case .image, .markdown, .text, .pdf, .unreadable, .review: mode = NT_PAGE_SHARED
+        case .image, .markdown, .text, .pdf, .files, .unreadable, .review: mode = NT_PAGE_SHARED
         }
         page = Self.nullTerminatedUTF16(dataFolder.path).withUnsafeBufferPointer {
             nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress, mode)

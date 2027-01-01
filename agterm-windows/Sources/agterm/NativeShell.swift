@@ -6858,7 +6858,7 @@ extension NativeShell: NativeControlHost {
             }
         case .pdf(let path):
             loadPdfPage(frame, store: store, pageID: page.id, path: path)
-        case .text, .markdown, .replica, .unreadable, .review: break
+        case .text, .markdown, .replica, .files, .unreadable, .review: break
         }
     }
 

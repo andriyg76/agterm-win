@@ -1451,7 +1451,6 @@ struct NativeControlTests {
         let a = host.add("a")
         host.localStore.toggleSplit(a)
         let session = try #require(host.localStore.session(withID: a))
-        if session.splitPaneIdentity == nil { session.splitPaneIdentity = UUID() }
         #expect(await overlay(.sessionHudOpen, host, target: a.uuidString, ControlArgs(message: "tests", pane: "right")).ok)
         #expect(await hudNode(host)?.pane == "right")
         #expect(host.localStore.swapPanes(a, allowingUnrealized: true) == nil)
