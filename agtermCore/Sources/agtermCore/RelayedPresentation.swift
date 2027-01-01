@@ -11,12 +11,15 @@ public struct RelayedPresentationState: Sendable {
 
     public init() {}
 
+    /// statusSince is when the far host's status last changed, in epoch seconds, from its snapshot or status frame.
+    public var statusSince: Double? { state.statusSince }
+
     /// take folds `body` and returns what this host's viewers are sent for it; a snapshot, which a reconnect to the far
-    /// host brings, goes out as the deltas from what they were sent before.
-    public mutating func take(_ body: PresentationFrame.Body, now: Date = Date()) -> [PresentationFrame.Body] {
+    /// host brings, goes out as the deltas from what they were sent before. `statusSince` is a status frame's stamp.
+    public mutating func take(_ body: PresentationFrame.Body, now: Date = Date(), statusSince: Double? = nil) -> [PresentationFrame.Body] {
         switch body {
         case .snapshot(let snapshot): return replace(with: snapshot, now: now)
-        case .status(let status): state.status = status
+        case .status(let status): (state.status, state.statusSince) = (status, statusSince)
         case .context(let context): state.context = context
         case .info(let info): state.info = info
         case .hud(let hud): (state.hud, hudAt) = (hud, now)
@@ -74,6 +77,7 @@ public struct RelayedPresentationState: Sendable {
         state = PresentationSnapshot(status: snapshot.status, hud: snapshot.hud, context: snapshot.context, layout: snapshot.layout,
                                      respawns: snapshot.respawns, info: snapshot.info, mail: snapshot.mail,
                                      companions: snapshot.companions, name: snapshot.name)
+        state.statusSince = snapshot.statusSince
         hudAt = now
         leadDevices = snapshot.leadDevices?.devices ?? [:]
         return deltas
@@ -267,6 +271,30 @@ public final class RelayedWork {
             items[key] = item
         }
         return (dismiss, show)
+    }
+
+    /// withdraw takes back the work of relayed window `window` once it is no longer served while the far host may still
+    /// hold this host as its presenter: a viewer holding some is told it ended, its asks and picks come back for this host
+    /// to show, and its overlays and pages are refused to the far host. What this host shows already stays.
+    public func withdraw(window: UUID) -> [(session: UUID, outcome: Upstream)] {
+        var out: [(session: UUID, outcome: Upstream)] = []
+        for (key, item) in items where item.window == window {
+            items[key] = nil
+            guard case .viewer(let owner) = item.place else { continue }
+            switch item.request {
+            case .overlayRequest(let overlay):
+                hub.send(.overlayClose(PresentationOverlayChange(job: overlay.job)), toOwner: owner)
+                out.append((item.session, .send(.overlayRejected(PresentationOverlayChange(job: overlay.job)))))
+            case .pageRequest(let page):
+                hub.send(Self.rewritten(.pageClose(PresentationPageChange(page: page.page)), owner: owner, offer: item.offer), toOwner: owner)
+                out.append((item.session, .send(.pageRejected(PresentationPageChange(page: page.page, reason: PresentationPageChange.channelLost,
+                                                                                     offer: page.offer)))))
+            default:
+                hub.send(Self.rewritten(Self.dismissal(of: item.request), owner: owner, offer: item.offer), toOwner: owner)
+                out.append((item.session, .show(item.request)))
+            }
+        }
+        return out
     }
 
     /// end drops the work of `session`, or of relayed window `window`, once the far host's stream or the window is gone;

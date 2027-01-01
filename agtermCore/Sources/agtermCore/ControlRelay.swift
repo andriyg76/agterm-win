@@ -107,9 +107,10 @@ extension ControlRelayCommand {
 
 extension PresentationHub {
     /// relayedKinds are what a host agrees with a viewer of a relayed session (#763): the kinds it speaks to the far host,
-    /// which it forwards, and a phone's `asks.only`, which it honors itself. A held question stays with the far host's phones.
+    /// which it forwards, and a phone's `asks.only`, which it honors itself. A held question stays with the far host's phones,
+    /// and `name` is left out: a viewer's `rename` is not forwarded, so it renames through the catalog.
     public static func relayedKinds(speaking kinds: [String]) -> Set<String> {
-        Set(kinds).union([asksOnlyKind]).subtracting([heldQuestionKind])
+        Set(kinds).union([asksOnlyKind]).subtracting([heldQuestionKind, nameKind])
     }
 }
 

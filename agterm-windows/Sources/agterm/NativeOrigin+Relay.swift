@@ -189,9 +189,17 @@ extension NativeOrigin {
     }
 
     /// endRelayed ends what window `id`'s viewers reach its host through, once it is hidden, closed or gone: the work
-    /// handed to them and their presentation streams; a relayed attach, job or page ends at its next check.
+    /// handed to them, taken back here or refused to the far host, which may still count this host its presenter, and
+    /// their presentation streams; a relayed attach, job or page ends at its next check.
     func endRelayed(_ id: Foundation.UUID) {
-        relayedWork.end(window: id)
+        let remote = NativeApp.shells.first { $0.windowID == id }?.serverRemote
+        for (session, outcome) in relayedWork.withdraw(window: id) {
+            guard let remote else { continue }
+            switch outcome {
+            case .send(let answer): remote.answerPresentation(session, answer)
+            case .show(let request): showRelayedHere(request, session: session, remote: remote)
+            }
+        }
         dropOrphanedPresentationStreams()
     }
 }

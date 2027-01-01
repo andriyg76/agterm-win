@@ -59,4 +59,41 @@ struct RelayedPresentationTests {
         #expect(state.take(.snapshot(PresentationSnapshot(status: nil, hud: nil, respawns: restarted))) == [.respawn(restarted)])
         #expect(state.snapshot().respawns == restarted)
     }
+    @Test func aWithdrawnWindowsHandedDownWorkComesBackOrIsRefusedToTheFarHost() throws {
+        let hub = PresentationHub(staleTimeout: 30)
+        let work = RelayedWork(hub: hub)
+        let (session, pane, window) = (UUID(), UUID(), UUID())
+        let viewer = Sink()
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind, PresentationHub.offerIdentityKind], mode: .presenter)
+        let id = try hub.subscribe(session: session, hello: hello, sink: viewer) { PresentationSnapshot(status: nil, hud: nil) }
+        hub.receive(PresentationFrame(gen: viewer.gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: [pane]))), from: id)
+        let ask = PresentationAsk(PendingAsk(id: "a", title: "deploy?", buttons: [ControlAskButton(id: "yes", label: "Yes")]),
+                                  pane: .identity(pane), owner: 7, offer: 3)
+        let overlay = PresentationOverlay(job: "j", pane: .identity(pane), sizePercent: nil, backgroundColor: nil, follow: false, wait: false)
+        #expect(work.handDown(.askRequest(ask), session: session, window: window, primary: nil) == .viewer(viewer.gen))
+        #expect(work.handDown(.overlayRequest(overlay), session: session, window: window, primary: nil) == .viewer(viewer.gen))
+
+        let outcomes = work.withdraw(window: window).map(\.outcome)
+
+        #expect(outcomes.contains(.show(.askRequest(ask))))
+        #expect(outcomes.contains(.send(.overlayRejected(PresentationOverlayChange(job: "j")))))
+        #expect(viewer.bodies.contains(.overlayClose(PresentationOverlayChange(job: "j"))))
+        #expect(work.window(ofJob: "j") == nil)
+        #expect(work.withdraw(window: window).isEmpty)
+    }
+
+    @Test func aRelayedStatusKeepsTheFarHostsStamp() {
+        var state = RelayedPresentationState()
+        _ = state.take(.snapshot(PresentationSnapshot(status: nil, hud: nil, statusSince: 10)))
+        #expect(state.snapshot().statusSince == 10)
+
+        _ = state.take(.status(nil), statusSince: 20)
+
+        #expect(state.statusSince == 20)
+        #expect(state.snapshot().statusSince == 20)
+    }
+
+    @Test func aRelayedViewerIsNotAgreedRenamesItsHostDoesNotForward() {
+        #expect(!PresentationHub.relayedKinds(speaking: PresentationHub.supportedKinds).contains(PresentationHub.nameKind))
+    }
 }

@@ -220,11 +220,12 @@ final class NativeOrigin: CatalogStreamHost {
         if snapshot { windowsMayHaveChanged() }
     }
 
-    /// serverCatalogStateChanged withdraws server window `key` from its viewers once its stream to its server is down.
+    /// serverCatalogStateChanged withdraws server window `key` from its viewers once its stream to its server is down or
+    /// resubscribing; a fresh snapshot offers it again.
     func serverCatalogStateChanged(_ key: String, _ state: RemoteCatalogMirror.State) {
         switch state {
-        case .disconnected, .refused: windowWithdrawn(NativeControl.remoteWindowID(key))
-        case .connecting, .connected: windowsMayHaveChanged()
+        case .disconnected, .refused, .connecting: windowWithdrawn(NativeControl.remoteWindowID(key))
+        case .connected: windowsMayHaveChanged()
         }
     }
 
