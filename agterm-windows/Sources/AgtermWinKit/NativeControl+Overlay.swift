@@ -122,7 +122,9 @@ extension NativeControl {
             case .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
                 let hidden = request.cmd == .sessionOverlayHide || request.cmd == .sessionOverlayToggle && !slot.pageHidden
                 host.setOverlayHidden(id, hidden)
-                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: hidden ? "hidden" : "shown"))
+                // a page session's page is its content and stays on screen, as the Mac answers (upstream 728aacec0)
+                let text = host.localStore.session(withID: id)?.content == .page ? "shown" : hidden ? "hidden" : "shown"
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: text))
             case .sessionOverlayNavigate:
                 // overlayRefusal has checked `to`
                 if let refusal = host.navigatePage(id, HtmlNavigation(rawValue: args?.to ?? "") ?? .back) { return failure(refusal) }
