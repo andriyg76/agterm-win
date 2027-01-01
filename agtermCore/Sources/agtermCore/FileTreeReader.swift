@@ -14,7 +14,7 @@ public struct FileTreeReader: Sendable {
     let root: String
     private let run: HostIdentity.Run
 
-    init(root: String, run: @escaping HostIdentity.Run = HostIdentity.runBounded) {
+    init(root: String, run: @escaping HostIdentity.Run = Self.bounded) {
         self.root = root
         self.run = run
     }
@@ -22,7 +22,7 @@ public struct FileTreeReader: Sendable {
     /// refusal says why `folder` cannot be opened, nil when it can.
     public static func refusal(for folder: String, home: String = NSHomeDirectory()) -> String? {
         let real = resolved(folder)
-        if real == "/" || real == resolved(home) { return OverlayHtmlError.folderTooBroad }
+        if isTop(real) || real == resolved(home) { return OverlayHtmlError.folderTooBroad }
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: real, isDirectory: &isFolder), isFolder.boolValue else { return OverlayHtmlError.folderMissing(folder) }
         return FileManager.default.isReadableFile(atPath: real) ? nil : OverlayHtmlError.folderUnreadable(folder)
@@ -55,7 +55,7 @@ public struct FileTreeReader: Sendable {
         let lines = Self.text(found.stdout).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard lines.count > 2, lines[0] == "true" else { return .failure(Failure(message: "\(root) is git's own folder, not a checkout")) }
         // git 2.30 cannot be asked for an absolute one
-        let common = lines[1].hasPrefix("/") ? lines[1] : root + "/" + lines[1]
+        let common = WirePath.isAbsolute(lines[1]) ? lines[1] : root + "/" + lines[1]
         return .success(Place(isGit: true, key: Self.resolved(common), prefix: lines[2], note: nil))
     }
 
@@ -254,13 +254,34 @@ public struct FileTreeReader: Sendable {
     }
 
     private static func allowed(_ path: String) -> Bool {
-        !path.utf8.contains(0) && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
+        #if os(Windows)
+        // a backslash separates here too, `:` names a drive or another stream of the file, and a dot or space at the end is dropped
+        // when the file is opened, so `.git.` is `.git`
+        guard !path.contains(where: { $0 == "\\" || $0 == ":" }),
+              path.split(separator: "/").allSatisfy({ $0.last != "." && $0.last != " " }) else { return false }
+        #endif
+        return !path.utf8.contains(0) && path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
             !["", ".", ".."].contains($0) && $0.lowercased() != ".git"
         }
     }
 
     static func resolved(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        let real = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        #if os(Windows)
+        // one spelling for git's paths and the shell's: forward slashes and an upper-case drive
+        let plain = real.replacingOccurrences(of: "\\", with: "/")
+        return WirePath.isDrive(plain) ? plain.prefix(1).uppercased() + plain.dropFirst() : plain
+        #else
+        return real
+        #endif
+    }
+
+    // the top of the file system, on Windows of a drive
+    private static func isTop(_ real: String) -> Bool {
+        #if os(Windows)
+        if WirePath.isDrive(real), real.count <= 3 { return true }
+        #endif
+        return real == "/"
     }
 
     // MARK: - git
@@ -277,9 +298,25 @@ public struct FileTreeReader: Sendable {
 
     func git(_ arguments: [String]) -> HostIdentity.Output? {
         guard let program = Self.program else { return nil }
+        #if os(Windows)
+        return run([program, "-C", root, "--no-optional-locks", "-c", "core.fsmonitor=false"] + arguments)
+        #else
         let inherited = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"]
         return run(["/usr/bin/env"] + inherited.flatMap { ["-u", $0] } + ["LC_ALL=C", program, "-C", root, "--no-optional-locks", "-c", "core.fsmonitor=false"]
             + arguments)
+        #endif
+    }
+
+    private static let bounded: HostIdentity.Run = { argv in
+        #if os(Windows)
+        // no `env` here, so the child's environment drops what would point git at another repository
+        let dropped: Set<String> = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE", "LC_ALL"]
+        var environment = ProcessInfo.processInfo.environment.filter { !dropped.contains($0.key.uppercased()) }
+        environment["LC_ALL"] = "C"
+        return HostIdentity.runWindows(argv[0], Array(argv.dropFirst()), environment: environment)
+        #else
+        return HostIdentity.runBounded(argv)
+        #endif
     }
 
     static func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
