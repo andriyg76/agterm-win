@@ -8,8 +8,8 @@ public struct WindowInfo: Codable, Sendable, Identifiable, Equatable {
     public var name: String
     /// source is where the window's sessions come from; nil is this Mac's own.
     public var source: WindowSource?
-    /// exposed is `window.expose`'s choice for a window of this host's own, nil for the default, offered. A remote window
-    /// is never offered: other hosts cannot open it until a viewer can relay it (#763 step 3).
+    /// exposed is `window.expose`'s choice, nil for the default: offered for a window of this host's own, hidden for a
+    /// server window, which other hosts open through this one (#763). Another host's window is never offered.
     public var exposed: Bool?
 
     public init(id: UUID = UUID(), name: String, source: WindowSource? = nil, exposed: Bool? = nil) {
@@ -20,7 +20,14 @@ public struct WindowInfo: Codable, Sendable, Identifiable, Equatable {
     }
 
     /// Whether other hosts' GUIs are offered this window; the console reaches every window regardless.
-    public var isExposed: Bool { source == nil && exposed != false }
+    public var isExposed: Bool {
+        guard let source else { return exposed != false }
+        return source.originWindow == nil && exposed == true
+    }
+
+    /// canExpose is whether `window.expose` applies: this host's own windows and its server windows, never a window of
+    /// another host's window.
+    public var canExpose: Bool { source?.originWindow == nil }
 
     public static let remoteExposeRefusal = "a remote window cannot be shown to other hosts"
     /// relayedExposeRefusal refuses a server window whose host relays it from another host: a relay goes one hop (#763).
@@ -561,10 +568,9 @@ public final class WindowLibrary {
         saveIndex()
     }
 
-    /// setWindowExposed records `window.expose`'s choice; a viewer of a window hidden here keeps its stream until it
-    /// reconnects, when the hello is refused.
+    /// setWindowExposed records `window.expose`'s choice; the app withdraws a hidden window's viewers.
     public func setWindowExposed(_ id: UUID, _ exposed: Bool) {
-        guard let index = windows.firstIndex(where: { $0.id == id }), windows[index].source == nil,
+        guard let index = windows.firstIndex(where: { $0.id == id }), windows[index].canExpose,
               windows[index].isExposed != exposed else { return }
         windows[index].exposed = exposed
         scheduleTreeChanged(for: id)

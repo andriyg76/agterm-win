@@ -70,6 +70,49 @@ public struct ControlZmxRelay: Equatable, Sendable {
     }
 }
 
+extension ControlZmxRelay {
+    /// answer is `zmx.relay`'s reply for a window whose far host is `host`, serving `catalog`: the command to that host
+    /// for an attach or a paste, or whether a running one may go on. Every host that relays a window answers with it.
+    public func answer(host: String, catalog: CatalogSnapshot) -> ControlResponse {
+        let pane = daemon.flatMap { RelayCatalog.pane(named: $0, in: catalog) }
+        if daemon != nil, pane == nil { return ControlResponse(ok: false, error: "the session is gone from the window") }
+        let argv: [String]
+        do {
+            switch kind {
+            case .check: return ControlResponse(ok: true)
+            case .attach:
+                guard let pane else { return ControlResponse(ok: false, error: "zmx.relay attach requires a daemon") }
+                argv = try RemoteSession.attachCommand(host: host, endpoint: pane.endpoint, daemon: pane.daemon, lead: lead)
+            case .paste: argv = try RemoteSession.pasteReceiveCommand(host: host)
+            }
+        } catch {
+            return ControlResponse(ok: false, error: "no command reaches the window's host: \(error)")
+        }
+        var result = ControlResult()
+        result.relay = ControlRelayCommand(argv: argv, window: window.uuidString, daemon: daemon)
+        return ControlResponse(ok: true, result: result)
+    }
+}
+
+extension ControlRelayCommand {
+    /// redirect refuses a relayed window's overlay job or page with the command `command` builds for its host `host`,
+    /// which the asking agtermctl runs instead of a stream.
+    public static func redirect(window: UUID, host: String, command: (String) throws -> [String]) -> ControlResponse {
+        guard let argv = try? command(host) else { return ControlResponse(ok: false, error: "no command reaches the window's host") }
+        var result = ControlResult()
+        result.relay = ControlRelayCommand(argv: argv, window: window.uuidString)
+        return ControlResponse(ok: false, result: result, error: "served by the window's host")
+    }
+}
+
+extension PresentationHub {
+    /// relayedKinds are what a host agrees with a viewer of a relayed session (#763): the kinds it speaks to the far host,
+    /// which it forwards, and a phone's `asks.only`, which it honors itself. A held question stays with the far host's phones.
+    public static func relayedKinds(speaking kinds: [String]) -> Set<String> {
+        Set(kinds).union([asksOnlyKind]).subtracting([heldQuestionKind])
+    }
+}
+
 extension ZmxLeadAttachment {
     /// init(assignments:) reads `assignments` back, nil without a plain nonce or with a word it does not know.
     public init?(assignments: [String]) {

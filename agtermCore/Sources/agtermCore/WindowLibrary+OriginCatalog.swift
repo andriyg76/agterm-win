@@ -32,21 +32,55 @@ public enum OriginCatalogRefusal: Error, Equatable {
 }
 
 extension WindowLibrary {
-    /// originWindowEntries is what an all-windows viewer is served: this Mac's own open windows, in window order.
-    public func originWindowEntries() -> [CatalogWindowEntry] {
-        windows.filter { !$0.isRemote && $0.isExposed && store(for: $0.id) != nil }.map { CatalogWindowEntry(id: $0.id, name: $0.name) }
+    /// OriginSource is what a viewer's hello resolves to: one of this host's own windows and the store its catalog is
+    /// built from, or a server window this host shows to other hosts, relayed from its mirror (#763).
+    public enum OriginSource: Equatable {
+        case own(id: UUID, store: AppStore)
+        case relay(id: UUID)
+
+        public var id: UUID {
+            switch self {
+            case .own(let id, _), .relay(let id): id
+            }
+        }
+
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            switch (lhs, rhs) {
+            case (.own(let a, let x), .own(let b, let y)): a == b && x === y
+            case (.relay(let a), .relay(let b)): a == b
+            default: false
+            }
+        }
     }
 
-    /// originCatalogStore resolves the window a viewer's hello names, by id, to the store its catalog is built from.
-    public func originCatalogStore(window: String?, liveActive: Bool) -> Result<(id: UUID, store: AppStore), OriginCatalogRefusal> {
-        guard liveActive else { return .failure(.notLive) }
+    /// originCandidate is window `info` as `OriginCatalogRule` weighs it; `relay` answers for a server window whether
+    /// its catalog is a relay itself, nil while it has none to serve.
+    func originCandidate(_ info: WindowInfo, relay: (UUID) -> Bool?) -> OriginWindowCandidate {
+        guard let source = info.source else { return .own(name: info.name, exposed: info.isExposed, open: store(for: info.id) != nil) }
+        guard source.originWindow == nil else { return .remote(name: info.name) }
+        return .server(name: info.name, exposed: info.isExposed, relay: relay(info.id))
+    }
+
+    /// originWindowEntries is what an all-windows viewer is served, in window order: this Mac's own open windows while
+    /// `liveActive`, and the server windows shown to other hosts that `relay` says can be served.
+    public func originWindowEntries(liveActive: Bool = true, relay: (UUID) -> Bool? = { _ in nil }) -> [CatalogWindowEntry] {
+        windows.filter { OriginCatalogRule.listed(originCandidate($0, relay: relay), liveActive: liveActive) }
+            .map { CatalogWindowEntry(id: $0.id, name: $0.name) }
+    }
+
+    /// originSource resolves the window a viewer's hello names, by id (`OriginCatalogRule`).
+    public func originSource(window: String?, liveActive: Bool, relay: (UUID) -> Bool? = { _ in nil })
+        -> Result<OriginSource, OriginCatalogRefusal> {
         guard let window else { return .failure(.noWindow) }
-        guard let entry = UUID(uuidString: window).flatMap({ id in windows.first { $0.id == id } }) else {
-            return .failure(.unknown(window))
+        let entry = UUID(uuidString: window).flatMap { id in windows.first { $0.id == id } }
+        let decision = OriginCatalogRule.serve(entry.map { originCandidate($0, relay: relay) }, window: window, liveActive: liveActive)
+        switch (decision, entry) {
+        case (.failure(let refusal), _): return .failure(refusal)
+        case (.success(.relay), let entry?): return .success(.relay(id: entry.id))
+        case (.success(.own), let entry?):
+            guard let store = store(for: entry.id) else { return .failure(.closed(entry.name)) }
+            return .success(.own(id: entry.id, store: store))
+        case (.success, nil): return .failure(.unknown(window))
         }
-        guard !entry.isRemote else { return .failure(.remote(entry.name)) }
-        guard entry.isExposed else { return .failure(.hidden(entry.name)) }
-        guard let store = store(for: entry.id) else { return .failure(.closed(entry.name)) }
-        return .success((entry.id, store))
     }
 }
