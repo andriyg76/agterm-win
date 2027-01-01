@@ -6,25 +6,34 @@ import agtermCore
 /// `replyScript`, run through `ExecuteScript`. macOS and agterm-linux keep their own copies, whose handlers reply and
 /// whose adapter runs in a world of its own; WebView2 has neither, so here the adapter shares the page's world.
 public enum WindowsHtmlBridgeScripts {
-    /// pageScript installs the bridge at document start: the adapter always, `agterm.request` only for a `--js` page.
-    public static func pageScript(javascript: Bool) -> String {
+    /// Members is what a `--js` page's `window.agterm` offers beside `request` (upstream #1483, #1493): nothing, the
+    /// stand-ins a page another host serves gets (`expose` that registers nothing, `emit` through the page's origin), or
+    /// `expose` and `emit` of a local file page, whose calls and events this host answers itself.
+    public enum Members: Sendable {
+        case none, replica, calls
+    }
+
+    /// pageScript installs the bridge at document start: the adapter always, `agterm.request` and `members` only for a
+    /// `--js` page.
+    public static func pageScript(javascript: Bool, members: Members = .none) -> String {
         """
         (() => {
           if (window.\(replyFunction)) return;
           const pending = new Map();
           let next = 0;
-          const handler = {postMessage: (request) => new Promise((resolve, reject) => {
+          const post = (key, body) => new Promise((resolve, reject) => {
             next += 1;
             pending.set(next, {resolve, reject});
-            window.chrome.webview.postMessage({\(messageKey): next, request});
-          })};
+            window.chrome.webview.postMessage({[key]: next, ...body});
+          });
+          const handler = {postMessage: (request) => post('\(messageKey)', {request})};
           Object.defineProperty(window, '\(replyFunction)', {value: (id, error, result) => {
             const waiter = pending.get(id);
             if (!waiter) return;
             pending.delete(id);
             if (error === null) waiter.resolve(result); else waiter.reject(new Error(error));
           }});
-          \(javascript ? helper : "")
+          \(javascript ? helper(members) : "")
           \(adapter)
         })();
         """
@@ -90,15 +99,22 @@ public enum WindowsHtmlBridgeScripts {
     static let replyFunction = "__agtermBridgeReply"
 
     // the page's own entry point; the second argument is the request envelope, not the arguments themselves
-    private static let helper = """
-        const request = (cmd, {target, args} = {}) => {
-            const body = {cmd};
-            if (target !== undefined) body.target = target;
-            if (args !== undefined) body.args = args;
-            return handler.postMessage(body);
-          };
-          Object.defineProperty(window, 'agterm', {value: Object.freeze({request}), enumerable: false});
-        """
+    private static func helper(_ members: Members) -> String {
+        let extra = switch members {
+        case .none: "{}"
+        case .replica: "{expose: async () => async () => {}, emit: \(PageCallScripts.emit("request('page.emit', {args: body})"))}"
+        case .calls: PageCallScripts.members
+        }
+        return """
+            const request = (cmd, {target, args} = {}) => {
+                const body = {cmd};
+                if (target !== undefined) body.target = target;
+                if (args !== undefined) body.args = args;
+                return handler.postMessage(body);
+              };
+              Object.defineProperty(window, 'agterm', {value: Object.freeze({request, ...\(extra)}), enumerable: false});
+            """
+    }
 
     // the Mac's adapter text, with `handler` from the transport above in scope
     private static let adapter = """

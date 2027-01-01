@@ -5,12 +5,13 @@ import agtermCore
 /// WebView2; the theme and which pages wear it (`HtmlSource.themed(linked:)`) stay in agtermCore.
 public enum PageTheme {
     /// theme converts `terminal`, the built-in colors where it sets none; a palette slot it leaves out stays empty. The
-    /// overlay's own `--background-color` (`#rrggbb`) replaces the theme background.
-    public static func theme(_ terminal: TerminalTheme?, overlayBackground: String? = nil) -> HtmlOverlayTheme {
+    /// overlay's own `--background-color` (`#rrggbb`) replaces the theme background. `sidebar` is the sidebar's color as
+    /// drawn, `--agterm-sidebar-background`, which the overlay's own background leaves as it is (upstream #1501).
+    public static func theme(_ terminal: TerminalTheme?, overlayBackground: String? = nil, sidebar: UInt32? = nil) -> HtmlOverlayTheme {
         let own = overlayBackground.flatMap { WatermarkConfig.isValidColorHex($0) ? UInt32($0.dropFirst(), radix: 16) : nil }
         let background = own ?? terminal?.background ?? ChromePalette.defaultBackground
         let foreground = terminal?.foreground ?? ChromePalette.defaultForeground
-        return HtmlOverlayTheme(background: hex(background), foreground: hex(foreground),
+        return HtmlOverlayTheme(background: hex(background), foreground: hex(foreground), sidebarBackground: sidebar.map(hex),
                                 dark: ThemeBrightness.isDark(red: component(background, 16), green: component(background, 8),
                                                              blue: component(background, 0)),
                                 palette: palette(terminal))

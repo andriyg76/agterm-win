@@ -33,9 +33,11 @@ extension NativeShell {
         PageStrip.content(page, hideShown: !settings.interface.hidden.contains(.overlayToggle))
     }
 
-    /// pageTheme is what session `id`'s page wears: the terminal's theme under the overlay's own background, as a Mac's.
+    /// pageTheme is what session `id`'s page wears: the terminal's theme under the overlay's own background, and the
+    /// sidebar's color as the sidebar draws it, as a Mac's.
     func pageTheme(_ id: Foundation.UUID, store: AppStore) -> HtmlOverlayTheme {
-        PageTheme.theme(NativeTerminal.theme, overlayBackground: store.session(withID: id)?.overlayBackgroundColor)
+        PageTheme.theme(NativeTerminal.theme, overlayBackground: store.session(withID: id)?.overlayBackgroundColor,
+                        sidebar: chromePalette.sbBg)
     }
 
     /// rethemePages gives every open page the current theme and shows a themed page's document again, as a Mac's

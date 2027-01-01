@@ -619,6 +619,9 @@ void nt_page_start_script(void *page, const uint16_t *script);
 /// nt_page_theme sets the theme script (or null) every later document runs at creation and again once its DOM is parsed,
 /// whatever `page_scripts`, and the canvas color 0xRRGGBB under the page, 0xFFFFFFFF for WebView2's white.
 void nt_page_theme(void *page, const uint16_t *script, uint32_t background);
+/// nt_page_lend_ctrl_tab gives a `--ctrl-tab` page Ctrl-Tab before the session switcher (upstream #1520); otherwise the
+/// shim takes every press and queues it for the switcher.
+void nt_page_lend_ctrl_tab(void *page, int32_t lend);
 /// nt_page_took_key is whether the browser saw `key` pressed with `mods` (1 Ctrl, 2 Alt, 4 Shift) in the last 1.5 s,
 /// once: a page's own script can post a chord message, so only a press the browser saw counts.
 int32_t nt_page_took_key(void *page, int32_t key, int32_t mods);

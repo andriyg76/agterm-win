@@ -160,7 +160,8 @@ extension NativeShell {
     private func loadSidebarPanelPage(_ view: SidebarPanelView, _ page: HtmlOverlay) {
         switch page.source {
         case .file(let path, let grant):
-            view.frame.web?.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: false))
+            // a panel's page has expose and emit, as on a Mac, where no call or event reaches a panel
+            view.frame.web?.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: false, members: .replica))
             view.frame.web?.onMessage = { [weak self, weak view] json in
                 guard let self, let view else { return }
                 sidebarPanelBridgeRequest(view, file: path, grant: grant, json: json)
