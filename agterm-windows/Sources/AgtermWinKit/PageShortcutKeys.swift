@@ -19,6 +19,14 @@ public enum PageShortcutKeys {
         return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(el.tagName));
       };
       window.addEventListener('keydown', (e) => {
+        // a Ctrl-Tab reaches a page only when it borrows the key: one it left unused goes back to the session switcher,
+        // from a field too (upstream #1520)
+        if (e.key === 'Tab' && e.ctrlKey && !e.altKey && !e.metaKey) {
+          if (!e.repeat) setTimeout(() => {
+            if (!e.defaultPrevented) window.chrome && window.chrome.webview && window.chrome.webview.postMessage({agtermCtrlTab: e.shiftKey});
+          }, 0);
+          return;
+        }
         if (e.repeat || e.metaKey || !(e.ctrlKey || e.altKey) || editable(document.activeElement)) return;
         setTimeout(() => {
           if (e.defaultPrevented) return;
@@ -28,6 +36,12 @@ public enum PageShortcutKeys {
       });
     })();
     """
+
+    /// ctrlTab reads the message `script` posts for a Ctrl-Tab the page left unused: true with Shift held.
+    public static func ctrlTab(fromMessage json: String) -> Bool? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], object.count == 1 else { return nil }
+        return object["agtermCtrlTab"] as? Bool
+    }
 
     private struct Message: Decodable {
         struct Press: Decodable { let key: Int32; let ctrl: Bool; let alt: Bool; let shift: Bool }

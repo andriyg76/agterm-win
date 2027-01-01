@@ -33,6 +33,9 @@ final class WebOverlayPage: OverlayPage {
     private var findInPage = false
     /// onChord takes a chord pressed in the page outside its fields (`PageShortcutKeys`).
     var onChord: ((Chord) -> Void)?
+    /// onCtrlTab takes a Ctrl-Tab for the session switcher, true with Shift: one agterm took from the page, or one a
+    /// page that borrows the key left unused (upstream #1520).
+    var onCtrlTab: ((Bool) -> Void)?
     /// onZoom takes a zoom the user made in the page with Ctrl+wheel or Ctrl+plus, minus or 0 (`nt_page_zoom`).
     var onZoom: ((Double) -> Void)?
     private var serve: ((String) async -> (mime: String, data: Data)?)?
@@ -358,6 +361,11 @@ final class WebOverlayPage: OverlayPage {
                 findInPage = true
                 onFind?()
                 findInPage = false
+            } else if token == Self.ctrlTabToken {
+                onCtrlTab?(json == "true")
+            } else if token == 0, let reverse = PageShortcutKeys.ctrlTab(fromMessage: json) {
+                // a page's own script can post this message: only a press the browser saw runs
+                if nt_page_took_key(page, VK_TAB, reverse ? 5 : 1) != 0 { onCtrlTab?(reverse) }
             } else if token == 0, let press = PageShortcutKeys.press(fromMessage: json) {
                 // a page's own script can post this message: only a chord the browser saw pressed runs
                 if nt_page_took_key(page, press.key, press.mods) != 0 { onChord?(press.chord) }
@@ -455,6 +463,13 @@ final class WebOverlayPage: OverlayPage {
     }
 
     static let failureReloadMessage = #"{"agtermPageFailureReload":true}"#
+    /// ctrlTabToken marks a Ctrl-Tab the shim took from the page, the shim's kCtrlTabToken.
+    static let ctrlTabToken = Int64.max - 1
+
+    /// lendCtrlTab gives the page Ctrl-Tab before the session switcher, a `--ctrl-tab` page's (upstream #1520).
+    func lendCtrlTab(_ lend: Bool) {
+        if let page { nt_page_lend_ctrl_tab(page, lend ? 1 : 0) }
+    }
 
     /// showFailure is upstream's HtmlOverlayView.failure: a failed page that shows no document gets a card with `error` and
     /// a Reload, in the page's theme, so a failed load never reads as a blank one; nil takes it down.
@@ -540,6 +555,7 @@ final class WebOverlayPage: OverlayPage {
         onFailureReload = nil
         onFind = nil
         onChord = nil
+        onCtrlTab = nil
         onZoom = nil
         removeGenerated()
         if let page { nt_page_destroy(page) }

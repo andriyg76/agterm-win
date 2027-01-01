@@ -3572,6 +3572,8 @@ final class NativeShell {
         frame.text?.onFailureReload = { [weak self] in _ = self?.reloadPage(sessionID, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
+        frame.web?.onCtrlTab = { [weak self] in self?.pageCtrlTab(reverse: $0) }
+        frame.web?.lendCtrlTab(slot.page.ctrlTab && slot.page.javascript)
         var overlay = slot.page
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
@@ -6796,6 +6798,8 @@ extension NativeShell: NativeControlHost {
         frame.text?.onFailureReload = { [weak self] in _ = self?.reloadPage(id, current: true) }
         frame.page.onFind = { [weak self] in self?.windowCommand(.find) }
         frame.page.onChord = { [weak self] in self?.pageChord($0) }
+        frame.web?.onCtrlTab = { [weak self] in self?.pageCtrlTab(reverse: $0) }
+        frame.web?.lendCtrlTab(page.ctrlTab && page.javascript)
         return frame
     }
 

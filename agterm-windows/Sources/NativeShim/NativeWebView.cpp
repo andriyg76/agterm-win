@@ -34,6 +34,8 @@ unsigned g_nextSerial = 0;
 constexpr int kMaxPages = 32;
 // PageNewWindow.token in AgtermWinKit: beyond every nt_page_execute token, so no page message can pose as one
 constexpr int64_t kNewWindowToken = INT64_MAX;
+// a Ctrl-Tab press agterm takes from the page for the session switcher; the text is "true" with Shift held
+constexpr int64_t kCtrlTabToken = INT64_MAX - 1;
 
 struct PageMessage {
   PageMessage *next = nullptr;
@@ -113,6 +115,8 @@ struct PageView {
   bool webFocused = false;
   // the last Ctrl or Alt key the browser saw pressed (nt_page_took_key): a page's chord message counts only for it
   UINT pressedKey = 0;
+  // lendsCtrlTab gives a --ctrl-tab page Ctrl-Tab first (upstream #1520); its script reports a press it left unused
+  bool lendsCtrlTab = false;
   int32_t pressedMods = 0;
   ULONGLONG pressedAt = 0;
   // the zoom the app set (nt_page_zoom); a change WebView2 reports away from it is the user's Ctrl+wheel or Ctrl+plus/minus
@@ -561,6 +565,15 @@ void createEnvironment(PageView *view, unsigned attempt) {
                                 view->pressedKey = key;
                                 view->pressedMods = (ctrl ? 1 : 0) | (alt ? 2 : 0) | (shift ? 4 : 0);
                                 view->pressedAt = GetTickCount64();
+                              }
+                              // Ctrl-Tab is the session switcher's, held repeats included, unless the page borrows it
+                              if (key == VK_TAB && ctrl && !alt) {
+                                if (view->lendsCtrlTab && view->pageScripts && !view->keysOff) return S_OK;
+                                args->put_Handled(TRUE);
+                                if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) {
+                                  enqueue(view, kCtrlTabToken, shift ? L"true" : L"false");
+                                }
+                                return S_OK;
                               }
                               bool reload = !alt && !shift && ((key == VK_F5 && !ctrl) || (key == 'R' && ctrl));
                               // and Ctrl+F is agterm's Find, never WebView2's own find bar
@@ -1158,6 +1171,11 @@ extern "C" void nt_page_zoom(void *page, double factor) {
   if (!view) return;
   view->zoom = factor;
   if (view->controller) view->controller->put_ZoomFactor(factor);
+}
+
+extern "C" void nt_page_lend_ctrl_tab(void *page, int32_t lend) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (view) view->lendsCtrlTab = lend != 0;
 }
 
 extern "C" int32_t nt_page_took_key(void *page, int32_t key, int32_t mods) {
