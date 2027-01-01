@@ -1415,6 +1415,9 @@ bool g_warming = false;
 
 extern "C" void nt_page_prewarm(const uint16_t *dataFolder) {
   if (g_warmEnv || g_warming || !dataFolder || !dataFolder[0]) return;
+  // a server window can start before any page, so its UI thread may not be an STA yet (comReady)
+  HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(com) && com != RPC_E_CHANGED_MODE) return;
   g_warming = true;
   auto handler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
       [](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
