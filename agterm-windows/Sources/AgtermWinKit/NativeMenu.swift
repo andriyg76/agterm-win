@@ -475,7 +475,7 @@ public enum NativeMenu {
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts), .separator,
                 .command(.renameWindow, enabled: canRename, shortcuts), exposeEntry(exposed, enabled: canExpose, shortcuts)]
             + paletteHidden(windowTint(tint))
-            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, shortcuts).titled(pairingHost.menuTitle, enabled: canPairPhone), .separator,
+            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, shortcuts).titled(pairingHost.menuItem, enabled: canPairPhone), .separator,
                .command(.closeWindow, shortcuts), .separator,
                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts)]
             + open

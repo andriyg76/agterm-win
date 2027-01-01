@@ -110,6 +110,13 @@ struct LocalizationTests {
         #expect(resolve([], nil) == "en")
     }
 
+    @Test func appLanguageTakesSystemOrAManifestTagInAnyCase() {
+        #expect(LocaleControl.choice("System", manifest: Self.manifest) == .system)
+        #expect(LocaleControl.choice("UK", manifest: Self.manifest) == .tag("uk"))
+        #expect(LocaleControl.choice("de", manifest: Self.manifest) == .invalid("unknown language: de (agtermctl locale list names the bundled ones)"))
+        #expect(LocaleControl.choice(nil, manifest: Self.manifest) == .invalid("unknown language:  (agtermctl locale list names the bundled ones)"))
+    }
+
     @Test func windowsNeverPicksADialectOrAFunLocale() {
         let resolve = { (preferred: [String]) in
             LanguageChoice.resolve(chosen: nil, preferred: preferred, homeRegion: nil, manifest: Self.manifest)

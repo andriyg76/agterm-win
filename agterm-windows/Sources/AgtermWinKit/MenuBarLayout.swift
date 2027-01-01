@@ -12,17 +12,25 @@ public enum MenuBarLayout: Sendable {
 
     public static func title(_ index: Int) -> String { titles.indices.contains(index) ? titles[index] : "…" }
 
-    /// Each label's width in unscaled client pixels, including padding (agwinterm: text + 20).
+    /// measure is a label's text width in pixels at a DPI, in the strip's own font; the app sets it, so a language
+    /// with longer names gets the room its tabs take. Host-free tests keep the estimate.
+    nonisolated(unsafe) public static var measure: ((String, UInt32) -> Int32)?
+
+    /// Each label's width in client pixels at `dpi`, including padding (agwinterm: text + 20).
     public static func labelWidth(_ title: String, dpi: UInt32) -> Int32 {
-        let scaled = { (v: Int32) in Int32((Int64(v) * Int64(dpi) + 48) / 96) }
-        // Approximate: 7 px per character at 13px Segoe UI, plus 20px padding
-        return scaled(Int32(title.count * 7 + 20))
+        if let measure { return measure(title, dpi) + scaled(20, dpi) }
+        return estimatedWidth(title, dpi: dpi)
     }
+
+    /// estimatedWidth is 7 px a character at 13 px Segoe UI, plus 20 px padding.
+    static func estimatedWidth(_ title: String, dpi: UInt32) -> Int32 { scaled(Int32(title.count * 7 + 20), dpi) }
+
+    static func scaled(_ value: Int32, _ dpi: UInt32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
 
     /// menuSpans lays out tabs from `origin`, leaving `minimumTitle` before `limit`; the tabs past that go into the
     /// `overflow` tab, which ends the row.
     public static func menuSpans(origin: Int32, limit: Int32, dpi: UInt32) -> [(index: Int, span: TitleBar.Span)] {
-        let gap = labelWidth(" ", dpi: dpi) / 5
+        let gap = estimatedWidth(" ", dpi: dpi) / 5
         let end = limit - Int32((Int64(minimumTitle) * Int64(dpi) + 48) / 96)
         func row(_ count: Int) -> [(index: Int, span: TitleBar.Span)] {
             var x = origin

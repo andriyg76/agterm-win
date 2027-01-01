@@ -35,6 +35,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var linkOpenMode: String?
     /// serverUpdates is what happens when a remote's agterm-server differs from the shipped one (#333); nil asks.
     public var serverUpdates: ServerUpdatePolicy?
+    /// language is Settings ▸ Language's manifest tag; nil follows Windows. Windows opened after a change show it.
+    public var language: String?
     /// workspaceRowClickExpands is macOS's Settings ▸ General ▸ Click a workspace row to expand or collapse; nil is on, as
     /// there. Off leaves folding to the chevron, the row's icon, a double click and the keyboard.
     public var workspaceRowClickExpands: Bool?
@@ -91,6 +93,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         inheritGlobalGhosttyConfig = try container.decodeIfPresent(Bool.self, forKey: .inheritGlobalGhosttyConfig)
         linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
         serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
+        language = (try? container.decodeIfPresent(String.self, forKey: .language)).flatMap { $0 }
         workspaceRowClickExpands = try container.decodeIfPresent(Bool.self, forKey: .workspaceRowClickExpands)
         logLevel = try? container.decodeIfPresent(String.self, forKey: .logLevel)
         sshRunIn = try? container.decodeIfPresent(String.self, forKey: .sshRunIn)

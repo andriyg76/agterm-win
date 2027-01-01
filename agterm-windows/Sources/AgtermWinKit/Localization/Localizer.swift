@@ -75,10 +75,17 @@ public enum L10n {
     // set on the main thread while install and probe threads may read it
     private static let lock = NSLock()
     nonisolated(unsafe) private static var shared = Localizer.sourceBase
+    nonisolated(unsafe) private static var sharedManifest = LocaleManifest(locales: [])
 
     public static var current: Localizer {
         get { lock.withLock { shared } }
         set { lock.withLock { shared = newValue } }
+    }
+
+    /// manifest is the bundled languages, which Settings ▸ Language and `locale.list` offer; empty in host-free tests.
+    public static var manifest: LocaleManifest {
+        get { lock.withLock { sharedManifest } }
+        set { lock.withLock { sharedManifest = newValue } }
     }
 
     public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }

@@ -98,7 +98,7 @@ final class SettingsWindow {
         case acrossWindows, autoFollow, autoFollowAway, toolbarMode
         case sshLinks, sshLinkState, sshDefaultApps, sshRunIn, sshContainer, sshClientState, sshInstallClient, sshAgentOffers
         case sshAgentState, sshEnableAgent, sshInstallGuide, sshAgentGuide, defaultTerminal, defaultTerminalState, defaultTerminalSettings
-        case webPages, webPagesClear, webPagesState, wslAgentTarget
+        case webPages, webPagesClear, webPagesState, wslAgentTarget, language
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -196,6 +196,7 @@ final class SettingsWindow {
             case .general: addGeneral()
             case .appearance: addAppearance()
             case .interface: addInterface()
+            case .language: addLanguage()
             case .notifications: addNotifications()
             case .agentStatus: addAgentStatus()
             case .keyMapping: addKeyMapping()

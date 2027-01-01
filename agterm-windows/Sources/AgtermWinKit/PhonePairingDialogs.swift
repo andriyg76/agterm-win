@@ -18,6 +18,14 @@ extension PhonePairingHost {
         }
     }
 
+    /// menuItem is the core's `menuTitle` (Window ▸ Pair Phone and its palette row) in the interface's language.
+    public var menuItem: String {
+        switch self {
+        case .local: L10n.t("menu.command.pairPhone")
+        case .server(let server): L10n.t("menu.pairPhoneWith", ["server": server])
+        }
+    }
+
     /// localizedIntroduction is the core's `introductionMessage` in the interface's language; English reads the same.
     var localizedIntroduction: String {
         let reach: String, ends: String

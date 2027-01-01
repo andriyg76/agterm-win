@@ -214,7 +214,8 @@
       "keyMapping": "Settings tab: keymap folder and keyboard layout.",
       "phones": "Settings tab: paired phones.",
       "ssh": "Settings tab: ssh:// links and the Windows SSH agent.",
-      "system": "Settings tab: Windows-wide choices (default terminal, startup)."
+      "system": "Settings tab: Windows-wide choices (default terminal, startup).",
+      "language": "Settings tab: the interface language."
     },
     "restartHint": "Hint beside a setting that takes effect after a restart.",
     "general": {
@@ -358,6 +359,11 @@
       "wslAgentTarget": "Check box.",
       "wslAgentHint": "Hint under the check box.",
       "closePagesFirst": "Settings > System: why saved browser data cannot be cleared yet"
+    },
+    "language": {
+      "label": "Label above the list of interface languages in Settings ▸ Language.",
+      "system": "First row of the language list: follow the Windows display language. {{language}} is the language that gives, in its own name, e.g. English.",
+      "hint": "Hint beside the language list: when a new choice takes effect."
     }
   },
   "value": {
@@ -887,6 +893,7 @@
       "retryConnection": "Menu and command palette item: Retry Connection",
       "snoozeFor": "Menu item that hides a session for a while; {{duration}} is a menu.snooze text such as \"1 Hour\"."
     },
+    "pairPhoneWith": "Window menu and command palette item in an agterm-server window: pairs a phone with that server; {{server}} is its name.",
     "snooze": {
       "hours": "A snooze length in hours, in the Snooze for menu.",
       "days": "A snooze length in days, in the Snooze for menu.",

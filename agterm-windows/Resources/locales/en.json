@@ -216,7 +216,8 @@
       "keyMapping": "Key Mapping",
       "phones": "Phones",
       "ssh": "SSH",
-      "system": "System"
+      "system": "System",
+      "language": "Language"
     },
     "restartHint": "Changes apply after restarting agterm.",
     "general": {
@@ -361,6 +362,11 @@
       "wslAgentHint": "Slows each agent tool call by about 0.15 to 0.3 s. When off, agents report to agterm-server in WSL, if it is installed. Applies to new sessions and panes.",
       "closePagesFirst_one": "close the {{count}} page that uses saved data first",
       "closePagesFirst_other": "close the {{count}} pages that use saved data first"
+    },
+    "language": {
+      "label": "Interface language",
+      "system": "Same as Windows ({{language}})",
+      "hint": "Windows opened from now on show it. Open windows can keep some texts until they are closed."
     }
   },
   "value": {
@@ -895,6 +901,7 @@
       "retryConnection": "Retry Connection",
       "snoozeFor": "Snooze for {{duration}}"
     },
+    "pairPhoneWith": "Pair Phone with {{server}}…",
     "snooze": {
       "hours_one": "{{count}} Hour",
       "hours_other": "{{count}} Hours",

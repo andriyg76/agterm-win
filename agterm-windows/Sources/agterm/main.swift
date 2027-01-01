@@ -63,16 +63,22 @@ private func bundled(_ name: String, source: String) -> URL {
         .appendingPathComponent(source)
 }
 
-/// loadTexts reads the interface's texts, before the banner names its first step, and hands the shim its own.
-private func loadTexts() {
+/// useLocale reads the interface's texts in Settings ▸ Language's choice, or the Windows language when it follows
+/// Windows, and hands the shim its own: before the banner names its first step, and again when the choice changes,
+/// for the windows opened after it.
+func useLocale(_ chosen: String?) {
     let locales = bundled("locales", source: "Resources/locales")
     guard let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) else {
         log(.error, "locales: no manifest in \(locales.path); the interface shows string keys")
         return
     }
-    let base = Localizer.load(tag: LocaleManifest.base, manifest: manifest, directory: locales)
+    let tag = LanguageChoice.resolve(chosen: chosen, preferred: SystemLanguage.preferred, homeRegion: SystemLanguage.homeRegion,
+                                     manifest: manifest)
+    let texts = Localizer.load(tag: tag, manifest: manifest, directory: locales)
+    L10n.manifest = manifest
     // a test's marked texts, which a screenshot tells from words the catalog does not hold
-    L10n.current = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_MARK_TEXTS"] == "1" ? base.marked() : base
+    L10n.current = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_MARK_TEXTS"] == "1" ? texts.marked() : texts
+    log("locale: \(texts.tag) (chosen \(chosen ?? "system"))")
     for (key, text) in L10n.current.strings(prefix: "shim.") { nt_set_text(key, Array(text.utf16) + [0]) }
 }
 
@@ -286,7 +292,12 @@ if let launchedLink, JumpListHandOff.sendLink(launchedLink, stateDirectory: stat
 // is left to the server, which is starting to serve it; a hidden program's was turned down already. Either way this
 // process ends with nothing left behind, so Windows runs the program in its own console.
 // the texts come first: a hand-over's notice (HandOverNotice) is shown before the banner, the state claimed or not
-MainActor.assumeIsolated { loadTexts() }
+/// startLanguage is Settings ▸ Language as the launch first reads it, before any migration
+private let startLanguage = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json")).general.language
+MainActor.assumeIsolated {
+    useLocale(startLanguage)
+    MenuBarLayout.measure = { title, dpi in nt_title_bar_text_width(dpi, Array(title.utf16) + [0]) }
+}
 private let heldHandOver = isHandOverLaunch ? DefaultTerminal.hold() : .none
 // with none to take (none came in time, or the class could not be registered) it has nothing to serve either, and never
 // claims the state unseen
@@ -323,6 +334,8 @@ MainActor.assumeIsolated {
     log("agterm-win starting on \(UpdateCheck.hostName)")
     migrated.forEach { log($0) }
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
+    // a migrated native.json can carry a language the first read did not see
+    if saved.general.language != startLanguage { useLocale(saved.general.language) }
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }

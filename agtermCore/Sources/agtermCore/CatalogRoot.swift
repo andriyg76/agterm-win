@@ -79,7 +79,7 @@ public enum HeadlessCommandPolicy {
         .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand,
         .sidebarCollapse, .sidebarWidth, .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload,
         .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelHeight, .sidebarPanelAttach,
-        .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete, .dialogStyle, .appIcon, .fontInc, .fontDec, .fontReset, .quick, .quickType,
+        .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete, .dialogStyle, .appIcon, .appLanguage, .localeList, .fontInc, .fontDec, .fontReset, .quick, .quickType,
         .quickText, .dashboard,
         .actionRun, .surfaceZoom, .themeSet, .themeList, .keymapReload, .keymapList, .keymapRun, .keymapRunPane,
         .configReload, .browserClear, .browserLinks, .browserProfile, .serverUpdates, .insert, .insertSubmit,

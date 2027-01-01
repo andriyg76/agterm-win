@@ -66,6 +66,14 @@ struct ControlDispatcherSidebarTests {
         #expect(actions.calls == [.appIcon(.emerald)])
     }
 
+    @Test func languageCommandsAreUnsupportedOutsideAgtermWin() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        #expect(await dispatcher.dispatch(ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: "uk")))?.ok == false)
+        #expect(await dispatcher.dispatch(ControlRequest(cmd: .localeList))?.ok == false)
+        #expect(actions.calls.isEmpty)
+    }
+
     @Test func sidebarDensityRejectsAnUnknownModeWithoutCallingActions() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

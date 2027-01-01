@@ -19,6 +19,15 @@ struct GeneralSettingsTests {
         #expect(general.startDirectory(current: nil, home: home, exists: { _ in false }) == home)
     }
 
+    @Test func theLanguageChoiceRoundTripsAndItsAbsenceFollowsWindows() throws {
+        var general = GeneralSettings()
+        #expect(general.language == nil)
+        general.language = "uk"
+        let decoded = try JSONDecoder().decode(GeneralSettings.self, from: JSONEncoder().encode(general))
+        #expect(decoded.language == "uk")
+        #expect(try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"language":7}"#.utf8)).language == nil)
+    }
+
     @Test func aNewSessionGoesLastOrAfterTheSelectedOne() {
         var general = GeneralSettings()
         #expect(general.insertionIndex(count: 3, selected: 0) == 3)

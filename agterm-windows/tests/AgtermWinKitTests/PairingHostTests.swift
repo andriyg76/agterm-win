@@ -12,6 +12,9 @@ struct PairingHostTests {
         #expect(local.first { $0.pick == pick }?.enabled == true)
         #expect(server.first { $0.pick == pick }?.title == "Pair Phone with build-box\u{2026}")
         #expect(server.first { $0.pick == pick }?.enabled == false)
+        // the menu item comes from the catalog, not from the core's English
+        #expect(PhonePairingHost.thisPC.menuItem == L10n.t("menu.command.pairPhone"))
+        #expect(PhonePairingHost.server("build-box").menuItem == L10n.t("menu.pairPhoneWith", ["server": "build-box"]))
     }
 
     @Test func theFirstStepIsContinueOrCancel() {
