@@ -856,6 +856,7 @@ final class ControlServer {
                 .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence,
                 .workspaceDefaultDir, .windowTint, .dialogStyle, .appIcon, .insert, .insertSubmit,
+                .appLanguage, .localeList, .browserProfile, .agentHook,
                 .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult, .reviewMove, .reviewLater:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:

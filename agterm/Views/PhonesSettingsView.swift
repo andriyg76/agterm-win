@@ -599,13 +599,14 @@ struct AddPhoneSheet: View {
             VStack(spacing: 4) {
                 HStack(spacing: 6) {
                     Text("Connects to").fixedSize()
-                    Picker("Address", selection: $address) {
-                        ForEach(addresses, id: \.self) { Text($0).tag($0) }
+                    Picker("Address", selection: Binding(get: { flow.address }, set: { picked = $0 })) {
+                        ForEach(flow.addresses, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden()
+                    .disabled(flow.addresses.isEmpty)
                     .accessibilityIdentifier("settings-phones-address")
                 }
-                Text("port \(String(port)) as \(pairing.identity.user)")
+                Text("port \(String(flow.port)) as \(flow.user)")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .opacity(flow.address.isEmpty ? 0 : 1)

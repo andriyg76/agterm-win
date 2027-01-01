@@ -93,9 +93,9 @@ final class AppActionsPaletteTests: XCTestCase {
         actions.palette = palette
         for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
                                (.customCommandPalette, .customCommands)] {
-            actions.perform(action, in: nil)
+            actions.dispatch(action)
             XCTAssertEqual(palette.mode, mode)
-            actions.perform(action, in: nil)
+            actions.dispatch(action)
             XCTAssertNil(palette.mode)
         }
     }
