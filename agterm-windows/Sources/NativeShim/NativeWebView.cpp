@@ -73,6 +73,9 @@ struct PageView {
   bool cardShown = false, cardFocus = false, webErrorPage = false;
   // the last top-level navigation that started: an earlier one's completion is superseded and no longer counts
   UINT64 lastNavigation = 0;
+  // the last navigation started over a loaded document and has not replaced it yet: an abort then leaves that
+  // document shown
+  bool overDocument = false;
   RECT cardButtonRect{};
   int64_t cardGeneration = 0;
   bool findPending = false; // Ctrl+F came while loading: Find takes the keys once the document has drawn it
@@ -774,6 +777,7 @@ void createEnvironment(PageView *view, unsigned attempt) {
                           [view](ICoreWebView2 *, ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
                             UINT64 id = 0;
                             if (SUCCEEDED(args->get_NavigationId(&id))) view->lastNavigation = id;
+                            view->overDocument = view->state == 1;
                             if (!view->locked) return S_OK;
                             LPWSTR uri = nullptr;
                             bool allowed = SUCCEEDED(args->get_Uri(&uri)) && pagelock::navigation(uri, view->servedHost);
@@ -822,7 +826,12 @@ void createEnvironment(PageView *view, unsigned attempt) {
                             if (SUCCEEDED(args->get_NavigationId(&id)) && id != view->lastNavigation) return S_OK;
                             COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                             if (!success) args->get_WebErrorStatus(&status);
-                            if (!success && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
+                            // a file page's own window.stop() ends its navigation as aborted, an http page's or
+                            // the lock's as canceled: either is a stop only while the earlier document is still
+                            // shown, and a first load that never drew one fails
+                            bool stopped = view->overDocument && (status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED ||
+                                                                  status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED);
+                            if (!success && stopped) {
                               // a cancel nothing follows is the page's own window.stop() or a navigation the lock
                               // refused: the shown document stays, loaded
                               view->state = 1;
@@ -847,6 +856,18 @@ void createEnvironment(PageView *view, unsigned attempt) {
                           })
                           .Get(),
                       &navToken);
+                  // the navigation's own document began to replace the shown one: an abort from here on is a failure
+                  EventRegistrationToken contentToken{};
+                  web->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>(
+                                              [view](ICoreWebView2 *, ICoreWebView2ContentLoadingEventArgs *args) -> HRESULT {
+                                                UINT64 id = 0;
+                                                if (SUCCEEDED(args->get_NavigationId(&id)) && id == view->lastNavigation) {
+                                                  view->overDocument = false;
+                                                }
+                                                return S_OK;
+                                              })
+                                              .Get(),
+                                          &contentToken);
                   // a history step, a fragment change or a title the page sets later reach the model too
                   EventRegistrationToken historyToken{}, titleToken{};
                   web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
