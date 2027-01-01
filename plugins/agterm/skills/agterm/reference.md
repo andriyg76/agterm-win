@@ -394,7 +394,7 @@ omitted by an agterm-server host), `linkOpenMode` (`browser`, `overlay`, `overla
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
-app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold`, macOS only — the font weight of workspace names, the read side of `sidebar workspace-weight`; app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
+app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold`, macOS only — the font weight of workspace names, the read side of `sidebar workspace-weight`; app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `language` (a `locale list` tag or `system`, agterm for Windows only, the read side of `app language`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarSelection` (the ids of the sessions selected in the window's
 sidebar, in sidebar order: the active session alone, or every session of a multi-selection; a selected session in a folded
 workspace is listed too, one the current view filters out is not; empty when nothing is selected, omitted by an
@@ -2452,6 +2452,16 @@ id, prefixed `app-`, and `ask result` / `ask cancel` refuse it, so a script cann
 window's title bar, taskbar button and Alt+Tab entry. The color is required; an unknown one is an error. APP-WIDE, the
 same setting as Settings ▸ Interface ▸ App Icon, no `--window`. The Start menu shortcut, and a taskbar button pinned
 from it, keep the installer's color; the exe's own file icon is always indigo. Returns the color in `result.text`; read back as the tree's top-level `appIcon`.
+
+`agtermctl app language <tag|system>` — agterm for Windows only: the interface language of the windows opened from now
+on, a tag from `locale list` in any case or `system` to follow the Windows display language; an unknown tag is an error.
+Open windows can keep some of their texts until they close. APP-WIDE, the
+same setting as Settings ▸ Language, no `--window`. Returns the stored tag (as the list spells it) or `system` in
+`result.text`; read back as the tree's top-level `language`.
+
+`agtermctl locale list` — agterm for Windows only: the bundled interface languages in `result.locales`, each with `tag`,
+`parent`, `endonym`, `tier` (`base`, `core`, `regional`, `dialect`, `community`, `fun`), `overlay` and `active` (the
+language new windows show, which follows `app language` at once).
 
 `agtermctl sidebar expand [--window W]` — expand every workspace row in a window's sidebar tree.
 Defaults to the frontmost window; `--window` (id / prefix / `active`) targets any OPEN window, so a

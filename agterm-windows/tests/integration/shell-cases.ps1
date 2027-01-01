@@ -365,6 +365,9 @@ $shellPreparations = @{
 }
 # what a case's window is started with, when not the bare window
 $shellLaunches = @{}
+# $shellOnRequest names the cases a wildcard never picks: they run only when named in full (-Case, -Only, gate -Cases),
+# as the localized ones are, which photograph a language for review rather than gate every change
+$shellOnRequest = [System.Collections.Generic.HashSet[string]]::new()
 . (Join-Path $PSScriptRoot "welcome-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-windows-cases.ps1")
 # a case's own time limit, when not $ShellCaseSeconds, and what it removes after its window stops, whether it ran or not
@@ -410,6 +413,8 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "ssh-link-cases.ps1")
 . (Join-Path $PSScriptRoot "default-terminal-cases.ps1")
 . (Join-Path $PSScriptRoot "page-session-cases.ps1")
+# after settings, palette and title-bar cases, whose helpers it uses
+. (Join-Path $PSScriptRoot "localized-cases.ps1")
 . (Join-Path $PSScriptRoot "background-cases.ps1")
 . (Join-Path $PSScriptRoot "browser-clear-cases.ps1")
 . (Join-Path $PSScriptRoot "progress-cases.ps1")

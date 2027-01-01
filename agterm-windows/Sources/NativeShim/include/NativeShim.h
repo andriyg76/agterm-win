@@ -83,6 +83,8 @@ void nt_dark_title_bar(void *window, int32_t dark);
 void nt_set_app_dark(int32_t dark);
 // nt_window_icons gives `window` the app icon at its DPI's sizes; call again after WM_DPICHANGED.
 void nt_window_icons(void *window);
+// nt_title_bar_text_width is `text`'s width in the menu strip's font at `dpi`, in pixels.
+int32_t nt_title_bar_text_width(uint32_t dpi, const uint16_t *text);
 // nt_set_app_icon shows icon group `group` (1-based, AppIconColor's order) in every window and from then on.
 void nt_set_app_icon(int32_t group);
 // nt_set_text gives the shim the app's text for one `shim.*` catalog key; call it at launch, before any window.

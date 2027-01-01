@@ -118,6 +118,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var recentOpen: ControlRecentOpen?
     /// Whether `session.close --undoable` left the close undoable; absent for a plain close.
     public var undoable: Bool?
+    /// The bundled interface languages for `locale.list`, in manifest order.
+    public var locales: [ControlLocale]?
     /// The new companion's parent id, the receipt a companion creation answers with.
     public var parent: String?
     /// Every session id `session.close` closed, a parent's companions included.

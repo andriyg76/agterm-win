@@ -44,6 +44,9 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// serverUpdates is agterm-win's `ServerUpdatePolicy.rawValue`, the read side of `server.updates`; omitted by a host
     /// that installs no agterm-server.
     public let serverUpdates: String?
+    /// language is agterm-win's chosen interface language tag, or `system`, the read side of `app.language`; windows
+    /// opened before a change keep their texts, so it can differ from what one shows. Omitted by a host without one.
+    public var language: String?
     /// sidebarWorkspaceWeight is the app-wide `SidebarWorkspaceWeight.rawValue` (`light` … `bold`), the
     /// read side of `sidebar.workspace-weight`.
     public let sidebarWorkspaceWeight: String?

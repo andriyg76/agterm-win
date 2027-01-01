@@ -130,6 +130,7 @@ var
   JustMeFlags: String;
   Output: TArrayOfString;
   InstallCode: Integer;
+  ByPackageManager: Boolean;
   OpenSshProblem: String;
 
 // ── where things are ─────────────────────────────────────────────────────────
@@ -581,6 +582,7 @@ begin
   // the update channel `agterm-server update` and the icon read (ServerUpdate.manager); Just me's install moves it along
   Channel := Lowercase(ExpandConstant('{param:CHANNEL|installer}'));
   SaveStringToFile(ExpandConstant('{app}\channel'), Channel, False);
+  ByPackageManager := Channel <> 'installer';
   if IsAdminInstallMode() then begin
     if WizardIsTaskSelected('openssh') then InstallOpenSsh();
     if WizardIsTaskSelected('defaultshell') and Chosen('defaultshell') then SetDefaultShell();
@@ -594,7 +596,7 @@ begin
       InstallLog(), Output);
   // Just me: install copied the release from .new into .local\lib\agterm-server, but could not remove the folder it ran from
   // (Windows lets go of the exe of a process that just ended a moment later, so it tries for up to 10 seconds)
-  if not IsAdminInstallMode() and ((InstallCode = 0) or (InstallCode = 3)) then begin
+  if not IsAdminInstallMode() and ((InstallCode = 0) or (InstallCode = 3) or (InstallCode = 4)) then begin
     Tries := 0;
     while not DelTree(ExpandConstant('{app}'), True, True, True) and DirExists(ExpandConstant('{app}')) and (Tries < 20) do begin
       Sleep(500);
@@ -608,7 +610,10 @@ end;
 
 function GetCustomSetupExitCode(): Integer;
 begin
-  if (InstallCode <> 0) and (InstallCode <> 3) then Result := InstallFailed
+  // 4 is installed but not started: a package manager counts any code but 0 as a failed install, and its test machines may
+  // start no server (winget-pkgs#523155)
+  if (InstallCode = 4) and ByPackageManager then Log('agterm-server is installed but did not start; for a package manager that is installed');
+  if (InstallCode <> 0) and (InstallCode <> 3) and not ((InstallCode = 4) and ByPackageManager) then Result := InstallFailed
   else if OpenSshProblem <> '' then Result := OpenSshFailed
   else Result := 0;
 end;
