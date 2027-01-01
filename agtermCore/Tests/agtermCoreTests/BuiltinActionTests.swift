@@ -53,7 +53,7 @@ struct ForkActionTests {
         #expect(Action.goToSnoozed.rawValue == "go_to_snoozed")
         #expect(Action.exposeWindow.rawValue == "expose_window")
         #expect(Action.reloadPage.rawValue == "reload_page")
-        #expect(Action.bindable.count == 74)
+        #expect(Action.bindable.count == 75)
     }
 
     @Test func rejectsUnknownName() {
@@ -223,7 +223,7 @@ struct ForkActionTests {
             .clearStatus, .previousVisibleSession, .nextVisibleSession, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
             .previousWindow, .nextWindow, .exposeWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-            .newRemoteSession, .newRootSession, .pairPhone,
+            .newRemoteSession, .newRootSession, .openFiles, .pairPhone,
             .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
         ]
         for action in keyless {

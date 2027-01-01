@@ -138,6 +138,7 @@ struct KeymapFormatterTests {
             toggle_terminal_zoom        cmd+shift+return
             toggle_overlay              cmd+shift+j
             reload_page                 cmd+r
+            open_files                  -
             toggle_search               cmd+f
           * toggle_sidebar              t
             select_theme                -
