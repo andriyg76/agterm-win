@@ -19,7 +19,8 @@ struct Install: ParsableCommand {
         where agterm-win serves the sessions; --autostart puts it back, and with neither an update keeps the last choice. \
         An update runs afterwards what ran before it: the server and the icon start again if they were running, also with \
         start at sign-in off, and stay stopped if they were not, also if it fails halfway; it leaves the Path as it is. \
-        Exits 0 when installed, 3 when installed but the agent hooks are incomplete, 1 on failure. \
+        Exits 0 when installed, 3 when installed but the agent hooks are incomplete, 4 when installed but the server did not \
+        start (agterm-win serves this state, or it did not answer), 1 on failure. \
         With AGTERM_SERVER_HOME set, that folder takes %USERPROFILE%'s place for a test's server, which gets no logon \
         task, Run value, icon or agent hooks. --here sets up the copy it runs from where it is (Program Files for all users, \
         or a package manager's folder) for this user: everything above but the move, and this user's commands then use it.
@@ -204,12 +205,17 @@ enum WindowsInstaller {
         if retiring { retireLegacyState(layout) }
         // before anything can end the install: a logon start left naming an older exe brings that server back (#759)
         let autostart: Autostart = test ? .none : starts ? registerAutostart(layout) : removeServerAutostart()
+        // installed but not started goes on with the icon and the hooks, and exits 4: a package manager's test machine may start no server
+        var notStarted: String?
         if test || ServerWindowsInstall.startsServerNow(installedBefore: installedBefore, ranBefore: serverRan, startsAtLogon: starts) {
-            if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
-            guard start(layout, task: autostart == .task, test: test) else {
-                return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
+            if heldByAgtermWin(layout) {
+                notStarted = agtermWinServes(layout)
+            } else if start(layout, task: autostart == .task, test: test) {
+                say("agterm-server answers on \(socketPath(layout))")
+            } else {
+                notStarted = "agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s"
             }
-            say("agterm-server answers on \(socketPath(layout))")
+            if let notStarted { say("install-server: \(notStarted)") }
         } else if starts {
             say("agterm-server is installed and stays stopped, as it was before this update; it starts at the next sign-in, "
                 + "or start it with \(layout.server) start")
@@ -226,15 +232,17 @@ enum WindowsInstaller {
         if autostart == .stale { return fail("a logon start install cannot change is still there; see above") }
         if test {
             say("AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's")
-            return 0
+            return notStarted == nil ? 0 : 4
         }
         let hooks = windowsHookInstall(resources: layout.lib + #"\resources"#, tool: layout.agtermctl)
         hooks.lines.forEach(say)
-        guard hooks.complete else {
-            say("the agent hooks are incomplete; run \(layout.server) install-hooks")
-            return 3
+        if !hooks.complete { say("the agent hooks are incomplete; run \(layout.server) install-hooks") }
+        // the last line is what the setup's finish page shows
+        if let notStarted {
+            say("install-server: \(notStarted)" + (hooks.complete ? "" : "; the agent hooks are incomplete too"))
+            return 4
         }
-        return 0
+        return hooks.complete ? 0 : 3
     }
 
     // MARK: shared state (#637)

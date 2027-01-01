@@ -24,7 +24,7 @@
         "Set-Content -LiteralPath \"$dir\\channel\" -Value 'scoop' -NoNewline -Encoding ascii",
         "& \"$dir\\agterm-server.exe\" install --here",
         "# 3: set up, but the agent hooks are incomplete (its lines above say which); anything else is a failed setup",
-        "if ($LASTEXITCODE -eq 3) { Write-Warning 'agterm-server is set up, but its agent hooks are incomplete' } elseif ($LASTEXITCODE -ne 0) { throw \"agterm-server install --here exited with $LASTEXITCODE\" }"
+        "if ($LASTEXITCODE -eq 3) { Write-Warning 'agterm-server is set up, but its agent hooks are incomplete' } elseif ($LASTEXITCODE -eq 4) { Write-Warning 'agterm-server is set up, but did not start; see above, then run agterm-server start' } elseif ($LASTEXITCODE -ne 0) { throw \"agterm-server install --here exited with $LASTEXITCODE\" }"
     ],
     "pre_uninstall": [
         "# scoop update runs this too, with $old_version set: the user's setup then stays for the new version's install --here",
