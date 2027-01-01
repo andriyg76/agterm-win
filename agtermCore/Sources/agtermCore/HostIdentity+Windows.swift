@@ -72,12 +72,16 @@ extension HostIdentity {
         guard let null, null != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(null) }
 
-        var startup = STARTUPINFOW()
-        startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
-        startup.dwFlags = DWORD(STARTF_USESTDHANDLES)
-        startup.hStdInput = null
-        startup.hStdOutput = stdout
-        startup.hStdError = stderr
+        // only these handles reach the child: one that inherited a file another thread was writing kept it open, and the
+        // file could not be written again until the child ended
+        var inherited: [HANDLE] = [null, stdout, stderr]
+        var listSize: SIZE_T = 0
+        _ = InitializeProcThreadAttributeList(nil, 1, 0, &listSize)
+        let storage = UnsafeMutableRawPointer.allocate(byteCount: Int(listSize), alignment: 16)
+        defer { storage.deallocate() }
+        let attributes: LPPROC_THREAD_ATTRIBUTE_LIST = OpaquePointer(storage)
+        guard InitializeProcThreadAttributeList(attributes, 1, 0, &listSize) else { return nil }
+        defer { DeleteProcThreadAttributeList(attributes) }
         var info = PROCESS_INFORMATION()
         var line = Array(([program] + arguments).map(WindowsCommandLine.quoted).joined(separator: " ").utf16) + [0]
         let application = Array(program.utf16) + [0]
@@ -87,10 +91,26 @@ extension HostIdentity {
             block.append(contentsOf: Array("\(name)=\(value)".utf16) + [0])
         }
         block.append(0)
-        let flags = DWORD(CREATE_NO_WINDOW) | (environment == nil ? 0 : DWORD(CREATE_UNICODE_ENVIRONMENT))
-        let started = application.withUnsafeBufferPointer { name in
-            block.withUnsafeMutableBytes { block in
-                CreateProcessW(name.baseAddress, &line, nil, nil, true, flags, environment == nil ? nil : block.baseAddress, nil, &startup, &info)
+        let flags = DWORD(EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW) | (environment == nil ? 0 : DWORD(CREATE_UNICODE_ENVIRONMENT))
+        let started = inherited.withUnsafeMutableBufferPointer { handles in
+            // PROC_THREAD_ATTRIBUTE_HANDLE_LIST, a macro the importer does not bring over
+            guard UpdateProcThreadAttribute(attributes, 0, DWORD_PTR(0x20002), handles.baseAddress,
+                                            SIZE_T(handles.count * MemoryLayout<HANDLE>.size), nil, nil) else { return false }
+            var startup = STARTUPINFOEXW()
+            startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
+            startup.StartupInfo.dwFlags = DWORD(STARTF_USESTDHANDLES)
+            startup.StartupInfo.hStdInput = null
+            startup.StartupInfo.hStdOutput = stdout
+            startup.StartupInfo.hStdError = stderr
+            startup.lpAttributeList = attributes
+            return withUnsafeMutablePointer(to: &startup) { pointer in
+                pointer.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { startupInfo in
+                    application.withUnsafeBufferPointer { name in
+                        block.withUnsafeMutableBytes { block in
+                            CreateProcessW(name.baseAddress, &line, nil, nil, true, flags, environment == nil ? nil : block.baseAddress, nil, startupInfo, &info)
+                        }
+                    }
+                }
             }
         }
         guard started, let process = info.hProcess else { return nil }
