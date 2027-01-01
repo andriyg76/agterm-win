@@ -1,7 +1,7 @@
 ---
 name: agterm
 description: >
-  Drive agterm via agtermctl:
+  Use agtermctl to
   manage/move/snooze sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML/file drops, URLs/dev servers in overlays/page rows, find/read/call pages;
   post HUD/caption/notification/sidebar activity line/progress bar/HTML panel; message panes; show picker/question/input; get a file/diff reviewed; show images/markdown/code/JSONL/PDF; type
