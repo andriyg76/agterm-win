@@ -340,6 +340,13 @@ extension NativeOrigin: OverlayJobStreamHost {
 extension NativeOrigin: PageServeHost {
     private var openPageStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
 
+    /// emitPageEvent records an `agterm.emit` of a page this origin handed to a Mac, in the session holding it now, as a
+    /// Mac's `ControlServer.emitPageEvent` does (upstream #1493). This host hands out no page attachments.
+    func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool {
+        let none = PageAttachmentBook(clock: Date.init, servedPage: { _, _ in nil })
+        return openPageStores.contains { $0.emitRemotePageEvent(event, from: stream, attachments: none) }
+    }
+
     func claimRemotePage(token: String) -> (page: Foundation.UUID, served: PageServeClaim)? {
         for store in openPageStores {
             guard let claim = store.claimRemotePage(token: token) else { continue }
@@ -466,7 +473,13 @@ extension NativeOrigin: PresentationStreamHost {
     /// publishAppearance gives phones the look terminals draw with now while Settings ▸ Phones shares it, and `.empty`,
     /// the phone's own look, otherwise, as a Mac's `ControlServer.phoneAppearance`; the hub sends only a change.
     func publishAppearance() {
-        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme, cursor: NativeTerminal.cursor) : .empty)
+        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme, cursor: NativeTerminal.cursor, sidebar: Self.sidebarColor) : .empty)
+    }
+
+    /// sidebarColor is the sidebar's color as the window draws it, without High Contrast, which a phone does not follow.
+    static var sidebarColor: UInt32 {
+        ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: NativeApp.settings.sidebarTint,
+                                sidebarShift: TerminalAppearance.sidebarShift).sbBg
     }
 
     /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's

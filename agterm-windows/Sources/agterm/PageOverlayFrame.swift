@@ -27,6 +27,8 @@ final class PageOverlayFrame {
     let text: NativeTextPage?
     /// page is what the frame shows under its strip, whichever renderer draws it.
     let page: any OverlayPage
+    /// calls is what a local `--js` file page's document offers to `agtermctl call` and sends through `agterm.emit`.
+    var calls: PageCalls?
     private var strip: PageStrip.Content?
     private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
     private var inset: Int32 = 0
@@ -287,6 +289,8 @@ final class PageOverlayFrame {
     }
 
     func destroy() {
+        calls?.documentGone()
+        calls = nil
         onHide = nil
         onNavigate = nil
         strip = nil

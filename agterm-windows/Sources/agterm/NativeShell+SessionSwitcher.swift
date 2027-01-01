@@ -39,6 +39,29 @@ extension NativeShell {
         }
     }
 
+    /// pageCtrlTab runs the switcher for a Ctrl-Tab pressed in a page, which the message loop never sees: one agterm took
+    /// from the page, or one a `--ctrl-tab` page left unused (upstream #1520). With Control still down the window takes the
+    /// keyboard, so its release commits as over a terminal; a press whose Control is already up switches at once.
+    func pageCtrlTab(reverse: Bool) {
+        guard canSwitchSessions else {
+            cancelSessionSwitch()
+            return
+        }
+        if switcher.isActive {
+            switcher.advance(reverse: reverse)
+            showSessionSwitch()
+        } else {
+            // a first press starts at the previous session either way, as over a terminal
+            beginSessionSwitch()
+        }
+        guard switcher.isActive else { return }
+        if GetAsyncKeyState(VK_CONTROL) < 0 {
+            SetFocus(window)
+        } else {
+            commitSessionSwitch()
+        }
+    }
+
     var canSwitchSessions: Bool {
         SessionSwitcher.canSwitch(zoomed: zoomed, dashboardOpen: dashboard != nil, modalPending: pickController.modalPending,
                                   paletteOpen: paletteMode != nil || pickPalette != nil)

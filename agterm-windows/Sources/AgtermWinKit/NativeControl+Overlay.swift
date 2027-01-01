@@ -122,7 +122,9 @@ extension NativeControl {
             case .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
                 let hidden = request.cmd == .sessionOverlayHide || request.cmd == .sessionOverlayToggle && !slot.pageHidden
                 host.setOverlayHidden(id, hidden)
-                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: hidden ? "hidden" : "shown"))
+                // a page session's page is its content and stays on screen, as the Mac answers (upstream 728aacec0)
+                let text = host.localStore.session(withID: id)?.content == .page ? "shown" : hidden ? "hidden" : "shown"
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: text))
             case .sessionOverlayNavigate:
                 // overlayRefusal has checked `to`
                 if let refusal = host.navigatePage(id, HtmlNavigation(rawValue: args?.to ?? "") ?? .back) { return failure(refusal) }
@@ -220,7 +222,7 @@ extension NativeControl {
         switch request.cmd {
         case .sessionOverlayOpen:
             // upstream 0.51's, each refused until Windows draws it (#992)
-            for (option, given) in [("--folder", args?.folder != nil), ("--session", args?.session != nil), ("--ctrl-tab", args?.ctrlTab == true)] where given {
+            for (option, given) in [("--folder", args?.folder != nil), ("--session", args?.session != nil)] where given {
                 return ControlActionsUnsupported.message("session.overlay.open \(option)")
             }
             if args?.command?.isEmpty != false, args?.html == nil, args?.url == nil,

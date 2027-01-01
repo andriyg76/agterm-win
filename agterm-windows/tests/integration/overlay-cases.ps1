@@ -369,6 +369,72 @@ $shellCases["overlay-local-html-grant"] = {
     $failures
 }
 
+# a --js page's methods answer agtermctl call, its events reach the event stream, and its own window.stop() leaves it
+# loaded (upstream #1483, #1493, f23f18a31)
+$shellCases["overlay-page-calls"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $page = Join-Path $Shell.Dir "calls.html"
+    Set-Content -Path $page -Encoding utf8 -Value @(
+        '<body><h1 id="n">0</h1><script>',
+        'let count = 0;',
+        'agterm.expose("notes", {',
+        '  count: () => ({count}),',
+        '  add: ({by}) => { count += by; document.getElementById("n").textContent = count; agterm.emit("notes.changed", {count}); return count; },',
+        '  fail: () => { throw new Error("nope"); },',
+        '  stop: () => { location.href = "calls.html?next"; window.stop(); return true; },',
+        '}).then(() => { document.title = "exposed"; });',
+        '</script></body>')
+    $failures = @()
+    $events = Join-Path $Shell.Dir "page-events.jsonl"
+    $env:AGTERM_STATE_DIR = $state
+    try {
+        $stream = Start-Process -FilePath $ctl -ArgumentList @("events", "--kind", "page", "--json") -NoNewWindow -PassThru `
+            -RedirectStandardOutput $events
+    } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--js", "--target", $id)
+    if (-not $open.ok) { Stop-Process -Id $stream.Id -Force -ErrorAction SilentlyContinue; return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
+    $shown = Wait-Until { $p = Wait-PageLoaded $state $id 5; if ($p.title -eq "exposed" -and $p.methods) { $p } } 45
+    if (-not $shown) { $failures += "the page never listed its methods: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
+    elseif ((@($shown.methods) -join ",") -ne "notes.add,notes.count,notes.fail,notes.stop") { $failures += "tree lists methods $(@($shown.methods) -join ',')" }
+    $pageID = $shown.id
+
+    Note "a call answers with the handler's value"
+    $added = Invoke-Ctl $state @("call", "${pageID}:notes.add", "--args", '{"by":2}')
+    if (-not $added.ok -or $added.result.value -ne 2) { $failures += "notes.add replied $($added | ConvertTo-Json -Compress -Depth 6)" }
+    $counted = Invoke-Ctl $state @("call", "${pageID}:notes.count")
+    if (-not $counted.ok -or $counted.result.value.count -ne 2) { $failures += "notes.count replied $($counted | ConvertTo-Json -Compress -Depth 6)" }
+
+    Note "a failing handler, a missing method and a bad page id answer with their codes"
+    $failed = Invoke-Ctl $state @("call", "${pageID}:notes.fail")
+    if ($failed.ok -or $failed.code -ne "failed" -or $failed.error -notmatch "nope") { $failures += "notes.fail replied $($failed | ConvertTo-Json -Compress)" }
+    $missing = Invoke-Ctl $state @("call", "${pageID}:notes.gone")
+    if ($missing.ok -or $missing.code -ne "no_method") { $failures += "notes.gone replied $($missing | ConvertTo-Json -Compress)" }
+    $nobody = Invoke-Ctl $state @("call", "$([guid]::NewGuid()):notes.count")
+    if ($nobody.ok -or $nobody.code -ne "no_service") { $failures += "an unknown page replied $($nobody | ConvertTo-Json -Compress)" }
+
+    Note "the handler's emit reaches the event stream"
+    $event = Wait-Until { if (Test-Path $events) { $text = Get-Content $events -Raw; if ($text -match "notes.changed") { $text } } } 10
+    if (-not $event) { $failures += "no page event: '$(if (Test-Path $events) { Get-Content $events -Raw })'" }
+    elseif ($event -notmatch [regex]::Escape($pageID)) { $failures += "the page event names another page: $event" }
+    Stop-Process -Id $stream.Id -Force -ErrorAction SilentlyContinue
+    Save-Snapshot $Shell "overlay-page-calls"
+
+    Note "a navigation the page stops itself leaves it loaded and callable"
+    $stopped = Invoke-Ctl $state @("call", "${pageID}:notes.stop")
+    if (-not $stopped.ok) { $failures += "notes.stop replied $($stopped | ConvertTo-Json -Compress)" }
+    Start-Sleep -Seconds 2
+    $after = (Get-Node $state $id).htmlOverlays | Select-Object -First 1
+    if ($after.state -ne "loaded") { $failures += "the stopped navigation left the page $($after.state): $($after | ConvertTo-Json -Compress)" }
+    $again = Invoke-Ctl $state @("call", "${pageID}:notes.count")
+    if (-not $again.ok) { $failures += "after the stop notes.count replied $($again | ConvertTo-Json -Compress)" }
+
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
 # Wait-PageLoaded is the session's first page once its document loaded, or null.
 function Wait-PageLoaded($state, [string]$id, [int]$Seconds = 45) {
     Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } $Seconds

@@ -1499,6 +1499,8 @@ error keeps those names for compatibility.
   window, so end a pending pick on the window's `blur`. The switcher keeps the key while it is open, under an open
   palette, and on a page that failed or has not loaded yet. Works with `--companion` and `--page`. Read back `ctrlTab` in
   `htmlOverlays`, omitted when unset. The iPhone ignores it, and so does a running agterm that predates the flag.
+  On agterm-win, Ctrl-Tab over a focused page opens the session switcher, as over a terminal, unless the page was
+  opened with `--ctrl-tab --js`: then the page gets the press first and a press it leaves unused opens the switcher.
   `--chromeless` is accepted only when the host is exactly `127.0.0.1`, `::1` or `localhost`, so a
   dashboard served on this Mac can drop the strip; any other host is refused (`--chromeless with --url
   requires a loopback host: 127.0.0.1, ::1 or localhost`), as are `--browse` and `--navigation`. Such a
@@ -2775,10 +2777,14 @@ match events on the origin using `result.originPageID` when present. Keep using 
 `result.pageID` for `--block` and `result --page`. Keep private text out of events, which all readers and matching
 hooks can see. Emit on changes. All event kinds share 4096 history entries.
 
+On agterm-win, as on a Mac, a page's calls and events need a local HTML file page opened with `--js`. A page
+shown from another host and a sidebar panel page get an `agterm.expose` that registers nothing and an
+`agterm.emit` that goes through the page's origin.
+
 ### Call a file page
 
 `agtermctl call PAGE_UUID:group.method [--args JSON]` calls a function registered by a local
-`--html --js` session page or overlay on this Mac. Use the full `result.pageID` from open.
+`--html --js` session page or overlay on this host. Use the full `result.pageID` from open.
 The call leaves focus alone. Save this as `answer.html` in a trusted directory.
 
 ```html
@@ -2800,7 +2806,7 @@ document.title = "Comments"
 
 ```sh
 page=$(agtermctl session overlay open --html "$PWD/answer.html" --js --page --follow --json | jq -r .result.pageID)
-# Once the local page shows Comments, run this on the same Mac.
+# Once the local page shows Comments, run this on the same machine.
 agtermctl call "${page}:comments.reply" --args '{"text":"Two workers share the map."}'
 ```
 
@@ -2842,7 +2848,7 @@ example also handles older viewers where `agterm.expose` is missing.
 A failed call exits nonzero. For a page call, check the reply's `code` when present.
 
 - `invalid_args` means a malformed call. `no_service` means there is no callable page with that ID
-  on this Mac. The error says when another device is showing it. `not_ready` means the page is waiting
+  on this host. The error says when another device is showing it. `not_ready` means the page is waiting
   for its web view or is still loading. `no_method` means the method isn't registered.
 - `failed` means the page failed to load, the handler threw or its answer wasn't JSON.
   Pass large integer identifiers as strings to preserve them in JavaScript.
