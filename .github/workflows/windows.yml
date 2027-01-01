@@ -6,6 +6,8 @@ on:
     # a site-only merge builds nothing: Cloudflare deploys agterm-windows/site on its own
     paths-ignore: ["agterm-windows/site/**"]
   pull_request:
+    # ready_for_review: a draft ran no integration cases
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [windows-port, upstream-master, "release/**", feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
     paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml", ".github/workflows/integration.yml", "!agterm-windows/site/**"]
   workflow_dispatch:
