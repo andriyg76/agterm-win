@@ -158,6 +158,7 @@ struct ForkActionTests {
             .newRemoteSession: nil,
             .newRootSession: nil,
             .pairPhone: nil,
+            .openFiles: nil,
             .snooze1h: nil, .snooze4h: nil, .snooze8h: nil, .snooze1d: nil, .snooze2d: nil, .snooze1w: nil, .goToSnoozed: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,

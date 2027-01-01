@@ -114,6 +114,7 @@ struct KeymapFormatterTests {
             delete_window               -
             previous_window             -
             next_window                 -
+            expose_window               -
             new_workspace               cmd+shift+n
             rename_workspace            -
             delete_workspace            -
@@ -154,6 +155,8 @@ struct KeymapFormatterTests {
             focus_right_pane            cmd+opt+right
             previous_session            cmd+opt+up
             next_session                cmd+opt+down
+            previous_visible_session    -
+            next_visible_session        -
             previous_attention_session  ctrl+opt+up
             next_attention_session      ctrl+opt+down
             first_session               -

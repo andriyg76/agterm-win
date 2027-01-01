@@ -5,6 +5,7 @@ import Testing
 @Suite struct SessionPaneReportsTests {
     @Test func cwdIsSanitizedAndRoutedToItsPane() {
         let session = Session(initialCwd: "/tmp/start")
+        session.createSplitTerminal()
 
         #expect(session.recordReportedCwd("/tmp/\u{7}main", pane: .left))
         #expect(session.recordReportedCwd("/tmp/right\n", pane: .right))
@@ -24,6 +25,7 @@ import Testing
 
     @Test func titleIsSanitizedAndRoutedToItsPane() {
         let session = Session(initialCwd: "/tmp/start")
+        session.createSplitTerminal()
 
         #expect(session.recordReportedTitle("✳ main\u{7}", pane: .left))
         #expect(session.recordReportedTitle("split", pane: .right))
@@ -58,7 +60,7 @@ import Testing
 
     @Test func aSplitComparesItsOwnCwd() {
         let session = Session(initialCwd: "/tmp/start")
-        session.initialSplitCwd = "/tmp/right"
+        session.createSplitTerminal(initialCwd: "/tmp/right")
 
         #expect(!session.recordReportedTitle("/tmp/right", pane: .right))
         #expect(session.recordReportedTitle("/tmp/start", pane: .right))
