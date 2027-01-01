@@ -90,14 +90,30 @@ extension ControlServer {
     static var relayedKinds: Set<String> { PresentationHub.relayedKinds(speaking: PresentationHub.supportedKinds) }
 
     /// relayFrame folds what the far host sent on session `id`'s stream and passes the change to this Mac's viewers.
+    /// A status frame goes out from `relayedStatusSince`, which the stream calls next with the frame's stamp.
     func relayFrame(_ body: PresentationFrame.Body, session id: UUID) {
         guard isServerWindowRow(id) else { return }
         if case .ended = body { return relayedEnded(id) }
         var state = relayedPresentations[id] ?? RelayedPresentationState()
         let deltas = state.take(body)
         relayedPresentations[id] = state
-        for delta in deltas { presentationHub.publish(delta, session: id) }
+        if case .status = body {
+            relayedStatusPending.insert(id)
+            return
+        }
+        for delta in deltas {
+            let stamp: Double? = if case .status = delta { state.statusSince } else { nil }
+            presentationHub.publish(delta, session: id, statusSince: stamp)
+        }
         presentationHub.setUpstreamLeadDevices(state.leadDevices, session: id)
+    }
+
+    /// relayedStatusSince stamps relayed session `id`'s status with the far host's `stamp` and sends it to the viewers.
+    func relayedStatusSince(_ stamp: Double?, session id: UUID) {
+        guard relayedStatusPending.remove(id) != nil, var state = relayedPresentations[id] else { return }
+        let status = state.snapshot().status
+        for delta in state.take(.status(status), statusSince: stamp) { presentationHub.publish(delta, session: id, statusSince: stamp) }
+        relayedPresentations[id] = state
     }
 
     /// relayedEnded tells relayed session `id`'s viewers the far host removed it for good.
@@ -110,6 +126,7 @@ extension ControlServer {
     /// relayedStreamStopped drops what session `id`'s stream to the far host folded and handed down.
     func relayedStreamStopped(_ id: UUID) {
         relayedPresentations[id] = nil
+        relayedStatusPending.remove(id)
         relayedWork.end(session: id)
     }
 
@@ -242,11 +259,12 @@ extension ControlServer {
         if snapshot { trackOriginWindows() }
     }
 
-    /// serverCatalogStateChanged withdraws server window `id` from its viewers once its stream to its server is down.
+    /// serverCatalogStateChanged withdraws server window `id` from its viewers once its stream to its server is down or
+    /// resubscribing, when the catalog they hold goes stale; a fresh snapshot offers it again.
     func serverCatalogStateChanged(_ id: UUID, _ state: RemoteCatalogMirror.State) {
         switch state {
-        case .disconnected, .refused: originWindowWithdrawn(id)
-        case .connecting, .connected: trackOriginWindows()
+        case .disconnected, .refused, .connecting: originWindowWithdrawn(id)
+        case .connected: trackOriginWindows()
         }
     }
 
@@ -257,8 +275,17 @@ extension ControlServer {
         let hubs = (originCatalogs[id]?.hubs ?? []) + (relayCatalogs[id]?.hubs ?? [])
         let reason = OriginCatalogRefusal.notOffered(host: originHostName)
         for stream in catalogStreams where hubs.contains(where: stream.serves) { stream.refuse(reason: reason, final: false) }
-        relayedWork.end(window: id)
+        // the far host may still count this Mac its presenter, so handed-down work comes back here or is refused to it
+        var sessions: Set<UUID> = []
+        for (session, outcome) in relayedWork.withdraw(window: id) {
+            sessions.insert(session)
+            switch outcome {
+            case .send(let answer): answerOrigin(answer, forSession: session)
+            case .show(let request): showRelayedHere(request, session: session)
+            }
+        }
         dropOrphanedPresentationStreams()
+        for session in sessions { remoteClients[session]?.refreshLeads() }
         trackOriginWindows()
     }
 }

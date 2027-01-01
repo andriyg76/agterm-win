@@ -280,7 +280,10 @@ extension ControlServer {
             ended: { [weak self] in self?.originSessionEnded(id) },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
             renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
-            statusSince: { [weak self] stamp in self?.library.store(forSession: id)?.applyRemoteStatusSince(stamp, forSession: id) },
+            statusSince: { [weak self] stamp in
+                self?.library.store(forSession: id)?.applyRemoteStatusSince(stamp, forSession: id)
+                self?.relayedStatusSince(stamp, session: id)
+            },
             warn: { reason in
                 remoteLogger.warning("presentation stream for \(id, privacy: .public): \(reason, privacy: .public)")
             })

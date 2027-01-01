@@ -2698,10 +2698,13 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   Activity comes from the mirror store's presentation streams: an activity subscription to the far host would number
   its catalog in the `.activity` epoch, which refuses every operation id the mirror sends.
   A relay goes one hop: a window whose own catalog is `relay` is never offered (`ControlWindowNode.relay`), served or
-  exposed. Hiding, closing or losing the far stream refuses its viewers (`windowWithdrawn`, not final).
+  exposed. Hiding, closing, losing the far stream or a resubscribe (`.connecting`) refuses its viewers (`windowWithdrawn`,
+  not final) until a fresh snapshot, and `RelayedWork.withdraw` takes their asks and picks back here and refuses their
+  overlays and pages to the far host, which may still count this host its presenter.
   A viewer's `zmx.present` for a relayed session rides this host's own `presentationHub`, never a connection per viewer:
   the hub serves what the server window's stream folds (`RelayedPresentationState`, the far host's respawns included),
-  capped to the kinds this host speaks to the far one (`kindCap`). To the far host this host is the one presenter: it
+  capped to the kinds this host speaks to the far one less `name`, since a viewer's `rename` is not forwarded (`kindCap`),
+  with the far host's `statusSince`. To the far host this host is the one presenter: it
   reports the panes its viewers lead, and their views and use, as its own, and `RelayedWork` hands each ask, pick,
   overlay and page the far host gives it to the viewer leading its pane, under this hub's owner and offer with the far
   job id and page token unchanged; answers go up under the far owner, asks and picks follow the lead between this host

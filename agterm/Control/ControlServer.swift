@@ -123,6 +123,8 @@ final class ControlServer {
     var relayedPresentations: [UUID: RelayedPresentationState] = [:]
     /// relayedWork places the work relayed windows' far hosts hand this Mac among its viewers.
     lazy var relayedWork = RelayedWork(hub: presentationHub)
+    /// relayedStatusPending are the relayed sessions whose status frame waits for its stamp (`relayedStatusSince`).
+    var relayedStatusPending: Set<UUID> = []
     var originSignatures: [UUID: Set<String>] = [:]
     /// restartHolds counts, per pane, the restarts that killed its daemon and have not yet confirmed or given up on
     /// the new one; the catalog lists a held pane as running.
