@@ -1861,7 +1861,7 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   record it, move/resize, then restore the exact frame), plus `fullscreen`, `zoomed` and `minimized`
   (whether the window is in native full screen / zoomed-to-screen / minimized to the Dock — the read side
   of `window fullscreen` / `window zoom` / `window minimize`, so a script can act idempotently; all omitted
-  for a closed window), and `exposed` (the read side of `window expose`; on agterm-win a remote window whose host
+  for a closed window), and `exposed` (the read side of `window expose`; a server window whose host
   relays it from another host adds `relay: true`). A MINIMIZED window still reports its `geometry` — the frame it comes back to — so a
   re-align script can include one. The `geometry`/`fullscreen`/`zoomed`/`minimized` fields stay current —
   the cache is refreshed when a window moves/resizes/zooms/enters or exits full screen/minimizes or
@@ -1914,7 +1914,7 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   every window reopens un-minimized after a restart, and a Dock-icon click restores minimized windows.
 - `window expose <id> [on|off|toggle]` — show the window to other hosts or hide it: what their File ▸ Open Remote
   Window picker, `window remote open --origin-window` and a paired iPhone may open. A window of this host's own starts
-  shown and the choice is saved with it. A remote window is refused on a Mac. On agterm-win a server window starts
+  shown and the choice is saved with it. A window opened from another Mac is refused. A server window starts
   hidden; shown, other hosts open it through this host as a relayed window (docs: agterm.com/docs#remote-window-relay),
   and a window that is itself relayed is refused: a relay goes one hop. A hidden window is dropped from the picker and
   opening it is refused with `window not found on HOST`, the same non-final answer as for a missing, closed or

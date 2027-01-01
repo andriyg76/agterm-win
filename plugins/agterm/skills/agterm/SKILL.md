@@ -688,7 +688,7 @@ Previous/Next Window and the keyless `previous_window`/`next_window` keymap acti
 `toggle`, the id may be omitted so `window minimize on` targets the active window; errors on a full-screen
 window; read back as `minimized` on `window list`) ·
 `window expose <id> [on|off|toggle]` (show the window to other hosts' Open Remote Window and paired iPhones, or hide
-it; a local window starts shown; a remote window is refused on a Mac, while on agterm-win a server window starts hidden
+it; a local window starts shown; a window opened from another Mac is refused, while a server window starts hidden
 and, once shown, is relayed through this host (see Remote windows and agterm-server); a hidden window is left out and
 opening it is refused, while `ssh HOST agtermctl` still reaches it; read back as `exposed` on `window list`).
 
@@ -1334,10 +1334,11 @@ A session that turns `blocked` or holds a question for the phone, while nobody v
 wait, and not again within 10 minutes unless it holds a new question, held back while the host or an attached Mac is in use (`HOST: SESSION needs you`) through agterm's push relay; `phone list --json` shows `push` per phone.
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.
-Only windows a host shows to other hosts are offered (`window expose`). agterm-win can relay: a server window it shows
-(onto agterm-server or another host) is offered among its own windows, and a Mac, another PC or its paired iPhone opens
-it through that PC with no route of its own to the far host. Its sessions read back `kind: relayed`, `host` (the far
-host) and `via` (the PC) in `tree`, and the window `relay: true` in agterm-win's `window list`; a relay goes one hop, so a
+Only windows a host shows to other hosts are offered (`window expose`). A Mac or agterm-win can relay: a server window
+it shows (onto agterm-server, or on agterm-win another host) is offered among its own windows, and another Mac, a PC or
+its paired iPhone opens it through that host with no route of its own to the far host. Its sessions read back
+`kind: relayed`, `host` (the far host) and `via` (the relaying host) in `tree`, and the window `relay: true` in the
+relaying host's `window list`; a relay goes one hop, so a
 relayed window is never shown onward. User guide: agterm.com/docs#remote-window-relay.
 
 ## Troubleshooting and reporting

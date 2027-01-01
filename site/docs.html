@@ -1358,12 +1358,12 @@ box = docker exec -i box</code></pre>
 <td>Yes, until you hide it; the choice is saved with the window</td>
 </tr>
 <tr>
-<td>A remote window on a Mac</td>
+<td>A window a Mac opened from another Mac</td>
 <td>Never; the item is disabled</td>
 </tr>
 <tr>
-<td>A server window in agterm for Windows (an agterm-server, or a window of another Mac or PC)</td>
-<td>No, until you show it; other hosts then open it through this PC (<a href="#remote-window-relay">Relayed windows</a>)</td>
+<td>A server window (an agterm-server; in agterm for Windows also a window of another Mac or PC)</td>
+<td>No, until you show it; other hosts then open it through this host (<a href="#remote-window-relay">Relayed windows</a>)</td>
 </tr>
 <tr>
 <td>A relayed window, one this host opened through another</td>
@@ -1373,15 +1373,15 @@ box = docker exec -i box</code></pre>
 </table>
 <ul>
 <li>A hidden window is left out of the picker and the phone's list, and opening it by id is refused with <em>window not found on HOST</em>, the same answer as for a window that does not exist, so another host cannot tell it is there.</li>
-<li>Hiding a window that another host has open: agterm for Windows disconnects it at once with the same answer; a Mac lets it stay until it reconnects. Either way that host keeps the window, waits, and connects again once the window is shown again.</li>
-<li>Outside <a href="#restore-live">Live sessions</a>, agterm for Windows offers only the server windows it shows; its own windows are answered as missing.</li>
+<li>Hiding a window that another host has open: agterm for Windows disconnects it at once with the same answer, and so does a Mac for a server window; a Mac lets its own window stay until it reconnects. Either way that host keeps the window, waits, and connects again once the window is shown again.</li>
+<li>Outside <a href="#restore-live">Live sessions</a>, a host offers only the server windows it shows; its own windows are answered as missing.</li>
 <li>A host whose agterm predates this setting offers all its windows.</li>
 <li>Showing is about what other hosts offer, not access control: anyone who can run <code>ssh HOST agtermctl</code> still reaches every window.</li>
 </ul>
 <h3 id="remote-window-relay">Relayed windows</h3>
-<p>agterm for Windows can pass on a server window it shows. When the PC <em>A</em> shows to other hosts its window onto the host <em>C</em>, a Mac or another PC that opens <em>A</em>'s windows lists that window among them and opens it like any of <em>A</em>'s own: in the <strong>Open Remote Window…</strong> picker, or with <code>agtermctl window remote open A --origin-window W</code>. <em>A</em>'s paired iPhone lists it too. Everything goes through <em>A</em>, which keeps its one connection to <em>C</em>: the other host needs no ssh access to <em>C</em> and no entry for it in <code>remotes.conf</code>.</p>
+<p>A Mac or agterm for Windows can pass on a server window it shows. When the host <em>A</em> shows to other hosts its window onto the host <em>C</em>, a Mac or another PC that opens <em>A</em>'s windows lists that window among them and opens it like any of <em>A</em>'s own: in the <strong>Open Remote Window…</strong> picker, or with <code>agtermctl window remote open A --origin-window W</code>. <em>A</em>'s paired iPhone lists it too. Everything goes through <em>A</em>, which keeps its one connection to <em>C</em>: the other host needs no ssh access to <em>C</em> and no entry for it in <code>remotes.conf</code>.</p>
 <pre><code>Mac or PC ─┐
-           ├──▶  A  (agterm for Windows, shows its window onto C)  ──▶  C  (agterm-server, a Mac or a PC)
+           ├──▶  A  (a Mac or agterm for Windows, shows its window onto C)  ──▶  C  (agterm-server, a Mac or a PC)
 iPhone   ──┘     one connection to C, shared by everyone A shows the window to</code></pre>
 <figure>
 <img src="/assets/docs-relay-sidebar.webp" alt="A relayed session marked with a twin cloud, its info line reading local-server via relay-host" width="330" height="110" loading="lazy">
@@ -1423,7 +1423,7 @@ A session of <em>local-server</em> opened through <em>relay-host</em>.
 </table>
 <ul>
 <li>As with one cloud, a split session's icon is bold and a flagged one's filled. Hovering the session reads <em>Relayed: C via A</em>.</li>
-<li><code>agtermctl tree</code> reports such a session with <code>kind: relayed</code>, <code>host</code> (<em>C</em>) and <code>via</code> (<em>A</em>, also its <code>remoteHost</code>). In agterm for Windows, <code>window list</code> marks the window <code>relay: true</code>.</li>
+<li><code>agtermctl tree</code> reports such a session with <code>kind: relayed</code>, <code>host</code> (<em>C</em>) and <code>via</code> (<em>A</em>, also its <code>remoteHost</code>). On the host that opens it, <code>window list</code> marks the window <code>relay: true</code>.</li>
 <li>A relay goes one hop: a relayed window is not offered onward, and cannot be shown to other hosts.</li>
 <li>When <em>A</em> hides the window, closes it or loses <em>C</em>, the hosts showing it through <em>A</em> wait and connect again once it is back.</li>
 </ul>
@@ -1435,6 +1435,7 @@ A session of <em>local-server</em> opened through <em>relay-host</em>.
 </figure>
 <ul>
 <li>On the phone a relayed session opens like any of <em>A</em>'s; the phone does not mark it relayed until an update of the iPhone app. Claude's questions are not held on the phone's list for a relayed session, and a page served from a port on <em>C</em>'s <code>localhost</code> does not open on the phone.</li>
+<li>A Mac passes on only a window onto agterm-server, never a window of another Mac. A session whose pane the Mac keeps detached shows no status or asks to the hosts it passes the window to.</li>
 <li>A host that also reaches <em>C</em> directly, or <em>C</em> itself opening the window through <em>A</em>, shows the same sessions twice; nothing breaks.</li>
 </ul>
 <h3 id="remote-server-where">What runs where</h3>

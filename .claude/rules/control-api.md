@@ -2682,13 +2682,16 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   snapshot taken beside the model walk. They now run on whichever side owns the sessions, which is the
   far side for a remote call. A page owns no daemon; the Companions section says which pages are listed, and a
   row attached from another Mac (`remoteHost`) is never listed.
-- `window.expose` gates GUI offers only: `RemoteOriginWindow.offered`, `originWindowEntries` and `originCatalogStore`
-  drop a hidden window (`WindowInfo.isExposed`: a local window's saved choice, else exposed; a remote window never on a Mac),
-  while `window.list`, `tree` and every console command keep reaching it. A peer older than the flag
-  reports no `exposed` and is offered whole. On a Mac a live viewer is not cut off; its next hello is refused.
-  agterm-win's `setExposed` withdraws a hidden window's viewers at once (`windowWithdrawn`).
+- `window.expose` gates GUI offers only: `RemoteOriginWindow.offered`, `originWindowEntries` and `originSource`
+  drop a hidden window (`WindowInfo.isExposed`: a local window's saved choice, else exposed; a server window only once
+  shown; a window of another Mac never), while `window.list`, `tree` and every console command keep reaching it.
+  `OriginCatalogRule` is the one serve/offer rule every catalog-serving host maps its windows onto. A peer older than the
+  flag reports no `exposed` and is offered whole. A Mac's own window keeps a live viewer; its next hello is refused.
+  Hiding a server window withdraws its viewers at once on both hosts (`originWindowWithdrawn`, agterm-win's
+  `windowWithdrawn`).
   Either refusal is `OriginCatalogRefusal.hidden`, not final, so the viewer waits and reconnects once shown.
-  On agterm-win a server window starts hidden; shown (`WindowBook.exposedServers`), `NativeOrigin` serves it as one of
+  A server window starts hidden; shown (agterm-win's `WindowBook.exposedServers`, the Mac's `WindowInfo.exposed`, served
+  in any restore mode, `ControlServer+Relay`), the host serves it as one of
   its own windows through `RelayCatalog` (#763): the mirror's snapshot of the far window, renumbered in a relay epoch,
   `relay: true`, every endpoint replaced by this host's agtermctl with socket directory `agterm-relay:<window>`, and
   operations run as requests in the server window.
@@ -2714,6 +2717,9 @@ agterm-win and agterm-server also answer `version` with `kind`, the platform the
   `Session.relayWindow` decides it, `via` is the row's `remoteHost`, and `host` is `AppStore.relayedHost`, read out of
   the window's `via · name` label, since the relaying host names its server window after the server (on a Mac, set
   when the remote window's catalog starts).
+  The Mac never relays a window of another Mac (agterm-win does), and its replica stores publish nothing into the hub
+  (`attachPresentationHub` skips remote windows), so only the far host's frames reach relayed viewers. A row whose
+  stream the Mac does not hold (a detached row) gets no relayed presentation.
 - An empty candidate list is a SUCCESSFUL answer and deliberately does not distinguish "not running live"
   from "live with nothing eligible". `zmx list` is the restore-mode diagnostic; no surface may claim the
   empty list diagnoses the mode.
