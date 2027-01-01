@@ -69,6 +69,8 @@ struct PageView {
   wchar_t *cardTitle = nullptr, *cardDetail = nullptr, *cardButton = nullptr;
   uint32_t cardForeground = 0, cardBackground = 0xFFFFFF;
   bool cardShown = false, cardFocus = false, webErrorPage = false;
+  // the last top-level navigation that started: an earlier one's completion is superseded and no longer counts
+  UINT64 lastNavigation = 0;
   RECT cardButtonRect{};
   int64_t cardGeneration = 0;
   bool findPending = false; // Ctrl+F came while loading: Find takes the keys once the document has drawn it
@@ -757,6 +759,8 @@ void createEnvironment(PageView *view, unsigned attempt) {
                   web->add_NavigationStarting(
                       Callback<ICoreWebView2NavigationStartingEventHandler>(
                           [view](ICoreWebView2 *, ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
+                            UINT64 id = 0;
+                            if (SUCCEEDED(args->get_NavigationId(&id))) view->lastNavigation = id;
                             if (!view->locked) return S_OK;
                             LPWSTR uri = nullptr;
                             bool allowed = SUCCEEDED(args->get_Uri(&uri)) && pagelock::navigation(uri, view->servedHost);
@@ -799,6 +803,21 @@ void createEnvironment(PageView *view, unsigned attempt) {
                           [view](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
                             BOOL success = FALSE;
                             args->get_IsSuccess(&success);
+                            UINT64 id = 0;
+                            // a load that a later one replaced, or that ended late after a failed reload, has no say
+                            // (upstream f23f18a31)
+                            if (SUCCEEDED(args->get_NavigationId(&id)) && id != view->lastNavigation) return S_OK;
+                            COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                            if (!success) args->get_WebErrorStatus(&status);
+                            if (!success && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
+                              // a cancel nothing follows is the page's own window.stop() or a navigation the lock
+                              // refused: the shown document stays, loaded
+                              view->state = 1;
+                              view->error[0] = 0;
+                              view->findPending = false;
+                              changed(view);
+                              return S_OK;
+                            }
                             view->webErrorPage = !success;
                             if (success) {
                               view->state = 1;
@@ -806,8 +825,6 @@ void createEnvironment(PageView *view, unsigned attempt) {
                               readLocation(view);
                               if (view->findPending && view->web) view->web->ExecuteScript(kFocusFind, nullptr);
                             } else {
-                              COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
-                              args->get_WebErrorStatus(&status);
                               view->state = 2;
                               swprintf_s(view->error, L"navigation failed (web error %d)", static_cast<int>(status));
                             }
