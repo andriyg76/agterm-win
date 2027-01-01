@@ -314,13 +314,55 @@ jobs:
           parallel-finished: true
           carryforward: core
 
-  # the cases run on the portable zip the app job packed, the build a release ships (#670). A pull request
-  # skips them: its task ran the cases it needs before opening it (AGENTS.md), and the push after a merge into windows-port or
-  # release/v* runs them all, here on x64 and in arm64.yml on arm64
+  # whether the integration cases run: on a pull request into windows-port or release/v*, so what breaks shows before the merge,
+  # unless it is a draft or carries the label "integration: skip"; and on a push there, unless it merged a pull request whose
+  # cases passed on the very same files. A red run blocks no merge: AGENTS.md ("Integration on a pull request") says when one may go in
+  integration-plan:
+    name: Plan the integration cases
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # a merge and both its parents
+          fetch-depth: 2
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          answer() { echo "$2"; echo "$2" >> "$GITHUB_STEP_SUMMARY"; echo "run=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+          [[ "$EVENT" != workflow_dispatch ]] || answer true "integration cases run: started by hand"
+          [[ "$BRANCH" == windows-port || "$BRANCH" == release/v* ]] || answer false "no integration cases: $BRANCH is neither windows-port nor release/v*"
+          if [[ "$EVENT" == pull_request ]]; then
+            # read now, not from the event: a label set after the pull request was opened counts
+            state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[(.draft | tostring)] + [.labels[].name] | .[]')"
+            ! grep -qxF "integration: skip" <<<"$state" || answer false "no integration cases: the label \"integration: skip\""
+            [[ "$(head -1 <<<"$state")" != true ]] || answer false "no integration cases: a draft"
+            answer true "integration cases run: a pull request into $BRANCH"
+          fi
+          if head="$(git rev-parse -q --verify 'HEAD^2')" && [[ "$(git rev-parse 'HEAD^{tree}')" == "$(git rev-parse "$head^{tree}")" ]]; then
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=$(jq -rn '"integration (x64) / app integration (x64)" | @uri')&filter=latest" \
+              --jq '[.check_runs[] | select(.conclusion == "success" and .app.slug == "github-actions")] | length')"
+            [[ "$passed" == 0 ]] || answer false "no integration cases: they passed on ${head:0:9}, whose files this merge left as they were"
+          fi
+          answer true "integration cases run: these files have no passed run yet"
+
+  # the cases run on the portable zip the app job packed, the build a release ships (#670); arm64.yml runs them on arm64 after a merge
   integration:
     name: integration (x64)
-    needs: app
-    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'windows-port' || startsWith(github.ref_name, 'release/v')
+    needs: integration-plan
+    if: needs.integration-plan.outputs.run == 'true'
     uses: ./.github/workflows/integration.yml
     with:
       arch: x64
