@@ -3724,6 +3724,9 @@ final class NativeShell {
                 case .review:
                     // an attached row's hello (WindowsPresentation.attachedKinds) lists no page.review kind, so its origin never sends one
                     throw PageLoadFailure.unreadable
+                case .folder:
+                    // no hello of this app lists page.folder yet (#992)
+                    throw PageLoadFailure.unreadable
                 }
             } catch {
                 store.failHtmlOverlay(pageID, error: String(describing: error))
