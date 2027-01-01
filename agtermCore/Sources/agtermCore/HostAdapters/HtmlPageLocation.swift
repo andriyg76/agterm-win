@@ -21,7 +21,7 @@ public enum HtmlPageLocation {
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let url): return url
-        case .unreadable, .review: return nil
+        case .files, .unreadable, .review: return nil
         }
     }
 
@@ -38,7 +38,7 @@ public enum HtmlPageLocation {
     /// page shown while it is on the web, else the address it opened with.
     public static func browserURL(_ overlay: HtmlOverlay, shown: URL?) -> URL? {
         switch overlay.source {
-        case .unreadable, .review: return nil
+        case .files, .unreadable, .review: return nil
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let original):
@@ -66,7 +66,7 @@ public enum HtmlPageLocation {
             case .text: return OverlayHtmlError.textInOverlay
             case .document: return OverlayHtmlError.documentInOverlay
             case .pdf: return OverlayHtmlError.pdfInOverlay
-            case .unreadable, .review: return OverlayHtmlError.unreadablePage
+            case .files, .unreadable, .review: return OverlayHtmlError.unreadablePage
             case .file, .url, .image: return nil
             }
         case .finder:

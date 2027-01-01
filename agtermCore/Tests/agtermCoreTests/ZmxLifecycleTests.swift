@@ -192,12 +192,12 @@ struct ZmxLifecycleTests {
         let workspace = store.addWorkspace(name: "work")
         let remote = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/remote",
                                                    remoteHost: "buildbox"))
+        remote.createSplitTerminal(id: UUID())
         remote.hasSplit = true
-        remote.splitPaneIdentity = UUID()
         let local = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/local"))
         let localSplit = UUID()
+        local.createSplitTerminal(id: localSplit)
         local.hasSplit = true
-        local.splitPaneIdentity = localSplit
 
         store.closeSplit(remote.id)
         #expect(finalized.isEmpty)
@@ -212,8 +212,8 @@ struct ZmxLifecycleTests {
         let local = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/local"))
         let remote = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/remote",
                                                    remoteHost: "buildbox"))
+        remote.createSplitTerminal(id: UUID())
         remote.hasSplit = true
-        remote.splitPaneIdentity = UUID()
 
         #expect(remote.locallyManagedPaneIdentities.isEmpty)
         #expect(PaneIdentityInventory.identities(in: [local, remote]) == [local.paneIdentity])
@@ -226,8 +226,8 @@ struct ZmxLifecycleTests {
         let firstWorkspace = store.addWorkspace(name: "first")
         let first = try #require(store.addSession(toWorkspace: firstWorkspace.id, cwd: "/first"))
         let firstSplit = UUID()
+        first.createSplitTerminal(id: firstSplit)
         first.hasSplit = true
-        first.splitPaneIdentity = firstSplit
         let secondWorkspace = store.addWorkspace(name: "second")
         let second = try #require(store.addSession(toWorkspace: secondWorkspace.id, cwd: "/second"))
 
