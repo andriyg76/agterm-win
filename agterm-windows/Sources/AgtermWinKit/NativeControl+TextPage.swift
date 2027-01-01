@@ -128,6 +128,8 @@ extension NativeControl {
                 return Self.failure(TextChangesFailure.noFile(file).message)
             }
             return answer("\(step.current) of \(step.count): \(path)")
+        case .openFile: return Self.failure(ControlActionsUnsupported.message("session.overlay.open.file"))
+        case .diff: return Self.failure(ControlActionsUnsupported.message("session.overlay.diff"))
         }
     }
 
