@@ -314,7 +314,7 @@ extension ControlDispatcher {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
         let flags = [args?.wait, args?.navigation, args?.javascript, args?.acceptFiles, args?.chromeless, args?.persistent, args?.browse]
         if args?.cwd != nil || flags.contains(true) { return reject(OverlayHtmlError.folderOptions) }
-        guard path.hasPrefix("/") else { return reject(OverlayHtmlError.folderNotAbsolute) }
+        guard WirePath.isAbsolute(path) else { return reject(OverlayHtmlError.folderNotAbsolute) }
         return .page(.files(root: URL(fileURLWithPath: path).standardizedFileURL.path))
     }
 

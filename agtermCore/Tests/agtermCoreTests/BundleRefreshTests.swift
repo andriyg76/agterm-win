@@ -27,6 +27,7 @@ struct BundleRefreshTests {
         return found
     }
 
+    #if !os(Windows) // a Mac's app bundle, with its links and POSIX permissions; no Windows host replaces one
     @Test func replaceLeavesExactlyTheNewBundleAfterAnInterruptedRun() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-refresh-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -50,4 +51,5 @@ struct BundleRefreshTests {
         #expect(try read(bundle) == read(source))
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("host").path) == ["agterm.app"])
     }
+    #endif
 }

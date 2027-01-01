@@ -199,7 +199,7 @@ extension ReviewSource {
     /// readFolder reads no file but those the cards are about, each copied and then checked for the card's lines.
     private static func readFolder(_ request: ReviewOpenRequest, in directory: URL?) throws -> ReviewSource {
         let root = request.file
-        guard root.hasPrefix("/") else { throw ReviewOpenError(message: "the folder must be named by an absolute path") }
+        guard WirePath.isAbsolute(root) else { throw ReviewOpenError(message: "the folder must be named by an absolute path") }
         if let refusal = FileTreeReader.refusal(for: root) { throw ReviewOpenError(message: refusal) }
         let id = UUID(), files = ReviewFiles(directory: ReviewFiles.directory(of: id, in: directory))
         do {
