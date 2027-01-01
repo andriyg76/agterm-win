@@ -466,7 +466,13 @@ extension NativeOrigin: PresentationStreamHost {
     /// publishAppearance gives phones the look terminals draw with now while Settings ▸ Phones shares it, and `.empty`,
     /// the phone's own look, otherwise, as a Mac's `ControlServer.phoneAppearance`; the hub sends only a change.
     func publishAppearance() {
-        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme, cursor: NativeTerminal.cursor) : .empty)
+        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme, cursor: NativeTerminal.cursor, sidebar: Self.sidebarColor) : .empty)
+    }
+
+    /// sidebarColor is the sidebar's color as the window draws it, without High Contrast, which a phone does not follow.
+    static var sidebarColor: UInt32 {
+        ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: NativeApp.settings.sidebarTint,
+                                sidebarShift: TerminalAppearance.sidebarShift).sbBg
     }
 
     /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's

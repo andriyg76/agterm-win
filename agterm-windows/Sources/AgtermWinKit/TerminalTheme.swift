@@ -245,11 +245,13 @@ extension TerminalTheme {
     /// phoneLook is the terminal drawn with `theme`, nil for the built-in colors, and `cursor`, as a phone takes it (a Mac's
     /// `GhosttyApp.presentationAppearance`, whose cursor is the resolved `cursor-style` and `cursor-style-blink`, nil while
     /// no layer sets the blink). A palette slot the theme leaves out goes empty, so the phone keeps the libghostty-vt
-    /// default this terminal draws there too.
-    public static func phoneLook(_ theme: TerminalTheme?, cursor: TerminalCursorConfig = TerminalCursorConfig()) -> PresentationAppearance {
+    /// default this terminal draws there too. `sidebar` is the sidebar's color as drawn, which a phone's pages take as
+    /// `--agterm-sidebar-background` (upstream #1501).
+    public static func phoneLook(_ theme: TerminalTheme?, cursor: TerminalCursorConfig = TerminalCursorConfig(),
+                                 sidebar: UInt32? = nil) -> PresentationAppearance {
         PresentationAppearance(foreground: PageTheme.hex(theme?.foreground ?? ChromePalette.defaultForeground),
                                background: PageTheme.hex(theme?.background ?? builtInBackground),
-                               cursor: theme?.cursor.map(PageTheme.hex), palette: PageTheme.palette(theme),
+                               sidebarBackground: sidebar.map(PageTheme.hex), cursor: theme?.cursor.map(PageTheme.hex), palette: PageTheme.palette(theme),
                                cursorStyle: cursor.shape.rawValue, cursorBlink: cursor.blink)
     }
 }

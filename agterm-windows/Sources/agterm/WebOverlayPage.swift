@@ -104,12 +104,14 @@ final class WebOverlayPage: OverlayPage {
     func applyTheme(_ theme: HtmlOverlayTheme) -> Bool {
         guard let page, theme != self.theme else { return false }
         let first = self.theme == nil
+        // a changed sidebar tint alone reaches the document at its next load, keeping what the user typed (upstream #1501)
+        let reloads = !(self.theme.map { theme.hasSameTerminalColors(as: $0) } ?? false)
         self.theme = theme
         let canvas = styled ? UInt32(theme.background.dropFirst(), radix: 16) ?? UInt32.max : UInt32.max
         Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled) + ";\n" + PageShortcutKeys.script).withUnsafeBufferPointer {
             nt_page_theme(page, $0.baseAddress, canvas)
         }
-        return styled && !first
+        return styled && !first && reloads
     }
 
 
