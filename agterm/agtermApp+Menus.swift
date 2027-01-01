@@ -206,7 +206,8 @@ extension agtermApp {
                     get: { library.activeWindowID.flatMap { id in library.windows.first { $0.id == id } }?.isExposed ?? false },
                     set: { _ in actions.toggleExposeActiveWindow() }))
                     .keyboardShortcut(menu.shortcut(for: .exposeWindow))
-                    .disabled(context.modalActive || library.activeWindowID.flatMap { id in library.windows.first { $0.id == id } }?.source != nil)
+                    .disabled(context.modalActive || library.activeWindowID.flatMap { id in library.windows.first { $0.id == id } }?.canExpose != true
+                              || library.store(for: library.activeWindowID)?.isRelayedWindow == true)
                     .help(library.store(for: library.activeWindowID)?.isRelayedWindow == true ? WindowInfo.relayedExposeHelp : "")
                 Text("Delete Window")
                     .menuButton(.deleteWindow, in: menu)

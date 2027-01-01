@@ -75,7 +75,7 @@ extension ControlServer {
               let controller = PickRegistry.shared.controller(for: windowID),
               originHoldsWork(forSession: id, in: store) || !controller.modalPending else { return false }
         let shown = SessionPickBook.shared.openReplica(pick, session: id, window: windowID, controller: controller) { [weak self] body in
-            self?.remoteClients[id]?.answer(body)
+            self?.answerOrigin(body, forSession: id)
         }
         guard shown else { return false }
         if pick.follow == true {

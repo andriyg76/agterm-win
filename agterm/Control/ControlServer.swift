@@ -116,6 +116,13 @@ final class ControlServer {
     var catalogStreams: [CatalogStream] = []
     var catalogHeartbeat: Task<Void, Never>?
     var originCatalogs: [UUID: OriginCatalog] = [:]
+    /// relayCatalogs serve the server windows shown to other hosts (#763), by window id (ControlServer+Relay).
+    var relayCatalogs: [UUID: RelayCatalog] = [:]
+    /// relayedPresentations fold each server window row's stream to its far host, which a viewer of that window
+    /// shown to other hosts starts from.
+    var relayedPresentations: [UUID: RelayedPresentationState] = [:]
+    /// relayedWork places the work relayed windows' far hosts hand this Mac among its viewers.
+    lazy var relayedWork = RelayedWork(hub: presentationHub)
     var originSignatures: [UUID: Set<String>] = [:]
     /// restartHolds counts, per pane, the restarts that killed its daemon and have not yet confirmed or given up on
     /// the new one; the catalog lists a held pane as running.

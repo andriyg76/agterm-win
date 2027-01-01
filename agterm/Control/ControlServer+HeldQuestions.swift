@@ -97,7 +97,7 @@ extension ControlServer {
     /// servesWindow is whether the phone list can reach `session`: the same check a catalog subscription makes.
     func servesWindow(of session: Session) -> Bool {
         guard let window = library.windowID(forSession: session.id) else { return false }
-        return (try? library.originCatalogStore(window: window.uuidString, liveActive: originLiveActive()).get()) != nil
+        return (try? originSource(window.uuidString).get()) != nil
     }
 
     func paneViewed(_ session: Session, pane: UUID) -> Bool {

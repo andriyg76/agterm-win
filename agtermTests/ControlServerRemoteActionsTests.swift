@@ -241,4 +241,54 @@ final class ControlServerRemoteActionsTests: XCTestCase {
         XCTAssertEqual(renamed?.ok, true, renamed?.error ?? "no reply")
         XCTAssertTrue(runner.operations.contains { $0.contains("session rename --target \(entry.id.uuidString)") })
     }
+    private func relay(_ kind: ControlRelayRequest.Kind, daemon: String?, window: UUID) throws -> ControlZmxRelay {
+        var args = ControlArgs()
+        (args.window, args.relay) = (window.uuidString, ControlRelayRequest(kind: kind))
+        return try ControlZmxRelay.parse(ControlRequest(cmd: .zmxRelay, target: daemon, args: args)).get()
+    }
+
+    func testAShownServerWindowIsRelayedOneHopAndHidingItRefusesItsViewers() throws {
+        let identity = UUID()
+        let daemon = ZmxSupport.daemonName(for: identity)
+        let entry = CatalogSession(fields: CatalogSessionFields(id: UUID(), name: "build", parent: nil, cwd: "/srv", primary: identity,
+                                                                axis: nil, shown: false, lifecycle: .live),
+                                   panes: [CatalogPane(identity: identity, daemon: daemon, endpoint: Self.endpoint)])
+        try open([entry])
+        XCTAssertFalse(server.zmxRelay(try relay(.attach, daemon: daemon, window: remoteWindow)).ok, "a hidden server window relays nothing")
+
+        XCTAssertTrue(server.windowExpose(remoteWindow.uuidString, mode: .on).ok)
+
+        let node = try XCTUnwrap(server.buildWindowList().first { $0.id == remoteWindow.uuidString })
+        XCTAssertEqual(node.exposed, true)
+        XCTAssertEqual(node.relay, false)
+        XCTAssertTrue(server.library.originWindowEntries(liveActive: false) { self.server.relaysItself($0) }.contains { $0.id == remoteWindow })
+        let relayed = try XCTUnwrap(server.relayCatalog(remoteWindow)).hub.snapshot()
+        XCTAssertEqual(relayed.catalogID, remoteWindow)
+        XCTAssertEqual(relayed.relay, true)
+        XCTAssertEqual(relayed.workspaces.flatMap(\.sessions).map(\.id), [entry.id])
+        XCTAssertNil(relayed.versions.checkedClose)
+        XCTAssertEqual(server.relayedWindow(forSession: entry.id), remoteWindow)
+
+        let attach = server.zmxRelay(try relay(.attach, daemon: daemon, window: remoteWindow))
+        let command = try XCTUnwrap(attach.result?.relay, attach.error ?? "")
+        XCTAssertEqual(command.argv, try RemoteSession.attachCommand(host: "box", endpoint: Self.endpoint, daemon: daemon))
+
+        XCTAssertTrue(server.windowExpose(remoteWindow.uuidString, mode: .off).ok)
+
+        XCTAssertFalse(server.zmxRelay(try relay(.attach, daemon: daemon, window: remoteWindow)).ok)
+        XCTAssertNil(server.relayedWindow(forSession: entry.id))
+    }
+
+    func testAWindowFromAnotherMacOrARelayedServerWindowIsNotShownAgain() throws {
+        let attached = library.newRemoteWindow(host: "mac", originWindow: UUID(), originName: "work").id
+        XCTAssertEqual(server.windowExpose(attached.uuidString, mode: .on).error, WindowInfo.remoteExposeRefusal)
+
+        var snapshot = CatalogSnapshot(epoch: "e1", rev: 0, catalogID: UUID(), versions: CatalogVersions(server: "1", protocolVersion: 1, catalog: 1),
+                                       workspaces: [CatalogWorkspace(id: workspaceID, name: "main", sessions: [catalogSession()])])
+        snapshot.relay = true
+        try feed(.snapshot(snapshot))
+
+        XCTAssertEqual(server.windowExpose(remoteWindow.uuidString, mode: .on).error, WindowInfo.relayedExposeRefusal)
+        XCTAssertEqual(library.windows.first { $0.id == remoteWindow }?.isExposed, false)
+    }
 }

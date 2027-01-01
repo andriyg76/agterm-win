@@ -111,6 +111,7 @@ extension ControlServer {
         resolveRemoteEnd(id)
         forgetCompanionFollow(id)
         remoteClients.removeValue(forKey: id)?.stop()
+        relayedStreamStopped(id)
         endOpenerConnection(id)
         linkForwards.release(row: id)
         catalogPool(forSession: id)?.release("present:\(id)")
@@ -159,7 +160,7 @@ extension ControlServer {
     }
 
     private func remoteEffects(for id: UUID) -> RemotePresentationEffects {
-        RemotePresentationEffects(
+        var effects = RemotePresentationEffects(
             status: { [weak self] status in
                 self?.library.store(forSession: id)?.applyRemoteStatus(status, forSession: id)
             },
@@ -175,6 +176,8 @@ extension ControlServer {
                                                 origin: .mirrored)
             },
             connection: { [weak self] connection in
+                // the far host takes back what it handed this Mac, so viewers here lose what was handed on to them (#763)
+                if connection != .connected { self?.relayedWork.end(session: id) }
                 if case .failed = connection {
                     self?.resolveRemoteEnd(id)
                     self?.renewOpenerConnection(id)
@@ -190,28 +193,60 @@ extension ControlServer {
             name: { [weak self] name in self?.library.store(forSession: id)?.applyRemoteName(name, forSession: id) },
             info: { [weak self] info in self?.library.store(forSession: id)?.applyRemoteInfo(info, forSession: id) },
             mode: { [weak self] mode in self?.library.store(forSession: id)?.setRemoteMode(mode, forSession: id) },
-            askRequest: { [weak self] ask in self?.showReplicaAsk(ask, forSession: id) ?? false },
-            askDismiss: { [weak self] ref in self?.library.store(forSession: id)?.dismissReplicaAsk(ref, forSession: id) },
-            pickRequest: { [weak self] pick in self?.showReplicaPick(pick, forSession: id) ?? false },
-            pickDismiss: { ref in SessionPickBook.shared.dismissReplica(ref, session: id) },
-            overlayRequest: { [weak self] overlay in self?.showReplicaOverlay(overlay, forSession: id) ?? false },
+            // what the far host hands this Mac goes on to the viewer here leading its pane (ControlServer+Relay)
+            askRequest: { [weak self] ask in
+                guard let self else { return false }
+                return relayHandDown(.askRequest(ask), session: id) { showReplicaAsk(ask, forSession: id) }
+            },
+            askDismiss: { [weak self] ref in
+                guard let self, !relayedDownstream(.askDismiss(ref), session: id) else { return }
+                library.store(forSession: id)?.dismissReplicaAsk(ref, forSession: id)
+            },
+            pickRequest: { [weak self] pick in
+                guard let self else { return false }
+                return relayHandDown(.pickRequest(pick), session: id) { showReplicaPick(pick, forSession: id) }
+            },
+            pickDismiss: { [weak self] ref in
+                guard self?.relayedDownstream(.pickDismiss(ref), session: id) != true else { return }
+                SessionPickBook.shared.dismissReplica(ref, session: id)
+            },
+            overlayRequest: { [weak self] overlay in
+                guard let self else { return false }
+                return relayHandDown(.overlayRequest(overlay), session: id) { showReplicaOverlay(overlay, forSession: id) }
+            },
             overlayClose: { [weak self] change in
-                self?.library.store(forSession: id)?.closeReplicaOverlay(change.job, forSession: id)
+                guard let self, !relayedDownstream(.overlayClose(change), session: id) else { return }
+                library.store(forSession: id)?.closeReplicaOverlay(change.job, forSession: id)
             },
             overlayResize: { [weak self] change in
-                self?.library.store(forSession: id)?.resizeReplicaOverlay(change, forSession: id)
+                guard let self, !relayedDownstream(.overlayResize(change), session: id) else { return }
+                library.store(forSession: id)?.resizeReplicaOverlay(change, forSession: id)
             },
-            sound: { [weak self] sound in self?.playRemoteSound(sound, forSession: id) },
+            sound: { [weak self] sound in
+                guard let self, !relayedSound(sound, session: id) else { return }
+                playRemoteSound(sound, forSession: id)
+            },
             layout: { [weak self] layout in
                 guard let self, let store = library.store(forSession: id) else { return }
                 applyOriginLayout(layout, to: id, in: store)
             },
             pageRequest: { [weak self] page in
                 guard let self else { return "no such session" }
-                return showReplicaPage(page, forSession: id)
+                var refusal: String?
+                _ = relayHandDown(.pageRequest(page), session: id) {
+                    refusal = showReplicaPage(page, forSession: id)
+                    return refusal == nil
+                }
+                return refusal
             },
-            pageClose: { [weak self] change in self?.closeOriginPage(change, forSession: id) },
-            pageCommand: { [weak self] command in self?.applyReplicaPageCommand(command, forSession: id) },
+            pageClose: { [weak self] change in
+                guard let self, !relayedDownstream(.pageClose(change), session: id) else { return }
+                closeOriginPage(change, forSession: id)
+            },
+            pageCommand: { [weak self] command in
+                guard let self, !relayedDownstream(.pageCommand(command), session: id) else { return }
+                applyReplicaPageCommand(command, forSession: id)
+            },
             respawns: { [weak self] respawns, seed in self?.applyRemoteRespawns(respawns, seed: seed, forSession: id) },
             linkRefused: { [weak self] reason in self?.refuseRemoteLinkClick(reason, session: id) },
             linkClickRefused: { [weak self] click in self?.remoteOpeners.finish(click) },
@@ -221,20 +256,27 @@ extension ControlServer {
             mail: { [weak self] mail in self?.library.store(forSession: id)?.applyRemoteMail(mail, forSession: id) },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
             progress: { [weak self] progress in self?.applyRemoteProgress(progress, forSession: id) },
-            jobProgress: { [weak self] progress in self?.applyRemoteJobProgress(progress, forSession: id) },
+            jobProgress: { [weak self] progress in
+                guard let self, !relayedDownstream(.jobProgress(progress), session: id) else { return }
+                applyRemoteJobProgress(progress, forSession: id)
+            },
             leadDevices: { [weak self] devices in
                 self?.library.store(forSession: id)?.applyRemoteLeadDevices(devices, forSession: id)
             },
+            // the panes this Mac's viewers of a relayed window lead count as this Mac's, so the far host hands their work here
             leads: { [weak self] in
-                guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return [] }
-                return store.originLeads(of: session)
+                guard let self, let store = library.store(forSession: id), let session = store.session(withID: id) else { return [] }
+                return store.originLeads(of: session).union(relayedLeads(id))
             },
             viewed: { [weak self] in
                 guard let self, let store = library.store(forSession: id), let session = store.session(withID: id) else { return [] }
                 let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
-                return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
+                return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session).union(relayedViewed(id))
             },
-            inUse: { [weak self] in self?.macInUse() },
+            inUse: { [weak self] in
+                guard let self else { return nil }
+                return macInUse() || (relayedWindow(forSession: id) != nil && presentationHub.viewerInUse())
+            },
             ended: { [weak self] in self?.originSessionEnded(id) },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
             renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
@@ -242,12 +284,14 @@ extension ControlServer {
             warn: { reason in
                 remoteLogger.warning("presentation stream for \(id, privacy: .public): \(reason, privacy: .public)")
             })
+        effects.relay = { [weak self] body in self?.relayFrame(body, session: id) }
+        return effects
     }
 
     /// showReplicaAsk shows an ask `id`'s origin handed over in the row's own ask slot. A terminal one waits hidden
     /// until its row is shown. A GUI one is refused for a target not on screen unless `originHoldsWork`, and then
     /// waits like a terminal one, as does an ask for a hidden pane of an `offer.id` origin.
-    private func showReplicaAsk(_ ask: PresentationAsk, forSession id: UUID) -> Bool {
+    func showReplicaAsk(_ ask: PresentationAsk, forSession id: UUID) -> Bool {
         guard let store = library.store(forSession: id) else { return false }
         if ask.style == .gui, !originHoldsWork(forSession: id, in: store) {
             guard let windowID = library.windowID(for: store), guiTargetShown(id, in: store, windowID: windowID) else {
@@ -255,7 +299,7 @@ extension ControlServer {
             }
         }
         let holds = remoteClients[id]?.originSupports(PresentationHub.offerIdentityKind) == true
-        return store.presentReplicaAsk(ask, forSession: id, holds: holds) { [weak self] body in self?.remoteClients[id]?.answer(body) }
+        return store.presentReplicaAsk(ask, forSession: id, holds: holds) { [weak self] body in self?.answerOrigin(body, forSession: id) }
     }
 
     /// originHoldsWork is whether session `id`'s origin wants work this Mac cannot show yet held here, not refused.

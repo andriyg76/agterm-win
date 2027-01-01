@@ -13,7 +13,8 @@ extension ControlServer: PageServeHost {
 
     var snapshotOffers: SnapshotOfferBook? { snapshotBook }
 
-    func claimPageServe(_ token: String) -> ControlResponse { claimPageStream(token) }
+    /// claimPageServe hands a page a relayed window's far host serves (#763) the command that serves it there.
+    func claimPageServe(_ token: String) -> ControlResponse { relayedPage(token) ?? claimPageStream(token) }
 
     func claimRemotePage(token: String) -> (page: UUID, served: PageServeClaim)? {
         for store in openStores {

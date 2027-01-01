@@ -443,6 +443,7 @@ final class AppActions {
     var hooksEditOverlaySession: UUID?
     weak var remoteAttacher: (any RemoteAttaching)?
     weak var companionDuplicator: (any CompanionDuplicating)?
+    var windowExposer: ((WindowInfo.ID) -> Void)?
 
     /// Open `hooks.conf` in the user's editor in a 95% overlay over the active session, exactly like
     /// `editKeymap`; exiting reloads the hooks.
@@ -636,11 +637,10 @@ final class AppActions {
 
     /// Rename the frontmost window via an `NSAlert` with a pre-filled accessory field — inline rename is
     /// sidebar-row-only and a window has no row. Flows through `library.renameWindow`, the control seam.
-    /// Window ▸ Expose Window: offers the active window to other hosts' Open Remote Window, or hides it again.
+    /// Window ▸ Show to Other Hosts: offers the active window to other hosts' Open Remote Window, or hides it again.
     func toggleExposeActiveWindow() {
-        guard uiActionsEnabled, let id = library.activeWindowID,
-              let window = library.windows.first(where: { $0.id == id }), window.source == nil else { return }
-        library.setWindowExposed(id, !window.isExposed)
+        guard uiActionsEnabled, let id = library.activeWindowID else { return }
+        windowExposer?(id)
     }
 
     func renameActiveWindow() {

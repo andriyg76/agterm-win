@@ -42,7 +42,12 @@ extension ControlServer {
     func buildWindowList() -> [ControlWindowNode] {
         library.controlWindowNodes(geometry: { WindowRegistry.shared.geometry(for: $0) },
                                    flags: { WindowRegistry.shared.windowFlags(for: $0) },
-                                   viewers: { [unowned self] in originViewers($0) })
+                                   viewers: { [unowned self] in originViewers($0) }).map { node in
+            guard let id = UUID(uuidString: node.id), node.remote != nil else { return node }
+            var node = node
+            node.relay = remoteCatalogs[id]?.actions.mirror.catalog.map { $0.relay == true }
+            return node
+        }
     }
 
     func windowList() -> ControlResponse {
@@ -228,10 +233,16 @@ extension ControlServer {
 
     func windowExpose(_ target: String?, mode: ControlToggleMode) -> ControlResponse {
         resolver.resolveWindowID(target) { id in
-            guard let window = library.windows.first(where: { $0.id == id }), window.source == nil else {
+            guard let window = library.windows.first(where: { $0.id == id }), window.canExpose else {
                 return ControlResponse(ok: false, error: WindowInfo.remoteExposeRefusal)
             }
-            library.setWindowExposed(id, mode.desiredValue(current: window.isExposed))
+            let exposed = mode.desiredValue(current: window.isExposed)
+            // a relay goes one hop (#763)
+            if exposed, library.store(for: id)?.isRelayedWindow == true {
+                return ControlResponse(ok: false, error: WindowInfo.relayedExposeRefusal)
+            }
+            library.setWindowExposed(id, exposed)
+            if !exposed { originWindowWithdrawn(id) } else { trackOriginWindows() }
             refreshWindowCache()
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

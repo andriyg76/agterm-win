@@ -5,23 +5,28 @@ import agtermCore
 /// store and by zmx inventory reads taken only when the window's panes may have changed.
 extension ControlServer: CatalogStreamHost {
     var catalogHelloDeadline: TimeInterval { presentationHelloDeadline }
-    var catalogHubs: [CatalogHub] { originCatalogs.values.flatMap(\.hubs) }
+    var catalogHubs: [CatalogHub] { originCatalogs.values.flatMap(\.hubs) + relayCatalogs.values.flatMap(\.hubs) }
 
     func catalogViewersChanged() {
         for catalog in originCatalogs.values { catalog.activityPublisher.publish() }
+        for relay in relayCatalogs.values { relay.activityPublisher.publish() }
         refreshWindowCache()
     }
 
+    /// catalogWindows serves the windows an all-windows viewer may open: outside Live sessions only the server windows
+    /// this Mac shows to other hosts (#763).
     func catalogWindows(for hello: CatalogHello) -> CatalogWindowsSubscription {
-        guard originLiveActive() else { return .refuse(reason: OriginCatalogRefusal.notLive.message(host: originHostName), final: true) }
         if originWindows == nil { trackOriginWindows() }
         return .serve(macCatalogVersions, originWindows ?? [])
     }
 
     /// trackOriginWindows keeps `originWindows` on this Mac's open windows, their order and names, and sends every
-    /// all-windows viewer each change.
+    /// all-windows viewer each change. A server window's mirror is not observed, so its hooks call this.
     func trackOriginWindows() {
-        let entries = withObservationTracking { library.originWindowEntries() } onChange: { [weak self] in
+        let live = originLiveActive()
+        let entries = withObservationTracking {
+            library.originWindowEntries(liveActive: live) { [weak self] in self?.relaysItself($0) }
+        } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.trackOriginWindows() } }
         }
         guard entries != originWindows else { return }
@@ -32,11 +37,16 @@ extension ControlServer: CatalogStreamHost {
     }
 
     func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
-        switch originStore(hello.window) {
+        switch originSource(hello.window) {
         case .failure(let refusal): return .refuse(reason: refusal.message(host: originHostName), final: refusal.final)
-        case .success(let origin):
-            let catalog = originCatalog(origin.id, store: origin.store)
+        case .success(.own(let id, let store)):
+            let catalog = originCatalog(id, store: store)
             return .serve(hello.activity == true ? catalog.activityHub : catalog.hub, macCatalogVersions)
+        case .success(.relay(let id)):
+            guard let relay = relayCatalog(id) else {
+                return .refuse(reason: OriginCatalogRefusal.notOffered(host: originHostName), final: false)
+            }
+            return .serve(hello.activity == true ? relay.activityHub : relay.hub, relayVersions)
         }
     }
 }
@@ -64,13 +74,16 @@ extension ControlServer {
     }
 
     func catalogOperation(_ opID: String, sent: CatalogPosition?, window: String?) -> ControlResponse {
-        switch originStore(window) {
+        switch originSource(window) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message(host: originHostName))
-        case .success(let origin):
-            let catalog = originCatalog(origin.id, store: origin.store)
+        case .success(.own(let id, let store)):
+            let catalog = originCatalog(id, store: store)
             return catalog.book.lookup(opID, sent: sent, host: catalog.operation(in: library) { [weak self] in
                 await self?.runOriginOperation($0, catalog: catalog) ?? Self.stopping
             })
+        case .success(.relay(let id)):
+            guard let relay = relayCatalog(id) else { return ControlResponse(ok: false, error: OriginCatalogRefusal.notOffered(host: originHostName)) }
+            return relay.book.lookup(opID, sent: sent, host: relay.operation { [weak self] in await self?.dispatch($0) ?? Self.stopping })
         }
     }
 
@@ -79,10 +92,14 @@ extension ControlServer {
     func originOperation(_ request: ControlRequest) async -> ControlResponse? {
         guard let opID = request.args?.opID else { return nil }
         if let refusal = CatalogOperationBook.operationIDRefusal(for: request.cmd) { return refusal }
-        switch originStore(request.args?.window) {
+        switch originSource(request.args?.window) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message(host: originHostName))
-        case .success(let origin):
-            let catalog = originCatalog(origin.id, store: origin.store)
+        case .success(.relay(let id)):
+            guard let relay = relayCatalog(id) else { return ControlResponse(ok: false, error: OriginCatalogRefusal.notOffered(host: originHostName)) }
+            // the far host runs it: the request goes there through the server window's own route
+            return await relay.book.serve(request, opID: opID, host: relay.operation { [weak self] in await self?.dispatch($0) ?? Self.stopping })
+        case .success(.own(let id, let store)):
+            let catalog = originCatalog(id, store: store)
             await readOriginEvidence()
             let host = catalog.operation(in: library) { [weak self] in
                 await self?.runOriginOperation($0, catalog: catalog) ?? Self.stopping
@@ -190,21 +207,28 @@ extension ControlServer {
 
     private static let stopping = ControlResponse(ok: false, error: "agterm is stopping")
 
-    private func originStore(_ window: String?) -> Result<(id: UUID, store: AppStore), OriginCatalogRefusal> {
-        library.originCatalogStore(window: window, liveActive: originLiveActive())
+    /// originSource resolves the window a viewer names: one of this Mac's own, or a server window it relays (#763).
+    func originSource(_ window: String?) -> Result<WindowLibrary.OriginSource, OriginCatalogRefusal> {
+        library.originSource(window: window, liveActive: originLiveActive()) { [weak self] in self?.relaysItself($0) }
+    }
+
+    /// originShape is how this Mac's catalogs project a row's counts, question and status glyphs.
+    var originShape: CatalogProjection {
+        var shape = CatalogProjection(endpoint: zmxClient?.endpoint ?? ControlZmxEndpoint(executable: "", socketDirectory: "")) { pane in
+            let count = MessageBus.shared.pending(for: pane)
+            return count > 0 ? count : nil
+        }
+        shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
+        // reads the observable settings rather than GhosttyApp's mirror, so a Settings edit republishes the catalog
+        shape.configuredStatus = { [settingsModel] state in
+            (settingsModel.settings.effectiveStatusShape(for: state), settingsModel.settings.statusColorHex(for: state))
+        }
+        return shape
     }
 
     private func originCatalog(_ id: UUID, store: AppStore) -> OriginCatalog {
         let catalog = originCatalogs[id] ?? {
-            var shape = CatalogProjection(endpoint: zmxClient?.endpoint ?? ControlZmxEndpoint(executable: "", socketDirectory: "")) { pane in
-                let count = MessageBus.shared.pending(for: pane)
-                return count > 0 ? count : nil
-            }
-            shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
-            // reads the observable settings rather than GhosttyApp's mirror, so a Settings edit republishes the catalog
-            shape.configuredStatus = { [settingsModel] state in
-                (settingsModel.settings.effectiveStatusShape(for: state), settingsModel.settings.statusColorHex(for: state))
-            }
+            let shape = originShape
             let options = OriginCatalog.Options(epoch: originEpoch, staleTimeout: 30, shape: shape,
                                                 versions: macCatalogVersions) { [weak self] window in
                 (self?.library.recentClosedItems(inWindow: window) ?? []).map(ControlRecentItem.init)

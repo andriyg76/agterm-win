@@ -193,7 +193,8 @@ extension AppActions {
         items.append(PaletteItem(title: active?.isExposed == true ? "Do Not Show to Other Hosts" : "Show to Other Hosts",
                                  shortcut: shortcutGlyph(for: .exposeWindow),
                                  isEnabled: { [weak library] in
-                                     library?.activeWindowID.flatMap { id in library?.windows.first { $0.id == id } }?.source == nil
+                                     guard let library, let id = library.activeWindowID else { return false }
+                                     return library.windows.first { $0.id == id }?.canExpose == true && library.store(for: id)?.isRelayedWindow != true
                                  }) { [weak self] in self?.toggleExposeActiveWindow() })
         // one "Open Window: <name>" per closed window — open ones are already on screen.
         for window in library.windows where !library.isOpen(window.id) {

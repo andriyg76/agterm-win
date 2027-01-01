@@ -45,6 +45,12 @@ extension ControlServer {
         let actions = RemoteCatalogActions(mirror: mirror, runner: run, pool: pool, restartRunner: restart)
         actions.onChange = { [weak self] in self?.refreshWindowCache() }
         store.remoteActions = actions
+        // a viewer of this server window shown to other hosts takes each revision too (#763)
+        let actionsMoved = mirror.onCatalogMoved
+        mirror.onCatalogMoved = { [weak self] whole in
+            actionsMoved?(whole)
+            self?.serverCatalogMoved(id, snapshot: whole)
+        }
         remoteCatalogs[id] = RemoteCatalogLink(client: client, effects: effects, pool: pool, actions: actions)
         client.start()
     }
@@ -80,6 +86,8 @@ extension ControlServer {
     /// window's own teardown ends the pane attaches, and the server keeps every session.
     func stopRemoteCatalog(window id: UUID) {
         guard let link = remoteCatalogs.removeValue(forKey: id) else { return }
+        relayCatalogs[id]?.bind(nil)
+        originWindowWithdrawn(id)
         link.client.stop()
         link.actions.stop()
         for session in library.store(for: id)?.workspaces.flatMap(\.sessions) ?? [] { stopRemotePresentation(session.id) }
@@ -282,6 +290,7 @@ final class RemoteCatalogWindow: RemoteCatalogEffects {
 
     func catalogStateChanged(_ state: RemoteCatalogMirror.State) {
         server?.refreshWindowCache()
+        server?.serverCatalogStateChanged(window, state)
         catalogLogger.notice("remote window \(self.window, privacy: .public): \(String(describing: state), privacy: .public)")
     }
 }

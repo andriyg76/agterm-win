@@ -10,6 +10,11 @@ extension ControlServer: PresentationStreamHost {
 
     /// Answers `zmx.present`. The stream itself starts only after this reply is on the wire.
     func openPresentation(session target: String) -> ControlResponse {
+        // a relayed session rides this hub too, fed by its server window's stream (ControlServer+Relay); checked first,
+        // since the server window's replica row would otherwise be found and refused
+        if let id = UUID(uuidString: target), relayedWindow(forSession: id) != nil {
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
         // a session in its undo grace keeps its stream, and one removed for good is answered `ended` on it
         if let id = UUID(uuidString: target), library.store(forSession: id) == nil,
            library.store(holdingSession: id) != nil || PresentationEnds.shared.contains(id) {
@@ -28,6 +33,9 @@ extension ControlServer: PresentationStreamHost {
     }
 
     func presentationSnapshot(forSession id: UUID) -> PresentationSnapshot {
+        if relayedWindow(forSession: id) != nil {
+            return relayedPresentations[id]?.snapshot(now: hudClock()) ?? PresentationSnapshot(status: nil, hud: nil)
+        }
         var snapshot = library.store(holdingSession: id)?.presentationSnapshot(forSession: id, now: hudClock())
             ?? PresentationSnapshot(status: nil, hud: nil)
         snapshot.respawns = PresentationRespawns(epoch: originEpoch, generations: respawnGenerations[id] ?? [:])
@@ -42,12 +50,21 @@ extension ControlServer: PresentationStreamHost {
         ZmxLeadBook.shared.onChange = { [weak self] in self?.paneLeadsChanged() }
         // what the lost viewer held is placed by the pass the hub schedules after this
         presentationHub.onOwnerLost = { [weak self] session, owner in
-            self?.library.store(forSession: session)?.remoteOverlayOwnerLost(forSession: session, owner: owner)
+            guard let self else { return }
+            guard relayedWindow(forSession: session) == nil else { return relayedOwnerLost(forSession: session, owner: owner) }
+            library.store(forSession: session)?.remoteOverlayOwnerLost(forSession: session, owner: owner)
         }
-        presentationHub.onOpenWork = { [weak self] session in self?.reconcileOpenWork(forSession: session) }
+        presentationHub.onOpenWork = { [weak self] session in
+            guard let self else { return }
+            guard relayedWindow(forSession: session) == nil else { return reconcileRelayed(session) }
+            reconcileOpenWork(forSession: session)
+        }
         presentationHub.onPresenterFrame = { [weak self] session, sender, body in
-            self?.receivePresenterFrame(body, forSession: session, from: sender)
+            guard let self else { return }
+            guard relayedWindow(forSession: session) == nil else { return relayedPresenterFrame(body, forSession: session, from: sender) }
+            receivePresenterFrame(body, forSession: session, from: sender)
         }
+        presentationHub.kindCap = { [weak self] session in self?.relayedWindow(forSession: session) == nil ? nil : Self.relayedKinds }
         RemotePageEnds.shared.onEnd = { [weak self] page in self?.pageServeStreams[page]?.shutdown() }
         RemotePageEnds.shared.onDrain = { [weak self] page in self?.pageServeStreams.removeValue(forKey: page)?.drain() }
         RemotePageEnds.shared.onWithdrawn = { [weak self] page in
@@ -63,7 +80,8 @@ extension ControlServer: PresentationStreamHost {
         presentationHub.publishAppearance(phoneAppearance)
         for entry in library.windows {
             guard let store = library.store(for: entry.id) else { continue }
-            store.presentationHub = presentationHub
+            // a remote window's replica rows publish nothing: a relayed one's viewers take its far host's frames (#763)
+            store.presentationHub = entry.isRemote ? nil : presentationHub
             attachHeldQuestions(to: store)
             store.overlayJobs = overlayJobs
             store.onRemoteRowVisibility = { [weak self] session, shown in
@@ -134,7 +152,11 @@ extension ControlServer: PresentationStreamHost {
         for pane in OverlayPane.allCases { _ = (session.paneOverlay(pane) != nil, session.rendersPane(pane)) }
     }
 
+    /// presentationSourceExists is a session of this Mac's own, or one it relays; a remote window's replica row is
+    /// neither once its window is no longer relayed.
     func presentationSourceExists(_ session: UUID) -> Bool {
-        library.store(holdingSession: session) != nil
+        if let store = library.store(holdingSession: session),
+           library.windowID(for: store).flatMap({ id in library.windows.first { $0.id == id } })?.isRemote != true { return true }
+        return relayedWindow(forSession: session) != nil
     }
 }
