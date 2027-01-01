@@ -50,9 +50,9 @@ Paths typed into a shell (drops, the `paste receive` reply) are keystrokes, not 
 
 An agent watching a CI run reads that run's test results, not only its check states.
 
-- A pull request's CI skips the integration cases: the task runs the ones it needs before the PR ("Before a PR enters
-  CI" below). All of them run after a merge into `windows-port` or `release/v*`, on x64 in `windows.yml` and,
-  once that run is green, on arm64 in `arm64.yml`. Whoever merged reads both runs' results; a case the change broke is fixed in a new PR.
+- A pull request into `windows-port` or `release/v*` runs every integration case on x64 in `windows.yml` ("Integration on a
+  pull request" below). The merge repeats them only when its files differ from what the pull request tested; once the merge's
+  run is green, `arm64.yml` runs them on arm64. Whoever merged reads that result; a case the change broke is fixed in a new PR.
 - When the run ends, download its results (`integration-results-x64`: `cases.json` and each case's folder) and read
   the job log of the unit tests, then pick the tests and integration cases the change touches.
 - Failures go on the PR: each failed test or case with its reason, the run id and the head commit. A passing run's
@@ -116,8 +116,8 @@ The notes end with a `## Store` section, the Microsoft Store "What's new" entry 
 A PR is opened, and so enters CI, only once every feature in it has:
 
 - been built and tested on a Windows VM (`win11` or Azure winx64);
-- passed, on that VM, every integration case its change touches or adds (`agterm-windows/tests/integration/run.ps1 -Case`),
-  since the PR's own CI skips them. The PR lists the cases, their results and the commit they ran on, or says that the
+- passed, on that VM, every integration case its change touches or adds (`agterm-windows/tests/integration/run.ps1 -Case`).
+  The PR's own CI runs all the others, so the VM need not. The PR lists the cases, their results and the commit they ran on, or says that the
   change touches none and why. A later push that changes what a case covers runs it again;
 - its onboarding decision (above): a new or renumbered step, or why none;
 - for a port, its UI surfaces table (see the upstream parity section above), every surface drawn or given a named issue;
@@ -125,6 +125,21 @@ A PR is opened, and so enters CI, only once every feature in it has:
 - been seen working by the user, with its screenshots, and confirmed. The issue carries `ui-review: waiting` from the
   moment the screenshots are posted and `ui-review: approved` once the user confirms; only the user's own confirmation
   sets it, never a peer's or an agent's. A change with nothing user-visible carries `ui-review: not needed` instead.
+
+# Integration on a pull request
+
+The cases run on the pull request so that what breaks shows before the merge. The result informs the merge and does not lock
+it: GitHub allows merging a pull request whose integration is red, and these rules say when to.
+
+- Merge the base branch in before the last push. The merge then has the files the run tested, and nothing runs twice.
+- Green: merge.
+- Red: read every failed case. The pull request may still go in when each failure is known: it fails on the base branch too,
+  `docs/ci-flakes.md` has it, or an open issue does. Name each case with its reason and its issue in the pull request under
+  "Known integration failures", and set the label `integration: known failures`.
+- A case this change broke is fixed first. Merging with it broken needs the user's own word and an issue for the fix.
+- The label `integration: skip`, set before the build ends, leaves the cases out of a pull request no case can see
+  (documentation, comments, a workflow). The merge then runs them. A draft runs none either.
+- A release is different: no case may be red on the commit it is built from, unless the user accepts that case by name.
 
 # Screenshots in the issue
 

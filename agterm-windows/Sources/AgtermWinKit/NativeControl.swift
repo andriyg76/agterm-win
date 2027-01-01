@@ -478,6 +478,7 @@ public enum NativeControl {
                                              dialogStyle: host.dialogStyle,
                                              appIcon: host.appIcon,
                                              serverUpdates: host.serverUpdates,
+                                             viewerZoom: host.pageZoom,
                                              pageMethods: { host.panelHost(remote)?.pageMethods($0) })
                 // the panel is this PC's own, so its paths go out in wire form as the local window's do
                 tree.sidebarPanel = tree.sidebarPanel.map(wirePanel)
@@ -1081,7 +1082,8 @@ public enum NativeControl {
         let locals = Dictionary(host.localSessions.map { ($0.id.uuidString, $0) }) { first, _ in first }
         let shape = store.controlTree(paneForeground: { locals[$0.id.uuidString]?.foreground },
                                       splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout,
-                                      htmlZoom: host.pageZoom, pageMethods: { host.pageMethods($0) })
+                                      // one size for every page until text viewers get their own (upstream #1486, #992)
+                                      htmlZoom: host.pageZoom, viewerZoom: host.pageZoom, pageMethods: { host.pageMethods($0) })
         let workspaces = shape.workspaces.map { workspace in
             ControlWorkspaceNode(id: workspace.id, name: workspace.name, active: workspace.active, focused: workspace.focused,
                                  collapsed: workspace.collapsed, tint: workspace.tint, tintOn: workspace.tintOn, root: workspace.root,
