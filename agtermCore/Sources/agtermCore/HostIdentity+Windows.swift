@@ -42,7 +42,8 @@ extension HostIdentity {
     /// from the command line and `ssh-keygen -N "" -C ""` read `-C` as the passphrase; `WindowsCommandLine` keeps it.
     /// Stdout and stderr each go to a temporary file, so neither can fill and stall the child; stdin goes to NUL, and
     /// the child gets no console of its own. Stderr carries sshd's reason when it refuses a config query (#1224).
-    static func runWindows(_ program: String, _ arguments: [String]) -> Output? {
+    /// `environment` replaces the child's environment; nil hands it this process's.
+    static func runWindows(_ program: String, _ arguments: [String], environment: [String: String]? = nil) -> Output? {
         var security = SECURITY_ATTRIBUTES(nLength: DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size),
                                            lpSecurityDescriptor: nil, bInheritHandle: true)
         let outputFile = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-probe-\(UUID().uuidString)")
@@ -80,8 +81,17 @@ extension HostIdentity {
         var info = PROCESS_INFORMATION()
         var line = Array(([program] + arguments).map(WindowsCommandLine.quoted).joined(separator: " ").utf16) + [0]
         let application = Array(program.utf16) + [0]
-        let started = application.withUnsafeBufferPointer {
-            CreateProcessW($0.baseAddress, &line, nil, nil, true, DWORD(CREATE_NO_WINDOW), nil, nil, &startup, &info)
+        // NAME=value strings, each NUL-ended, and one more NUL for the block
+        var block: [UInt16] = []
+        for (name, value) in (environment ?? [:]).sorted(by: { $0.key.uppercased() < $1.key.uppercased() }) {
+            block.append(contentsOf: Array("\(name)=\(value)".utf16) + [0])
+        }
+        block.append(0)
+        let flags = DWORD(CREATE_NO_WINDOW) | (environment == nil ? 0 : DWORD(CREATE_UNICODE_ENVIRONMENT))
+        let started = application.withUnsafeBufferPointer { name in
+            block.withUnsafeMutableBytes { block in
+                CreateProcessW(name.baseAddress, &line, nil, nil, true, flags, environment == nil ? nil : block.baseAddress, nil, &startup, &info)
+            }
         }
         guard started, let process = info.hProcess else { return nil }
         defer { CloseHandle(process) }
