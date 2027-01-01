@@ -1176,6 +1176,86 @@ $shellCases["overlay-server-html"] = {
     Test-ServerOverlayHtml $Shell $session
 }
 
+# #994: a page the server opens from its own files (the session's `agtermctl session overlay open --html`) shows its
+# document, with and without --js, not an empty frame (needs AGTERM_WIN_GATE_WSL).
+$shellPreparations["overlay-server-file-html"] = { param($state) Initialize-OverlayServerLaunch $state }
+$shellCaseLimits["overlay-server-file-html"] = 480
+$shellCases["overlay-server-file-html"] = {
+    param($Shell)
+    $state = $Shell.State
+    $dist = $env:AGTERM_WIN_GATE_WSL
+    if (-not $dist) { return @() }
+    $session = Connect-OverlayServerCatalogSession $Shell
+    if ($session -is [System.Array]) { return @($session) }
+    $id = $session
+    $failures = @()
+    $tag = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    # under the user's home, as the recipes write their pages (~/agterm-snapshots, a project's docs)
+    $distHome = ((& wsl.exe -d $dist -e /bin/sh -c 'printf %s "$HOME"' 2>$null | Out-String) -replace "`r|`n", "")
+    if (-not $distHome) { $distHome = "/tmp" }
+    $folder = "$distHome/agterm-gate-page-$tag"
+    $marker = "server-file-page-$tag"
+    $pages = [ordered]@{
+        "simple.html" = "<!doctype html><html><head><title>server page $tag</title></head><body><h1>$marker</h1></body></html>"
+        "big.html" = "<!doctype html><html><head><title>big $tag</title></head><body><h1>$marker</h1>" + ("<p>" + ("lorem ipsum " * 40) + "</p>`n") * 500 + "</body></html>"
+    }
+    foreach ($fixture in "server-doc-classic.html", "server-doc-editorial.html") {
+        $pages[$fixture] = (Get-Content (Join-Path $overlayFixtures $fixture) -Raw -Encoding UTF8) -replace '<body([^>]*)>', "<body`$1><h1>$marker</h1>"
+    }
+    & wsl.exe -d $dist -e mkdir -p $folder
+    foreach ($name in $pages.Keys) {
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pages[$name]))
+        # in pieces: a command line holds 32K characters
+        $first = $true
+        for ($at = 0; $at -lt $encoded.Length; $at += 24000) {
+            $piece = $encoded.Substring($at, [Math]::Min(24000, $encoded.Length - $at))
+            $op = if ($first) { ">" } else { ">>" }
+            & wsl.exe -d $dist -e /bin/sh -c "printf %s $piece $op $folder/$name.b64"
+            $first = $false
+        }
+        & wsl.exe -d $dist -e /bin/sh -c "base64 -d $folder/$name.b64 > $folder/$name && rm $folder/$name.b64"
+    }
+    $runs = @(
+        @{ Page = "simple.html"; Args = "" }, @{ Page = "simple.html"; Args = " --js" },
+        @{ Page = "big.html"; Args = "" },
+        @{ Page = "server-doc-classic.html"; Args = " --navigation" }, @{ Page = "server-doc-editorial.html"; Args = " --size-percent 92" }
+    )
+    foreach ($run in $runs) {
+        $label = "$($run.Page)$($run.Args)"
+        $opened = (& wsl.exe -d $dist -e /bin/sh -c "`"`$HOME/.local/bin/agtermctl`" session overlay open --html $folder/$($run.Page)$($run.Args) --target $id" 2>&1 | Out-String).Trim()
+        Write-Host "overlay-server-file-html ($label): open replied $opened"
+        $node = Wait-Until {
+            $n = Get-Node $state $id
+            if ($n.htmlOverlays -and $n.htmlOverlays[0].state -in @("loaded", "failed")) { $n }
+        } 45
+        if (-not $node) {
+            $failures += "($label) the page never settled: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+        } else {
+            Write-Host "overlay-server-file-html ($label): tree $($node.htmlOverlays[0] | ConvertTo-Json -Compress)"
+            Start-Sleep -Milliseconds 1500
+            Save-Snapshot $Shell ("server-file-" + ($label -replace '[^A-Za-z0-9]+', '-'))
+            $read = Invoke-Ctl $state @("session", "overlay", "page", "--text", "--target", $id)
+            $text = "$($read.result.document.text)"
+            Write-Host "overlay-server-file-html ($label): page --text ok=$($read.ok) chars=$($text.Length) head='$($text.Substring(0, [Math]::Min(80, $text.Length)))' error=$($read.error)"
+            if ($node.htmlOverlays[0].state -ne "loaded") { $failures += "($label) the page failed: $($node.htmlOverlays[0] | ConvertTo-Json -Compress)" }
+            elseif (-not $read.ok -or $text -notmatch $marker) {
+                $failures += "($label) the page shows no document: $($read | ConvertTo-Json -Compress -Depth 5)"
+            }
+        }
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15 | Out-Null
+    }
+    & wsl.exe -d $dist -e rm -rf $folder
+    # each open starts one page: a closed page the origin offered again would start one more (#994)
+    Start-Sleep -Seconds 3
+    $log = Get-AgtermWinLog $state
+    $shown = @($log -split "`n" | ? { $_ -match "replica page over server session \[$id\]" })
+    Write-Host "overlay-server-file-html: $(@($log -split "`n" | ? { $_ -match 'native page \d+: (loaded|failed)' }) -join '; ')"
+    if ($shown.Count -ne $runs.Count) { $failures += "$($runs.Count) opens showed $($shown.Count) pages: a closed page came back" }
+    Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    $failures
+}
+
 # Test-ServerOverlayHtml opens a page from Windows' files on server session `$id`; local-server-overlay-html shares it.
 function Test-ServerOverlayHtml($Shell, [string]$id) {
     $state = $Shell.State

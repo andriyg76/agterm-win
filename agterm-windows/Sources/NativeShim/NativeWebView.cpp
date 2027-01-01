@@ -1351,6 +1351,27 @@ extern "C" void nt_page_late_release(const uint16_t *path) {
   lstrcpynW(g_lateRelease, path ? reinterpret_cast<const wchar_t *>(path) : L"", ARRAYSIZE(g_lateRelease));
 }
 
+namespace {
+// the browser nt_page_prewarm started for a data folder; held for the run, so its process stays up for the pages after it
+ComPtr<ICoreWebView2Environment> g_warmEnv;
+bool g_warming = false;
+}
+
+extern "C" void nt_page_prewarm(const uint16_t *dataFolder) {
+  if (g_warmEnv || g_warming || !dataFolder || !dataFolder[0]) return;
+  g_warming = true;
+  auto handler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+      [](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
+        g_warming = false;
+        if (SUCCEEDED(result) && env) g_warmEnv = env;
+        return S_OK;
+      });
+  // the same folder and options as a page's own (createEnvironment), so its pages join this browser
+  if (FAILED(CreateCoreWebView2EnvironmentWithOptions(nullptr, reinterpret_cast<const wchar_t *>(dataFolder), nullptr, handler.Get()))) {
+    g_warming = false;
+  }
+}
+
 extern "C" void nt_page_start_limit(uint32_t milliseconds, uint32_t lateStart) {
   g_startLimit = milliseconds;
   g_lateStart = lateStart;

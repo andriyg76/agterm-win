@@ -574,6 +574,10 @@ int32_t nt_page_history(void *page);
 int32_t nt_page_go(void *page, int32_t delta);
 /// nt_page_reload reloads the page shown, as a browser's Reload does.
 void nt_page_reload(void *page);
+/// nt_page_prewarm starts the browser pages with `data_folder` use and keeps it for the run, so the first page there does
+/// not wait for a cold browser start (#994); once per run, nothing for an empty folder.
+void nt_page_prewarm(const uint16_t *data_folder);
+
 /// nt_page_start_limit sets how long a page's browser may take to start before the page fails with an error; a navigation
 /// or a reload of that page starts it again, and a start that answers late still brings the page up. `late_start`
 /// above 0 holds each page's first start back that long (TestHook.pageBrowserLate).
