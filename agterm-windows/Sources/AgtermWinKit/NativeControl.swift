@@ -294,6 +294,10 @@ public protocol NativeControlHost: AnyObject {
     var flaggedLayout: FlaggedViewLayout { get }
     /// pageZoom is the zoom every page shows at, read back as `htmlOverlays[].zoom`.
     var pageZoom: Double { get }
+    /// pageMethods is what page `page` of this window offers to `session.overlay.call` now, sorted, nil for none.
+    func pageMethods(_ page: UUID) -> [String]?
+    /// callPage runs a method a page of any window registered, found by its id alone (upstream #1483).
+    func callPage(_ call: PageCall) async -> PageCallOutcome
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
     func openDashboard(_ members: [DashboardMember], fontMode: DashboardFontMode)
     func closeDashboard()
@@ -473,7 +477,8 @@ public enum NativeControl {
                                              sidebarDensity: host.sidebarDensity,
                                              dialogStyle: host.dialogStyle,
                                              appIcon: host.appIcon,
-                                             serverUpdates: host.serverUpdates)
+                                             serverUpdates: host.serverUpdates,
+                                             pageMethods: { host.panelHost(remote)?.pageMethods($0) })
                 // the panel is this PC's own, so its paths go out in wire form as the local window's do
                 tree.sidebarPanel = tree.sidebarPanel.map(wirePanel)
                 // and the language is the app's, as the icon is
@@ -728,6 +733,8 @@ public enum NativeControl {
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
              .sessionOverlayReload, .sessionOverlayPage:
             return await overlay(request, host: host)
+        case .sessionOverlayCall:
+            return await callPage(request, host: host)
         case .sessionOverlaySearch, .sessionOverlayFollow, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap,
              .sessionOverlayExpand:
             return await textPage(request, host: host)
@@ -1074,7 +1081,7 @@ public enum NativeControl {
         let locals = Dictionary(host.localSessions.map { ($0.id.uuidString, $0) }) { first, _ in first }
         let shape = store.controlTree(paneForeground: { locals[$0.id.uuidString]?.foreground },
                                       splitPaneForeground: { locals[$0.id.uuidString]?.splitForeground }, flaggedLayout: host.flaggedLayout,
-                                      htmlZoom: host.pageZoom)
+                                      htmlZoom: host.pageZoom, pageMethods: { host.pageMethods($0) })
         let workspaces = shape.workspaces.map { workspace in
             ControlWorkspaceNode(id: workspace.id, name: workspace.name, active: workspace.active, focused: workspace.focused,
                                  collapsed: workspace.collapsed, tint: workspace.tint, tintOn: workspace.tintOn, root: workspace.root,
@@ -1198,5 +1205,38 @@ extension NativeControlHost {
         let valid = Set(navigationOrder)
         return forward ? navigationHistory.forwardTarget(current: selectedSession, valid: valid)
             : navigationHistory.backTarget(current: selectedSession, valid: valid)
+    }
+}
+
+public extension NativeControlHost {
+    func pageMethods(_: UUID) -> [String]? { nil }
+    func callPage(_: PageCall) async -> PageCallOutcome { .failure(.noService, OverlayCallError.noService) }
+}
+
+extension NativeControl {
+    /// maxPageCallReplyBytes bounds a page call's whole reply line, as a Mac's control server does: the page bounds the
+    /// handler's value, but the envelope and its escaping can still pass the limit.
+    static let maxPageCallReplyBytes = 1 << 20
+
+    /// callPage validates a `session.overlay.call` before the page is looked up and answers every failure with a code, as
+    /// `ControlDispatcher.dispatchPageCall` does.
+    static func callPage(_ request: ControlRequest, host: NativeControlHost) async -> ControlResponse {
+        let call: PageCall
+        switch PageCall.parse(request) {
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message, code: .invalidArgs)
+        case .success(let parsed): call = parsed
+        }
+        let response: ControlResponse
+        switch await host.callPage(call) {
+        case .failure(let code, let message):
+            response = ControlResponse(ok: false, error: message, code: code)
+        case .value(let value):
+            // the value was decoded from the page's JSON answer, so it always encodes again
+            var result = ControlResult()
+            result.value = value
+            response = ControlResponse(ok: true, result: result)
+        }
+        guard let line = try? JSONEncoder().encode(response), line.count >= maxPageCallReplyBytes else { return response }
+        return ControlResponse(ok: false, error: OverlayCallError.tooLarge(maxPageCallReplyBytes), code: .tooLarge)
     }
 }

@@ -340,6 +340,13 @@ extension NativeOrigin: OverlayJobStreamHost {
 extension NativeOrigin: PageServeHost {
     private var openPageStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
 
+    /// emitPageEvent records an `agterm.emit` of a page this origin handed to a Mac, in the session holding it now, as a
+    /// Mac's `ControlServer.emitPageEvent` does (upstream #1493). This host hands out no page attachments.
+    func emitPageEvent(_ event: PageEvent, from stream: PageServeStream) -> Bool {
+        let none = PageAttachmentBook(clock: Date.init, servedPage: { _, _ in nil })
+        return openPageStores.contains { $0.emitRemotePageEvent(event, from: stream, attachments: none) }
+    }
+
     func claimRemotePage(token: String) -> (page: Foundation.UUID, served: PageServeClaim)? {
         for store in openPageStores {
             guard let claim = store.claimRemotePage(token: token) else { continue }

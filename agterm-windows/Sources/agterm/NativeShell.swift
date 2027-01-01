@@ -3639,7 +3639,9 @@ final class NativeShell {
                     guard let channel else { throw PageLoadFailure.noChannel }
                     // an accepting page's bridge runs on the server, so its files are copied there
                     let accepts = presentation.acceptFiles == true && presentation.javascript
-                    frame.web?.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
+                    // a page another host serves offers expose and emit as stand-ins; its events go to that host
+                    frame.web?.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts,
+                                                                   members: .replica))
                     if accepts {
                         frame.web?.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host, relayWindow: store.session(withID: sessionID)?.relayWindow)
                     }
@@ -6718,9 +6720,54 @@ extension NativeShell: NativeControlHost {
         log("native shell: page overlay over server session [\(id)]")
     }
 
-    /// pageStartScript is a file page's bridge, with `--accept-files`' drop and paste handling for an accepting one.
-    static func pageStartScript(javascript: Bool, acceptsFiles: Bool) -> String {
-        WindowsHtmlBridgeScripts.pageScript(javascript: javascript) + (acceptsFiles ? "\n" + WindowsPageFiles.script : "")
+    /// pageStartScript is a file page's bridge, with `--accept-files`' drop and paste handling for an accepting one, and
+    /// `members`, page calls and events, beside `agterm.request`.
+    static func pageStartScript(javascript: Bool, acceptsFiles: Bool, members: WindowsHtmlBridgeScripts.Members = .none) -> String {
+        WindowsHtmlBridgeScripts.pageScript(javascript: javascript, members: members) + (acceptsFiles ? "\n" + WindowsPageFiles.script : "")
+    }
+
+    /// pageCalls answers page `pageID`'s calls and records its events in the session of `store` holding it now, as a
+    /// Mac's `HtmlPageCalls` does for a local page (upstream #1483, #1493).
+    private func pageCalls(_ pageID: Foundation.UUID, frame: PageOverlayFrame, store: AppStore) -> PageCalls {
+        let instance = Foundation.UUID()
+        return PageCalls(run: { [weak frame] script in
+            Task { @MainActor in _ = await frame?.web?.execute(script) }
+        }, shown: { [weak store] in
+            guard let slot = store?.htmlOverlaySlot(pageID), let page = AppStore.htmlOverlay(in: slot) else { return nil }
+            return (page.loadState, page.loadError)
+        }, emit: { [weak store] event in
+            guard let store, let slot = store.htmlOverlaySlot(pageID) else { return false }
+            store.emitPageEvent(event, from: pageID, instance: instance, in: slot)
+            return true
+        })
+    }
+
+    /// pageMethods is what page `page` in this window offers now, once its document loaded.
+    func pageMethods(_ page: Foundation.UUID) -> [String]? {
+        pageFrame(of: page)?.calls?.offered
+    }
+
+    /// callPage runs a page call in whichever window holds the page, as a Mac's `ControlServer.callPage` does.
+    func callPage(_ call: PageCall) async -> PageCallOutcome {
+        for shell in NativeApp.shells {
+            if let calls = shell.pageFrame(of: call.pageID)?.calls { return await calls.call(call) }
+        }
+        let stores = NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore)
+        for store in stores {
+            guard let slot = store.htmlOverlaySlot(call.pageID), let page = AppStore.htmlOverlay(in: slot) else { continue }
+            if page.supportsPageCallsAndEvents { return .failure(.notReady, OverlayCallError.waitingForView) }
+        }
+        if stores.contains(where: { $0.presentedPageSlot(call.pageID) != nil }) {
+            return .failure(.noService, OverlayCallError.remote)
+        }
+        return .failure(.noService, OverlayCallError.noService)
+    }
+
+    /// pageFrame is the frame showing page `page` over a session of this window, a local one or one this PC opened over a
+    /// server session from its own files.
+    private func pageFrame(of page: Foundation.UUID) -> PageOverlayFrame? {
+        if let local = locals.first(where: { $0.stored.htmlOverlay?.id == page }) { return local.pageFrame }
+        return serverPageOverlays.values.first { $0.page.id == page }?.frame
     }
 
     /// pageFileDrop hands session `id`'s accepting page in `frame` its files' paths, copied to `origin` when its bridge
@@ -6776,10 +6823,18 @@ extension NativeShell: NativeControlHost {
         switch page.source {
         case .file(let path, let grant):
             let accepts = page.acceptFiles && page.javascript
-            frame.web?.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts))
+            let calls = page.supportsPageCallsAndEvents ? pageCalls(page.id, frame: frame, store: store) : nil
+            frame.calls = calls
+            frame.web?.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts,
+                                                           members: calls == nil ? .none : .calls))
             if accepts { frame.web?.fileDrop = pageFileDrop(id, frame: frame, origin: nil) }
             frame.web?.onMessage = { [weak self, weak frame] json in
                 guard let frame else { return }
+                if let message = PageCallScripts.message(fromJSON: json) {
+                    guard let script = frame.calls?.receive(message) else { return }
+                    Task { @MainActor in _ = await frame.web?.execute(script) }
+                    return
+                }
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
             }
             loadPageSource(frame, page, store: store)
