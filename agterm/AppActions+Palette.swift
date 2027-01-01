@@ -65,7 +65,9 @@ extension AppActions {
             activeWorkspaceIsRoot: activeStore?.isCurrentWorkspaceRoot == true,
             hasRootWorkspace: activeStore?.rootWorkspace != nil,
             hasSnoozed: hasSnoozedAcrossWindows,
-            hasNavigableSessions: activeStore?.navigableSessions.isEmpty == false
+            hasNavigableSessions: activeStore?.navigableSessions.isEmpty == false,
+            activePanel: panelOwner?.sessionPanel,
+            quickTerminalHasKey: quickTerminal.holdsKey
         )
     }
 
@@ -136,6 +138,7 @@ extension AppActions {
         case .swapPanes: swapActiveSessionPanes()
         case .toggleScratch: toggleScratch()
         case .toggleOverlay: toggleOverlays()
+        case .openFiles: openFiles()
         case .reloadPage: reloadPage()
         case .toggleTerminalZoom: toggleTerminalZoom()
         case .toggleSidebar: toggleSidebar()

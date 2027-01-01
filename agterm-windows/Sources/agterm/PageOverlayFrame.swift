@@ -55,7 +55,7 @@ final class PageOverlayFrame {
         // a --persistent URL page keeps a login, as a Mac's HtmlOverlayRegistry.storage
         case .url where overlay.persistent: saved = true
         case .file, .url, .document, .replica: saved = sharedProfile
-        case .image, .markdown, .text, .pdf, .unreadable, .review: saved = false
+        case .image, .markdown, .text, .pdf, .files, .unreadable, .review: saved = false
         }
         self.tooltip = tooltip
         self.onClose = onClose

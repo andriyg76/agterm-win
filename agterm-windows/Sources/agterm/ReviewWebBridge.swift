@@ -266,6 +266,8 @@ final class ReviewWebBridge {
             page.whole.toggle()
             layOut()
         case .open(let url): host.openLink(url)
+        // only a folder's review has items on other files, and none opens here yet (#992)
+        case .go: break
         }
     }
 

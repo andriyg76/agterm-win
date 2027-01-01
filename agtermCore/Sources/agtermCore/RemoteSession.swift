@@ -209,22 +209,33 @@ public enum RemoteSession {
                                      connectTimeout: Int = 5, controlPath: String? = nil,
                                      remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host, endpoint: endpoint, daemon: daemon)
-        // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
-        // `ZMX_SESSION` makes attach SWITCH session instead, never reaching the create-only guard,
-        // and an inherited prefix resolves a name agterm never created.
-        let assignments = ["ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1", "ZMX_DIR=" + endpoint.socketDirectory]
-            + (lead?.assignments ?? [])
-        let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
         // a defined remote (wsl, docker) runs zmx in a POSIX shell too, so the wait goes into the line it carries
         let wait = awaitsDaemon
             ? ["/bin/sh", "-c", daemonWait(nonce: lead?.nonce), endpoint.socketDirectory + "/" + daemon] : []
-        let command = wait + ["/usr/bin/env"] + assignments + [endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript]
+        let command = wait + guardedAttach(endpoint: endpoint, daemon: daemon, lead: lead)
         if let carried = remotes.invocation(for: host, command, interactive: true) { return carried }
-        var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath)
-            + [CommandRestore.shellQuotedLine(command)]
+        var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath) + [CommandRestore.shellQuotedLine(command)]
         // why ERROR: control-api.md, Remote sessions
         argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
         return argv
+    }
+
+    /// localAttachCommand attaches to `daemon` of this Mac under the same create-only guard, for a panel pane.
+    public static func localAttachCommand(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment) -> String {
+        CommandRestore.shellQuotedLine(guardedAttach(endpoint: endpoint, daemon: daemon, lead: lead))
+    }
+
+    private static func guardedAttach(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment?) -> [String] {
+        [
+            // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
+            // `ZMX_SESSION` makes attach SWITCH session instead, never reaching the create-only guard,
+            // and an inherited prefix resolves a name agterm never created.
+            "/usr/bin/env", "ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1",
+            "ZMX_DIR=" + endpoint.socketDirectory,
+        ] + (lead?.assignments ?? []) + [
+            endpoint.executable, "attach", daemon, "/bin/sh", "-c",
+            "printf '%s\\n' 'agterm: remote session is gone'; exit 1",
+        ]
     }
 
     /// daemonWait is shell that waits for the socket `$0` and then runs its arguments.

@@ -380,7 +380,7 @@ extension NativeShell {
         placeSessions()
         // every split-creating path mints this before exposing the pane; a split saved before that rule lacks one
         if stored.splitPaneIdentity == nil {
-            stored.splitPaneIdentity = UUID()
+            stored.createSplitTerminal()
             localStore.save()
         }
         // an attached row's split attaches the remote's split daemon, never under a local daemon

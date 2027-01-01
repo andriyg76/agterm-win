@@ -19,6 +19,8 @@ extension NativeStructure {
         case .success(let resolved): id = resolved
         }
         let request = options.request
+        // upstream 0.51's folder reviews, until the Files page is drawn here (#992)
+        if request.kind == .folder { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("review.open --folder")) }
         let source: ReviewSource
         switch await Task.detached(priority: .userInitiated, operation: { Result { try ReviewSource.read(request) } }).value {
         case .success(let read): source = read

@@ -25,7 +25,8 @@ extension AppStore {
                             linkOpenMode: LinkOpenMode? = nil, sidebarDensity: SidebarDensity? = nil,
                             dialogStyle: DialogStyle? = nil, appIcon: AppIconColor? = nil,
                             serverUpdates: ServerUpdatePolicy? = nil,
-                            sidebarWorkspaceWeight: SidebarWorkspaceWeight? = nil) -> ControlTree {
+                            sidebarWorkspaceWeight: SidebarWorkspaceWeight? = nil, viewerZoom: Double? = nil,
+                            pageMethods: (UUID) -> [String]? = { _ in nil }) -> ControlTree {
         let activeID = selectedSessionID
         // `currentWorkspaceID`, not the selected session's owner: an EMPTY destination selects nothing, so
         // deriving this from the selection alone made `tree` name the workspace `workspace.go` just left.
@@ -35,7 +36,7 @@ extension AppStore {
             let sessions = workspace.sessions.map { session in
                 // each closure inspects live processes, so call it once and split the answer in two.
                 let mainPane = paneForeground(session)
-                let splitPane = splitPaneForeground(session)
+                let splitPane = session.hasSplit ? splitPaneForeground(session) : nil
                 let local = session.remoteHost == nil
                 let mainAttribution: SessionHost.Attribution? = local && session.surface?.backedByZmx == true
                     ? liveAttribution(session.paneIdentity) ?? .unknown : nil
@@ -99,7 +100,7 @@ extension AppStore {
                                           scratchPendingMessages: scratchPendingMessages(session),
                                           interactions: interactionNodes(session),
                                           commandWait: (session.initialCommand != nil && session.commandWait) ? true : nil,
-                                          splitCommandWait: (session.splitInitialCommand != nil && session.splitCommandWait)
+                                          splitCommandWait: (session.hasSplit && session.splitInitialCommand != nil && session.splitCommandWait)
                                               ? true : nil,
                                           profile: session.launchProfile,
                                           foreground: mainPane?.command, splitForeground: splitPane?.command,
@@ -107,7 +108,7 @@ extension AppStore {
                                           // the PERSISTED overrides, not the transient pending payloads, so
                                           // a read after one fired still reports what stays pinned.
                                           restoreCommand: session.restoreCommand,
-                                          splitRestoreCommand: session.splitRestoreCommand, status: status,
+                                          splitRestoreCommand: session.hasSplit ? session.splitRestoreCommand : nil, status: status,
                                           statusPane: statusPane,
                                           statusBlink: idle ? nil : (session.agentIndicator.blink ? true : nil),
                                           statusColor: idle ? nil : session.agentIndicator.color,
@@ -132,7 +133,7 @@ extension AppStore {
                                           liveHostStale: mainStale ? true : nil, splitLiveHostStale: splitStale ? true : nil,
                                           presentation: presentationNode(of: session), presenters: presentersNode(of: session),
                                           remoteOverlays: remoteOverlayNodes(of: session),
-                                          htmlOverlays: htmlOverlayNodes(session, zoom: htmlZoom),
+                                          htmlOverlays: htmlOverlayNodes(session, zoom: htmlZoom, viewerZoom: viewerZoom, methods: pageMethods),
                                           hiddenOverlays: hiddenOverlaysNode(session),
                                           lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970,
                                           tint: session.tint?.color.rawValue, tintOn: session.tint?.parts.map(\.rawValue),
@@ -146,7 +147,8 @@ extension AppStore {
                                           snoozeWake: snoozeMode(of: session)?.rawValue,
                                           snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil, reviews: reviewNodes(session),
                                           reportedStatus: beneath?.status.rawValue, reportedStatusPane: beneath?.statusPane?.rawValue,
-                                          relayed: relayedChain(of: session))
+                                          relayed: relayedChain(of: session),
+                                          overlaySession: session.sessionPanel.map(ControlSessionPanelNode.init))
             }
             return ControlWorkspaceNode(id: workspace.id.uuidString, name: workspace.name,
                                         active: workspace.id == activeWorkspaceID,

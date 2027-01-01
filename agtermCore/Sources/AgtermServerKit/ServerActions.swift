@@ -70,6 +70,10 @@ public final class ServerActions: ControlActions {
         wireHeldQuestions(phonePush)
         panes.profileShell = { [weak self] session in MainActor.assumeIsolated { self?.sessionShell(session) } }
         streams.catalogVersions = catalogVersions
+        streams.paneShell = { [panes] identity in
+            let shells = panes.daemonShells() ?? [:]
+            return shells[ZmxSupport.daemonName(for: identity)] ?? shells[ZmxSupport.scratchDaemonName(for: identity)]
+        }
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
     }
@@ -139,7 +143,9 @@ public final class ServerActions: ControlActions {
     /// tree is the catalog's tree with each pane's foreground program read through its shell's pid, from one scan.
     func tree() -> ControlTree {
         let shells = panes.daemonShells() ?? [:]
-        return store.controlTree(paneForeground: { self.foreground(of: $0.paneIdentity, in: $0, shells: shells) },
+        return store.controlTree(paneForeground: { session in
+            session.terminalIdentity.flatMap { self.foreground(of: $0, in: session, shells: shells) }
+        },
                                  splitPaneForeground: { session in
                                      session.hasSplit ? session.splitPaneIdentity.flatMap { self.foreground(of: $0, in: session, shells: shells) } : nil
                                  }, app: identity)

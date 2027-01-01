@@ -21,6 +21,8 @@ final class NativeShell {
         var fallback: String
         var customName: String?
         let commandLine: String
+        /// beneath is a page row's terminal, which never runs: the store keeps none for a page (upstream #1516).
+        var beneath: NativeTerminal?
         var exited = false
         /// attention is a bell since the session was last in view.
         var attention = false
@@ -58,8 +60,8 @@ final class NativeShell {
             get { stored.scratchCwd }
             nonmutating set { stored.scratchCwd = newValue }
         }
-        /// terminal is the primary pane's; a swap exchanges it with the split's.
-        var terminal: NativeTerminal { stored.surface as! NativeTerminal }
+        /// terminal is the primary pane's, which a swap exchanges with the split's, or the one under a page row's page.
+        var terminal: NativeTerminal { stored.surface as? NativeTerminal ?? beneath! }
         /// split and its terminal are the second pane, both nil without one; a hidden split keeps its shell.
         var split: NativeSplit? {
             guard stored.hasSplit else { return nil }
@@ -1913,7 +1915,8 @@ final class NativeShell {
         let terminal = makeTerminal()
         let made = Self.milliseconds(since: began)
         stored.surface = terminal
-        let session = LocalSession(stored: stored, fallback: fallback, customName: stored.customName, commandLine: commandLine)
+        let session = LocalSession(stored: stored, fallback: fallback, customName: stored.customName, commandLine: commandLine,
+                                   beneath: stored.content == .page ? terminal : nil)
         wirePane(terminal, of: session.id)
         locals.append(session)
         layout()
@@ -3719,6 +3722,9 @@ final class NativeShell {
                     return
                 case .review:
                     // an attached row's hello (WindowsPresentation.attachedKinds) lists no page.review kind, so its origin never sends one
+                    throw PageLoadFailure.unreadable
+                case .folder:
+                    // no hello of this app lists page.folder yet (#992)
                     throw PageLoadFailure.unreadable
                 }
             } catch {
@@ -6858,7 +6864,7 @@ extension NativeShell: NativeControlHost {
             }
         case .pdf(let path):
             loadPdfPage(frame, store: store, pageID: page.id, path: path)
-        case .text, .markdown, .replica, .unreadable, .review: break
+        case .text, .markdown, .replica, .files, .unreadable, .review: break
         }
     }
 

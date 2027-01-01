@@ -361,6 +361,49 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.selectedSessionID, selected)
     }
 
+    func testALateUnusedCtrlTabFromAPageSwitchesOnceAndOnlyForItsOwnPress() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        let sessions = try (0..<3).map { _ in try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")).id }
+        let monitor = fix.monitor, page = HtmlOverlayWebView(), tab = keyDown("\t", keyCode: 48, mods: .control)
+        let release = keyDown("", keyCode: 59, mods: [], type: .flagsChanged)
+        page.takesCtrlTab = { true }
+        window.contentView = page
+        XCTAssertTrue(window.makeFirstResponder(page))
+
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        XCTAssertFalse(monitor.handle(keyDown("a", keyCode: 0, mods: []), in: window))
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertFalse(monitor.switcher.isActive)
+
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        XCTAssertFalse(monitor.handle(release, in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[2])
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[1])
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[1])
+        XCTAssertFalse(monitor.switcher.isActive)
+
+        let held = keyDown("\t", keyCode: 48, mods: [], repeating: true), up = keyDown("\t", keyCode: 48, mods: [], type: .keyUp)
+        XCTAssertFalse(monitor.handle(up, in: window))
+        XCTAssertFalse(monitor.handle(tab, in: window))
+        monitor.returnCtrlTab(from: page, reverse: false)
+        XCTAssertFalse(monitor.handle(keyDown("x", keyCode: 7, mods: .control), in: window))
+        XCTAssertFalse(monitor.handle(release, in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, sessions[2])
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertTrue(monitor.handle(held, in: window))
+        let other = HtmlOverlayWebView()
+        other.takesCtrlTab = { true }
+        page.addSubview(other)
+        XCTAssertTrue(window.makeFirstResponder(other))
+        XCTAssertTrue(monitor.handle(keyDown("\t", keyCode: 48, mods: .control, repeating: true), in: window))
+        XCTAssertTrue(monitor.handle(up, in: window))
+        XCTAssertFalse(monitor.handle(held, in: window))
+    }
+
     // regression: with Settings in front, Ctrl-Tab and the palettes acted in the terminal window behind it.
     func testAnotherWindowWithTheKeyboardTurnsOffTheSwitcherAndPalettes() throws {
         let fix = try fixture()
@@ -1007,6 +1050,7 @@ final class ActionRunnerTests: XCTestCase {
         let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/bin/cat")
         primary.session = fix.session
         split.session = fix.session
+        fix.session.createSplitTerminal()
         fix.session.surface = primary
         fix.session.splitSurface = split
         let out = stateDir.appendingPathComponent("opener-\(UUID().uuidString).txt")
@@ -1101,6 +1145,7 @@ final class ActionRunnerTests: XCTestCase {
         let fix = try fixture()
         let owner = try XCTUnwrap(fix.store.currentWorkspaceID)
         let session = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        session.createSplitTerminal()
         session.splitSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
         session.hasSplit = true
         session.isSplit = true
@@ -1125,6 +1170,7 @@ final class ActionRunnerTests: XCTestCase {
         session.surface = main
         let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": "split-tok"])
         split.session = session
+        session.createSplitTerminal()
         session.splitSurface = split
         session.hasSplit = true
         session.isSplit = true
@@ -1168,7 +1214,7 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(waitForProbe(probe)?.components(separatedBy: "|").prefix(2), [id, "left"])
 
         let hidden = UUID()
-        background.splitPaneIdentity = hidden
+        background.createSplitTerminal(id: hidden)
         background.hasSplit = true
         background.splitFocused = false
         try FileManager.default.removeItem(at: probe)
@@ -1214,6 +1260,7 @@ final class ActionRunnerTests: XCTestCase {
             owner.scratchActive = true
             owner.scratchSurface = surface
         case .overlay, .paneOverlay:
+            owner.createSplitTerminal()
             owner.splitSurface = GhosttySurfaceView(workingDirectory: splitDir.path)
             owner.hasSplit = true
             owner.isSplit = true
@@ -1269,6 +1316,7 @@ final class ActionRunnerTests: XCTestCase {
         let session = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: leftDir.path))
         let split = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
         split.session = session
+        session.createSplitTerminal()
         session.splitSurface = split
         session.splitCwd = rightDir.path
         session.hasSplit = true

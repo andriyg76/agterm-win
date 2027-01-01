@@ -744,7 +744,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <p>A split is one session with two terminals, sharing one sidebar row.</p>
 <ul>
 <li>⌘D splits side by side, ⌘⇧D top and bottom. The other shortcut turns a shown split to its axis; the current one hides the split without closing the second shell.</li>
-<li>⌥⌘← and Ctrl-1 focus the left or top pane, ⌥⌘→ and Ctrl-2 the right or bottom one. On a hidden split they swap which pane is shown. <code>agtermctl session focus</code> with no pane switches to the other one.</li>
+<li>⌥⌘← and Ctrl-1 focus the left or top pane, ⌥⌘→ and Ctrl-2 the right or bottom one. On a hidden split they swap which pane is shown. While the quick terminal has the keyboard they do nothing. <code>agtermctl session focus</code> with no pane switches to the other one.</li>
 <li>The divider follows the axis and remembers its position. Drag it to resize, double-click it for an even split.</li>
 <li><strong>Close Split</strong> in the action palette ends the second pane, whatever it is running.</li>
 <li>When the first pane's shell exits, the second pane takes its place and the session stays. In Live mode that includes a split still hidden since a relaunch, while its program runs.</li>
@@ -903,6 +903,7 @@ agtermctl review open --diff HEAD~1</code></pre>
 <h3 id="reviews-keep">What happens to an open review</h3>
 <ul>
 <li>Notes and answers are saved as you type. After an agterm restart the review is back in its session with what was saved. In <a href="#restore-live">Live sessions</a> mode a script that waits for the answer still gets it; otherwise it can ask again by the review's id.</li>
+<li>If agterm stops unexpectedly while a review opens, it does not open that review again by itself, so one bad document cannot stop every start. The review says so in place of its text. <strong>Open Again</strong> tries once more, and Cancel throws it away; your notes stay until then. A script opens it again with <code>agtermctl session overlay reload</code>.</li>
 <li>⇧⌘J hides the review and brings it back, like any overlay. It stays open.</li>
 <li>Closing its window keeps it for the next time you open the window, and detaching its session from a remote window keeps it until you reattach the session. Closing its session cancels it once the time to undo the close has passed. When you close a session of another host that you attached in an ordinary window, undo it here or attach it again in that time: an undo on the host alone does not bring the review back. If the undo here leaves the session unattached, attach it again within a minute. Closing its split pane or deleting its window cancels it at once.</li>
 <li>When the disk is full, the bar says <strong>Not saved, try again</strong>. The text stays on screen, and Submit is refused until it is saved.</li>
@@ -1210,6 +1211,13 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Closing the attached session or its window here moves its page the same way. Closing the page itself ends it on both Macs.</li>
 <li>If this Mac refuses a question, it goes back to the other Mac. An overlay this Mac cannot show fails rather than opening over there. Closing such an overlay from a script asks it to end, and its result says how it did.</li>
 <li>A status sound follows the same rule, for the pane that set the status: it plays on the attached Mac it goes to, with that Mac's own blocked sound.</li>
+</ul>
+<p><strong><a href="#agtermctl-session-panel">Another session in a panel</a></strong> opens on the attached Mac too, with each pane connected to the other Mac or agterm-server, and stays on the Mac it opened on:</p>
+<ul>
+<li>From the other Mac's command line, <code>overlay close</code> and <code>resize</code> work. Hiding it, reading it and moving between its panes are done on this Mac.</li>
+<li>It closes when the connection drops. It is refused when this Mac's agterm is too old to show one, and when the session to show is itself attached from a third host.</li>
+<li>An agterm-server host with no Mac connected refuses it with <code>no connected Mac to show the overlay</code>.</li>
+<li>The iPhone app does not show these panels. With the phone leading a session on a Mac, the panel opens on that Mac.</li>
 </ul>
 <p><strong>Pages</strong> follow the same rule, and below, "this Mac" is the Mac a page opened on:</p>
 <ul>
@@ -1595,7 +1603,7 @@ A session of <em>local-server</em> opened through <em>relay-host</em>.
 <li>While the phone leads the pane, a question a program there opens with <code>agtermctl ask</code> comes to the phone as a card, and a page for that pane, or for the whole session when it is the main pane, fills the phone's screen (<a href="#phone-pages">Pages on the phone</a>). A picker or program overlay for that pane stays on the Mac; on agterm-server it goes to an attached Mac that can show it, and waits while none can.</li>
 <li>On a Mac host, the <strong>Custom Commands</strong> button at the top lists the <a href="#keymap-commands">custom commands</a> in its keymap and runs the one you tap in the pane you are looking at, as Navigate ▸ Custom Commands does on the Mac. The phone speaks up only when the Mac refuses it or does not answer; how it ends is not reported. To ask on the pane the phone leads, use <code>agtermctl ask</code> with <code>--target "$AGT_SESSION_ID" --pane-id "$AGT_PANE_ID"</code>. A page session has the same button.</li>
 <li>When the Mac takes the pane back, the phone dims it and shows <strong>in use on the Mac</strong>, with <strong>Take back</strong> and <strong>Back</strong>.</li>
-<li>When the connection drops, the phone keeps the last screen, pauses input and reconnects. Nothing typed while it was away is sent later.</li>
+<li>While the phone reconnects, drag down to read the scrollback already on the phone. A full-screen program may keep its history on the host, so only its last screen may be available. The phone discards terminal keystrokes until the new screen arrives.</li>
 </ul>
 <h3 id="phone-pages">Pages on the phone</h3>
 <p>While the phone leads a pane, a page opened for that pane shows on the phone instead of the Mac: an HTML file, a web page, markdown, an image, a text or log page, a document or a PDF. So does a page for the whole session while the phone leads the session's main pane. A page already open when the phone takes the pane moves to the phone, and moves back when the phone lets the pane go; each move reloads it. The page fills the screen under the pane's bar, which shows the page's own title with its file or site in small text under it. A site on <code>localhost</code> or your local network shows its title alone, and a page with no title shows only its file or site. The bar stays for a page opened with <code>--chromeless</code>.</p>
@@ -2051,6 +2059,10 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <td>a pane's <a href="#notifications-progress">progress report</a> starts, pauses, shows an error, resumes or clears; a change of percent alone fires nothing</td>
 </tr>
 <tr>
+<td><code>page</code></td>
+<td>a session file page calls <a href="#page-bridge-emit"><code>agterm.emit</code></a>. The payload carries the session name, page and instance IDs, the event name and any data the page supplied.</td>
+</tr>
+<tr>
 <td><code>review.opened</code>, <code>review.changed</code>, <code>review.later</code>, <code>review.ended</code></td>
 <td>a <a href="#reviews">review</a> opens, gets an edit, is put aside for later or ends; carries its id as <code>review</code>, its <code>title</code> and <code>revision</code>, and at the end <code>outcome</code> (<code>submitted</code> or <code>cancelled</code>) and <code>by</code></td>
 </tr>
@@ -2152,6 +2164,58 @@ for (const ws of tree.workspaces) for (const s of ws.sessions) {
   row.onclick = () =&gt; agterm.request(&#39;session.select&#39;, {target: s.id});
 }
 &lt;/script&gt;</code></pre>
+<h3 id="page-bridge-call">Call a page from a script</h3>
+<p>A page opened with <code>--html</code> and <code>--js</code> can also offer functions of its own, and <code>agtermctl call</code> runs them. An agent can then add its answer to an open page without a reload, so a half-written comment stays.</p>
+<pre class="html"><code>&lt;!-- answer.html, opened with --js --&gt;
+&lt;p id=&quot;answer&quot;&gt;Loading&lt;/p&gt;
+&lt;script type=&quot;module&quot;&gt;
+const answer = document.getElementById(&#39;answer&#39;);
+if (window.agterm?.expose) {
+  await agterm.expose(&#39;comments&#39;, {
+    reply({text}) {
+      answer.textContent = text;
+      return true;
+    },
+  });
+  answer.textContent = &#39;Ready&#39;;
+}
+&lt;/script&gt;</code></pre>
+<pre class="bash"><code>page=$(agtermctl session overlay open --html answer.html --js --page --follow --json | jq -r .result.pageID)</code></pre>
+<p>Once the page shows Ready, call it:</p>
+<pre class="bash"><code>agtermctl call &quot;${page}:comments.reply&quot; --args &#39;{&quot;text&quot;:&quot;Two workers share the map.&quot;}&#39;</code></pre>
+<ul>
+<li>The function gets the object passed with <code>--args</code>. What it returns, or what its promise resolves to, comes back as JSON in <code>result.value</code>.</li>
+<li>A call before the page has loaded and registered its functions fails with <code>not_ready</code> or <code>no_method</code>; try again. After a reload the page registers them again.</li>
+<li>The answer has 30 seconds to arrive. The function can still finish after a timeout or a lost connection, or when you close the session and undo that, so look at the page before calling again.</li>
+<li>A call does not mean that someone clicked. Do not write a function that relies on it.</li>
+<li>Only a file page of a session on this Mac takes calls: an overlay, a page session or a page companion. A web page, a sidebar panel and a page shown on another device refuse them.</li>
+</ul>
+<p>A script that did not open the page can find it by the functions it offers. <code>htmlOverlays[].methods</code> in <code>agtermctl tree --json</code> lists them, and <code>tree</code> covers one window at a time, so ask each open window. This looks for pages that offer <code>comments.reply</code>:</p>
+<pre class="bash"><code>agtermctl window list --json | jq -r &#39;.result.windows[] | select(.open) | .id&#39; |
+while IFS= read -r window; do
+  agtermctl tree --json --window &quot;$window&quot; &lt;/dev/null | jq -c --arg window &quot;$window&quot; &#39;
+    .result.tree.workspaces[].sessions[] as $s | $s.htmlOverlays[]?
+    | select((.methods // []) | index(&quot;comments.reply&quot;))
+    | {window: $window, session: $s.id, name: $s.name, pane, page: .id, file, title}&#39;
+done</code></pre>
+<p>Each line is one open page, with its window, its session and the <code>page</code> ID to call. Two pages showing the same file are two lines with different IDs. If more than one matches, choose by session or ask the user; do not take the first one or the one in front.</p>
+<p><code>methods</code> is left out while a page is loading, after it fails to load, and when it offers nothing. The list can change right after you read it, so a call can still fail with <code>no_method</code>.</p>
+<p>The error codes and limits are in the <a href="/commands">command reference</a>.</p>
+<h3 id="page-bridge-emit">Send an event from a page</h3>
+<p>A <code>--html --js</code> session page can tell a script when someone saves a comment. Sidebar panels and older viewers lack <code>agterm.emit</code>, so check in the save handler.</p>
+<pre class="javascript"><code>if (typeof window.agterm?.emit === "function") {
+  await agterm.emit("comments.changed", {revision: 3})
+} else {
+  document.body.append("Page events are unavailable here.")
+}</code></pre>
+<p>Start the listener on the host that opened the page before saving. From the open reply, set <code>page</code> to <code>result.originPageID</code> when present, otherwise <code>result.pageID</code>. A remote companion has a separate local ID. Keep using <code>result.pageID</code> for <code>result --page</code>.</p>
+<pre class="bash"><code>agtermctl events --kind page --json |
+  jq --unbuffered -c --arg page "$page" '
+    .payload | select(.page == $page and .event == "comments.changed") | .data'</code></pre>
+<p>This prints <code>{"revision":3}</code>. You can leave out the second argument. Every event reader and any <code>on page</code> hook can see the data, so keep private notes on the page.</p>
+<p>The promise resolves when the host records the event, even when you save on another Mac or a phone. It rejects invalid input and fails if the host refuses the event, is unreachable or lacks support. If the connection drops after recording but before the reply, delivery is uncertain and the promise may take minutes to reject. Include an ID or revision so the listener can ignore duplicate saves on retry.</p>
+<p>The host supplies <code>payload.page</code> and <code>payload.instance</code>. Two viewers of the same page have different instance IDs. Reconnecting gives the viewer a new one.</p>
+<p>Use a name like <code>group.event</code>. The name and JSON together must fit in 16 KiB. See the <a href="/commands">command reference</a> for limits. Emit on changes. All event kinds share 4096 history entries, so sending every pointer move can push other events out.</p>
 <h3 id="page-bridge-files">Files dropped or pasted on a page</h3>
 <p>A page opened with <code>--html</code>, <code>--js</code> and <code>--accept-files</code> takes a drop or ⌘V of files the way a <a href="#terminals-paste">pane</a> does, as paths. The files never reach the page itself, so it gets no contents and no <code>drop</code> or <code>paste</code> event for them. Instead <code>window</code> receives <code>agterm:files</code>:</p>
 <pre class="html"><code>&lt;!-- inbox.html, opened with --js --accept-files --&gt;
@@ -2189,7 +2253,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <pre class="html"><code>&lt;!-- branches.html --&gt;
 &lt;button type=&quot;button&quot; data-agterm=&quot;session.overlay.submit&quot; data-agterm-args=&#39;{&quot;value&quot;:&quot;main&quot;}&#39;&gt;main&lt;/button&gt;
 &lt;form data-agterm=&quot;session.overlay.submit&quot;&gt;&lt;input name=&quot;value&quot; placeholder=&quot;other&quot;&gt;&lt;/form&gt;</code></pre>
-<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code>, <code>session.companion.page.attach</code> and <code>sidebar.panel.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, <code>insert</code> and <code>insert.submit</code>, so a page cannot type into another field, <code>action.run</code>, since it acts on whatever session is selected, every <code>review</code> command and a close or submit of an overlay that holds a review, so a page cannot answer one for you, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
+<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code>, <code>session.companion.page.attach</code> and <code>sidebar.panel.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, <code>session.overlay.call</code>, so a page cannot call into another one, <code>insert</code> and <code>insert.submit</code>, so a page cannot type into another field, <code>action.run</code>, since it acts on whatever session is selected, every <code>review</code> command and a close or submit of an overlay that holds a review, so a page cannot answer one for you, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
 </section>
           <section id="agtermctl" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
 <h2>agtermctl</h2>
@@ -2555,7 +2619,8 @@ agtermctl session overlay close --target 9f3c
 agtermctl session overlay result                       # the last overlay&#39;s exit status
 agtermctl session overlay open &quot;revdiff HEAD~3&quot; --target 9f3c --pane right   # cover one split pane
 agtermctl session overlay copy --target 9f3c --pane right   # the selection made inside it
-agtermctl session overlay text --target 9f3c --pane right   # its screen</code></pre>
+agtermctl session overlay text --target 9f3c --pane right   # its screen
+agtermctl session overlay open --session 41d0 --title-bar --target 9f3c   # another session, in a panel</code></pre>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -2603,6 +2668,23 @@ agtermctl session overlay text --target 9f3c --pane right   # its screen</code><
 <li><code>tree --json</code> reports the covered panes as <code>paneOverlays</code>.</li>
 <li><code>AGTERM_PANE</code> is the spawn role and is not updated after a promotion or swap, so a long-running shell should not assume <code>--pane "$AGTERM_PANE"</code> still names its slot.</li>
 </ul>
+<h3 id="agtermctl-session-panel">Another session in a panel</h3>
+<p><code>session overlay open --session ID</code> shows another session in a floating panel over the target, so you can look at it and type in it without leaving the session you are in. Its programs keep running where they are. Both sessions can be in any open window, and the shown one needs <a href="#restore-live">Live sessions</a>.</p>
+<figure>
+<a href="/assets/docs-session-panel.webp" title="Enlarge"><img src="/assets/docs-session-panel.webp" alt="A session named release notes with a floating panel over it that shows both panes of the pane split session, its title and a close button" width="1187" height="696" loading="lazy"></a>
+<figcaption>The <strong>pane split</strong> session in a panel over <strong>release notes</strong>, opened with <code>--title-bar</code>.</figcaption>
+</figure>
+<p>A session with a split shows both panes, side by side or stacked as it has them. A hidden split shows only the pane that was in use. A pane added later appears the next time you open the panel.</p>
+<ul>
+<li><strong>Size.</strong> 95 percent of the target unless you give <code>--size-percent</code>, <code>--width</code> or <code>--height</code>.</li>
+<li><strong>Title bar.</strong> <code>--title-bar</code> adds a bar with a close button and the shown session's title, written as the window's title bar writes it, with the same Settings ▸ Interface choices. Without it the panel has no bar.</li>
+<li><strong>Keys.</strong> <kbd>⌘W</kbd> closes the panel; when it is zoomed, the first <kbd>⌘W</kbd> leaves zoom. <kbd>⌃1</kbd>, <kbd>⌃2</kbd> and the other pane keys move between the panel's panes. Dragging its divider leaves the shown session's own divider alone.</li>
+<li><strong>In its own place</strong> the shown session is covered with <strong>In use in a panel on this Mac</strong>, since its programs are now sized for the panel. When the panel is on another Mac, the Mac running the session says <strong>In use from another Mac</strong>. A click there takes the pane back, and the panel's pane then says <strong>In use elsewhere</strong>. Closing the panel gives the session its size back.</li>
+<li><strong>When a pane ends</strong>, or is restarted, the other one fills the panel. The panel closes with its last pane, and when the connection to a session on another host drops.</li>
+<li><strong>Clicked files.</strong> A <kbd>⌘</kbd>-click on an absolute path shows the file in Finder; a relative path does nothing. When the shown session runs on another host it plays the alert sound and opens nothing.</li>
+</ul>
+<p>From a script, <code>overlay close</code>, <code>resize</code>, <code>hide</code>, <code>show</code>, <code>copy</code> and <code>text</code> work on the panel, the last two reading its focused pane and refused while that pane is covered. <code>session focus</code> and <code>session resize</code> act on its panes while it is in front. There is no exit status, so <code>--block</code> and <code>overlay result</code> are refused. <code>tree --json</code> reports the panel as <code>overlaySession</code>.</p>
+<p>When another Mac leads the target, the panel opens there: see <a href="#remote-sessions-present">Questions, overlays and pages from the other Mac</a>.</p>
 <h3 id="agtermctl-hud">Message panel (HUD)</h3>
 <p>A HUD shows a message over a session while a script or agent works, so the session says what is happening instead of sitting silent. It is passive: the session keeps the keyboard, the terminal is neither dimmed nor blocked, and nothing waits for an answer.</p>
 <pre class="bash"><code>agtermctl session hud &quot;gathering options…&quot; --spinner --detail &quot;scanning branches&quot; --target &quot;$AGTERM_SESSION_ID&quot;
@@ -2922,7 +3004,7 @@ A clicked <code>.patch</code>: the bar steps between changes and between files.
 A clicked <code>.md</code> file, rendered in the terminal's theme.
 </figcaption>
 </figure>
-<p><strong>Markdown pages</strong> show a leading YAML frontmatter block as code, pictures kept in the file's own folder, and the alt text of any other picture. Find, <code>]</code>, <code>[</code> and <code>f</code> work as on a text page: the heading button names the heading in view and lists every heading the way a diff lists its files, and a step or pick puts the heading at the top. On the Mac a <code>&lt;details&gt;</code> section starts closed, or open when the file marks it <code>open</code>, and a click on its line opens or closes it. Find counts matches in closed sections, and stepping to a match, a heading or a link inside one opens it. HTML comments are hidden, and other HTML shows as text. They run none of the file's script and hand a web link to the browser only after asking. A relative link to another <code>.md</code> or <code>.markdown</code> file in the same folder or below opens in the same page, with Back and Forward. A file directly in <code>/</code> or your home folder keeps its links as text and shows no Back or Forward.</p>
+<p><strong>Markdown pages</strong> show a leading YAML frontmatter block as code, pictures kept in the file's own folder, and the alt text of any other picture. Find, <code>]</code>, <code>[</code> and <code>f</code> work as on a text page: the heading button names the heading in view and lists every heading the way a diff lists its files, and a step or pick puts the heading at the top. On the Mac a <code>&lt;details&gt;</code> section starts closed, or open when the file marks it <code>open</code>, and a click on its line opens or closes it. Find counts matches in closed sections, and stepping to a match, a heading or a link inside one opens it. HTML comments are hidden, and other HTML shows as text. A table too wide for the page scrolls sideways in place, with the trackpad or the scroll bar under it on the Mac and with a swipe on the iPhone, while the text around it stays put; stepping to a match in a hidden column brings it into view. They run none of the file's script and hand a web link to the browser only after asking. A relative link to another <code>.md</code> or <code>.markdown</code> file in the same folder or below opens in the same page, with Back and Forward. A file directly in <code>/</code> or your home folder keeps its links as text and shows no Back or Forward.</p>
 <p><strong>Remote sessions.</strong> In a session attached from another Mac or in a remote window, a path names a file on that Mac or Linux host, so the click goes there; a scratch running there works the same way. The picture, markdown, text, log, HTML or PDF page opens and shows here, a relative path looked up in that pane's directory there. A web link to <code>localhost</code>, a <code>*.localhost</code> name, <code>127.0.0.1</code> or <code>::1</code> names that host, so it opens through an ssh forward from this Mac once the forward answers. A click that cannot open and a click while that Mac runs an older agterm show a short panel saying why, or beep when no panel can be shown.</p>
 <p>⌘⌥-click on such a path saves the file to this Mac. agterm copies it, up to 64 MB whatever its type, and then asks where to save it, naming the host and the path you clicked. A saved file is quarantined like a download, so macOS may ask before opening it. When the file cannot be saved, agterm says why. Both sides need an agterm with this feature. In agterm for Windows the chord is Ctrl+Alt+click (Ctrl+Alt+Shift while a program captures the mouse) in a server window's pane; the Save dialog opens in your Downloads folder, and the saved file carries the Mark of the Web like a download, so Windows may ask before opening it.</p>
 <h4 id="links-session">Session links</h4>
@@ -3217,6 +3299,8 @@ agtermctl window tint clear</code></pre>
 <li>On Stop, a final message that ends a sentence with <code>?</code> reports blocked. This is a guess from the text: it ignores code in single and triple backticks, and a <code>?</code> that stands alone, opens quoted text, or sits inside a word (as in a URL query string) does not count. Every other final message reports completed and auto-resets.</li>
 <li>Subagent hooks are ignored except for permission requests, which report blocked when a real approval prompt opens in the pane. Five gaps remain: a session can show completed while a background subagent still works; pressing Esc on the main turn sends no Stop, so answering a later subagent approval leaves the session active; if a subagent's approval is still open when the main turn ends, the session can show completed instead of blocked; a second subagent approval that opens within about 2 seconds of answering the first may not show as blocked; and the session can show active while a subagent's approval prompt is still open if the main agent uses a tool.</li>
 <li><strong>Run <code>/hooks</code> in Codex after installing or upgrading</strong> and approve the hooks. Codex runs changed command hooks only once they are approved, so until then they do nothing.</li>
+<li><strong>Status on another session, or on none.</strong> By default Codex sessions share one background server, and its hooks report to the session that started it. Start Codex with <code>codex --no-daemon</code> and each session reports its own status. To make that the default, run <code>codex features disable daemon_auto_start</code> once, then <code>codex app-server daemon stop</code>, which disconnects the Codex sessions using the server. Either way, those sessions cannot be controlled from the Codex desktop or mobile app. See <a href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md">troubleshooting</a> for the details.</li>
+<li><strong>Desktop notifications.</strong> Codex does not recognize agterm, so with its default notification method it rings the terminal bell, which agterm does not turn into a notification. In Codex's <code>config.toml</code> (in <code>~/.codex</code>, or in <code>CODEX_HOME</code> when set), add or change <code>notification_method = "osc9"</code> in the <code>[tui]</code> table. Add <code>[tui]</code> only if the file does not have it. Restart Codex; it then notifies while its pane is not focused. The setting applies in every terminal you run Codex in, so one without OSC 9 support loses its bell.</li>
 </ul>
 <p>Both the skill and the hooks installers read <code>CODEX_HOME</code> as exported by your interactive login shell. A nonempty value selects the Codex directory, a relative path resolved against that shell's working directory. An unset or empty value, a shell that fails to start, unreadable output or a timeout falls back to <code>~/.codex</code>. The selected directory must already exist: a missing custom directory is skipped, with nothing installed into <code>~/.codex</code> instead. Whether OpenCode is installed does not affect this.</p>
 <h4 id="status-pi">Pi</h4>
@@ -3457,7 +3541,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <ul>
 <li>a tool in a session created before session-host support asks for the microphone after every update;</li>
 <li>a session needs a Live fix that reaches only new sessions;</li>
-<li>a session under an older build's session host cannot use the microphone after an update;</li>
+<li>a session started by agterm 0.50.0 or earlier lost the microphone, screen recording or computer control after an update;</li>
 <li>a session under an older build's or another login's session host cannot reach the local network.</li>
 </ul>
 <p>For the session host problems, one pane can move to the current host without the reset: <code>agtermctl session restart</code> replaces just that pane's shell and running program and runs the command you give it with <code>--command</code> (<a href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md#a-live-session-started-before-an-update-or-a-logout-cannot-use-the-microphone-or-the-local-network">troubleshooting</a>). A terminal started against a shell from before agterm 0.32.0 cannot report its attachment, so the restart refuses it after 10 seconds and changes nothing; use the reset for that pane.</p>

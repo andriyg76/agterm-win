@@ -23,7 +23,9 @@ paths:
   `scripts/fetch-zmx-linux.sh` and `agterm-windows/scripts/fetch-zmx.ps1` pin one release version and each
   binary's sha256; a patch change reaches them as a zmx-win commit, a release and a pin bump in both scripts.
   The macOS app still builds the plain pin with the series here.
-
+- `0016` keeps zmx's packages off codeberg.org; `libghostty.md` says how to check it after moving `ZMX_REV`.
+  `ziglang/translate-c` on GitHub is archived and the pinned commit is newer, so GitHub can stop serving it.
+  The build then fails and needs another copy with the same hash.
 - A change to the attach replay is compared with the previous serializer on thousands of random screens, before review:
   include erases, autowrap toggles, wide characters and emoji, and clients that cluster graphemes (mode 2027) or
   have another width.
