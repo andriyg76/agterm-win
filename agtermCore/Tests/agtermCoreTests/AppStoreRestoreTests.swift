@@ -33,6 +33,7 @@ final class AppStoreRestoreTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        session.createSplitTerminal()
 
         store.setRestoreCommand("claude --resume abc", pane: .left, forSession: session.id)
         #expect(session.restoreCommand == "claude --resume abc")
@@ -47,6 +48,7 @@ final class AppStoreRestoreTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        session.createSplitTerminal()
         session.restoreCommand = "claude --resume abc"
         session.splitRestoreCommand = "tail -f /var/log/x"
 
@@ -64,6 +66,7 @@ final class AppStoreRestoreTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        session.createSplitTerminal()
 
         store.setRestoreCommand("", pane: .left, forSession: session.id)
         store.setRestoreCommand("", pane: .right, forSession: session.id)

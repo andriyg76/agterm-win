@@ -6,7 +6,7 @@ struct OverlayCaptureTests {
     @Test func constantsMatchOverlayContract() {
         #expect(OverlayCapture.cmdEnvKey == "AGTERM_OVL_CMD")
         #expect(OverlayCapture.codeEnvKey == "AGTERM_OVL_CODE")
-        #expect(OverlayCapture.shellLine == #"( eval "$AGTERM_OVL_CMD" ); echo $? > "$AGTERM_OVL_CODE""#)
+        #expect(OverlayCapture.shellLine == #": "${AGTERM_OVL_CMD:?overlay command missing}"; ( eval "$AGTERM_OVL_CMD" ); echo $? > "$AGTERM_OVL_CODE""#)
     }
 
     #if !os(Windows) // runs a POSIX shell

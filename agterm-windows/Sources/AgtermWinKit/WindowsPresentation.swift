@@ -34,6 +34,8 @@ public enum WindowsPresentation {
         PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
         PresentationHub.statusRestoredKind,
+        // upstream 0.51, until its parts are drawn here (#992): folder pages and reviews, and another session in a panel
+        PresentationHub.pageFolderKind, PresentationHub.pageFolderReviewKind, PresentationHub.sessionPanelKind,
     ]
 
     /// kinds is the hello's list, in core's order.

@@ -221,6 +221,10 @@ extension NativeControl {
         if args?.width != nil || args?.height != nil { return NativeOverlay.pointsRefusal }
         switch request.cmd {
         case .sessionOverlayOpen:
+            // upstream 0.51's, each refused until Windows draws it (#992)
+            for (option, given) in [("--folder", args?.folder != nil), ("--session", args?.session != nil), ("--ctrl-tab", args?.ctrlTab == true)] where given {
+                return ControlActionsUnsupported.message("session.overlay.open \(option)")
+            }
             if args?.command?.isEmpty != false, args?.html == nil, args?.url == nil,
                args?.image == nil, args?.markdownFile == nil, args?.textFile == nil, args?.pdf == nil {
                 return "session.overlay.open requires a command"
