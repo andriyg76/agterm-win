@@ -1286,6 +1286,10 @@ $shellCases["overlay-server-file-html"] = {
         @{ Page = "big.html"; Args = "" },
         @{ Page = "server-doc-classic.html"; Args = " --navigation" }, @{ Page = "server-doc-editorial.html"; Args = " --size-percent 92" }
     )
+    # the early start: the server's page browser runs before its first page asks for it (#994)
+    $warm = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+        ? { $_.CommandLine -notlike "*--type=*" -and $_.CommandLine -like "*$(Join-Path $state 'WebView2')*" })
+    Write-Host "overlay-server-file-html: page browsers running before the first page: $($warm.Count)"
     foreach ($run in $runs) {
         $label = "$($run.Page)$($run.Args)"
         $opened = (& wsl.exe -d $dist -e /bin/sh -c "`"`$HOME/.local/bin/agtermctl`" session overlay open --html $folder/$($run.Page)$($run.Args) --target $id" 2>&1 | Out-String).Trim()
