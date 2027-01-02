@@ -39,7 +39,7 @@ function ShellCaseSkipReason([string]$Name) {
     if ($Name -in @("server-panes", "server-detach", "server-pickers", "server-default-folder", "server-phone-held", "server-phone-pair", "pair-phone-window", "pair-phone-intro", "local-server-overlay-program", "local-server-overlay-html", "local-server-status", "attach-remote", "attach-gone", "server-older-asks", "server-suffix-asks", "server-presentation", "server-holds-state", "server-dashboard", "server-snooze", "server-new-session", "server-agent-pause", "server-perf-counters", "server-workspace-filter", "server-review")) { return LocalServerSkipReason }
     if ($Name -eq "wsl-sim-heal") { return WslSimSkipReason }
     if ($Name -eq "server-local-review") { return LocalServerSkipReason }
-    if ($Name -in @("overlay-server-program", "overlay-server-html", "server-status") -and -not $env:AGTERM_WIN_GATE_WSL) {
+    if ($Name -in @("overlay-server-program", "overlay-server-html", "overlay-server-file-html", "server-status") -and -not $env:AGTERM_WIN_GATE_WSL) {
         return "CI runs overlay-server-disconnected; set AGTERM_WIN_GATE_WSL for full WSL catalog overlay/presentation gates"
     }
     return $null
