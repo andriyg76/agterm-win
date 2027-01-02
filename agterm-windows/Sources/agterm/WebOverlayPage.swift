@@ -72,12 +72,6 @@ final class WebOverlayPage: OverlayPage {
         }
     }()
 
-    /// prewarm starts the browser the pages with `dataFolder` use, so the first page of a server window, whose host
-    /// is often still booting then, does not wait out a cold browser start beside it (#994).
-    static func prewarm(dataFolder: URL) {
-        nullTerminatedUTF16(dataFolder.path).withUnsafeBufferPointer { nt_page_prewarm($0.baseAddress) }
-    }
-
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {
         var wide = Array(text.utf16)
         wide.append(0)

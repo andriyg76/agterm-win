@@ -810,8 +810,6 @@ final class NativeShell {
         started.remote.store.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode
         servers.append(started)
         log("native shell: starting agterm-server in \(started.label)")
-        // the server's pages come from a host that is often still booting: their browser starts now rather than on the first
-        WebOverlayPage.prewarm(dataFolder: stateDirectory.appendingPathComponent("WebView2"))
         if running == nil { showIdleNotice() }
         catalogChanged()
         // a Live sessions host runs agterm itself: nothing to install or start there
