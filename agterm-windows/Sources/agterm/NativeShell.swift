@@ -262,6 +262,10 @@ final class NativeShell {
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
     var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
+    /// closedReplicaPages are the origin ids of the last pages closed here: the close and the end of the page's channel
+    /// reach the origin apart, and when the channel's end comes first a loaded page reads as lost and is offered here
+    /// again, under the same id, which a new open never reuses (#994)
+    var closedReplicaPages: [String] = []
     /// reviewPages are the bridges of the review pages local sessions show, by session (NativeShell+Review).
     var reviewPages: [Foundation.UUID: ReviewWebBridge] = [:]
     /// HudPanel is a session's HUD, local or on a catalog session: a disabled terminal running no program, fed
@@ -3541,6 +3545,12 @@ final class NativeShell {
 
     private func showReplicaPage(on server: Server, sessionID: Foundation.UUID, page offered: PresentationPage) -> String? {
         var page = offered
+        // a page closed here comes back only as a lost one: it is closed again rather than shown
+        if closedReplicaPages.contains(page.page) {
+            server.remote.answerPresentation(sessionID, .pageClosed(PresentationPageChange(page: page.page, offer: page.offer)))
+            log("native shell: a page closed here was offered again over server session [\(sessionID)]: \(page.page), closed again")
+            return nil
+        }
         // a window here draws no page in one pane: refused, a server's review in one would block its session unseen
         if case .review = page.source { page.pane = nil }
         guard page.pane == nil, page.width == nil, page.height == nil else { return PaneOverlayError.paneNotVisible }
@@ -3866,12 +3876,16 @@ final class NativeShell {
         guard let (sessionID, slot) = serverPageOverlays.first(where: { $0.value.page.id == local }) else { return }
         let focused = slot.frame.hasFocus
         serverPageOverlays.removeValue(forKey: sessionID)
+        closedReplicaPages.append(origin.uuidString)
+        if closedReplicaPages.count > 32 { closedReplicaPages.removeFirst() }
+        // the origin hears of the close before the page's channel ends, as a Mac's replica tells it: a channel that ends
+        // first reads there as lost, and a loaded page lost is offered here again (#994)
+        server(of: sessionID)?.remote.answerPresentation(sessionID, .pageClosed(PresentationPageChange(
+            page: origin.uuidString, offer: slot.offer)))
         release(slot)
         placeOverlays()
         rebuild()
         if focused { focus() }
-        server(of: sessionID)?.remote.answerPresentation(sessionID, .pageClosed(PresentationPageChange(
-            page: origin.uuidString, offer: slot.offer)))
     }
 
     private func clearServerPageOverlay(_ id: Foundation.UUID, notifyOrigin _: Bool) {
